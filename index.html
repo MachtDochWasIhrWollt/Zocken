@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=11">
+<link rel="stylesheet" href="schale.css?v=12">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -211,12 +211,45 @@
       </span>
       <span class="se-text"><b>Imbiss-Meile</b><span>Deine eigene Imbissbude: Gäste kommen von selbst, du baust aus – Bude für Bude.</span><i>▶ Spielen</i><small class="se-stand" data-stand="imbiss"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="fenster.html" aria-label="Fensterbank spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <linearGradient id="fbH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fbdf0"/><stop offset="1" stop-color="#ffe6bf"/></linearGradient>
+          </defs>
+          <rect width="100" height="100" fill="#f7efe2"/>
+          <rect x="12" y="6" width="76" height="66" rx="4" fill="#fffdf8" stroke="#e8d8c0" stroke-width="1.2"/>
+          <rect x="17" y="11" width="66" height="56" fill="url(#fbH)"/>
+          <circle cx="70" cy="23" r="6.5" fill="#ffd75a"/>
+          <path d="M24 26q4-4 8 0q4-3 7 1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+          <rect x="48.5" y="11" width="3" height="56" fill="#fffdf8"/>
+          <rect x="17" y="33" width="66" height="3" fill="#fffdf8"/>
+          <path d="M23 66v-18M23 54q-6-2-7-7q6 0 7 5" fill="none" stroke="#4f8a38" stroke-width="2"/>
+          <path d="M17.5 42q5.5-9 11 0l-1.2 6.5h-8.6z" fill="#e0453a"/>
+          <path d="M23 42.5v6" stroke="#b8302a" stroke-width="1"/>
+          <g fill="#6fb04a"><ellipse cx="44" cy="52" rx="4.5" ry="8" transform="rotate(-28 44 52)"/><ellipse cx="56" cy="52" rx="4.5" ry="8" transform="rotate(28 56 52)"/><ellipse cx="50" cy="47" rx="4.5" ry="9.5"/></g>
+          <path d="M77 66v-20" stroke="#4f8a38" stroke-width="2"/>
+          <g fill="#ffcf3d"><circle cx="77" cy="38" r="3.4"/><circle cx="82.5" cy="41" r="3.4"/><circle cx="82.5" cy="47" r="3.4"/><circle cx="77" cy="50" r="3.4"/><circle cx="71.5" cy="47" r="3.4"/><circle cx="71.5" cy="41" r="3.4"/></g>
+          <circle cx="77" cy="44" r="3.6" fill="#8a5a1c"/>
+          <path d="M14 60h18l-2.5 12h-13z" fill="#ec8fa3"/><rect x="13" y="59" width="20" height="3" rx="1" fill="#b8516a"/>
+          <path d="M41 60h18l-2.5 12h-13z" fill="#8cc06f"/><rect x="40" y="59" width="20" height="3" rx="1" fill="#4f8a38"/>
+          <path d="M68 60h18l-2.5 12h-13z" fill="#f4a64e"/><rect x="67" y="59" width="20" height="3" rx="1" fill="#c06f1c"/>
+          <rect x="5" y="71" width="90" height="7" rx="2" fill="#c08a55"/><rect x="5" y="76" width="90" height="3" rx="1" fill="#9a6634"/>
+          <g transform="translate(14 88)"><circle r="7.5" fill="#4a3524"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">2</text></g>
+          <path d="M24 88h7" stroke="#c08a55" stroke-width="2.4" stroke-linecap="round"/><path d="M28 85l3.5 3-3.5 3" fill="none" stroke="#c08a55" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <g transform="translate(42 88)"><circle r="7.5" fill="#4a3524"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">3</text></g>
+          <g fill="#f0a020"><path d="M88 84l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z"/></g>
+        </svg>
+      </span>
+      <span class="se-text"><b>Fensterbank</b><span>Zieh zwei gleiche Pflanzen zusammen – was wohl daraus wächst? Über 100 Pflanzen zum Entdecken.</span><i>▶ Spielen</i><small class="se-stand" data-stand="fenster"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=11"></script>
+<script src="schale.js?v=12"></script>
 <script>
 (function () {
   'use strict';
@@ -245,6 +278,14 @@
       d = lies('spiele-ecke-sterne');
       if (d && d.lauf && d.lauf.welle) st[i].textContent = 'Runde läuft: Welle ' + d.lauf.welle;
       else if (d && d.rekord) st[i].textContent = 'Dein Rekord: Welle ' + d.rekord;
+      continue;
+    }
+    if (art === 'fenster') {   // Fensterbank: Gärtner-Stufe und wie viele Pflanzen schon entdeckt
+      d = lies('spiele-ecke-fenster');
+      if (d && d.lvl && d.album && d.willkommen) {
+        var nf = 0; for (var fa in d.album) for (var b = d.album[fa]; b; b >>= 1) nf += b & 1;
+        st[i].textContent = 'Gärtner-Stufe ' + d.lvl + ' · ' + nf + ' Pflanzen entdeckt';
+      }
       continue;
     }
     if (art === 'imbiss') {   // Imbiss-Meile: welche Bude, wie viel in der Kasse
