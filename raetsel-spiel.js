@@ -548,7 +548,11 @@ function start(container, opts) {
     if (seite !== 'spiel') return;
     if (weissWartet && L && !L.fertig && L.sp[L.dran].cpu != null) { mitratenOeffnen(); return; }
     var tk = token; clearTimeout(timer);
-    timer = setTimeout(function () { if (dead || tk !== token || seite !== 'spiel') return; wartet = null; f(); }, tempo(ms));
+    timer = setTimeout(function () {
+      if (dead || tk !== token || seite !== 'spiel') return;
+      if (!root.isConnected) return;   /* gerade nicht zu sehen (anderer Bereich in einer App): die Mitspieler warten, resume() macht weiter */
+      wartet = null; f();
+    }, tempo(ms));
   }
   function stopp() { token++; clearTimeout(timer); }
   function weiterNach() { var f = wartet; wartet = null; folge(f || function () { zugStart(); }, 500); }
@@ -1359,7 +1363,7 @@ function start(container, opts) {
     back: back,
     busy: function () { return false; },   /* Spiele bremsen nie ein Update */
     pause: function () { sichern(); if (raf) { cancelAnimationFrame(raf); raf = 0; } },
-    resume: function () { groesse(); if (seite === 'menue') menueZeichnen(); weiterlaufen(); },
+    resume: function () { groesse(); if (seite === 'menue') menueZeichnen(); else if (wartet && !eingabe && ovArt !== 'wer') weiterNach(); weiterlaufen(); },
     _pruef: function () {   /* nur für die Testseite */
       return {
         S: function () { return S; }, L: function () { return L; }, felder: function () { return felder; }, rad: rad, seite: function () { return seite; },
