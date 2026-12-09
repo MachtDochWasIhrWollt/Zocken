@@ -48,8 +48,11 @@ body.se-start {
 }
 .se-inhalt { max-width: 640px; margin: 0 auto; }
 .se-gruss { text-align: center; margin: 8px 0 18px; }
+.se-logo { display: block; width: 84px; height: 84px; margin: 0 auto 10px; border-radius: 22%; box-shadow: 0 4px 14px rgba(60, 30, 10, .35); }
 .se-gruss h1 { margin: 0; font-size: 34px; line-height: 1.15; color: #6b3a1c; letter-spacing: .5px; }
 .se-gruss p { margin: 6px 0 0; font-size: 19px; color: #7a5232; font-weight: 600; }
+.se-gruss p.se-offline { display: inline-block; margin-top: 10px; padding: 5px 14px; font-size: 16px; color: #2f6b2a;
+  background: #eaf6e0; border: 2px solid #9fd08a; border-radius: 999px; }
 .se-kacheln { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .se-kachel {
   display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; text-align: left;
@@ -84,6 +87,7 @@ body.se-start {
 /* Tablet: alles eine Nummer größer, eine Spalte; erst sehr breit (Tablet quer) zwei Spalten */
 @media (min-width: 600px) {
   .se-inhalt { max-width: 720px; }
+  .se-logo { width: 112px; height: 112px; }
   .se-gruss h1 { font-size: 46px; }
   .se-gruss p { font-size: 23px; }
   .se-kachel { padding: 18px; gap: 20px; border-radius: 26px; }
