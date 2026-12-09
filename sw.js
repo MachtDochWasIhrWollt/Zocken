@@ -1,9 +1,9 @@
 /* Spiele-Ecke – Service Worker: legt alle Dateien auf dem Gerät ab, damit die Spiele auch ohne Internet gehen.
    Eine neue Fassung wartet, bis auf der Seite der Knopf „🔄 Neue Version da – jetzt aktualisieren“ gedrückt wird
-   (Nachricht 'jetzt') – sie wird nie von selbst eingespielt. Fassung: 6 */
+   (Nachricht 'jetzt') – sie wird nie von selbst eingespielt. Fassung: 7 */
 'use strict';
-var CACHE = 'spiele-ecke-6';
-var DATEIEN = ["./", "ameisen-spiel.js", "ameisen.html", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "index.html", "manifest.webmanifest", "muenzen-spiel.js", "muenzen.html", "schale.css", "schale.js"];
+var CACHE = 'spiele-ecke-7';
+var DATEIEN = ["./", "ameisen-spiel.js", "ameisen.html", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "index.html", "manifest.webmanifest", "muenzen-spiel.js", "muenzen.html", "pixel-gemaelde.js", "pixel-spiel.js", "pixel.html", "schale.css", "schale.js"];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

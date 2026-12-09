@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=6">
+<link rel="stylesheet" href="schale.css?v=7">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -83,12 +83,51 @@
       </span>
       <span class="se-text"><b>Ameisen-Puzzle</b><span>Ameisen futtern ein buntes Pixelbild auf – Farbe für Farbe.</span><i>▶ Spielen</i><small class="se-stand" data-stand="ameisen"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="pixel.html" aria-label="Pixel-Kleben spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <radialGradient id="pgH" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#fff4e4"/><stop offset="1" stop-color="#f1d2b0"/></radialGradient>
+            <linearGradient id="pgG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          </defs>
+          <rect width="100" height="100" fill="url(#pgH)"/>
+          <g transform="translate(14 14)">
+            <rect x="0" y="0" width="72" height="72" rx="4" fill="#5a3a22"/>
+            <g>
+              <rect x="2" y="2" width="16" height="16" rx="3.5" fill="#e8574a"/><rect x="20" y="2" width="16" height="16" rx="3.5" fill="#e8574a"/><rect x="38" y="2" width="16" height="16" rx="3.5" fill="#f2b53a"/><rect x="56" y="2" width="14" height="16" rx="3.5" fill="#f2b53a"/>
+              <rect x="2" y="20" width="16" height="16" rx="3.5" fill="#e8574a"/><rect x="20" y="20" width="16" height="16" rx="3.5" fill="#4e9ee0"/><rect x="38" y="20" width="16" height="16" rx="3.5" fill="#4e9ee0"/><rect x="56" y="20" width="14" height="16" rx="3.5" fill="#f2b53a"/>
+              <rect x="2" y="38" width="16" height="16" rx="3.5" fill="#5aa04a"/><rect x="20" y="38" width="16" height="16" rx="3.5" fill="#4e9ee0"/>
+              <rect x="2" y="56" width="16" height="14" rx="3.5" fill="#5aa04a"/>
+            </g>
+            <g fill="url(#pgG)">
+              <rect x="2" y="2" width="16" height="16" rx="3.5"/><rect x="20" y="2" width="16" height="16" rx="3.5"/><rect x="38" y="2" width="16" height="16" rx="3.5"/><rect x="56" y="2" width="14" height="16" rx="3.5"/>
+              <rect x="2" y="20" width="16" height="16" rx="3.5"/><rect x="20" y="20" width="16" height="16" rx="3.5"/><rect x="38" y="20" width="16" height="16" rx="3.5"/><rect x="56" y="20" width="14" height="16" rx="3.5"/>
+              <rect x="2" y="38" width="16" height="16" rx="3.5"/><rect x="20" y="38" width="16" height="16" rx="3.5"/><rect x="2" y="56" width="16" height="14" rx="3.5"/>
+            </g>
+            <g fill="#fbeee0" font-family="Arial, sans-serif" font-weight="700" font-size="10" text-anchor="middle">
+              <rect x="38" y="38" width="16" height="16" fill="#f7e2cc"/><text x="46" y="49.5" fill="#8a6440">3</text>
+              <rect x="56" y="38" width="14" height="16" fill="#f7e2cc"/><text x="63" y="49.5" fill="#8a6440">2</text>
+              <rect x="20" y="56" width="16" height="14" fill="#f7e2cc"/><text x="28" y="66.5" fill="#8a6440">4</text>
+              <rect x="38" y="56" width="16" height="14" fill="#f7e2cc"/><text x="46" y="66.5" fill="#8a6440">3</text>
+              <rect x="56" y="56" width="14" height="14" fill="#f7e2cc"/><text x="63" y="66.5" fill="#8a6440">3</text>
+            </g>
+          </g>
+          <g transform="rotate(40 74 70)">
+            <rect x="70" y="40" width="9" height="40" rx="3" fill="#3a4a6a"/><rect x="70" y="40" width="3" height="40" rx="1.5" fill="#fff" opacity=".3"/>
+            <path d="M70 80 L79 80 L74.5 92 Z" fill="#d9c6ae"/><path d="M73 88 L76 88 L74.5 92 Z" fill="#2a2a2a"/>
+          </g>
+          <g fill="#fff"><path d="M86 12l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z"/></g>
+        </svg>
+      </span>
+      <span class="se-text"><b>Pixel-Kleben</b><span>Bunte Steinchen nach Nummern kleben – auch aus deinen eigenen Fotos.</span><i>▶ Spielen</i><small class="se-stand" data-stand="pixel"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=6"></script>
+<script src="schale.js?v=7"></script>
 <script>
 (function () {
   'use strict';
@@ -100,7 +139,14 @@
   function lies(schluessel) { try { return JSON.parse(localStorage.getItem(schluessel) || 'null'); } catch (e) { return null; } }
   var st = document.querySelectorAll('[data-stand]');
   for (i = 0; i < st.length; i++) {
-    var art = st[i].getAttribute('data-stand'), d = lies(art === 'ameisen' ? 'spiele-ecke-ameisen' : 'spiele-ecke-muenzen'), lv = 0;
+    var art = st[i].getAttribute('data-stand'), d, lv = 0;
+    if (art === 'pixel') {   // Pixel-Kleben: das zuletzt geklebte Bild mit Prozent
+      d = lies('spiele-ecke-pixel'); var zl = null;
+      if (d && d.liste) d.liste.forEach(function (m) { if (!m.fertig && m.n && (!zl || (m.zuletzt || 0) > (zl.zuletzt || 0))) zl = m; });
+      if (zl) st[i].textContent = 'Zuletzt: „' + zl.name + '“ – ' + Math.min(99, Math.floor(zl.cnt * 100 / zl.n)) + ' %';
+      continue;
+    }
+    d = lies(art === 'ameisen' ? 'spiele-ecke-ameisen' : 'spiele-ecke-muenzen');
     if (d) lv = +(art === 'muenzen' ? ((d.g && d.g.lv) || d.max || 0) : (d.level || 0)) || 0;
     if (lv > 1) st[i].textContent = 'Zuletzt bei Level ' + lv;
   }

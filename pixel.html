@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#4a3524">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Pixel-Kleben – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="schale.css?v=7">
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Pixel-Kleben nutzt die ganze Breite (auf dem Tablet quer und am PC hat das Bild so mehr Platz) -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">🎨 Pixel-Kleben</div>
+  </div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🎨</b>Die Steinchen werden sortiert …</div></div>
+</div>
+<script src="schale.js?v=7"></script>
+<script src="pixel-gemaelde.js?v=7"></script>
+<script src="pixel-spiel.js?v=7"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  function fehler() { laden.innerHTML = '<b>😕</b>Das Spiel konnte nicht starten.<br>Bitte die Seite neu öffnen.'; }
+  try {
+    if (!window.PixelKleben) return fehler();
+    laden.parentNode.removeChild(laden);
+    spiel = window.PixelKleben.start(platz, {
+      heim: function () { location.href = './'; },
+      /* nach einem fertigen Bild kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+    });
+  } catch (e) { return fehler(); }
+  /* Zurück-Taste am Handy: erst Fenster schließen bzw. zurück zur Bilder-Übersicht – erst danach die Seite verlassen */
+  try {
+    history.pushState({ pixel: 1 }, '');
+    window.addEventListener('popstate', function () {
+      var genommen = false;
+      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+      if (genommen) history.pushState({ pixel: 1 }, ''); else history.back();
+    });
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
