@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '2 (09.12.2026)';
+  var FASSUNG = '3 (09.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -46,6 +46,80 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) pruefe(); });
     setInterval(pruefe, 30 * 60 * 1000);
   }
+
+  /* ---------- iPhone/iPad im Browser: leuchtender Hinweis „aufs Home-Bildschirm legen“ ----------
+     Safari löscht die Daten einer Seite, die eine Woche lang nicht benutzt wurde – dann wäre der Spielstand weg.
+     Als Symbol auf dem Home-Bildschirm passiert das nicht. Darum leuchtet der Hinweis, solange im Browser gespielt wird,
+     mit einer Anleitung, die auch ohne Handy-Erfahrung klappt (Wunsch: „für Dummies, meine Mutter ist 70“). */
+  var ua = navigator.userAgent || '';
+  var IPAD = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var APFEL = IPAD || /iPhone|iPod/.test(ua) || /[?&]apfeltest\b/.test(location.search);   /* ?apfeltest = Hinweis zum Ausprobieren auf jedem Gerät */
+  var ALS_APP = navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  var FREMD = /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);   /* anderer Browser als Safari auf dem iPhone */
+
+  /* Speicher möglichst festhalten (Safari und installierte Apps fragen dabei nicht nach) */
+  try { if ((APFEL || ALS_APP) && !/Firefox/.test(ua) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+
+  var ICON = {
+    punkte: '<svg class="se-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#eef1f6" stroke="#8e99ad" stroke-width="1.2"/><circle cx="7" cy="12" r="1.9" fill="#1c1c1e"/><circle cx="12" cy="12" r="1.9" fill="#1c1c1e"/><circle cx="17" cy="12" r="1.9" fill="#1c1c1e"/></svg>',
+    teilen: '<svg class="se-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.6M7.6 7.4 12 3l4.4 4.4" fill="none" stroke="#0a7cff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.3 10H6.6A1.6 1.6 0 0 0 5 11.6v7.8A1.6 1.6 0 0 0 6.6 21h10.8a1.6 1.6 0 0 0 1.6-1.6v-7.8A1.6 1.6 0 0 0 17.4 10h-1.7" fill="none" stroke="#0a7cff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    plus: '<svg class="se-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" fill="#fff" stroke="#1c1c1e" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="#1c1c1e" stroke-width="2.2" stroke-linecap="round"/></svg>'
+  };
+  function schritt(nr, text, klein, klasse) {
+    return '<li' + (klasse ? ' class="' + klasse + '"' : '') + '><b>' + nr + '</b><span>' + text + (klein ? '<small>' + klein + '</small>' : '') + '</span></li>';
+  }
+  function anleitung() {
+    var wo = IPAD ? 'oben rechts' : 'ganz unten rechts', s = '';
+    if (FREMD) {
+      s += schritt('1', 'Tippe oben bei der Adresse auf dieses Zeichen: ' + ICON.teilen, 'Findest du es nicht? Öffne den Link am besten in <b>Safari</b> (das blaue Kompass-Symbol 🧭).');
+      s += schritt('2', 'Schiebe die Liste nach oben und tippe auf <u>„Zum Home-Bildschirm“</u> ' + ICON.plus);
+      s += schritt('3', 'Tippe auf <u>„Hinzufügen“</u>.');
+    } else {
+      s += schritt('1', 'Tippe ' + wo + ' auf die <u>drei Punkte</u> ' + ICON.punkte,
+        'Keine drei Punkte zu sehen? Dann tippe ' + (IPAD ? 'oben' : 'unten') + ' auf dieses Zeichen: ' + ICON.teilen + ' und mach mit Schritt 3 weiter.');
+      s += schritt('2', 'Tippe auf <u>„Teilen“</u> ' + ICON.teilen);
+      s += schritt('3', 'Schiebe die Liste mit dem Finger nach oben und tippe auf <u>„Zum Home-Bildschirm“</u> ' + ICON.plus,
+        'Steht es nicht da? Ganz unten auf „Mehr“ tippen.');
+      s += schritt('4', 'Tippe oben rechts auf <u>„Hinzufügen“</u>.');
+    }
+    s += schritt('✓', 'Fertig! Ab jetzt öffnest du die Spiele immer über das <u>neue Bild mit den zwei Hunden</u> 🐶 auf deinem Handy.', '', 'se-fertig');
+    return '<div class="se-apfel-kopf">⚠️ Wichtig: Leg die Spiele auf deinen Home-Bildschirm!</div>' +
+      '<p class="se-apfel-warum">Sonst kann <b>dein Spielstand verloren gehen</b>. Es dauert nur eine Minute – so geht\'s:</p>' +
+      '<ol class="se-schritte">' + s + '</ol>';
+  }
+  function apfelHinweis() {
+    if (!APFEL || ALS_APP || !document.body) return;
+    var inhalt = document.querySelector('.se-inhalt'), rahmen = document.querySelector('.se-rahmen');
+    var leiste = document.createElement('button');
+    leiste.type = 'button'; leiste.className = 'se-apfel-leiste';
+    leiste.innerHTML = '⚠️ Spielstand sichern – <u>hier tippen</u>';
+    if (inhalt) {
+      /* Startseite: große leuchtende Anleitung gleich unter der Begrüßung; „Verstanden“ macht sie zur leuchtenden Leiste */
+      var box = document.createElement('section');
+      box.className = 'se-apfel'; box.setAttribute('aria-label', 'Wichtiger Hinweis');
+      box.innerHTML = anleitung() + '<button type="button" class="se-knopf se-apfel-zu">👍 Verstanden – erst mal spielen</button>';
+      var gruss = inhalt.querySelector('.se-gruss');
+      inhalt.insertBefore(box, gruss ? gruss.nextSibling : inhalt.firstChild);
+      inhalt.insertBefore(leiste, box);
+      var zu = false; try { zu = sessionStorage.getItem('spiele-ecke-apfel') === 'zu'; } catch (e) {}
+      var setze = function (z) { box.hidden = z; leiste.hidden = !z; try { sessionStorage.setItem('spiele-ecke-apfel', z ? 'zu' : 'auf'); } catch (e) {} };
+      setze(zu);
+      box.querySelector('.se-apfel-zu').addEventListener('click', function () { setze(true); });
+      leiste.addEventListener('click', function () { setze(false); box.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    } else if (rahmen) {
+      /* Spiel-Seite: schmale leuchtende Leiste über dem Spielfeld; ein Tipp zeigt die Anleitung darüber */
+      var spiel = rahmen.querySelector('.se-spiel');
+      rahmen.insertBefore(leiste, spiel || null);
+      leiste.addEventListener('click', function () {
+        var blatt = document.createElement('div');
+        blatt.className = 'se-apfel-blatt';
+        blatt.innerHTML = '<section class="se-apfel">' + anleitung() + '<button type="button" class="se-knopf se-gruen se-apfel-zu">✕ Zurück zum Spiel</button></section>';
+        blatt.querySelector('.se-apfel-zu').addEventListener('click', function () { blatt.parentNode.removeChild(blatt); });
+        document.body.appendChild(blatt);
+      });
+    }
+  }
+  apfelHinweis();
 
   window.SpieleEcke = { fassung: FASSUNG, pruefeUpdate: pruefe };
 })();

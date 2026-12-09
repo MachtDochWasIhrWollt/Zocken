@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=2">
+<link rel="stylesheet" href="schale.css?v=3">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -23,6 +23,16 @@
     <p id="se-hallo">Schön, dass du da bist! Was möchtest du spielen?</p>
     <p class="se-offline" title="Einmal geöffnet, liegen die Spiele auf deinem Gerät – dann geht's auch im Flugmodus oder im Funkloch.">✈️ Klappt auch ohne Internet</p>
   </header>
+
+  <!-- Android & Co.: Tipp „aufs Handy legen“ (iPhone/iPad bekommen den leuchtenden Hinweis aus schale.js) -->
+  <section class="se-tipp" id="se-installieren" hidden>
+    <b>📲 Tipp: Leg die Spiele aufs Handy!</b>
+    <span id="se-inst-text">Dann findest du sie immer mit einem Tipp – wie eine richtige App, und auch ohne Internet.</span>
+    <div class="se-knopfreihe">
+      <button type="button" class="se-knopf se-gruen" id="se-inst-ja" hidden>📲 Jetzt aufs Handy legen</button>
+      <button type="button" class="se-knopf" id="se-inst-nein">✕ Später</button>
+    </div>
+  </section>
 
   <div class="se-kacheln">
     <button type="button" class="se-kachel" data-ziel="muenzen.html" aria-label="Münz-Türmchen spielen">
@@ -75,19 +85,10 @@
     </button>
   </div>
 
-  <section class="se-tipp" id="se-installieren" hidden>
-    <b>📲 Tipp: Als Symbol auf den Startbildschirm</b>
-    <span id="se-inst-text">Dann findest du die Spiele immer mit einem Tipp – wie eine richtige App, und auch ohne Internet.</span>
-    <div class="se-knopfreihe">
-      <button type="button" class="se-knopf se-gruen" id="se-inst-ja" hidden>📲 Jetzt hinzufügen</button>
-      <button type="button" class="se-knopf" id="se-inst-nein">✕ Später</button>
-    </div>
-  </section>
-
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=2"></script>
+<script src="schale.js?v=3"></script>
 <script>
 (function () {
   'use strict';
@@ -113,13 +114,13 @@
   var box = document.getElementById('se-installieren'), ja = document.getElementById('se-inst-ja'), txt = document.getElementById('se-inst-text'), aufschub = null;
   var alsApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
   var spaeter = false; try { spaeter = localStorage.getItem('spiele-ecke-installhinweis') === 'spaeter'; } catch (e) {}
-  var ua = navigator.userAgent || '', apple = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  function zeige() { if (!alsApp && !spaeter) box.hidden = false; }
+  var ua = navigator.userAgent || '', apple = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || /[?&]apfeltest\b/.test(location.search);
+  function zeige() { if (!alsApp && !spaeter && !apple) box.hidden = false; }
   window.addEventListener('beforeinstallprompt', function (e) {
-    e.preventDefault(); aufschub = e; ja.hidden = false; txt.textContent = 'Dann findest du die Spiele immer mit einem Tipp – wie eine richtige App.'; zeige();
+    e.preventDefault(); aufschub = e; ja.hidden = false; txt.textContent = 'Dann findest du sie immer mit einem Tipp – wie eine richtige App, und auch ohne Internet.'; zeige();
   });
-  if (apple) { txt.innerHTML = 'Tippe unten (beim iPad oben) auf <b style="display:inline;font-size:inherit">Teilen</b> – das Kästchen mit dem Pfeil nach oben – und dann auf <b style="display:inline;font-size:inherit">„Zum Home-Bildschirm“</b>.'; zeige(); }
-  else setTimeout(function () { if (!aufschub && /Android/.test(ua)) { txt.innerHTML = 'Tippe im Browser oben rechts auf die drei Punkte <b style="display:inline;font-size:inherit">⋮</b> und dann auf <b style="display:inline;font-size:inherit">„Zum Startbildschirm hinzufügen“</b>.'; zeige(); } }, 2500);
+  /* iPhone/iPad: der leuchtende Hinweis mit Schritt-für-Schritt-Anleitung kommt aus schale.js */
+  if (!apple) setTimeout(function () { if (!aufschub && /Android/.test(ua)) { txt.innerHTML = 'Tippe im Browser oben rechts auf die drei Punkte <b style="display:inline;font-size:inherit">⋮</b> und dann auf <b style="display:inline;font-size:inherit">„Zum Startbildschirm hinzufügen“</b>.'; zeige(); } }, 2500);
   ja.addEventListener('click', function () {
     if (!aufschub) return;
     aufschub.prompt();

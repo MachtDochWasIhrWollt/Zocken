@@ -51,8 +51,8 @@ body.se-start {
 .se-logo { display: block; width: 84px; height: 84px; margin: 0 auto 10px; border-radius: 22%; box-shadow: 0 4px 14px rgba(60, 30, 10, .35); }
 .se-gruss h1 { margin: 0; font-size: 34px; line-height: 1.15; color: #6b3a1c; letter-spacing: .5px; }
 .se-gruss p { margin: 6px 0 0; font-size: 19px; color: #7a5232; font-weight: 600; }
-.se-gruss p.se-offline { display: inline-block; margin-top: 10px; padding: 5px 14px; font-size: 16px; color: #2f6b2a;
-  background: #eaf6e0; border: 2px solid #9fd08a; border-radius: 999px; }
+.se-gruss p.se-offline { display: inline-block; margin-top: 12px; padding: 7px 18px; font-size: 18px; font-weight: 900; color: #23601f;
+  background: #e3f4d6; border: 3px solid #6fbf55; border-radius: 999px; }
 .se-kacheln { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .se-kachel {
   display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; text-align: left;
@@ -71,9 +71,10 @@ body.se-start {
 .se-bald .se-text i { background: #c9b79c; box-shadow: none; }
 
 .se-tipp {
-  margin: 20px 0 0; padding: 14px 16px; border-radius: 18px; border: 2px dashed #c79a1e; background: #fff6d6; font-size: 17px; line-height: 1.4; font-weight: 600; color: #5a3420;
+  margin: 0 0 20px; padding: 14px 16px; border-radius: 18px; border: 3px solid #e0a419; background: #fff3c4; font-size: 18px; line-height: 1.4; font-weight: 800; color: #4a2c17;
+  box-shadow: 0 4px 0 #c78a10;
 }
-.se-tipp b { display: block; font-size: 19px; margin-bottom: 4px; }
+.se-tipp b { display: block; font-size: 21px; font-weight: 900; margin-bottom: 4px; }
 .se-tipp .se-knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .se-knopf {
   min-height: 48px; padding: 8px 16px; border: 2px solid #7a4a2a; border-radius: 14px; background: linear-gradient(#fffdf7, #f1dcb8);
@@ -82,7 +83,49 @@ body.se-start {
 .se-knopf.se-gruen { background: linear-gradient(#6cc46f, #3f9a4b); color: #fff; border-color: #2a6e34; box-shadow: 0 3px 0 #2a6e34; }
 .se-knopf:active { transform: translateY(2px); box-shadow: 0 1px 0 #7a4a2a; }
 .se-fuss { margin: 26px 0 0; text-align: center; font-size: 14px; line-height: 1.5; color: #8a6a4a; font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .se-update, .se-laden b { animation: none; } }
+/* ---------- iPhone/iPad im Browser: leuchtender Hinweis „aufs Home-Bildschirm legen“ (schale.js) ---------- */
+@keyframes seLeuchten {
+  0%, 100% { box-shadow: 0 0 0 3px #e08a00, 0 0 8px 2px rgba(255, 170, 0, .5); }
+  50% { box-shadow: 0 0 0 3px #e08a00, 0 0 26px 10px rgba(255, 170, 0, .95); }
+}
+.se-apfel {
+  margin: 0 0 24px; padding: 16px; border-radius: 22px; background: #fff8e1; color: #4a2c17; border: 3px solid #f0a000;
+  text-align: left; animation: seLeuchten 1.6s ease-in-out infinite;
+}
+.se-apfel-kopf { font-size: 23px; font-weight: 900; line-height: 1.25; color: #a44a00; }
+.se-apfel-warum { margin: 8px 0 12px; font-size: 18px; font-weight: 700; line-height: 1.4; }
+.se-apfel-warum b { color: #b3261e; }
+.se-schritte { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.se-schritte li {
+  display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; background: #fff; border-radius: 16px; border: 2px solid #f3d38a;
+  font-size: 19px; font-weight: 800; line-height: 1.4;
+}
+.se-schritte li > b {
+  flex: 0 0 38px; height: 38px; border-radius: 50%; background: #f59e0b; color: #fff; font-size: 21px; font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+}
+.se-schritte li.se-fertig { border-color: #9fd08a; background: #f1faea; }
+.se-schritte li.se-fertig > b { background: #3f9a4b; }
+.se-schritte small { display: block; margin-top: 4px; font-size: 15px; font-weight: 700; line-height: 1.4; color: #7a5232; }
+.se-ico { display: inline-block; width: 1.6em; height: 1.6em; vertical-align: -.45em; margin: 0 2px; }
+.se-apfel .se-knopf { display: block; width: 100%; margin-top: 14px; min-height: 54px; font-size: 19px; }
+.se-apfel-leiste {
+  display: block; width: 100%; min-height: 56px; margin: 0 0 20px; padding: 8px 14px; border: 3px solid #e08a00; border-radius: 16px;
+  background: linear-gradient(#ffd85a, #f6a609); color: #4a2400; font-size: 19px; font-weight: 900; animation: seLeuchten 1.6s ease-in-out infinite;
+}
+.se-apfel-leiste[hidden], .se-apfel[hidden] { display: none; }
+/* in den Spielen: schmale leuchtende Leiste über dem Spielfeld */
+.se-rahmen > .se-apfel-leiste { flex: 0 0 auto; width: auto; min-height: 40px; margin: 7px 10px; padding: 4px 12px; font-size: 16px; border-radius: 12px; position: relative; z-index: 4; }
+.se-apfel-blatt {
+  position: fixed; inset: 0; z-index: 10000; overflow-y: auto; -webkit-overflow-scrolling: touch; background: rgba(30, 18, 8, .75);
+  padding: calc(14px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+}
+.se-apfel-blatt .se-apfel { max-width: 640px; margin: 0 auto; animation: none; box-shadow: 0 0 0 3px #e08a00, 0 10px 40px rgba(0, 0, 0, .5); }
+
+@media (prefers-reduced-motion: reduce) {
+  .se-update, .se-laden b { animation: none; }
+  .se-apfel, .se-apfel-leiste { animation: none; box-shadow: 0 0 0 4px #e08a00, 0 0 18px 6px rgba(255, 170, 0, .8); }
+}
 
 /* Tablet: alles eine Nummer größer, eine Spalte; erst sehr breit (Tablet quer) zwei Spalten */
 @media (min-width: 600px) {
@@ -97,5 +140,11 @@ body.se-start {
   .se-text i { font-size: 21px; padding: 8px 20px; }
   .se-stand { font-size: 17px; }
   .se-tipp, .se-fuss { font-size: 19px; }
+  .se-gruss p.se-offline { font-size: 21px; }
+  .se-apfel { padding: 22px; }
+  .se-apfel-kopf { font-size: 29px; }
+  .se-apfel-warum { font-size: 21px; }
+  .se-schritte li { font-size: 22px; }
+  .se-schritte small { font-size: 17px; }
 }
 @media (min-width: 1000px) { .se-inhalt { max-width: 1100px; } .se-kacheln { grid-template-columns: 1fr 1fr; } }
