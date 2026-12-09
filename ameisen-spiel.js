@@ -3134,6 +3134,15 @@
     '@media (orientation:landscape) and (max-height:500px) and (pointer:coarse){.ag-dreh{display:flex}}' +
     '@keyframes agBan{0%{opacity:0;transform:translate(-50%,-50%) scale(.55) rotate(-5deg)}14%{opacity:1;transform:translate(-50%,-50%) scale(1.07) rotate(1.5deg)}24%{transform:translate(-50%,-50%) scale(1) rotate(0)}76%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-95%) scale(.9)}}' +
     '.ag-field{flex:0 0 auto;height:var(--fh,56px);position:relative}' +
+    /* 09.12.: Knopf „🔍 Lupe“ rechts neben dem Ameisenhügel (nur bei kleinen Klötzchen) */
+    '.ag-lupe{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:7;height:auto;min-height:40px;padding:4px 12px;font-size:15px;line-height:1.1;text-align:center}' +
+    /* 09.12. ✂️ Zange als Würfel, Stacheldraht über Platz 5 */
+    '.ag-zsvg{position:relative;z-index:2;width:74%;height:74%;filter:drop-shadow(0 1.5px 0 rgba(255,255,255,.7))}' +
+    '.ag-draht{position:absolute;inset:0;border-radius:50%;background:rgba(70,74,80,.22);display:flex;align-items:center;justify-content:center;pointer-events:none}' +
+    '.ag-draht svg{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px)}' +
+    '.ag-draht b{position:relative;font-size:15px;line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}' +
+    '.ag-tipbsp .ag-tipslot{width:50px;height:50px;flex:none;margin:0 auto}' +
+    '.ag-lupe[hidden]{display:none}' +
     '.ag-hole{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}' +
     '.ag-slots{flex:0 0 auto;display:flex;justify-content:center;align-items:center;gap:6px;height:58px}' +
     '.ag-slot{flex:0 1 54px;min-width:0;aspect-ratio:1;position:relative}' +
@@ -3399,7 +3408,9 @@ var TH = {
      wenn schräg daneben dieselbe Farbe liegt, damit schräge Linien (Umrisse) zusammenhängend wirken statt wie Perlen */
   blockV: function (ctx, s, col, m, rc) {
     var N = m & 1, E = m & 2, D = m & 4, W = m & 8, L = lum(col.m), lt = L > 0.78, dk = L < 0.25;
-    var o = Math.max(1, Math.round(s * (lt ? 0.07 : 0.055))), e = Math.max(1, Math.round(s * 0.1)), R = s * 0.27, f = Math.max(1, Math.round(s * 0.035));
+    /* 09.12. (sein Wunsch „Pixel etwas erkennbarer, die zarte Linie nur leicht dicker oder dunkler – kein Licht-Schatten-Gedöns“):
+       Fuge f von 3,5 % auf 7 % der Klötzchen-Breite und gut doppelt so dunkel (siehe unten) */
+    var o = Math.max(1, Math.round(s * (lt ? 0.07 : 0.055))), e = Math.max(1, Math.round(s * 0.1)), R = s * 0.27, f = Math.max(1, Math.round(s * 0.07));
     var x0 = W ? 0 : o, y0 = N ? 0 : o, x1 = s - (E ? 0 : o), y1 = s - (D ? 0 : o);
     if (rc === undefined) rc = ((!N && !W) ? 1 : 0) | ((!N && !E) ? 2 : 0) | ((!D && !E) ? 4 : 0) | ((!D && !W) ? 8 : 0);
     function pfad(ax, ay, bx, by, rad) {
@@ -3420,8 +3431,8 @@ var TH = {
     if (!W) { ctx.fillStyle = mix(col.m, 255, dk ? 0.16 : 0.2); ctx.fillRect(x0, 0, e, s); }
     if (!D) { ctx.fillStyle = mix(col.m, 0, lt ? 0.16 : 0.2); ctx.fillRect(0, y1 - e, s, e); }
     if (!E) { ctx.fillStyle = mix(col.m, 0, lt ? 0.1 : 0.13); ctx.fillRect(x1 - e, 0, e, s); }
-    /* hauchfeine Fuge zum Nachbarn gleicher Farbe (nur oben und links, so wird jede Fuge einmal gemalt) */
-    ctx.fillStyle = mix(col.m, 0, lt ? 0.07 : 0.09);
+    /* feine Fuge zum Nachbarn gleicher Farbe (nur oben und links, so wird jede Fuge einmal gemalt) */
+    ctx.fillStyle = mix(col.m, 0, lt ? 0.16 : 0.2);
     if (N) ctx.fillRect(0, 0, s, f);
     if (W) ctx.fillRect(0, 0, f, s);
     /* kleiner Glanzpunkt in der Ecke oben links einer Fläche */
@@ -3724,6 +3735,13 @@ var cell = 12, dpr = 1, bx = 0, by = 0, hole = { x: 0, y: 0 }, slotPos = [], fie
 var blockSprV = [], qSprV = {}, cellStamp = null, cellTick = 0;
 var ants = [], parts = [], idle = [], idleT = 0, ufo = null, blockSpr = [], antSpr = [], crumbSpr = [], antShadow = null, qSpr = null, bgC = null, AS = 20;
 var tmp = new Int16Array(4096), raf = 0, last = 0, stuckT = 0, toastT = 0, dead = false;
+/* 09.12.: Kamera fürs Zoomen (cam.s = Bildpunkte je Klötzchen, cam.x/y = Verschiebung, alles in Geräte-Punkten).
+   S.s0 = Größe, bei der das ganze Bild passt; S.s = Größe, in der gerade scharf gemalt wird.
+   CARRY = so viele Klötzchen trägt eine Ameise auf einmal (bei großen Bildern mehr) */
+var cam = { s: 0, x: 0, y: 0 }, bx0 = 0, by0 = 0, gest = false, camDirty = false, camAni = null, CARRY = 1;
+/* 09.12.: neue Hindernisse – Honig (je Klötzchen), Schlüssel (Klötzchen → Schloss-Kiste), Tunnel (Rahmen-Feld → Partner + 1),
+   Pfeile (je Klötzchen: Richtung + 1) */
+var honig = null, honigL = [], keys = [], tunAt = null, tunnels = [], pfeil = null, pfeilAny = false, eisSpr = [], schlossSpr = null;
 
 var KEY = 'spiele-ecke-ameisen';
 var store = { level: 1, max: 1, fav: {}, pure: {}, tips: {}, speed: 0.47, vib: 1, ton: 0 };
@@ -3748,9 +3766,13 @@ function isHard(n) { return n % 9 === 4 || n % 9 === 8; }
 /* 08.12. (sein Wunsch): Neues kommt einzeln und mit Abstand (mal nach 6, mal nach 15 Level), nie zwei Neuheiten auf einmal
    und nie in einem schweren Level. Im Einführungs-Level gibt es NUR das Neue. Danach tauchen die bekannten Sonderteile
    zufällig auf – aber nicht in jedem Level (normal: gut jedes dritte ganz ohne, höchstens zwei; schwer: eins bis drei). */
-var INTRO = [[5, 'hid'], [11, 'lid'], [18, 'mask'], [27, 'link'], [37, 'crate'], [50, 'merge'], [65, 'spider'], [90, 'fence']];
+/* 09.12. (sein Wunsch „Wände und lustige Sachen, die das Puzzeln schwer machen“): acht neue Sachen, jede mit eigenem
+   Einführungs-Level (nie in einem schweren Level, immer ein normales 60er/56er-Bild) */
+var INTRO = [[5, 'hid'], [11, 'lid'], [18, 'mask'], [27, 'link'], [37, 'crate'], [50, 'merge'], [65, 'spider'], [90, 'fence'],
+  [97, 'wand'], [108, 'eis'], [117, 'honig'], [128, 'schloss'], [141, 'seil'], [153, 'draht'], [167, 'tunnel'], [181, 'pfeil']];
 function featuresFor(n, hard) {
-  var F = { hid: false, lid: false, link: false, mask: false, crate: false, merge: false, spider: false, fence: false, hard: hard, intro: '' }, r, i, j, t, cnt, known = [], x;
+  var F = { hid: false, lid: false, link: false, mask: false, crate: false, merge: false, spider: false, fence: false,
+    wand: false, eis: false, honig: false, schloss: false, seil: false, draht: false, tunnel: false, pfeil: false, hard: hard, intro: '' }, r, i, j, t, cnt, known = [], x;
   for (i = 0; i < INTRO.length; i++) {
     if (INTRO[i][0] === n) { F[INTRO[i][1]] = true; F.intro = INTRO[i][1]; return F; }
     if (INTRO[i][0] < n) known.push(INTRO[i][1]);
@@ -3759,6 +3781,8 @@ function featuresFor(n, hard) {
   r = lrng(n * 131 + 7); r(); r();
   if (hard) cnt = 1 + (r() < 0.6 ? 1 : 0) + (r() < 0.3 ? 1 : 0);
   else { x = r(); cnt = x < 0.35 ? 0 : (x < 0.8 ? 1 : 2); }
+  /* 09.12. (sein Wunsch „Sachen, die das Puzzeln schwer machen“): wenn alles eingeführt ist, kommt fast immer etwas vor */
+  if (n > 181) { x = r(); cnt = hard ? 2 + (x < 0.5 ? 1 : 0) : (x < 0.12 ? 0 : (x < 0.55 ? 1 : 2)); }
   cnt = Math.min(cnt, known.length);
   for (i = known.length - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = known[i]; known[i] = known[j]; known[j] = t; }
   for (i = 0; i < cnt; i++) F[known[i]] = true;
@@ -3814,7 +3838,8 @@ root.innerHTML =
     '<button type="button" class="ag-pill ag-more" data-a="mehr">' + ICO_MEHR + ' Mehr</button>' +
   '</div>' +
   '<div class="ag-boardwrap"><div class="ag-frame"><canvas class="ag-board"></canvas><div class="ag-hard">Schweres Level 💪</div><div class="ag-lvban" aria-hidden="true"><b></b><span></span></div></div></div>' +
-  '<div class="ag-field"><div class="ag-hole"></div><div class="ag-hint" hidden>👇 Tippe unten auf einen vorderen Würfel</div></div>' +
+  '<div class="ag-field"><div class="ag-hole"></div><div class="ag-hint" hidden>👇 Tippe unten auf einen vorderen Würfel</div>' +
+    '<button type="button" class="ag-pill ag-lupe" data-a="lupe" hidden></button></div>' +
   '<div class="ag-slots"></div>' +
   '<div class="ag-queues"><div class="ag-col"></div><div class="ag-col"></div><div class="ag-col"></div><div class="ag-col"></div></div>' +
   '<div class="ag-jokers">' + jokHtml('undo') + jokHtml('slot') + jokHtml('mix') + jokHtml('bomb') + jokHtml('ufo') + '</div>' +
@@ -3829,7 +3854,7 @@ function $(s) { return root.querySelector(s); }
 var boardC = $('.ag-board'), bctx = boardC.getContext('2d'), fxC = $('.ag-fx'), fx = fxC.getContext('2d');
 var frameEl = $('.ag-frame'), fieldEl = $('.ag-field'), holeEl = $('.ag-hole'), slotsEl = $('.ag-slots'), queuesEl = $('.ag-queues');
 var colEls = [].slice.call(root.querySelectorAll('.ag-col')), jokEl = $('.ag-jokers'), pickEl = $('.ag-pick'), toastEl = $('.ag-toast'), ovEl = $('.ag-ov');
-var lvlEl = $('.ag-lvl'), favEl = $('.ag-fav'), tempoEl = $('.ag-tempo'), hintEl = $('.ag-hint');
+var lvlEl = $('.ag-lvl'), favEl = $('.ag-fav'), tempoEl = $('.ag-tempo'), hintEl = $('.ag-hint'), lupeEl = $('.ag-lupe');
 
 /* ---- Ton + Vibration ---- */
 /* 08.12. nachts (sein Wunsch: „Krabbeln zu metallisch, Rest wie C64 – gern cooler, mit ein bissi mehr Trara“):
@@ -4141,7 +4166,13 @@ function wig(e) { if (!e) return; e.classList.remove('ag-wig'); void e.offsetWid
 function lrng(sd) { var s = (sd % 2147483646) + 1; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 /* 08.12. abends (sein Wunsch): am Anfang kleine Bilder mit großen Klötzchen (20 x 15), alle 10 Level etwas größer,
    ab Level 101 volle Größe 60 x 45. Schwere Level eine Stufe größer. */
-function gridSize(n, hard) { var w = 20 + 4 * Math.min(10, Math.floor((n - 1) / 10)); if (hard && w < 60) w += 4; return w; }
+/* 09.12. (sein Wunsch „tausende Level, Bilder bis 100 × 75“): ab Level 101 wechseln die Größen – jedes 5. Level ein großes
+   Bild (80 × 60), ab Level 160 jedes 10. ein Riesen-Bild (100 × 75), dazwischen 60 × 45. Zoomen geht mit zwei Fingern oder 🔍 Lupe. */
+function gridSize(n, hard) {
+  if (n <= 100) { var w = 20 + 4 * Math.min(10, Math.floor((n - 1) / 10)); if (hard && w < 60) w += 4; return w; }
+  if (n >= 160 && n % 10 === 0) return 100;
+  return n % 5 === 0 ? 80 : 60;
+}
 /* ---- Stufe 3: welches Bild in welchem Level (08.12., sein Wunsch „deutlich mehr Motive, nicht fünfmal den Leuchtturm“) ----
    Level 1–14: die vertrauten Motive (überarbeitet) in der gewohnten Reihenfolge.
    Danach im Wechsel: jedes dritte Level eine gemalte Szene, dazwischen Bilder aus den Emoji des Handys – in einer festen,
@@ -4221,6 +4252,7 @@ function malMotiv(m, r) {
 function buildGrid(n) {
   var r = lrng(n * 7919 + 17), i, x, y, k, t, used = [], order = [], K, map = [], keep = [], best, bd, d, a, b, si, minCnt;
   GW = gridSize(n, S.hard); GH = GW * 3 / 4; RW = GW + 2; RH = GH + 2;
+  CARRY = GW * GH >= 7000 ? 3 : (GW * GH >= 4000 ? 2 : 1);   /* 09.12.: bei großen Bildern trägt eine Ameise 2–3 Klötzchen */
   grid = new Uint8Array(GW * GH); mask = new Uint8Array(GW * GH); res = new Uint8Array(GW * GH); PG = new Uint8Array(GW * GH);
   crate = new Uint8Array(GW * GH); web = new Uint8Array(GW * GH); crates = []; spiders = [];
   reach = new Int16Array(GW * GH); dist = new Int16Array(RW * RH); par = new Int16Array(RW * RH); Q = new Int16Array(RW * RH);
@@ -4309,9 +4341,10 @@ function makeObstacles(n) {
 function makeFence() {
   var x, y, k, i, w, gaps = [], run, lists = [], a, b, hx, hy, rim, inner, tries, L, x0, y0, ok, cells, typ, w0, h0, open, sides, sd;
   fence = new Uint8Array(RW * RH); fenceSegs = []; curFence = fence;
-  if (!S.F.fence) return;
-  rim = S.F.intro === 'fence' || rnd() < 0.6;
-  inner = S.F.intro !== 'fence' && (!rim || rnd() < 0.55);
+  if (!S.F.fence && !S.F.wand && !S.F.seil) return;
+  var meta = [];   /* 09.12.: je Zaunstück: { stein } = Mauer im Bild, { seil, knoten } = Seil mit Knoten-Klötzchen */
+  rim = !!S.F.fence && (S.F.intro === 'fence' || rnd() < 0.6);
+  inner = !!S.F.fence && S.F.intro !== 'fence' && (!rim || rnd() < 0.55);
   function inGap(xx) { for (var q = 0; q < gaps.length; q++) if (xx >= gaps[q] && xx < gaps[q] + w) return true; return false; }
   function free(xx, yy) {   /* frei = im Bild, keine Kiste/kein Netz, und kein anderes Zaunstück direkt daneben (sonst könnte es eine Ecke ganz einsperren) */
     var q, ax, ay;
@@ -4360,6 +4393,62 @@ function makeFence() {
       k++;
     }
   }
+  /* 09.12. 🧱 Mauern im Bild: mehrere Stücke in Steinoptik – gerade, Winkel, Kamm oder Insel. Jede Seite ist ein eigenes
+     Stück und fällt um, sobald rundherum alles weggefressen ist (wie beim Zaun – so bleibt alles lösbar). */
+  function setze(sds, m) {
+    var q, p, ok2 = true, arr;
+    for (q = 0; q < sds.length && ok2; q++) for (p = 0; p < sds[q].length; p++) if (!free(sds[q][p][0], sds[q][p][1])) { ok2 = false; break; }
+    if (!ok2) return false;
+    for (q = 0; q < sds.length; q++) {
+      arr = [];
+      for (p = 0; p < sds[q].length; p++) { y = sds[q][p][1] * RW + sds[q][p][0]; arr.push(y); fence[y] = 1; mask[(sds[q][p][1] - 1) * GW + sds[q][p][0] - 1] = 0; }
+      lists.push(arr); meta[lists.length - 1] = m;
+    }
+    return true;
+  }
+  if (S.F.wand) {
+    var nw = S.F.intro === 'wand' ? 2 : 2 + (S.level > 300 ? 1 : 0) + (S.hard ? 1 : 0), form, L1, L2, sx, sy, zz;
+    for (k = 0, tries = 0; k < nw && tries < 80; tries++) {
+      form = S.F.intro === 'wand' ? (k ? 'L' : 'g') : ['g', 'g', 'L', 'L', 'k', 'u'][Math.floor(rnd() * 6)];
+      L1 = Math.max(4, Math.round(GW * (0.18 + rnd() * 0.16))); L2 = Math.max(3, Math.round(GH * (0.18 + rnd() * 0.16)));
+      x0 = 3 + Math.floor(rnd() * (GW - L1 - 4)); y0 = 3 + Math.floor(rnd() * (GH - L2 - 4));
+      sx = rnd() < 0.5; sy = rnd() < 0.5; sides = [];
+      if (form === 'g') {
+        a = []; if (rnd() < 0.5) for (x = 0; x < L1; x++) a.push([x0 + x, y0]); else for (y = 0; y < L2 + 2; y++) a.push([x0, y0 + y]);
+        sides.push(a);
+      } else if (form === 'L') {   /* Winkel: waagrechter Arm + senkrechter Arm an einer Ecke */
+        a = []; b = []; zz = sy ? y0 + L2 - 1 : y0;
+        for (x = 0; x < L1; x++) a.push([x0 + x, zz]);
+        for (y = 1; y < L2; y++) b.push([sx ? x0 + L1 - 1 : x0, sy ? zz - y : zz + y]);
+        sides.push(a, b);
+      } else if (form === 'k') {   /* Kamm: eine Linie mit drei kurzen Zähnen */
+        a = []; for (x = 0; x < L1 + 4; x++) a.push([x0 + x, y0]); sides.push(a);
+        for (i = 0; i < 3; i++) { b = []; for (y = 1; y <= 3; y++) b.push([x0 + 1 + Math.round(i * (L1 + 1) / 2), y0 + y]); sides.push(b); }
+      } else {   /* U: drei Seiten, eine offen */
+        open = Math.floor(rnd() * 4); sd = [[], [], [], []];
+        for (x = x0; x < x0 + L1; x++) { sd[0].push([x, y0]); sd[2].push([x, y0 + L2 - 1]); }
+        for (y = y0 + 1; y < y0 + L2 - 1; y++) { sd[3].push([x0, y]); sd[1].push([x0 + L1 - 1, y]); }
+        for (i = 0; i < 4; i++) if (i !== open) sides.push(sd[i]);
+      }
+      if (setze(sides, { stein: true })) k++;
+    }
+  }
+  /* 09.12. 🪢 Seil: gerades Stück über dem Bild; am einen Ende liegt das Knoten-Klötzchen (bunter Ring) – ist es gefressen,
+     fällt das Seil (egal, was sonst noch drumherum liegt). */
+  if (S.F.seil) {
+    var ns2 = S.F.intro === 'seil' ? 1 : 1 + (rnd() < 0.4 ? 1 : 0), kn2, quer, ende;
+    for (k = 0, tries = 0; k < ns2 && tries < 80; tries++) {
+      quer = rnd() < 0.5; a = [];
+      if (quer) { L = Math.round(GW * (0.3 + rnd() * 0.2)); x0 = 4 + Math.floor(rnd() * (GW - L - 7)); y0 = 4 + Math.floor(rnd() * (GH - 8)); for (x = 0; x < L; x++) a.push([x0 + x, y0]); }
+      else { L = Math.round(GH * (0.35 + rnd() * 0.2)); y0 = 4 + Math.floor(rnd() * (GH - L - 7)); x0 = 4 + Math.floor(rnd() * (GW - 8)); for (y = 0; y < L; y++) a.push([x0, y0 + y]); }
+      ende = rnd() < 0.5 ? -1 : L;   /* Knoten vor dem Anfang oder hinter dem Ende */
+      kn2 = quer ? [x0 + ende, y0] : [x0, y0 + ende];
+      i = (kn2[1] - 1) * GW + kn2[0] - 1;
+      if (kn2[0] < 2 || kn2[1] < 2 || kn2[0] > GW - 1 || kn2[1] > GH - 1 || !grid[i] || crate[i] || web[i]) continue;
+      if (!free(kn2[0], kn2[1])) continue;
+      if (setze([a], { seil: true, knoten: i })) k++;
+    }
+  }
   /* Zaunstücke nummerieren, dann die Nachbar-Klötzchen jedes Stücks merken (andere Zaunfelder zählen nicht mit) */
   for (k = 0; k < lists.length; k++) for (i = 0; i < lists[k].length; i++) fence[lists[k][i]] = k + 1;
   for (k = 0; k < lists.length; k++) {
@@ -4372,7 +4461,7 @@ function makeFence() {
         q = (ny - 1) * GW + nx - 1; if (!seen[q]) { seen[q] = 1; adj.push(q); }
       }
     }
-    fenceSegs.push({ cells: lists[k], adj: adj });
+    fenceSegs.push({ cells: lists[k], adj: adj, stein: !!(meta[k] && meta[k].stein), seil: !!(meta[k] && meta[k].seil), knoten: meta[k] && meta[k].seil ? meta[k].knoten : -1 });
   }
 }
 /* Zaunstücke umwerfen, um die herum alles weggefressen ist (g = Bild, fz = Zaun, mit dem gerechnet wird). gone: umgefallene Stücke */
@@ -4380,7 +4469,8 @@ function fenceFree(g, fz, gone) {
   var k, s, j, ok, any = false;
   for (k = 0; k < fenceSegs.length; k++) {
     s = fenceSegs[k]; if (!s.cells.length || !fz[s.cells[0]]) continue;
-    ok = true; for (j = 0; j < s.adj.length; j++) if (g[s.adj[j]]) { ok = false; break; }
+    if (s.knoten >= 0) ok = !g[s.knoten];   /* 09.12. Seil: fällt, sobald das Knoten-Klötzchen weg ist */
+    else { ok = true; for (j = 0; j < s.adj.length; j++) if (g[s.adj[j]]) { ok = false; break; } }
     if (!ok) continue;
     for (j = 0; j < s.cells.length; j++) fz[s.cells[j]] = 0;
     any = true; if (gone) gone.push(s);
@@ -4388,23 +4478,234 @@ function fenceFree(g, fz, gone) {
   return any;
 }
 function fenceFall(gone) {
-  var k, j, s, c, px, py, a;
+  var k, j, s, c, px, py, a, seil = false, stein = istMauer(), st2;
   for (k = 0; k < gone.length; k++) {
-    s = gone[k];
+    s = gone[k]; st2 = stein || s.stein; if (s.seil) seil = true; if (s.stein) stein = true;
     for (j = 0; j < s.cells.length; j += Math.max(1, Math.floor(s.cells.length / 8))) {
       c = s.cells[j]; px = bx + ((c % RW) + 0.5) * cell; py = by + (((c / RW) | 0) + 0.5) * cell; a = rnd() * TAU;
-      parts.push({ k: 'chip', x: px, y: py, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70 - 90, t: 0, life: 0.6 + rnd() * 0.3, s: Math.max(4, cell * 0.8), r: rnd() * 6, vr: (rnd() - 0.5) * 16, col: istMauer() ? ((j % 2) ? '#b3aca2' : '#7f786f') : ((j % 2) ? '#c9925a' : '#6b3f1f') });
+      parts.push({ k: 'chip', x: px, y: py, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70 - 90, t: 0, life: 0.6 + rnd() * 0.3, s: Math.max(4, cell * 0.8), r: rnd() * 6, vr: (rnd() - 0.5) * 16,
+        col: s.seil ? ((j % 2) ? '#e3c387' : '#a87a40') : (st2 ? ((j % 2) ? '#b3aca2' : '#7f786f') : ((j % 2) ? '#c9925a' : '#6b3f1f')) });
     }
   }
-  boardDirty = true; snd(istMauer() ? 'mauer' : 'zaun'); vib(20);
-  if (!S.fenceToast) { S.fenceToast = true; toast(istMauer() ? 'Ein Mauerstück ist eingestürzt – da kommen die Ameisen jetzt durch.' : 'Ein Zaunstück ist umgefallen – da kommen die Ameisen jetzt durch.', 2200); }
+  boardDirty = true; snd(stein && !seil ? 'mauer' : 'zaun'); vib(20);
+  /* 09.12.: das Seil meldet sich jedes Mal (man soll sehen, dass der Ring es war); Zaun/Mauer einmal je Level */
+  if (seil && !S.won) toast('🪢 Getroffen! Das Seil ist ab – da kommen die Ameisen jetzt durch.', 2200);
+  else if (!S.fenceToast) { S.fenceToast = true; toast(stein ? 'Ein Mauerstück ist eingestürzt – da kommen die Ameisen jetzt durch.' : 'Ein Zaunstück ist umgefallen – da kommen die Ameisen jetzt durch.', 2200); }
 }
 /* Nachtschicht 08.12. (sein Wort „die Mauern“): jedes zweite Zaun-Level hat statt Holzzaun eine Steinmauer – spielt sich
    genauso, sieht nur anders aus. Im Einführungs-Level bleibt es der Holzzaun (passt zur Erklärung „Zaun am Rand“). */
 function istMauer() { return !!(S.F && S.F.fence) && S.F.intro !== 'fence' && S.level % 2 === 0; }
+
+/* ===== 09.12.: Neue Hindernisse (sein Wunsch „Wände und lustige Sachen, die das Puzzeln schwer machen“) =====
+   🧱 wand    Mauerstücke im Bild (gerade, Winkel, Kamm, Insel) – entstehen in makeFence, fallen um wie der Zaun
+   🧊 eis     eingefrorene Klötzchen = Mini-Kisten (1 Feld, 2 Treffer) – laufen über die Kisten-Regeln
+   🍯 honig   wer das Klötzchen holt, klebt kurz fest (kostet nur Zeit, nie ein echtes Hindernis)
+   🔑 schloss Kiste mit Schloss – geht nur auf, wenn das Klötzchen mit dem Schlüssel gefressen ist
+   🪢 seil    Seil über dem Bild (wie ein Zaunstück) – fällt, sobald das Klötzchen mit dem bunten Ring am Ende weg ist
+   ✂️ draht   Platz 5 mit Stacheldraht gesperrt, unten liegt eine Zange (wie ein Würfel) – antippen = Platz frei
+   🕳️ tunnel  zwei Löcher im Bild, unter der Erde verbunden (flood/floodEat springen durch)
+   ➡️ pfeil   Klötzchen, das nur in Pfeilrichtung geholt werden kann (flood/floodEat)
+   Alles, was Wege ändert, rechnet der Probelauf (genSeq) genauso mit – so bleibt jedes Level ohne Joker lösbar. */
+function eisSize() { return GW >= 80 ? 3 : 2; }
+function keyAt(i) { for (var k = 0; k < keys.length; k++) if (keys[k].g === i) return true; return false; }
+function belegt(i) {   /* Feld schon besetzt (kein Klötzchen, Kiste, Netz, Zaun darüber, Schlüssel, Honig, Pfeil)? */
+  var x = i % GW, y = (i / GW) | 0;
+  return !grid[i] || !!crate[i] || !!web[i] || !!(fence && fence[(y + 1) * RW + x + 1]) || !!(honig && honig[i]) || !!(pfeil && pfeil[i]) || keyAt(i);
+}
+function makeNeues(n) {
+  var F = S.F, intro = F.intro, A = GW * GH, k, i, x, y, tries, d, cs, ok, dx, dy, a, b, t2, kg, box, fa, fb, ne;
+  honig = new Uint8Array(GW * GH); honigL = []; keys = []; tunAt = new Int16Array(RW * RH); tunnels = [];
+  pfeil = new Uint8Array(GW * GH); pfeilAny = false; S.draht = false;
+  if (!fence) fence = new Uint8Array(RW * RH);
+  function zufall() { return Math.floor(rnd() * GW * GH); }
+  function innen(q, m) { var qx = q % GW, qy = (q / GW) | 0; return qx >= m && qy >= m && qx < GW - m && qy < GH - m; }
+  /* 🧊 Eis: einzelne Klötzchen, nie zwei direkt nebeneinander (sonst bräuchte Eis Eis zum Auftauen) */
+  if (F.eis) {   /* Eisblock = 2×2 (ab 80 breit 3×3) Klötzchen, damit man ihn auch im großen Bild gut sieht */
+    var es = eisSize();
+    ne = intro === 'eis' ? 5 : Math.round(A / 700) + (S.hard ? 2 : 0);
+    for (k = 0, tries = 0; k < ne && tries < ne * 40; tries++) {
+      i = zufall(); if (!innen(i, 2)) continue;
+      x = i % GW; y = (i / GW) | 0; if (x + es > GW - 2 || y + es > GH - 2) continue; ok = true;
+      for (dy = -1; dy <= es && ok; dy++) for (dx = -1; dx <= es; dx++) {
+        d = (y + dy) * GW + x + dx;
+        if (crate[d] || ((dy >= 0 && dx >= 0 && dy < es && dx < es) && (belegt(d) || mask[d]))) { ok = false; break; }
+      }
+      if (!ok) continue;
+      crates.push({ id: ++S.uid, x: x, y: y, s: es, n: 2, sh: 0, kill: false, eis: true });
+      for (dy = 0; dy < es; dy++) for (dx = 0; dx < es; dx++) crate[(y + dy) * GW + x + dx] = crates.length;
+      k++;
+    }
+  }
+  /* 🔑 Kiste mit Schloss + Schlüssel (weit weg von der Kiste, auf einem ganz normalen Klötzchen) */
+  if (F.schloss) {
+    cs = crateSize();
+    for (k = 0, tries = 0; k < (A >= 4800 && n > 300 ? 2 : 1) && tries < 80; tries++) {
+      x = 3 + Math.floor(rnd() * (GW - cs - 6)); y = 3 + Math.floor(rnd() * (GH - cs - 6)); ok = true;
+      for (dy = -1; dy <= cs && ok; dy++) for (dx = -1; dx <= cs; dx++) { i = (y + dy) * GW + x + dx; if (crate[i] || web[i] || fence[(y + dy + 1) * RW + x + dx + 1]) { ok = false; break; } }
+      if (!ok) continue;
+      for (kg = -1, t2 = 0; t2 < 300 && kg < 0; t2++) {
+        i = zufall(); if (!innen(i, 2) || belegt(i) || mask[i]) continue;
+        dx = i % GW - (x + cs / 2); dy = ((i / GW) | 0) - (y + cs / 2); if (dx * dx + dy * dy < GW * GW / 10) continue;
+        kg = i;
+      }
+      if (kg < 0) continue;
+      box = { id: ++S.uid, x: x, y: y, s: cs, n: 1, sh: 0, kill: false, schloss: true };
+      crates.push(box); keys.push({ g: kg, box: box.id });
+      for (dy = 0; dy < cs; dy++) for (dx = 0; dx < cs; dx++) { crate[(y + dy) * GW + x + dx] = crates.length; mask[(y + dy) * GW + x + dx] = 0; }
+      k++;
+    }
+  }
+  rebuildLocks();
+  /* 🍯 Honig */
+  if (F.honig) {
+    ne = intro === 'honig' ? 6 : 5 + Math.floor(rnd() * 4) + (A >= 4800 ? 3 : 0);
+    for (k = 0, tries = 0; k < ne && tries < 600; tries++) { i = zufall(); if (!innen(i, 1) || belegt(i)) continue; honig[i] = 1; honigL.push(i); k++; }
+  }
+  /* 🕳️ Tunnel: zwei Löcher weit auseinander (die zwei Klötzchen dort fallen weg – das fertige Bild zeigt sie wieder) */
+  if (F.tunnel) {
+    for (k = 0, tries = 0; k < (A >= 4800 ? 2 : 1) && tries < 300; tries++) {
+      a = zufall(); b = zufall();
+      if (!innen(a, 3) || !innen(b, 3) || belegt(a) || belegt(b)) continue;
+      dx = a % GW - b % GW; dy = ((a / GW) | 0) - ((b / GW) | 0); if (dx * dx + dy * dy < GW * GW * 0.16) continue;
+      fa = (((a / GW) | 0) + 1) * RW + a % GW + 1; fb = (((b / GW) | 0) + 1) * RW + b % GW + 1;
+      if (tunAt[fa - 1] || tunAt[fa + 1] || tunAt[fb - 1] || tunAt[fb + 1]) continue;
+      grid[a] = 0; grid[b] = 0; mask[a] = 0; mask[b] = 0;
+      tunAt[fa] = fb + 1; tunAt[fb] = fa + 1; tunnels.push({ a: fa, b: fb, ga: a, gb: b }); k++;
+    }
+    recount();
+  }
+  /* ➡️ Pfeile: nie zwei nebeneinander; hinter dem Pfeil (wo die Ameise herkommt) keine Mauer und kein Loch */
+  if (F.pfeil) {
+    ne = intro === 'pfeil' ? 6 : Math.round(A / 420) + (S.hard ? 3 : 0);
+    for (k = 0, tries = 0; k < ne && tries < ne * 50; tries++) {
+      i = zufall(); if (!innen(i, 1) || belegt(i) || mask[i]) continue;
+      x = i % GW; y = (i / GW) | 0; ok = true;
+      for (dy = -1; dy <= 1 && ok; dy++) for (dx = -1; dx <= 1; dx++) if (pfeil[(y + dy) * GW + x + dx]) { ok = false; break; }
+      if (!ok) continue;
+      d = Math.floor(rnd() * 4);
+      if (fence[(y - DY[d] + 1) * RW + x - DX[d] + 1] || !grid[(y - DY[d]) * GW + x - DX[d]]) continue;
+      pfeil[i] = d + 1; pfeilAny = true; k++;
+    }
+  }
+  /* ✂️ Stacheldraht: Platz 5 gesperrt – die Zange legt genQueues unten zwischen die Würfel */
+  S.draht = !!F.draht;
+}
+/* Schlüssel: ist sein Klötzchen weg, springt das Schloss auf (im Spiel aus bfs() aufgerufen) */
+function schloesser() {
+  var k, j, c, any = false;
+  for (k = keys.length - 1; k >= 0; k--) {
+    if (grid[keys[k].g]) continue;
+    for (j = 0; j < crates.length; j++) {
+      c = crates[j];
+      if (c.id === keys[k].box && !c.kill) { c.kill = true; any = true; var p = crateCenter(c); sparkle(p.x, p.y, 16, c.s * cell); }
+    }
+  }
+  if (any) { snd('fest'); vib([20, 40, 20]); toast('🔑 Aufgeschlossen! Die Kiste ist offen.', 2000); }
+  return any;
+}
+/* ---- Zeichnen der neuen Sachen ---- */
+function drawPfeil(c, x, y, s, d) {   /* weißer Pfeil mit dunklem Rand auf dem Klötzchen (Board-Leinwand) */
+  var m = s / 2, L = s * 0.34, W = s * 0.17;
+  c.save(); c.translate(x + m, y + m); c.rotate([0, PI, PI / 2, -PI / 2][d]);
+  c.beginPath(); c.moveTo(L, 0); c.lineTo(-L * 0.05, -W * 1.75); c.lineTo(-L * 0.05, -W * 0.6); c.lineTo(-L, -W * 0.6); c.lineTo(-L, W * 0.6); c.lineTo(-L * 0.05, W * 0.6); c.lineTo(-L * 0.05, W * 1.75); c.closePath();
+  c.lineJoin = 'round'; c.lineWidth = Math.max(1, s * 0.12); c.strokeStyle = 'rgba(35,22,12,.85)'; c.stroke();
+  c.fillStyle = '#fffdf5'; c.fill(); c.restore();
+}
+function drawEis(ctx, s, n) {   /* durchsichtiger Eiswürfel – die Farbe darunter scheint durch; n = 1: mit Sprung */
+  var p = Math.max(0.5, s * 0.03), w = s - 2 * p, g = ctx.createLinearGradient(0, 0, s, s);
+  g.addColorStop(0, 'rgba(245,253,255,.82)'); g.addColorStop(0.5, 'rgba(195,232,252,.6)'); g.addColorStop(1, 'rgba(140,196,236,.78)');
+  rr(ctx, p, p, w, w, s * 0.16); ctx.fillStyle = g; ctx.fill();
+  /* kräftiger dunkelblauer Rand + feiner weißer Innenrand: so hebt sich das Eis auch vom hellblauen Himmel ab */
+  ctx.lineWidth = Math.max(1.5, s * 0.1); ctx.strokeStyle = '#1f5f9e'; ctx.stroke();
+  rr(ctx, p + s * 0.09, p + s * 0.09, w - s * 0.18, w - s * 0.18, s * 0.1); ctx.lineWidth = Math.max(1, s * 0.04); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.9)';
+  ctx.fillRect(p + w * 0.18, p + w * 0.15, w * 0.45, Math.max(1, w * 0.1)); ctx.fillRect(p + w * 0.15, p + w * 0.2, Math.max(1, w * 0.1), w * 0.32);
+  if (n < 2) {
+    ctx.strokeStyle = 'rgba(30,80,130,.95)'; ctx.lineWidth = Math.max(1, s * 0.06); ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.moveTo(p + w * 0.55, p + w * 0.08); ctx.lineTo(p + w * 0.44, p + w * 0.42); ctx.lineTo(p + w * 0.66, p + w * 0.6); ctx.lineTo(p + w * 0.52, p + w * 0.93);
+    ctx.moveTo(p + w * 0.44, p + w * 0.42); ctx.lineTo(p + w * 0.12, p + w * 0.56); ctx.stroke();
+  }
+}
+function drawSchlossKiste(ctx, s) {   /* Holzkiste mit zwei Ketten über Kreuz und goldenem Vorhängeschloss */
+  var i, t, x, y, g, cx = s / 2, cy = s * 0.56, bw = s * 0.36, bh = s * 0.29;
+  drawCrate(ctx, s, '');
+  ctx.save(); ctx.lineCap = 'round';
+  [[0.1, 0.1, 0.9, 0.9], [0.9, 0.1, 0.1, 0.9]].forEach(function (L) {
+    var an = Math.atan2(L[3] - L[1], L[2] - L[0]);
+    for (i = 0; i <= 9; i++) {
+      t = i / 9; x = (L[0] + (L[2] - L[0]) * t) * s; y = (L[1] + (L[3] - L[1]) * t) * s;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(an + (i % 2 ? PI / 2 : 0));
+      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.052, s * 0.03, 0, 0, TAU);
+      ctx.lineWidth = Math.max(1, s * 0.024); ctx.strokeStyle = '#43474d'; ctx.stroke();
+      ctx.lineWidth = Math.max(0.5, s * 0.01); ctx.strokeStyle = 'rgba(225,230,236,.85)'; ctx.stroke(); ctx.restore();
+    }
+  });
+  ctx.lineWidth = s * 0.065; ctx.strokeStyle = '#4b4f56'; ctx.beginPath(); ctx.arc(cx, cy - bh * 0.5, bw * 0.3, PI, 0); ctx.stroke();
+  ctx.lineWidth = s * 0.03; ctx.strokeStyle = '#c9ced6'; ctx.beginPath(); ctx.arc(cx, cy - bh * 0.5, bw * 0.3, PI * 1.1, PI * 1.5); ctx.stroke();
+  g = ctx.createLinearGradient(0, cy - bh / 2, 0, cy + bh / 2); g.addColorStop(0, '#ffe58a'); g.addColorStop(0.5, '#f2b632'); g.addColorStop(1, '#b97a10');
+  rr(ctx, cx - bw / 2, cy - bh / 2, bw, bh, s * 0.045); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = Math.max(1, s * 0.022); ctx.strokeStyle = '#6b4608'; ctx.stroke();
+  ctx.fillStyle = '#3a2608'; ctx.beginPath(); ctx.arc(cx, cy - bh * 0.1, s * 0.036, 0, TAU); ctx.fill(); ctx.fillRect(cx - s * 0.016, cy - bh * 0.1, s * 0.032, bh * 0.36);
+  ctx.restore();
+}
+function drawSchluessel(x, y, z, t) {   /* goldener Schlüssel (fx, CSS-Punkte), wippt leicht */
+  fx.save(); fx.translate(x, y); fx.rotate(-0.55 + Math.sin(t * 2.2) * 0.1);
+  fx.fillStyle = 'rgba(255,240,170,' + (0.28 + 0.18 * Math.sin(t * 3.1)).toFixed(3) + ')'; fx.beginPath(); fx.arc(0, 0, z * 0.62, 0, TAU); fx.fill();
+  fx.lineJoin = 'round'; fx.lineCap = 'round'; fx.strokeStyle = '#7a4d08'; fx.fillStyle = '#f5c542'; fx.lineWidth = Math.max(1.2, z * 0.07);
+  fx.beginPath(); fx.arc(-z * 0.27, 0, z * 0.2, 0, TAU); fx.fill(); fx.stroke();
+  fx.fillStyle = '#7a4d08'; fx.beginPath(); fx.arc(-z * 0.27, 0, z * 0.08, 0, TAU); fx.fill();
+  fx.fillStyle = '#f5c542'; fx.beginPath(); fx.rect(-z * 0.08, -z * 0.055, z * 0.5, z * 0.11); fx.rect(z * 0.24, z * 0.05, z * 0.07, z * 0.13); fx.rect(z * 0.34, z * 0.05, z * 0.07, z * 0.09); fx.fill(); fx.stroke();
+  fx.fillStyle = 'rgba(255,255,255,.75)'; fx.beginPath(); fx.arc(-z * 0.33, -z * 0.07, z * 0.045, 0, TAU); fx.fill();
+  fx.restore();
+}
+function drawHonig(x, y, r) {   /* goldener Honigtropfen mit Glanz */
+  var g;
+  fx.fillStyle = 'rgba(80,40,0,.25)'; fx.beginPath(); fx.ellipse(x + r * 0.15, y + r * 0.95, r * 0.8, r * 0.28, 0, 0, TAU); fx.fill();
+  g = fx.createRadialGradient(x - r * 0.3, y - r * 0.1, r * 0.1, x, y + r * 0.2, r * 1.2);
+  g.addColorStop(0, '#ffeaa0'); g.addColorStop(0.45, '#f6b21c'); g.addColorStop(1, '#a85a00');
+  fx.fillStyle = g; fx.beginPath(); fx.moveTo(x, y - r * 1.35);
+  fx.bezierCurveTo(x + r * 0.35, y - r * 0.7, x + r, y - r * 0.15, x + r, y + r * 0.3);
+  fx.arc(x, y + r * 0.3, r, 0, PI); fx.bezierCurveTo(x - r, y - r * 0.15, x - r * 0.35, y - r * 0.7, x, y - r * 1.35); fx.fill();
+  fx.strokeStyle = 'rgba(120,60,0,.7)'; fx.lineWidth = Math.max(0.8, r * 0.12); fx.stroke();
+  fx.fillStyle = 'rgba(255,255,255,.8)'; fx.beginPath(); fx.ellipse(x - r * 0.38, y + r * 0.05, r * 0.16, r * 0.3, 0.3, 0, TAU); fx.fill();
+}
+var TUNF = ['#9b59d0', '#1aa393'];   /* Ring-Farbe je Tunnel-Paar: so sieht man, welche zwei Löcher zusammengehören */
+function drawLoch(x, y, r, col) {
+  var g;
+  fx.fillStyle = '#8a6440'; fx.beginPath(); fx.ellipse(x, y, r * 1.18, r * 1.0, 0, 0, TAU); fx.fill();
+  g = fx.createRadialGradient(x, y - r * 0.25, r * 0.05, x, y, r * 0.95);
+  g.addColorStop(0, '#050302'); g.addColorStop(0.7, '#24150b'); g.addColorStop(1, '#5a3c20');
+  fx.fillStyle = g; fx.beginPath(); fx.ellipse(x, y + r * 0.05, r * 0.9, r * 0.74, 0, 0, TAU); fx.fill();
+  fx.strokeStyle = col; fx.lineWidth = Math.max(1.5, r * 0.22); fx.beginPath(); fx.ellipse(x, y, r * 1.3, r * 1.12, 0, 0, TAU); fx.stroke();
+}
+function drawNeues(t) {
+  var k, i, s, c, x, y, z, sg;
+  fx.setTransform(dpr, 0, 0, dpr, 0, 0); fx.globalAlpha = 1;
+  for (k = 0; k < tunnels.length; k++) {
+    s = tunnels[k]; z = Math.max(6, cell * 0.7);
+    drawLoch(bx + (s.a % RW + 0.5) * cell, by + (((s.a / RW) | 0) + 0.5) * cell, z, TUNF[k % 2]);
+    drawLoch(bx + (s.b % RW + 0.5) * cell, by + (((s.b / RW) | 0) + 0.5) * cell, z, TUNF[k % 2]);
+  }
+  for (k = 0; k < honigL.length; k++) {
+    i = honigL[k]; if (!honig[i] || !grid[i]) continue;
+    drawHonig(bx + (i % GW + 1.5) * cell, by + (((i / GW) | 0) + 1.5) * cell, Math.max(4, cell * 0.4));
+  }
+  for (k = 0; k < keys.length; k++) {
+    i = keys[k].g; if (!grid[i]) continue;
+    drawSchluessel(bx + (i % GW + 1.5) * cell, by + (((i / GW) | 0) + 1.5) * cell, Math.max(17, cell * 1.9), t + k);
+  }
+  /* Seil-Knoten: bunter Ring um das Klötzchen, das das Seil löst (in seiner Farbe) */
+  for (k = 0; k < fenceSegs.length; k++) {
+    sg = fenceSegs[k]; if (!sg.seil || sg.knoten < 0 || !fence[sg.cells[0]]) continue;
+    i = sg.knoten; c = grid[i]; if (!c) continue;
+    x = bx + (i % GW + 1.5) * cell; y = by + (((i / GW) | 0) + 1.5) * cell; z = Math.max(8, cell * 0.95) * (1 + 0.08 * Math.sin(t * 4));
+    fx.lineWidth = Math.max(3, cell * 0.34); fx.strokeStyle = '#fffaf0'; fx.beginPath(); fx.arc(x, y, z, 0, TAU); fx.stroke();
+    fx.lineWidth = Math.max(2, cell * 0.22); fx.strokeStyle = pal[c].m; fx.stroke();
+  }
+}
 function drawFence() {
   if (!fence) return;
-  for (var i = 0; i < fence.length; i++) if (fence[i]) drawFenceCell(i);
+  var v = sichtbar(S.s), x, y;   /* 09.12.: nur der sichtbare Teil */
+  for (y = v.y0; y <= v.y1; y++) for (x = v.x0; x <= v.x1; x++) if (fence[y * RW + x]) drawFenceCell(y * RW + x);
 }
 /* Nachtschicht 08.12. (sein Wunsch „die Mauern realistischer“): ein Zaunstück ist ein Holzbrett, das mit den Nachbarstücken
    zu einer durchgehenden Latte verbunden ist – Holzmaserung, Licht oben/links, Schatten unten/rechts, ein Nagel je Stück. */
@@ -4454,7 +4755,27 @@ function drawFenceCell(i) {
     }
     c.restore();
   }
-  var stein = istMauer(), seg = stein ? steine : brett;
+  var sgm = fenceSegs[fence[i] - 1];
+  /* 09.12. 🪢 Seil: gedrehtes Hanfseil mit Schatten; die Drall-Streifen liegen fest im Rahmen-Raster, so läuft das Seil ohne Bruch durch */
+  if (sgm && sgm.seil) {
+    var hz = L || R || !(U || D), th = Math.max(3, Math.round(s * 0.44)), m2 = (s - th) / 2, st = s * 0.36, kk, k1, X0, Y0, W2, H2;
+    X0 = hz ? (L ? x : x + m2) : x + m2; Y0 = hz ? y + m2 : (U ? y : y + m2);
+    W2 = hz ? (R ? x + s : x + s - m2) - X0 : th; H2 = hz ? th : (D ? y + s : y + s - m2) - Y0;
+    c.save(); c.beginPath(); c.rect(x, y, s, s); c.clip();
+    c.fillStyle = 'rgba(60,35,10,.3)'; c.fillRect(X0 + (hz ? 0 : s * 0.07), Y0 + (hz ? s * 0.08 : 0), W2, H2);
+    g = hz ? c.createLinearGradient(0, Y0, 0, Y0 + th) : c.createLinearGradient(X0, 0, X0 + th, 0);
+    g.addColorStop(0, '#f2d79e'); g.addColorStop(0.5, '#c99a55'); g.addColorStop(1, '#85592b');
+    c.fillStyle = g; c.fillRect(X0, Y0, W2, H2);
+    c.beginPath(); c.rect(X0, Y0, W2, H2); c.clip(); c.strokeStyle = 'rgba(95,58,22,.6)'; c.lineWidth = Math.max(1, s * 0.09);
+    k1 = Math.floor((hz ? x : y) / st) - 3;
+    for (kk = k1; kk < k1 + Math.ceil(s / st) + 6; kk++) {
+      c.beginPath();
+      if (hz) { c.moveTo(kk * st, Y0 + th); c.lineTo(kk * st + th * 0.8, Y0); } else { c.moveTo(X0, kk * st + th * 0.8); c.lineTo(X0 + th, kk * st); }
+      c.stroke();
+    }
+    c.restore(); return;
+  }
+  var stein = istMauer() || !!(sgm && sgm.stein), seg = stein ? steine : brett;
   if (stein) { t = Math.max(4, Math.round(s * 0.8)); m = (s - t) / 2; }
   c.save(); c.beginPath(); c.rect(x, y, s, s); c.clip();
   if (L || R) seg(L ? x : x + m, y + m, (R ? x + s : x + s - m) - (L ? x : x + m), t, true, !L, !R);
@@ -4486,10 +4807,12 @@ function sweep() {
     p = crateCenter(c); sz = c.s * cell;
     for (i = 0; i < 14; i++) {
       a = rnd() * TAU; v = 60 + rnd() * 140;
-      parts.push({ k: 'chip', x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, t: 0, life: 0.6 + rnd() * 0.3, s: Math.max(4, sz * (0.12 + rnd() * 0.14)), r: rnd() * 6, vr: (rnd() - 0.5) * 18, col: (i % 2) ? '#c9925a' : '#8a5230' });
+      parts.push({ k: 'chip', x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, t: 0, life: 0.6 + rnd() * 0.3, s: Math.max(c.eis ? 3 : 4, sz * (0.12 + rnd() * 0.14) * (c.eis ? 2.2 : 1)), r: rnd() * 6, vr: (rnd() - 0.5) * 18,
+        col: c.eis ? ((i % 2) ? '#e8f7ff' : '#8cc8ee') : ((i % 2) ? '#c9925a' : '#8a5230') });
+      if (c.eis && i > 7) break;   /* Eis: weniger, aber hellblaue Splitter */
     }
-    parts.push({ k: 'ring', x: p.x, y: p.y, t: 0, life: 0.4, s: sz * 1.2, col: '#fff1bf' });
-    crates.splice(k, 1); snd('kiste'); vib(25);
+    parts.push({ k: 'ring', x: p.x, y: p.y, t: 0, life: 0.4, s: Math.max(sz * 1.2, c.eis ? 22 : 0), col: c.eis ? '#e8f7ff' : '#fff1bf' });
+    crates.splice(k, 1); snd(c.eis ? 'knock' : 'kiste'); vib(25);
   }
   for (k = spiders.length - 1; k >= 0; k--) {
     sp = spiders[k]; if (!sp.kill) continue;
@@ -4501,6 +4824,10 @@ function sweep() {
 function knock(k, quiet) {
   var c = crates[k], p, sz;
   if (!c || c.n <= 0) return;
+  if (c.schloss) {   /* 09.12.: abgeschlossen – Klopfen hilft nicht */
+    c.sh = 0.25; snd('no'); if (!quiet) { vib([8, 40, 8]); toast('🔒 Abgeschlossen! Die Ameisen müssen erst das Klötzchen mit dem Schlüssel 🔑 holen.', 2600); }
+    return;
+  }
   c.n--; c.sh = 0.25; p = crateCenter(c); sz = c.s * cell;
   parts.push({ k: 'ham', x: p.x + sz * 0.55, y: p.y + sz * 0.3, t: 0, life: 0.34, s: Math.max(16, sz * 0.75) });
   snd('knock'); if (!quiet) vib(10);
@@ -4512,7 +4839,7 @@ function knockAround(g) {
     nx = x + DX[d]; ny = y + DY[d];
     if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
     id = crate[ny * GW + nx];
-    if (id) { knock(id - 1, true); return; }
+    if (id && crates[id - 1] && !crates[id - 1].schloss) { knock(id - 1, true); return; }
   }
 }
 /* Nachtschicht 08.12. (sein Wunsch „realistischer“): echte Holzkiste – Rahmen aus vier Brettern, innen Bretter mit Fugen
@@ -4665,8 +4992,10 @@ function drawObstacles() {
     drawSpider(cx, cy + Math.sin(sp.ph) * 1.5, spiderSize(sp), sp.ph);
   }
   for (k = 0; k < crates.length; k++) {
-    c = crates[k]; sz = c.s * cell;
-    if (crateSpr[c.n]) fx.drawImage(crateSpr[Math.min(9, c.n)], bx + (c.x + 1) * cell + (c.sh > 0 ? Math.sin(c.sh * 70) * 2 : 0), by + (c.y + 1) * cell, sz, sz);
+    c = crates[k]; sz = c.s * cell; cx = bx + (c.x + 1) * cell + (c.sh > 0 ? Math.sin(c.sh * 70) * 2 : 0); cy = by + (c.y + 1) * cell;
+    if (c.eis) { if (eisSpr[c.n > 1 ? 2 : 1]) fx.drawImage(eisSpr[c.n > 1 ? 2 : 1], cx, cy, sz, sz); }   /* 09.12. 🧊 */
+    else if (c.schloss) { if (schlossSpr) fx.drawImage(schlossSpr, cx, cy, sz, sz); }   /* 09.12. 🔒 */
+    else if (crateSpr[c.n]) fx.drawImage(crateSpr[Math.min(9, c.n)], cx, cy, sz, sz);
   }
 }
 
@@ -4685,7 +5014,8 @@ function flood(g, out) {
       if (nx < 0 || ny < 0 || nx >= RW || ny >= RH) continue;
       if (curFence && curFence[ny * RW + nx]) continue;   /* Zaun: da kommt keiner durch */
       if (blkAt(g, nx, ny)) {
-        if (k < 4) { gi = (ny - 1) * GW + nx - 1; if (reach[gi] < 0) { reach[gi] = i; out.push(gi); } }
+        /* 09.12. ➡️ Pfeil-Klötzchen: nur erreichbar, wenn man in Pfeilrichtung darauf zuläuft */
+        if (k < 4) { gi = (ny - 1) * GW + nx - 1; if (reach[gi] < 0 && !(pfeil && pfeil[gi] && pfeil[gi] - 1 !== k)) { reach[gi] = i; out.push(gi); } }
         continue;
       }
       ni = ny * RW + nx;
@@ -4693,6 +5023,8 @@ function flood(g, out) {
       if (k >= 4 && (blkAt(g, nx, y) || blkAt(g, x, ny) || (curFence && (curFence[y * RW + nx] || curFence[ny * RW + x])))) continue;
       dist[ni] = dist[i] + 1; par[ni] = i; Q[t++] = ni;
     }
+    /* 09.12. 🕳️ Tunnel: vom einen Loch direkt zum anderen */
+    if (tunAt && tunAt[i]) { ni = tunAt[i] - 1; if (dist[ni] < 0) { dist[ni] = dist[i] + 1; par[ni] = i; Q[t++] = ni; } }
   }
 }
 function floodEat(g, c, lim, blk, ate) {   /* blk: Felder unter Kisten (Wand); ate: hier landen die gefressenen Felder */
@@ -4709,10 +5041,11 @@ function floodEat(g, c, lim, blk, ate) {   /* blk: Felder unter Kisten (Wand); a
       if (curFence && curFence[ni]) continue;
       if (nx >= 1 && ny >= 1 && nx <= GW && ny <= GH) {
         gi = (ny - 1) * GW + nx - 1;
-        if (g[gi] !== 0) { if (g[gi] !== c || n >= lim || (blk && blk[gi])) continue; g[gi] = 0; n++; if (ate) ate.push(gi); }
+        if (g[gi] !== 0) { if (g[gi] !== c || n >= lim || (blk && blk[gi]) || (pfeil && pfeil[gi] && pfeil[gi] - 1 !== k)) continue; g[gi] = 0; n++; if (ate) ate.push(gi); }
       }
       dist[ni] = 1; Q[t++] = ni;
     }
+    if (tunAt && tunAt[i]) { ni = tunAt[i] - 1; if (dist[ni] < 0 && !(curFence && curFence[ni])) { dist[ni] = 1; Q[t++] = ni; } }   /* 🕳️ Tunnel */
   }
   return n;
 }
@@ -4735,6 +5068,7 @@ function bfs() {
     for (y = 0; y < cr.s; y++) for (x = 0; x < cr.s; x++) if (grid[(cr.y + y) * GW + cr.x + x]) tot++;
     if (tot === 0) { cr.kill = true; ch = true; }
   }
+  if (keys.length && schloesser()) ch = true;   /* 09.12. 🔑 Schlüssel gefressen → Schloss auf */
   if (ch) sweep();
 }
 function nextTarget(c) {
@@ -4761,7 +5095,7 @@ function genSeq(g0, cap0, cap1) {
   var blk = new Uint8Array(g0.length), kn = [], k, x, y, ate = [], anyBlk = false, fz0 = curFence;
   curFence = fence ? new Uint8Array(fence) : null;   /* Zaun im Probelauf: eigene Kopie, fällt genau wie im Spiel */
   for (k = 0; k < crates.length; k++) {
-    kn.push(crates[k].n);
+    kn.push(crates[k].schloss ? 1e9 : crates[k].n);   /* 09.12.: Schloss-Kiste geht nicht durch Klopfen auf, nur mit dem Schlüssel */
     for (y = 0; y < crates[k].s; y++) for (x = 0; x < crates[k].s; x++) { blk[(crates[k].y + y) * GW + crates[k].x + x] = k + 1; anyBlk = true; }
   }
   function open(id) { var q; kn[id - 1] = 0; for (q = 0; q < blk.length; q++) if (blk[q] === id) blk[q] = 0; }
@@ -4771,8 +5105,12 @@ function genSeq(g0, cap0, cap1) {
       nx = gx + DX[d]; ny = gy + DY[d];
       if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
       id = blk[ny * GW + nx];
-      if (id) { if (--kn[id - 1] <= 0) open(id); return; }
+      if (id && !crates[id - 1].schloss) { if (--kn[id - 1] <= 0) open(id); return; }
     }
+  }
+  function schluessel() {   /* 09.12.: Schlüssel-Klötzchen gefressen → seine Kiste geht auf (wie im Spiel) */
+    var q, j;
+    for (q = 0; q < keys.length; q++) if (!g[keys[q].g]) for (j = 0; j < crates.length; j++) if (crates[j].id === keys[q].box && kn[j] > 0) open(j + 1);
   }
   for (i = 0; i < g.length; i++) if (g[i]) left++;
   while (left > 0 && guard++ < 3000) {
@@ -4788,6 +5126,7 @@ function genSeq(g0, cap0, cap1) {
         for (i = 0; i < blk.length; i++) blk[i] = 0;   /* Notfall: alles unter Kisten freigeben, damit nichts übrig bleibt */
         anyBlk = false; continue;
       }
+      if (pfeilAny) { pfeil.fill(0); pfeilAny = false; boardDirty = true; continue; }   /* 09.12. Notfall: Pfeile sperren sich gegenseitig → ohne Pfeile (auch im Spiel) */
       if (curFence && fence) {   /* Notfall: Zaun sperrt alles ab -> diesen Level ohne Zaun (auch im echten Spiel) */
         for (i = 0; i < fence.length; i++) { if (fence[i]) boardDirty = true; fence[i] = 0; }
         fenceSegs = []; curFence = null; continue;
@@ -4798,6 +5137,7 @@ function genSeq(g0, cap0, cap1) {
     ate.length = 0;
     n = floodEat(g, c, cap0 + Math.floor(rnd() * cap1), blk, ate); if (n <= 0) break;
     for (i = 0; i < ate.length; i++) knockFrom(ate[i]);
+    if (keys.length) schluessel();
     seq.push({ c: c, n: n }); left -= n;
   }
   curFence = fz0;
@@ -4875,6 +5215,16 @@ function genQueues(g0, deduct, K, target, hidP, F, avg) {
     for (k = 0; k < 4; k++) for (i = 1; i < qs[k].length; i++) { u = qs[k][i]; if (!u.hid && !u.lid && !u.lk) cand.push(u); }
     for (i = 0; i < nm && cand.length; i++) { k = Math.floor(rnd() * cand.length); cand[k].mg = true; cand.splice(k, 1); }
   }
+  /* 09.12. ✂️ Stacheldraht: die Zange liegt als zweiter oder dritter Würfel in einer Reihe (nach dem Mischen ganz vorn);
+     sie braucht keinen Platz – antippen genügt. Bis dahin hat man 4 statt 5 Plätze, das schafft der Probelauf (K ≤ 3). */
+  if (S.draht) {
+    opts = []; for (k = 0; k < 4; k++) if (!qs[k][0] || !qs[k][0].lk) opts.push(k);
+    k = opts.length ? opts[Math.floor(rnd() * opts.length)] : 0;
+    i = Math.min(qs[k].length, deduct && Object.keys(deduct).length ? 0 : 1 + Math.floor(rnd() * 2));
+    if (qs[k][i] && qs[k][i].lk) i = 0;   /* nie ein Pärchen auseinanderreißen */
+    qs[k].splice(i, 0, { id: ++S.uid, c: 0, n: 0, hid: false, lid: false, ph: 0, lk: 0, mg: false, zange: true });
+    for (i = 0; i < qs[k].length; i++) if (qs[k][i].hid && i < 2) qs[k][i].hid = false;
+  }
   bfsDirty = true;
   return qs;
 }
@@ -4898,6 +5248,7 @@ function renderQueues(am) {
     q = S.queues[c]; h = '';
     for (i = 0; i < q.length && i < 9; i++) {
       t = q[i];
+      if (t.zange) { h += '<div class="ag-tile ag-zange' + (i === 0 ? ' ag-front' : '') + '" data-c="' + c + '" style="' + colStyle(ZANGE_K) + ';--i:' + i + '" title="Zange: antippen, dann ist Platz 5 frei">' + ZANGE_SVG + '</div>'; continue; }
       if (i === 0 && t.hid) { t.hid = false; t.rev = true; }
       if (t.hid) { h += '<div class="ag-tile ag-hid" data-c="' + c + '" style="--i:' + i + '"><span>?</span></div>'; continue; }
       K = pal[t.c]; cls = 'ag-tile' + (i === 0 ? ' ag-front' : '') + (t.rev ? ' ag-rev' : '');
@@ -4921,10 +5272,23 @@ function renderQueues(am) {
   }
   if (tuer) snd('tuer');
 }
+/* 09.12. ✂️ Zange (Würfel unten) und Stacheldraht (über Platz 5) */
+var ZANGE_K = { m: '#cfd6de', d: '#8d96a1', l: '#f4f7fa', txt: '#3b4048', sh: 'rgba(255,255,255,.8)', dd: '#5d646d' };
+var ZANGE_SVG = '<svg class="ag-zsvg" viewBox="0 0 64 64" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M27 33 L13 58" stroke="#7d1717" stroke-width="10"/><path d="M37 33 L51 58" stroke="#7d1717" stroke-width="10"/>' +
+  '<path d="M27 33 L13 58" stroke="#e33b2e" stroke-width="7"/><path d="M37 33 L51 58" stroke="#e33b2e" stroke-width="7"/>' +
+  '<path d="M29 35 L37 8 L41 9 L34 33 Z" fill="#9aa3ad" stroke="#3d434a" stroke-width="2.2"/><path d="M35 35 L27 8 L23 9 L30 33 Z" fill="#c4ccd5" stroke="#3d434a" stroke-width="2.2"/>' +
+  '<circle cx="32" cy="32" r="5" fill="#e3e8ee" stroke="#3d434a" stroke-width="2.4"/><circle cx="32" cy="32" r="1.6" fill="#3d434a"/></g></svg>';
+var DRAHT_HTML = '<div class="ag-draht" title="Stacheldraht – mit der Zange aus den Würfeln unten kriegst du Platz 5 frei">' +
+  '<svg viewBox="0 0 60 60" aria-hidden="true"><g fill="none" stroke-linecap="round">' +
+  '<path d="M4 18 Q16 10 30 18 T56 18 M4 42 Q16 34 30 42 T56 42 M10 6 L50 54 M50 6 L10 54" stroke="#3d434a" stroke-width="4.2"/>' +
+  '<path d="M4 18 Q16 10 30 18 T56 18 M4 42 Q16 34 30 42 T56 42 M10 6 L50 54 M50 6 L10 54" stroke="#b9c1ca" stroke-width="1.8"/>' +
+  '<path d="M14 9 l6 8 m0 -8 l-6 8 M40 9 l6 8 m0 -8 l-6 8 M14 35 l6 8 m0 -8 l-6 8 M40 35 l6 8 m0 -8 l-6 8 M27 22 l6 8 m0 -8 l-6 8" stroke="#2c3036" stroke-width="2.6"/>' +
+  '</g></svg><b>🔒</b></div>';
 function updateSlot(i, fresh) {
   var e = slotsEl.children[i], s = S.slots[i];
   if (!e) return;
-  if (!s) { e.innerHTML = ''; return; }
+  if (!s) { e.innerHTML = S.draht && i === 4 ? DRAHT_HTML : ''; return; }
   e.innerHTML = '<div class="ag-chip' + (fresh ? ' ag-in' : '') + (s.n > 99 ? ' ag-c3' : '') + '" style="' + colStyle(pal[s.c]) + '"><span>' + s.n + '</span></div>';
   s.numEl = e.firstChild.firstChild;
 }
@@ -4954,40 +5318,51 @@ function renderTop() {
 }
 
 /* ---- Größen ---- */
-function buildSprites() {
-  var s = S.s, i, f, c, x, a;
-  blockSpr = []; antSpr = []; crumbSpr = [];
-  AS = Math.ceil(clamp(cell * 1.95, 17, 26));   /* bei großen Klötzchen (kleine Bilder) nicht riesig werden */
+/* zoom = true: nur nach dem Zoomen – Klötzchen in der neuen Größe; der Untergrund bleibt (er wird beim Zoomen gestreckt),
+   die Ameisen werden nur neu gemalt, wenn sich ihre Größe ändert */
+function buildSprites(zoom) {
+  var s = S.s, i, f, c, x, a, as = Math.ceil(clamp(cell * 1.95, 17, 26)), mitAmeisen = !zoom || as !== AS || antSpr.length !== pal.length;
+  blockSpr = [];
+  AS = as;   /* bei großen Klötzchen (kleine Bilder) nicht riesig werden */
   var ap = Math.ceil(AS * dpr), cp = Math.max(4, Math.round(ap * 0.5));
   blockSprV = [];
+  if (mitAmeisen) { antSpr = []; crumbSpr = []; }
   for (i = 0; i < pal.length; i++) {
     if (S.stil === 'v') {   /* verbunden: Formen je nach Nachbarn werden erst bei Bedarf gemalt (cellSpr); einzeln auch für fliegende Klötzchen */
       blockSprV.push({}); c = mkCanvas(s, s); TH.blockV(c.getContext('2d'), s, pal[i], 0); blockSpr.push(c);
     } else { c = mkCanvas(s, s); TH.block(c.getContext('2d'), s, pal[i]); blockSpr.push(c); }
+    if (!mitAmeisen) continue;
     a = [];
     for (f = 0; f < 12; f++) { c = mkCanvas(ap, ap); TH.ant(c.getContext('2d'), ap, pal[i], f); a.push(c); }   /* Stufe 2: 12 Laufbilder */
     antSpr.push(a);
     c = mkCanvas(cp, cp); AgStufe2.crumb(c.getContext('2d'), cp, pal[i]); crumbSpr.push(c);   /* getragenes Klötzchen als kleiner Würfel */
   }
-  antShadow = mkCanvas(ap, ap); TH.antShadow(antShadow.getContext('2d'), ap);
+  if (mitAmeisen) { antShadow = mkCanvas(ap, ap); TH.antShadow(antShadow.getContext('2d'), ap); }
   qSpr = mkCanvas(s, s); x = qSpr.getContext('2d'); TH.qblock(x, s); qSprV = {};
   crateSpr = [null];
   for (i = 1; i <= 9; i++) { c = mkCanvas(crateSize() * s, crateSize() * s); drawCrate(c.getContext('2d'), crateSize() * s, i); crateSpr.push(c); }
-  bgC = mkCanvas(RW * s, RH * s); TH.boardBg(bgC.getContext('2d'), RW * s, RH * s, s);
+  /* 09.12.: Eiswürfel (heil / mit Sprung) und Schloss-Kiste */
+  eisSpr = [null]; for (i = 1; i <= 2; i++) { c = mkCanvas(eisSize() * s, eisSize() * s); drawEis(c.getContext('2d'), eisSize() * s, i); eisSpr.push(c); }
+  schlossSpr = mkCanvas(crateSize() * s, crateSize() * s); drawSchlossKiste(schlossSpr.getContext('2d'), crateSize() * s);
+  /* Untergrund immer in der Größe „ganzes Bild“ (S.s0) – beim Zoomen wird nur der sichtbare Ausschnitt davon gestreckt */
+  if (!zoom || !bgC) { s = S.s0 || s; bgC = mkCanvas(RW * s, RH * s); TH.boardBg(bgC.getContext('2d'), RW * s, RH * s, s); }
 }
 function layout() {
   var W = root.clientWidth, H = root.clientHeight, s;
   if (!W || !H || !grid) return;
   dpr = Math.min(3, window.devicePixelRatio || 1);   /* volle Handy-Schärfe (vorher höchstens 2x -> leicht verwischt) */
   root.style.setProperty('--fh', clamp(Math.round(H * 0.075), 50, 84) + 'px');
-  s = Math.floor(Math.min((W - 16 - 2 * TH.framePad) / RW, (H * 0.4 - 2 * TH.framePad) / RH) * dpr);
-  if (s < 6) s = 6;
-  if (s !== S.s || dpr !== S.dpr) {
-    S.s = s; S.dpr = dpr; cell = s / dpr;
+  /* 09.12. (Mamas Tablet, 10–11 Zoll hochkant): auf hohen Bildschirmen darf das Bild knapp die Hälfte der Höhe nehmen –
+     unten bleiben trotzdem 6 Reihen Würfel sichtbar. Am Handy bleibt es bei 40 %. */
+  s = Math.floor(Math.min((W - 16 - 2 * TH.framePad) / RW, (H * (H >= 900 ? 0.48 : 0.4) - 2 * TH.framePad) / RH) * dpr);
+  if (s < 3) s = 3;   /* 09.12.: vorher mindestens 6 – bei Riesen-Bildern ragte das Bild dann über den Rand; jetzt hilft die Lupe */
+  if (s !== S.s0 || dpr !== S.dpr || !S.s) {
+    /* neue Größe (neues Level, Drehen, anderes Fenster): wieder das ganze Bild zeigen */
+    S.s0 = s; S.s = s; S.dpr = dpr; cam.s = s; cam.x = 0; cam.y = 0; gest = false; camAni = null; camPos();
     buildSprites();
     boardC.width = RW * s; boardC.height = RH * s;
     boardC.style.width = (RW * s / dpr) + 'px'; boardC.style.height = (RH * s / dpr) + 'px';
-    boardDirty = true;
+    boardDirty = true; updLupe();
   }
   if (W !== Wc || H !== Hc || fxC.width !== Math.round(W * dpr)) {
     Wc = W; Hc = H; fxC.width = Math.round(W * dpr); fxC.height = Math.round(H * dpr);
@@ -5006,7 +5381,7 @@ function snapBoard() {
 function measure() {
   snapBoard();
   var r = root.getBoundingClientRect(), b = boardC.getBoundingClientRect(), h = holeEl.getBoundingClientRect(), f = fieldEl.getBoundingClientRect(), i, e;
-  bx = b.left - r.left; by = b.top - r.top;
+  bx0 = b.left - r.left; by0 = b.top - r.top; camPos();
   hole.x = h.left - r.left + h.width / 2; hole.y = h.top - r.top + h.height * 0.58;   /* Nachtschicht: die dunkle Öffnung im Hügel sitzt etwas unter der Mitte */
   fieldR.x = f.left - r.left; fieldR.y = f.top - r.top; fieldR.w = f.width; fieldR.h = f.height;
   slotPos.length = 0;
@@ -5014,15 +5389,143 @@ function measure() {
   posDirty = false;
 }
 
+/* ---- 09.12.: Zoomen und Verschieben (sein Wunsch für die großen Bilder bis 100 × 75, Mamas Tablet) ----
+   Zwei Finger: näher ran / weiter weg und dabei verschieben. Ist man näher dran, schiebt auch ein Finger das Bild.
+   Kurz antippen bleibt antippen (Spinne verscheuchen, Kiste aufklopfen); mit Bombe/UFO zählt der Finger sofort.
+   Am PC: Mausrad. Solange sich etwas bewegt, wird schnell und einfach gemalt – scharf, sobald die Finger ruhen.
+   Gemalt wird immer nur der sichtbare Teil, so bleibt es auch auf älteren Tablets flüssig. */
+function camPos() {
+  /* bx/by/cell = wo das (ganze, gedachte) Bild gerade auf dem Bildschirm liegt. Die Wege der Ameisen sind in Klötzchen
+     gespeichert – nur Anfang (Platz) und Ende (Loch) sind Bildschirm-Punkte und werden hier mit umgerechnet. */
+  var ob = bx, oy = by, oc = cell, i, a, j;
+  cell = cam.s / dpr; bx = bx0 - cam.x / dpr; by = by0 - cam.y / dpr;
+  if (oc > 0 && (ob !== bx || oy !== by || oc !== cell)) for (i = 0; i < ants.length; i++) {
+    a = ants[i]; j = a.ph === 1 ? (a.n - 1) * 2 : 0;
+    a.P[j] = (ob + a.P[j] * oc - bx) / cell; a.P[j + 1] = (oy + a.P[j + 1] * oc - by) / cell;
+  }
+}
+function sMax() { return Math.max(S.s0, Math.round(34 * dpr)); }
+function kannZoom() { return sMax() > S.s0 * 1.25; }
+function istNah() { return cam.s > S.s0 + 0.01; }
+function camClamp() {
+  var VW = boardC.width, VH = boardC.height;
+  cam.s = clamp(cam.s, S.s0, sMax());
+  cam.x = clamp(cam.x, 0, Math.max(0, RW * cam.s - VW)); cam.y = clamp(cam.y, 0, Math.max(0, RH * cam.s - VH));
+}
+/* auf Größe ns zoomen; der Bildpunkt unter (px, py) (Punkt im Bild-Fenster, Geräte-Punkte) bleibt, wo er ist */
+function camZoom(ns, px, py) {
+  var cx = (px + cam.x) / cam.s, cy = (py + cam.y) / cam.s;
+  cam.s = clamp(ns, S.s0, sMax()); cam.x = cx * cam.s - px; cam.y = cy * cam.s - py; camClamp();
+}
+function camMoved() { gest = true; camDirty = true; camPos(); startLoop(); }
+/* Finger ruhen: auf ganze Bildpunkte runden (sonst verschwimmen die Fugen) und scharf malen */
+function camSettle() {
+  var ns = Math.round(cam.s);
+  if (ns <= S.s0 * 1.04) ns = S.s0;
+  camZoom(ns, boardC.width / 2, boardC.height / 2);
+  cam.x = Math.round(cam.x); cam.y = Math.round(cam.y); camClamp();
+  camAni = null; gest = false; camPos();
+  if (S.s !== cam.s) { S.s = cam.s; buildSprites(true); }
+  boardDirty = true; updLupe(); startLoop();
+}
+/* sofort wieder das ganze Bild (vor dem UFO und zum Feiern) */
+function camFit() {
+  if (!S.s0) return;
+  cam.s = S.s0; cam.x = 0; cam.y = 0; camSettle();
+}
+/* sanft hin-zoomen (Knopf „Lupe“ / „Ganzes Bild“): Größe gleichmäßig, Bildmitte geradlinig */
+function camGeh(ns, px, py) {
+  var a = { s: cam.s, x: cam.x, y: cam.y }, b;
+  camZoom(ns, px, py); b = { s: cam.s, x: cam.x, y: cam.y };
+  if (RUHIG) { camSettle(); return; }
+  cam.s = a.s; cam.x = a.x; cam.y = a.y;
+  camAni = { a: a, b: b, t: 0 }; gest = true; camDirty = true; startLoop();
+}
+function camStep(dt) {
+  var A = camAni.a, B = camAni.b, VW = boardC.width / 2, VH = boardC.height / 2, e, ax, ay, bxm, bym;
+  camAni.t = Math.min(1, camAni.t + dt / 0.3); e = camAni.t; e = e < 0.5 ? 2 * e * e : 1 - 2 * (1 - e) * (1 - e);
+  ax = (A.x + VW) / A.s; ay = (A.y + VH) / A.s; bxm = (B.x + VW) / B.s; bym = (B.y + VH) / B.s;
+  cam.s = A.s * Math.pow(B.s / A.s, e);
+  cam.x = (ax + (bxm - ax) * e) * cam.s - VW; cam.y = (ay + (bym - ay) * e) * cam.s - VH; camClamp();
+  if (camAni.t >= 1) { cam.s = B.s; cam.x = B.x; cam.y = B.y; camSettle(); } else camMoved();
+}
+function updLupe() {
+  if (!lupeEl) return;
+  /* der Knopf erscheint, wenn die Klötzchen klein sind (große Bilder, kleiner Bildschirm) – oder man gerade näher dran ist */
+  var zeig = kannZoom() && (S.s0 / dpr < 11 || istNah());
+  lupeEl.hidden = !zeig;
+  lupeEl.innerHTML = istNah() ? '🖼️ Ganzes<br>Bild' : '🔍 Lupe';
+  lupeEl.title = istNah() ? 'Wieder das ganze Bild zeigen' : 'Bild vergrößern – dann mit dem Finger verschieben';
+}
+function lupe() {
+  if (istNah()) { camGeh(S.s0, boardC.width / 2, boardC.height / 2); return; }
+  camGeh(clamp(Math.round(Math.max(S.s0 * 2.5, 16 * dpr)), S.s0, sMax()), boardC.width / 2, boardC.height / 2);
+  if (!store.tips.lupe) { store.tips.lupe = 1; save(); toast('👆 Mit einem Finger schiebst du das Bild hin und her. Mit zwei Fingern geht es näher ran oder weiter weg.', 3600); }
+}
+var ptr = {}, tapC = null, pz = null, settleId = 0;
+function ptPos(e) { var r = boardC.getBoundingClientRect(); return { x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr }; }
+function ptrListe() { var k, a = []; for (k in ptr) if (Object.prototype.hasOwnProperty.call(ptr, k)) a.push(ptr[k]); return a; }
+function pzStart() {   /* Ausgangslage für die Geste merken (bei jedem Wechsel zwischen 1 und 2 Fingern neu) */
+  var a = ptrListe();
+  if (!a.length) { pz = null; return; }
+  if (a.length > 1) pz = { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.max(20, Math.sqrt(Math.pow(a[0].x - a[1].x, 2) + Math.pow(a[0].y - a[1].y, 2))), n: 2 };
+  else pz = { x: a[0].x, y: a[0].y, d: 0, n: 1 };
+  pz.s = cam.s; pz.cx = cam.x; pz.cy = cam.y;
+}
+function onBoardDown(e) {
+  if (S.mode) { boardTap(e); return; }   /* Bombe / UFO zielen: sofort */
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  camAni = null;
+  ptr[e.pointerId] = ptPos(e);
+  try { boardC.setPointerCapture(e.pointerId); } catch (x) {}
+  tapC = ptrListe().length === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  pzStart();
+}
+function onBoardMove(e) {
+  if (!ptr[e.pointerId]) return;
+  var a, mx, my, d, cx, cy;
+  ptr[e.pointerId] = ptPos(e);
+  if (tapC && Math.abs(e.clientX - tapC.x) + Math.abs(e.clientY - tapC.y) > 10) tapC = null;
+  if (tapC || !pz) return;
+  a = ptrListe();
+  if (a.length !== pz.n) { pzStart(); return; }
+  if (a.length >= 2) {
+    if (!kannZoom()) return;
+    mx = (a[0].x + a[1].x) / 2; my = (a[0].y + a[1].y) / 2;
+    d = Math.max(20, Math.sqrt(Math.pow(a[0].x - a[1].x, 2) + Math.pow(a[0].y - a[1].y, 2)));
+    cx = (pz.x + pz.cx) / pz.s; cy = (pz.y + pz.cy) / pz.s;   /* dieser Bildpunkt bleibt zwischen den Fingern */
+    cam.s = clamp(pz.s * d / pz.d, S.s0, sMax()); cam.x = cx * cam.s - mx; cam.y = cy * cam.s - my; camClamp();
+  } else {
+    if (!istNah()) return;   /* ganzes Bild: da gibt es nichts zu verschieben */
+    cam.x = pz.cx - (a[0].x - pz.x); cam.y = pz.cy - (a[0].y - pz.y); camClamp();
+  }
+  camMoved();
+}
+function onBoardUp(e) {
+  if (!ptr[e.pointerId]) return;
+  delete ptr[e.pointerId];
+  var tap = e.type === 'pointerup' && tapC && tapC.id === e.pointerId && !gest;
+  tapC = null;
+  if (tap) boardTap(e);
+  if (ptrListe().length) pzStart(); else { pz = null; if (gest && !camAni) camSettle(); }
+}
+function onWheel(e) {
+  if (!kannZoom()) return;
+  e.preventDefault();
+  var p = ptPos(e);
+  camAni = null; camZoom(cam.s * Math.exp(-clamp(e.deltaY, -120, 120) * 0.0018), p.x, p.y); camMoved();
+  clearTimeout(settleId); settleId = later(camSettle, 170);
+}
+
 /* ---- Züge ---- */
 function snapshot() {
   /* Klötzchen, zu denen schon eine Ameise unterwegs ist, sind bereits abgezählt – fürs Zurücknehmen gelten sie als gefressen */
   var g = new Uint8Array(grid), i;
   for (i = 0; i < g.length; i++) if (res[i]) g[i] = 0;
-  return { grid: g, mask: new Uint8Array(mask), moves: S.moves,
-    crates: crates.map(function (c) { return { x: c.x, y: c.y, s: c.s, n: c.n, sh: 0, kill: false }; }),
+  return { grid: g, mask: new Uint8Array(mask), moves: S.moves, draht: S.draht,
+    crates: crates.map(function (c) { return { id: c.id, x: c.x, y: c.y, s: c.s, n: c.n, sh: 0, kill: false, eis: c.eis, schloss: c.schloss }; }),
     spiders: spiders.map(function (p) { return { x: p.x, y: p.y, r: p.r, cells: p.cells.slice(0), ph: p.ph, kill: false }; }),
-    q: S.queues.map(function (q) { return q.map(function (t) { return { id: t.id, c: t.c, n: t.n, hid: t.hid, lid: t.lid, ph: t.ph, lk: t.lk, mg: t.mg }; }); }),
+    q: S.queues.map(function (q) { return q.map(function (t) { return { id: t.id, c: t.c, n: t.n, hid: t.hid, lid: t.lid, ph: t.ph, lk: t.lk, mg: t.mg, zange: t.zange }; }); }),
     slots: S.slots.map(function (s) { return s ? { id: s.id, c: s.c, n: s.n } : null; }) };
 }
 function pushUndo() { S.undo.push(snapshot()); if (S.undo.length > 40) S.undo.shift(); }
@@ -5030,13 +5533,13 @@ function stuckOff() { S.stuckShown = false; if (!ovEl.hidden && ovEl.className.i
 function doUndo() {
   var u = S.undo.pop(), i;
   if (!u) { toast('Es gibt gerade nichts zum Zurücknehmen.'); snd('no'); return; }
-  grid.set(u.grid); mask.set(u.mask); S.moves = u.moves; S.queues = u.q;
+  grid.set(u.grid); mask.set(u.mask); S.moves = u.moves; S.queues = u.q; S.draht = !!u.draht;
   S.slots = u.slots.map(function (s) { return s ? { id: s.id, c: s.c, n: s.n, pend: 0, wait: 0, acc: 0, numEl: null } : null; });
   ants.length = 0; for (i = 0; i < res.length; i++) res[i] = 0;
   crates = u.crates; spiders = u.spiders; rebuildLocks();
   recount(); bfsDirty = true; boardDirty = true; renderSlots(); renderQueues(0); snd('zurueck'); vib(25);
 }
-function freeSlots() { var a = [], i; for (i = 0; i < S.slots.length; i++) if (!S.slots[i]) a.push(i); return a; }
+function freeSlots() { var a = [], i; for (i = 0; i < S.slots.length; i++) if (!S.slots[i] && !(S.draht && i === 4)) a.push(i); return a; }
 function ghost(fromEl, toEl, K, n) {
   if (!fromEl || !toEl) return;
   var r = root.getBoundingClientRect(), a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
@@ -5057,6 +5560,15 @@ function tapTile(c) {
   if (S.busy || S.won) return;
   var q = S.queues[c], t = q[0], fr, pp = null, pt = null, e0 = colEls[c].firstElementChild, k, o, other = false;
   if (!t) return;
+  if (t.zange) {   /* 09.12. ✂️ Zange: schneidet den Stacheldraht durch, braucht keinen Platz */
+    pushUndo(); S.moves++; stuckOff(); q.shift(); S.draht = false;
+    var pz = slotPos[4];
+    if (pz) { parts.push({ k: 'ring', x: pz.x, y: pz.y, t: 0, life: 0.45, s: 40, col: '#c9d1da' }); for (k = 0; k < 8; k++) parts.push({ k: 'chip', x: pz.x, y: pz.y, vx: Math.cos(k * 0.8) * 90, vy: Math.sin(k * 0.8) * 90 - 60, t: 0, life: 0.6, s: 5, r: k, vr: 9, col: (k % 2) ? '#b9c1ca' : '#3d434a' }); }
+    updateSlot(4, false); renderQueues(1 << c); snd('zaun'); vib([15, 30, 15]);
+    toast('✂️ Schnipp! Der Stacheldraht ist ab – Platz 5 ist frei.', 2200);
+    if (!hintEl.hidden) { hintEl.hidden = true; root.classList.remove('ag-zeig'); }
+    return;
+  }
   if (t.lid && lidClosed(t)) {
     wig(e0); vib([8, 40, 8]); snd('no');
     for (k = 0; k < 4; k++) if (k !== c && playable(k, false)) other = true;
@@ -5108,6 +5620,7 @@ function doMerge(c, t, ia, ib) {
 function playable(c, lidOk) {
   var t = S.queues[c][0], pp, need = 1;
   if (!t) return false;
+  if (t.zange) return true;
   if (t.lid && lidClosed(t) && !lidOk) return false;
   if (t.mg && sameSlots(t.c).length >= 2) return true;
   if (t.lk) { pp = partnerPos(t); if (pp) { if (pp.i !== 0) return false; need = 2; } }
@@ -5160,7 +5673,7 @@ function deductTiles(c, k) {
     for (q = 0; q < 4 && k > 0; q++) { t = S.queues[q][j]; if (!t) continue; any = true; if (t.c === c) { d = Math.min(k, t.n); t.n -= d; k -= d; } }
     if (!any) break;
   }
-  for (q = 0; q < 4; q++) S.queues[q] = S.queues[q].filter(function (t) { return t.n > 0; });
+  for (q = 0; q < 4; q++) S.queues[q] = S.queues[q].filter(function (t) { return t.n > 0 || t.zange; });
 }
 function explode(gx, gy) {
   var R = Math.max(2.7, GW / 11), x, y, i, c, dx, dy, removed = {}, px = bx + (gx + 1) * cell, py = by + (gy + 1) * cell, a, v, k;
@@ -5199,7 +5712,7 @@ function explode(gx, gy) {
 }
 function boardTap(e) {
   if (S.busy || S.won) return;
-  var r = boardC.getBoundingClientRect(), gx = (e.clientX - r.left) / cell - 1, gy = (e.clientY - r.top) / cell - 1, x, y, i, best = -1, bd = 1e9, dx, dy, d, any = false, RB = Math.max(2.7, GW / 11), W0 = Math.ceil(RB) + 1, k, sp, cr, pad;
+  var r = boardC.getBoundingClientRect(), gx = (e.clientX - r.left + cam.x / dpr) / cell - 1, gy = (e.clientY - r.top + cam.y / dpr) / cell - 1, x, y, i, best = -1, bd = 1e9, dx, dy, d, any = false, RB = Math.max(2.7, GW / 11), W0 = Math.ceil(RB) + 1, k, sp, cr, pad;
   if (!S.mode) {
     for (k = 0; k < spiders.length; k++) {
       sp = spiders[k]; dx = (sp.x + 0.5 - gx) * cell; dy = (sp.y + 0.5 - gy) * cell;
@@ -5234,17 +5747,19 @@ function doUfo(c) {
   if (S.busy || !c || !pal[c]) return;
   pushUndo(); setMode(null); S.busy = true; stuckOff(); snd('ufo'); vib([20, 60, 20, 60, 20]);
   if (posDirty) measure();
+  if (istNah() || gest) camFit();   /* 09.12.: das UFO fliegt über das ganze Bild – also wieder alles zeigen */
   ufo = { t: 0, c: c, x: -70, y: by - 30, tilt: 0, beam: 0, done: false, px: -70 };
 }
 function suck(x, y, c, size, delay) { parts.push({ k: 'suck', x: x, y: y, x0: x, y0: y, t: -delay, life: 0.5, c: c, s: size, r: 0, vr: (rnd() - 0.5) * 14 }); }
 function applyUfo(c) {
-  var i, x, y, a, s, q, t, e, r = root.getBoundingClientRect(), b, any = false;
+  var i, x, y, a, s, q, t, e, r = root.getBoundingClientRect(), b, any = false, k;
   for (i = 0; i < grid.length; i++) if (grid[i] === c) {
     x = i % GW; y = (i / GW) | 0; grid[i] = 0; mask[i] = 0; res[i] = 0; S.left--;
-    suck(bx + (x + 1.5) * cell, by + (y + 1.5) * cell, c, cell, rnd() * 0.95);
+    /* 09.12.: bei Riesen-Bildern nicht tausende Flug-Klötzchen auf einmal (höchstens etwa 450) */
+    if (cnt[c] <= 450 || rnd() < 450 / cnt[c]) suck(bx + (x + 1.5) * cell, by + (y + 1.5) * cell, c, cell, rnd() * 0.95);
   }
   cnt[c] = 0;
-  for (i = ants.length - 1; i >= 0; i--) { a = ants[i]; if (a.c === c) { res[a.g] = 0; suck(bx + a.x * cell, by + a.y * cell, c, cell * 0.8, rnd() * 0.3); ants[i] = ants[ants.length - 1]; ants.pop(); } }
+  for (i = ants.length - 1; i >= 0; i--) { a = ants[i]; if (a.c === c) { res[a.g] = 0; if (a.mit) for (k = 0; k < a.mit.length; k++) res[a.mit[k]] = 0; suck(bx + a.x * cell, by + a.y * cell, c, cell * 0.8, rnd() * 0.3); ants[i] = ants[ants.length - 1]; ants.pop(); } }
   for (i = 0; i < S.slots.length; i++) { s = S.slots[i]; if (s && s.c === c) { if (slotPos[i]) suck(slotPos[i].x, slotPos[i].y, c, 26, 0.3 + rnd() * 0.4); S.slots[i] = null; updateSlot(i, false); } }
   for (q = 0; q < 4; q++) {
     for (i = 0; i < S.queues[q].length; i++) {
@@ -5292,8 +5807,18 @@ var TIPS = {
   crate: ['🔨 Holzkiste', 'Die Ameisen klopfen sie mit dem Hammer auf. Du darfst auch selbst klopfen: einfach antippen.'],
   merge: ['✨ Verschmelz-Würfel (zwei Balken)', 'Sind oben schon zwei Plätze in seiner Farbe besetzt, verschmilzt er mit ihnen zu einem einzigen – zwei Plätze werden frei.'],
   spider: ['🕷️ Spinne mit Netz', 'Unter dem Netz kommen die Ameisen nicht dran. Tippe die Spinne an, dann haut sie ab.'],
-  fence: ['🪵 Zaun am Rand', 'Die Ameisen kommen nur durch die Lücken unten im Zaun – von dort fressen sie sich ihren Weg. Ist hinter einem Zaunstück alles weggefressen, fällt es um. Später gibt es auch Steinmauern – die gehen genauso.']
+  fence: ['🪵 Zaun am Rand', 'Die Ameisen kommen nur durch die Lücken unten im Zaun – von dort fressen sie sich ihren Weg. Ist hinter einem Zaunstück alles weggefressen, fällt es um. Später gibt es auch Steinmauern – die gehen genauso.'],
+  /* 09.12.: die neuen Hindernisse */
+  wand: ['🧱 Mauern im Bild', 'Mitten im Bild stehen Mauerstücke. Da laufen die Ameisen außen herum. Ist rund um ein Mauerstück alles weggefressen, stürzt es ein.'],
+  eis: ['🧊 Eisblock', 'Ein paar Klötzchen sind eingefroren. Fressen die Ameisen daneben, bekommt das Eis einen Sprung – beim zweiten Mal zerspringt es. Du kannst auch selbst draufklopfen: zweimal antippen.'],
+  honig: ['🍯 Honig', 'Auf manchen Klötzchen klebt Honig. Die Ameise, die so eins holt, bleibt kurz kleben – dann läuft sie weiter. Das kostet nur ein bisschen Zeit.'],
+  schloss: ['🔑 Kiste mit Schloss', 'Diese Kiste geht nicht mit dem Hammer auf. Irgendwo im Bild liegt ein goldener Schlüssel auf einem Klötzchen. Holen die Ameisen das, springt das Schloss auf.'],
+  seil: ['🪢 Seil mit buntem Ring', 'Ein Seil versperrt den Weg. Am Ende des Seils liegt ein Klötzchen mit buntem Ring. Holen die Ameisen genau dieses Klötzchen, ist das Seil ab.'],
+  draht: ['✂️ Stacheldraht und Zange', 'Der 5. Platz oben ist mit Stacheldraht zu. Unten bei den Würfeln liegt eine Zange: antippen – schnipp, der Platz ist frei.'],
+  tunnel: ['🕳️ Tunnel', 'Zwei Löcher mit gleichfarbigem Ring sind unter der Erde verbunden. Die Ameisen krabbeln ins eine Loch und kommen am anderen wieder heraus – so kommen sie auch an Stellen, die sonst noch zu sind.'],
+  pfeil: ['➡️ Pfeil-Klötzchen', 'Ein Klötzchen mit Pfeil können die Ameisen nur holen, wenn sie in Pfeilrichtung darauf zulaufen – also von der Seite, wo der Pfeil herkommt.']
 };
+var TIP_ORDER = ['hid', 'lid', 'link', 'mask', 'crate', 'merge', 'spider', 'fence', 'wand', 'eis', 'honig', 'schloss', 'seil', 'draht', 'tunnel', 'pfeil'];
 /* Nachtschicht 08.12.: Beispiel-Würfel zum Tipp (nur für die Würfel unten; die Klötzchen im Bild sieht man ja oben) */
 function tipBsp(k) {
   var a = pal[1] || pal[0], b = pal[2] || a;
@@ -5304,10 +5829,11 @@ function tipBsp(k) {
   if (k === 'lid') return '<div class="ag-tipbsp">' + f(w(a, ' ag-lid ag-lidc', '<i class="ag-lidel"></i><span>12</span>'), 'Tür zu:<br>warten') + f(w(a, ' ag-lid ag-lido', '<i class="ag-lidel"></i><span>12</span>'), 'Tür offen:<br>antippen') + '</div>';
   if (k === 'link') return '<div class="ag-tipbsp">' + f('<div class="ag-lk2">' + w(a, ' ag-lk ag-lkR', '<span>8</span><i class="ag-chain">🔗</i><i class="ag-bar ag-barR"></i>', ';--lkc:' + LKC[0]) + w(b, ' ag-lk ag-lkL', '<span>9</span><i class="ag-chain">🔗</i><i class="ag-bar ag-barL"></i>', ';--lkc:' + LKC[0]) + '</div>', 'mit Kette verbunden =<br>ein Pärchen') + '</div>';
   if (k === 'merge') return '<div class="ag-tipbsp">' + f(w(a, ' ag-mgt', '<span>9</span><i class="ag-mg"></i>'), 'zwei Balken =<br>verschmilzt') + '</div>';
+  if (k === 'draht') return '<div class="ag-tipbsp">' + f('<div class="ag-slot ag-tipslot">' + DRAHT_HTML + '</div>', 'Platz 5:<br>gesperrt') + f(w(ZANGE_K, ' ag-zange', ZANGE_SVG), 'Zange:<br>antippen') + '</div>';
   return '';
 }
 function showTips() {
-  var k, h = '', any = false, order = ['hid', 'lid', 'link', 'mask', 'crate', 'merge', 'spider', 'fence'], i;
+  var k, h = '', any = false, order = TIP_ORDER, i;
   for (i = 0; i < order.length; i++) {
     k = order[i];
     if (S.F[k] && !store.tips[k]) { store.tips[k] = 1; any = true; h += '<div class="ag-tip"><b>' + TIPS[k][0] + '</b><br>' + TIPS[k][1] + tipBsp(k) + '</div>'; }
@@ -5459,7 +5985,7 @@ var HILFE_J = [
   ['🛸 UFO', 'Holt eine ganze Farbe auf einmal weg.']
 ];
 function showHilfe() {
-  var h = '<div class="ag-card ag-hilfe"><h2>So geht’s</h2>', i, order = ['hid', 'lid', 'link', 'mask', 'crate', 'merge', 'spider', 'fence'];
+  var h = '<div class="ag-card ag-hilfe"><h2>So geht’s</h2>', i, order = TIP_ORDER;
   for (i = 0; i < HILFE.length; i++) h += '<p class="ag-hz"><span>' + HILFE[i][0] + '</span><span>' + HILFE[i][1] + '</span></p>';
   h += '<h3>Die Joker unten</h3>';
   for (i = 0; i < HILFE_J.length; i++) h += '<p class="ag-hz ag-hj"><b>' + HILFE_J[i][0] + '</b><span>' + HILFE_J[i][1] + '</span></p>';
@@ -5472,13 +5998,15 @@ function showHilfe() {
 }
 function win() {
   var i, tok = S.tok;
-  S.won = true; setMode(null); S.queues = [[], [], [], []];
+  S.won = true; setMode(null); S.queues = [[], [], [], []]; S.draht = false;
   for (i = 0; i < S.slots.length; i++) S.slots[i] = null;
   renderSlots(); renderQueues(0); snd('win'); vib([60, 40, 60, 40, 60, 40, 200]);
   crates = []; spiders = []; rebuildLocks();
+  tunnels = []; honigL = []; keys = []; S.draht = false;   /* 09.12.: Löcher, Honig, Schlüssel weg – das fertige Bild soll frei sein */
   if (fence && fenceSegs.length) { var fg = []; S.fenceToast = true; fenceFree(new Uint8Array(grid.length), fence, fg); if (fg.length) fenceFall(fg); }   /* zum Feiern fällt der Rest vom Zaun */
   confetti(110);
   if (posDirty) measure();
+  if (istNah() || gest) camFit();   /* 09.12.: zum Feiern das ganze Bild zeigen */
   /* Nachtschicht 08.12.: zur Belohnung taucht das fertige Bild noch einmal auf, ein Glanz-Streifen läuft darüber –
      erst danach kommt das Gewinn-Fenster (etwas später als vorher, damit man das Bild sieht) */
   var bc = bildFertig(); if (bc) parts.unshift({ k: 'bild', x: 0, y: 0, t: 0, life: 600, cv: bc });
@@ -5486,11 +6014,11 @@ function win() {
   later(function () { if (tok === S.tok) { showWin(); confetti(60); } }, bc ? 1500 : 700);
 }
 function bildFertig() {
-  var cv, old = bctx, og, om, of = fence;
+  var cv, old = bctx, og, om, of = fence, op = pfeil;
   if (!S.bildGrid || S.bildGrid.length !== grid.length || !boardC.width) return null;
   cv = mkCanvas(boardC.width, boardC.height); og = new grid.constructor(grid); om = new mask.constructor(mask);
-  bctx = cv.getContext('2d'); grid.set(S.bildGrid); mask.fill(0); fence = null;
-  try { drawBoard(); } catch (e) { cv = null; } finally { bctx = old; grid.set(og); mask.set(om); fence = of; }
+  bctx = cv.getContext('2d'); grid.set(S.bildGrid); mask.fill(0); fence = null; pfeil = null;
+  try { drawBoard(); } catch (e) { cv = null; } finally { bctx = old; grid.set(og); mask.set(om); fence = of; pfeil = op; }
   return cv;
 }
 function confetti(n) {
@@ -5739,7 +6267,8 @@ function startLevel(n) {
   SPAWN = clamp(0.075 * Math.sqrt(768 / S.total), 0.03, 0.075); dirty.length = 0; boardDirty = true;
   makeMask(); makeObstacles(n); makeFence();
   S.bildGrid = new grid.constructor(grid);   /* das ganze Bild merken – zum Schluss wird es als Belohnung noch einmal gezeigt */
-  S.slots = [null, null, null, null, null]; S.undo = []; S.moves = 0; S.jok = false; S.won = false; S.busy = false; S.stuckShown = false; S.rush = 0; S.rushShown = false; S.fenceToast = false;
+  makeNeues(n);   /* 09.12.: Eis, Schloss, Honig, Tunnel, Pfeile, Stacheldraht (Mauern und Seile kommen aus makeFence) */
+  S.slots = [null, null, null, null, null]; S.undo = []; S.moves = 0; S.jok = false; S.won = false; S.busy = false; S.stuckShown = false; S.rush = 0; S.rushShown = false; S.fenceToast = false; S.honigToast = false;
   ants.length = 0; parts.length = 0; ufo = null;
   S.queues = genQueues(grid, {}, S.hard ? 3 : 2, S.target, S.F.hid ? (S.hard ? 0.3 : 0.15) : 0, S.F, S.avg);
   bfsDirty = true; S.s = 0;
@@ -5786,6 +6315,7 @@ function act(a, t) {
     if (S.s) { buildSprites(); boardDirty = true; startLoop(); }
     showMehr(true); vib(10); return;
   }
+  if (a === 'lupe') { lupe(); vib(8); return; }
   if (a === 'levels') { setMode(null); S.pick = S.level; showLevels(false); return; }
   if (a === 'pl') { S.pick = clamp((S.pick || S.level) + (+t.getAttribute('data-d')), 1, 9999); showLevels(true); vib(8); return; }
   if (a === 'jump') { S.pick = +t.getAttribute('data-n'); showLevels(true); vib(8); return; }
@@ -5821,7 +6351,7 @@ function onClick(e) {
     act(a, t);
   }
 }
-var UI_KLICK = { tempo: 1, sp: 1, fav: 1, mehr: 1, hilfe: 1, plast: 1, levels: 1, pl: 1, jump: 1, close: 1, cancel: 1, vib: 1 };
+var UI_KLICK = { tempo: 1, sp: 1, fav: 1, mehr: 1, hilfe: 1, plast: 1, levels: 1, pl: 1, jump: 1, close: 1, cancel: 1, vib: 1, lupe: 1 };
 function onTile(e) {
   var t = e.target && e.target.closest ? e.target.closest('.ag-tile') : null;
   if (!t) return;
@@ -5834,7 +6364,11 @@ root.addEventListener('click', onClick);
 root.addEventListener('input', onRange);
 root.addEventListener('change', onRange);
 queuesEl.addEventListener('pointerdown', onTile);
-boardC.addEventListener('pointerdown', boardTap);
+boardC.addEventListener('pointerdown', onBoardDown);
+boardC.addEventListener('pointermove', onBoardMove);
+boardC.addEventListener('pointerup', onBoardUp);
+boardC.addEventListener('pointercancel', onBoardUp);
+boardC.addEventListener('wheel', onWheel, { passive: false });
 
 /* ---- Ameisen ---- */
 function spawnAnt(s, g, si) {
@@ -5845,7 +6379,24 @@ function spawnAnt(s, g, si) {
     hx = ((sp0 ? sp0.x + (rnd() - 0.5) * 16 : hole.x) - bx) / cell, hy = ((sp0 ? sp0.y - 6 : hole.y) - by) / cell;
   /* 08.12. abends (sein Wunsch): gezählt wird, sobald die Ameise losläuft – das Klötzchen ist ihr sicher.
      Der Platz wird frei, wenn die letzte Ameise unterwegs ist (nicht erst, wenn alle zurück sind). */
-  res[g] = 1; s.n--; setNum(s);
+  res[g] = 1; s.n--;
+  /* 09.12. (sein Wunsch „mehr Tempo bei Riesen-Bildern“): bei großen Bildern nimmt sie gleich die Nachbar-Klötzchen
+     derselben Farbe mit (bis zu CARRY insgesamt) – sie liegen direkt neben dem Ziel, sind also erreichbar, sobald es weg ist */
+  var mit = null, q, d, gq, nx2, ny2;
+  if (CARRY > 1) {
+    for (q = [g], k = 0; k < q.length && s.n - s.pend > 0 && q.length < CARRY; k++) {
+      for (d = 0; d < 4 && s.n - s.pend > 0 && q.length < CARRY; d++) {
+        nx2 = q[k] % GW + DX[d]; ny2 = ((q[k] / GW) | 0) + DY[d];
+        if (nx2 < 0 || ny2 < 0 || nx2 >= GW || ny2 >= GH) continue;
+        gq = ny2 * GW + nx2;
+        if (!eatable(gq, s.c) || mask[gq]) continue;
+        if (fence && fence[(ny2 + 1) * RW + nx2 + 1]) continue;   /* unter Zaun/Mauer/Seil kommt sie nicht dran */
+        if (pfeil && pfeil[gq] && pfeil[gq] - 1 !== d) continue;   /* ➡️ nur in Pfeilrichtung */
+        res[gq] = 1; s.n--; q.push(gq); (mit || (mit = [])).push(gq);
+      }
+    }
+  }
+  setNum(s);
   while (i >= 0 && n < tmp.length) { tmp[n++] = i; i = par[i]; }
   P = new Float32Array((n + 2) * 2);
   P[0] = hx; P[1] = hy;
@@ -5853,7 +6404,7 @@ function spawnAnt(s, g, si) {
   fx0 = (from % RW) + 0.5; fy0 = ((from / RW) | 0) + 0.5;
   gx0 = (g % GW) + 1.5; gy0 = ((g / GW) | 0) + 1.5;
   j = (n + 1) * 2; P[j] = fx0 + (gx0 - fx0) * 0.5 + ox * 0.4; P[j + 1] = fy0 + (gy0 - fy0) * 0.5 + oy * 0.4;
-  ants.push({ c: s.c, tid: s.id, g: g, P: P, n: n + 2, seg: 0, d: 0, x: hx, y: hy, ang: Math.atan2(P[3] - P[1], P[2] - P[0]), ph: 0, carry: false, sp: 0.92 + rnd() * 0.22, leg: rnd() * 4, age: 0, dead: false });
+  ants.push({ c: s.c, tid: s.id, g: g, mit: mit, P: P, n: n + 2, seg: 0, d: 0, x: hx, y: hy, ang: Math.atan2(P[3] - P[1], P[2] - P[0]), ph: 0, carry: 0, sp: 0.92 + rnd() * 0.22, leg: rnd() * 4, age: 0, dead: false });
 }
 /* Funkeln, wenn etwas geschafft ist (Platz fertig, Farbe fertig, Level geschafft) */
 function sparkle(x, y, n, R, col) {
@@ -5877,11 +6428,25 @@ function arrive(a) {
   var P = a.P, n = a.n, i, j, t, si, s, p;
   if (a.ph === 1) { a.dead = true; return; }
   res[a.g] = 0; si = slotById(a.tid); s = si >= 0 ? S.slots[si] : null;
+  /* 09.12.: mitgenommene Nachbar-Klötzchen (große Bilder) zuerst – eine Farbe ist erst fertig, wenn alle weg sind */
+  if (a.mit) for (i = 0; i < a.mit.length; i++) {
+    j = a.mit[i]; res[j] = 0;
+    if (grid[j] === a.c) { grid[j] = 0; mask[j] = 0; S.left--; cnt[a.c]--; bfsDirty = true; dirty.push(j); a.carry++; knockAround(j); }
+  }
   if (grid[a.g] === a.c) {
-    grid[a.g] = 0; mask[a.g] = 0; S.left--; cnt[a.c]--; bfsDirty = true; dirty.push(a.g); a.carry = true; snd('tick'); knockAround(a.g);
+    grid[a.g] = 0; mask[a.g] = 0; S.left--; cnt[a.c]--; bfsDirty = true; dirty.push(a.g); a.carry++; snd('tick'); knockAround(a.g);
     /* Nachtschicht 08.12.: beim Abbeißen springen zwei winzige Krümel in der Farbe des Klötzchens ab */
     if (parts.length < 160) for (j = 0; j < 2; j++) parts.push({ k: 'chip', x: bx + ((a.g % GW) + 1.5) * cell, y: by + (((a.g / GW) | 0) + 1.5) * cell, vx: (rnd() - 0.5) * 70, vy: -45 - rnd() * 55, t: 0, life: 0.32 + rnd() * 0.12, s: Math.max(2.5, cell * 0.3), r: rnd() * 6, vr: (rnd() - 0.5) * 22, col: pal[a.c].m });
     if (cnt[a.c] === 0 && S.left > 0) colorDone(a.c, a.g);
+  }
+  /* 09.12. 🍯 Honig am geholten Klötzchen: die Ameise klebt kurz fest (zappelt), dann geht es weiter */
+  if (honig && a.carry) {
+    var hk = honig[a.g] ? 1 : 0;
+    if (a.mit) for (i = 0; i < a.mit.length; i++) if (honig[a.mit[i]]) { hk = 1; honig[a.mit[i]] = 0; }
+    if (hk) {
+      honig[a.g] = 0; a.kleb = 1.2; snd('plop');
+      if (!S.honigToast) { S.honigToast = true; toast('🍯 Klebt! Die Ameise hängt kurz im Honig fest.', 1800); }
+    }
   }
   for (i = 0, j = n - 1; i < j; i++, j--) {
     t = P[i * 2]; P[i * 2] = P[j * 2]; P[j * 2] = t;
@@ -5889,6 +6454,14 @@ function arrive(a) {
   }
   P[(n - 1) * 2] = (hole.x + (rnd() - 0.5) * 10 - bx) / cell; P[(n - 1) * 2 + 1] = (hole.y - by) / cell;   /* heim ins Loch */
   a.ph = 1; a.seg = 0; a.d = 0;
+}
+/* 09.12.: ist die Ameise gerade im Tunnel? (ein langer Wegabschnitt mitten im Bild – nur Tunnel machen solche Sprünge;
+   der Weg vom Platz ins Bild und der vom Bild ins Loch sind auch lang, die zählen nicht) */
+function imTunnel(a) {
+  var P = a.P, i = a.seg * 2, dx, dy;
+  if (a.seg >= a.n - 1 || (a.ph === 0 && a.seg === 0) || (a.ph === 1 && a.seg === a.n - 2)) return false;
+  dx = P[i + 2] - P[i]; dy = P[i + 3] - P[i + 1];
+  return dx * dx + dy * dy > 6.25;
 }
 function moveAnt(a, d, k) {
   var P = a.P, i = 0, dx = 0, dy = 0, L = 0, rem, f, ta, da;
@@ -5916,6 +6489,8 @@ function update(dt) {
   crawlSound(dt);
   var g = dt * (S.speed + Math.max(0, 4 - S.speed) * S.rush), i, s, guard, tg, a, v, p, k, u, ts, tt, cx, hy, e, ex, ey;
   if (posDirty) measure();
+  if (camAni) camStep(dt);
+  S.uhr = (S.uhr || 0) + dt;
   for (i = 0; i < crates.length; i++) if (crates[i].sh > 0) crates[i].sh -= dt;
   for (i = 0; i < spiders.length; i++) spiders[i].ph += dt * 3;
   if (!S.won) {
@@ -5936,6 +6511,7 @@ function update(dt) {
   for (i = ants.length - 1; i >= 0; i--) {
     a = ants[i]; a.age += g; a.leg += v * cell * a.sp / (AS * 0.17);
     if (a.hop > 0) a.hop -= dt;
+    if (a.kleb > 0) { a.kleb -= dt; a.leg += dt * 16; continue; }   /* 09.12. 🍯 klebt im Honig und zappelt mit den Beinen */
     moveAnt(a, v * a.sp, k);
     if (a.dead) {
       if (a.carry) { parts.push({ k: 'puff', x: bx + a.x * cell, y: by + a.y * cell, vx: 0, vy: -18, t: 0, life: 0.25, s: 4, col: pal[a.c].l }); snd('plop'); }
@@ -6003,13 +6579,53 @@ function update(dt) {
 }
 
 /* ---- Zeichnen ---- */
+/* sichtbarer Ausschnitt in Rahmen-Feldern (0 … RW-1 / RH-1) bei Größe s */
+function sichtbar(s) {
+  return { x0: Math.max(0, Math.floor(cam.x / s)), x1: Math.min(RW - 1, Math.ceil((cam.x + boardC.width) / s)),
+    y0: Math.max(0, Math.floor(cam.y / s)), y1: Math.min(RH - 1, Math.ceil((cam.y + boardC.height) / s)) };
+}
+/* Untergrund für den Ausschnitt (der Untergrund liegt in der Größe „ganzes Bild“ vor und wird gestreckt) */
+function malBg(c, s, X, Y, W, H) {
+  var k = S.s0 / s;
+  c.drawImage(bgC, Math.max(0, X * k), Math.max(0, Y * k), Math.min(bgC.width, W * k), Math.min(bgC.height, H * k), X, Y, W, H);
+}
 function drawBoard() {
-  var s = S.s, x, y, i = 0, c;
+  /* 09.12.: nur der sichtbare Teil – bei Riesen-Bildern und Lupe spart das viel Arbeit */
+  var s = S.s, x, y, i, c, v = sichtbar(s);
   bctx.setTransform(1, 0, 0, 1, 0, 0);
   bctx.clearRect(0, 0, boardC.width, boardC.height);
-  bctx.drawImage(bgC, 0, 0);
-  for (y = 0; y < GH; y++) for (x = 0; x < GW; x++, i++) { c = grid[i]; if (c) bctx.drawImage(cellSpr(i), (x + 1) * s, (y + 1) * s); }
+  bctx.setTransform(1, 0, 0, 1, -cam.x, -cam.y);
+  malBg(bctx, s, cam.x, cam.y, boardC.width, boardC.height);
+  for (y = Math.max(0, v.y0 - 1); y <= Math.min(GH - 1, v.y1 - 1); y++)
+    for (x = Math.max(0, v.x0 - 1), i = y * GW + x; x <= Math.min(GW - 1, v.x1 - 1); x++, i++) {
+      c = grid[i]; if (!c) continue;
+      bctx.drawImage(cellSpr(i), (x + 1) * s, (y + 1) * s);
+      if (pfeil && pfeil[i]) drawPfeil(bctx, (x + 1) * s, (y + 1) * s, s, pfeil[i] - 1);   /* 09.12. ➡️ */
+    }
   drawFence();
+}
+/* 09.12.: schnelles Malen, solange gezoomt/verschoben wird – eine einfache Fläche je Farbe mit Fuge, kein Feinschliff */
+var fastL = [];
+function drawFast() {
+  var s = cam.s, x, y, i, j, c, L, v = sichtbar(s), g = Math.max(1, Math.round(s * 0.07)), w = s - g;
+  bctx.setTransform(1, 0, 0, 1, 0, 0);
+  bctx.clearRect(0, 0, boardC.width, boardC.height);
+  bctx.setTransform(1, 0, 0, 1, -cam.x, -cam.y);
+  malBg(bctx, s, cam.x, cam.y, boardC.width, boardC.height);
+  for (c = 0; c < pal.length; c++) { if (!fastL[c]) fastL[c] = []; fastL[c].length = 0; }
+  for (y = Math.max(0, v.y0 - 1); y <= Math.min(GH - 1, v.y1 - 1); y++)
+    for (x = Math.max(0, v.x0 - 1), i = y * GW + x; x <= Math.min(GW - 1, v.x1 - 1); x++, i++) { c = grid[i]; if (c) fastL[mask[i] ? 0 : c].push(i); }
+  for (c = 0; c < pal.length; c++) {
+    L = fastL[c]; if (!L.length) continue;
+    bctx.fillStyle = c ? pal[c].m : '#d5ba8b'; bctx.beginPath();
+    for (j = 0; j < L.length; j++) { i = L[j]; bctx.rect(((i % GW) + 1) * s, (((i / GW) | 0) + 1) * s, w, w); }
+    bctx.fill();
+  }
+  if (fence) {
+    bctx.fillStyle = istMauer() ? '#8b8379' : '#a6683a'; bctx.beginPath();
+    for (y = v.y0; y <= v.y1; y++) for (x = v.x0; x <= v.x1; x++) if (fence[y * RW + x]) bctx.rect(x * s, y * s, s, s);
+    bctx.fill();
+  }
 }
 /* welches Bild ein Feld bekommt: ?-Feld, oder (verbunden) die Form je nach gleichfarbigen Nachbarn */
 function sameAt(i, j) { return grid[j] === grid[i] && !mask[j]; }
@@ -6050,7 +6666,13 @@ function drawAntAt(x, y, ang, c, leg, carry, sc, lift) {
   fx.setTransform(co, si, -si, co, x * dpr, (y - lift) * dpr);
   fx.drawImage(antSpr[c][((leg * 3) | 0) % 12], -AS / 2, -AS / 2, AS, AS);   /* 12 Laufbilder, gleiches Lauftempo wie vorher */
   /* Nachtschicht 08.12.: das Klötzchen wird vorne mit den Zangen getragen (wie bei echten Ameisen) – vorher lag es auf dem Hinterteil */
-  if (carry) { m = AS * 0.44; fx.drawImage(crumbSpr[c], AS * 0.33, -m * 0.5, m, m); }
+  if (carry) {
+    m = AS * 0.44;
+    /* 09.12.: trägt sie mehrere (große Bilder), liegen die Klötzchen als kleiner Haufen vor den Zangen */
+    if (carry > 1) fx.drawImage(crumbSpr[c], AS * 0.33 + m * 0.42, -m * 1.02, m * 0.9, m * 0.9);
+    if (carry > 2) fx.drawImage(crumbSpr[c], AS * 0.33 + m * 0.42, -m * 0.02 + m * 0.1, m * 0.9, m * 0.9);
+    fx.drawImage(crumbSpr[c], AS * 0.33, -m * 0.5, m, m);
+  }
 }
 function drawUfo() {
   var u = ufo, x = u.x, y = u.y, K = pal[u.c], T = TH.ufo, yb = by + RH * cell, g, i, on;
@@ -6094,10 +6716,13 @@ function drawUfo() {
 }
 function draw() {
   var i, a, p, f, al, co, si, sz, g;
-  if (boardDirty) { drawBoard(); boardDirty = false; dirty.length = 0; }
+  if (gest) {   /* 09.12.: es wird gerade gezoomt/verschoben → schnell malen, scharf erst danach (camSettle) */
+    if (camDirty || boardDirty || dirty.length) { drawFast(); camDirty = false; boardDirty = false; dirty.length = 0; }
+  }
+  else if (boardDirty) { drawBoard(); boardDirty = false; dirty.length = 0; }
   else if (dirty.length) {
-    var s0 = S.s, gi, gx, gy, nb, q;
-    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    var s0 = S.s, gi, gx, gy, nb, q, k0 = S.s0 / s0, VW = boardC.width, VH = boardC.height;
+    bctx.setTransform(1, 0, 0, 1, -cam.x, -cam.y);
     /* verbunden: auch die Nachbarn neu malen (ihre Kante zur gefressenen Stelle ändert sich) – jedes Feld nur einmal */
     if (S.stil === 'v') {
       if (!cellStamp || cellStamp.length !== grid.length) { cellStamp = new Uint32Array(grid.length); cellTick = 0; }
@@ -6113,8 +6738,9 @@ function draw() {
     } else nb = dirty;
     for (i = 0; i < nb.length; i++) {
       gi = nb[i]; gx = (gi % GW + 1) * s0; gy = (((gi / GW) | 0) + 1) * s0;
-      bctx.clearRect(gx, gy, s0, s0); bctx.drawImage(bgC, gx, gy, s0, s0, gx, gy, s0, s0);
-      if (grid[gi]) bctx.drawImage(cellSpr(gi), gx, gy);
+      if (gx + s0 <= cam.x || gy + s0 <= cam.y || gx >= cam.x + VW || gy >= cam.y + VH) continue;   /* nicht im Bild-Fenster */
+      bctx.clearRect(gx, gy, s0, s0); bctx.drawImage(bgC, gx * k0, gy * k0, s0 * k0, s0 * k0, gx, gy, s0, s0);
+      if (grid[gi]) { bctx.drawImage(cellSpr(gi), gx, gy); if (pfeil && pfeil[gi]) drawPfeil(bctx, gx, gy, s0, pfeil[gi] - 1); }
       if (fence) { q = (((gi / GW) | 0) + 1) * RW + gi % GW + 1; if (fence[q]) drawFenceCell(q); }   /* Zaun liegt über dem Feld */
     }
     dirty.length = 0;
@@ -6122,6 +6748,15 @@ function draw() {
   fx.setTransform(1, 0, 0, 1, 0, 0);
   fx.clearRect(0, 0, fxC.width, fxC.height);
   if (!antSpr.length) return;
+  /* 09.12.: näher dran → Ameisen, Kisten und Spinnen nur im Bild-Fenster (und unten auf der Wiese zu den Plätzen) zeigen,
+     nicht oben über den Knöpfen, wo der Rest des Bildes gedacht liegt */
+  var zu = istNah();
+  if (zu) {
+    var yb = by0 * dpr + boardC.height;
+    fx.save(); fx.beginPath(); fx.rect(bx0 * dpr, by0 * dpr, boardC.width, boardC.height);
+    fx.rect(0, yb, fxC.width, Math.max(0, (fieldR.y + fieldR.h) * dpr - yb)); fx.clip();
+  }
+  if (tunnels.length || honigL.length || keys.length || fenceSegs.length) drawNeues(S.uhr || 0);   /* 09.12. Löcher, Honig, Schlüssel, Seil-Knoten */
   if (crates.length || spiders.length) drawObstacles();
   for (i = 0; i < idle.length; i++) {
     a = idle[i]; sz = 0.9;
@@ -6131,6 +6766,7 @@ function draw() {
   }
   for (i = 0; i < ants.length; i++) {
     a = ants[i];
+    if (tunnels.length && imTunnel(a)) continue;   /* 09.12. 🕳️ gerade unter der Erde */
     /* kommt klein aus der Kachel heraus, wird am Loch kleiner und taucht ab */
     var sc = a.age < 0.13 ? 0.35 + a.age * 5 : 1, ex, ey;
     if (a.ph === 1 && a.seg >= a.n - 2) { ex = (a.P[(a.n - 1) * 2] - a.x) * cell; ey = (a.P[(a.n - 1) * 2 + 1] - a.y) * cell; sc = Math.min(sc, clamp(Math.sqrt(ex * ex + ey * ey) / 16, 0.3, 1)); }
@@ -6141,6 +6777,7 @@ function draw() {
     drawAntAt(bx + a.x * cell - Math.sin(a.ang) * ex, by + a.y * cell + Math.cos(a.ang) * ex, a.ang + ey, a.c, a.leg, a.carry, sc,
       a.hop > 0 && a.hop <= 0.42 ? Math.sin((1 - a.hop / 0.42) * PI) * 6.5 * sc : 0);
   }
+  if (zu) fx.restore();
   for (i = 0; i < parts.length; i++) {
     p = parts[i]; f = p.t / p.life;
     if (p.k === 'suck') {
@@ -6273,7 +6910,9 @@ return {
     if (ro) { ro.disconnect(); ro = null; } else window.removeEventListener('resize', relayout);
     document.removeEventListener('visibilitychange', onVis);
     root.removeEventListener('click', onClick); root.removeEventListener('input', onRange); root.removeEventListener('change', onRange);
-    queuesEl.removeEventListener('pointerdown', onTile); boardC.removeEventListener('pointerdown', boardTap);
+    queuesEl.removeEventListener('pointerdown', onTile); boardC.removeEventListener('pointerdown', onBoardDown);
+    boardC.removeEventListener('pointermove', onBoardMove); boardC.removeEventListener('pointerup', onBoardUp);
+    boardC.removeEventListener('pointercancel', onBoardUp); boardC.removeEventListener('wheel', onWheel);
     if (ac) { try { if (ac.close) ac.close(); } catch (e) {} ac = null; }
     ants.length = 0; parts.length = 0; idle.length = 0; ufo = null;
     if (root.parentNode) root.parentNode.removeChild(root);

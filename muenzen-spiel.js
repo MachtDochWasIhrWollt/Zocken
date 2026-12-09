@@ -8,6 +8,10 @@
 
   var KEY = 'spiele-ecke-muenzen';
   var CAP = 10; // Münzen je Schacht
+  // 09.12. Ausbau: Eine Münze ist eine Zahl. > 0 = normale Münze · RB = Regenbogen-Münze (passt auf jede Zahl, jede Zahl passt auf sie,
+  // beim Verschmelzen zählt sie wie die Zahl daneben) · < 0 = verdeckte Münze („?“, dreht sich um, sobald sie ganz oben liegt)
+  var RB = 0;
+  var TOPF = 15; // so viele eingeschmolzene Münzen füllen den Regenbogen – dann rollt eine Regenbogen-Münze geschenkt herein
 
   /* =====================================================================
      1. SPIELLOGIK (rein, ohne Bildschirm)
@@ -30,36 +34,113 @@
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
+  // fester Zufall je Level: gleiches Level = immer dieselben Einbauten
+  function lvZufall(lv, k) { var Z = { rs: (lv * 7919 + k * 104729) | 0 }; zufall(Z); return zufall(Z); }
 
+  function wert(c) { return c < 0 ? -c : c; }
+  function schmilzt(c, lo) { return c !== RB && wert(c) < lo; }
+  // Schale noch zu? (Schloss, Eis oder Geschenk)
+  function dicht(G, t) { return !!(G.sp[t] || G.eis[t]); }
+
+  // Ziel-Zahl. Bis Level 60 wie eingestellt (balance.md). Danach wandert sie immer wieder von 9 bis 18 – sonst stünde
+  // bei Level 1000 eine 253 auf der Münze. Der Fortschritt steckt in Levelnummer, Schalen und Einbauten.
   function zielZahl(lv) {
     if (lv <= 1) return 2;
     if (lv <= 3) return 3;
-    return 4 + Math.floor((lv - 4) / 4);
+    if (lv <= 60) return 4 + Math.floor((lv - 4) / 4);
+    return 9 + Math.floor(((lv - 61) % 40) / 4);
+  }
+
+  // 09.12. (sein Wunsch): je weiter, desto mehr Schalen – und etwas später auch mehr Zahlen gleichzeitig.
+  //  s = zusätzliche offene Schalen, w = zusätzliche Zahlen gleichzeitig
+  function ausbau(lv) {
+    if (lv < 41) return { s: 0, w: 0 };
+    if (lv < 81) return { s: 1, w: 0 };
+    if (lv < 151) return { s: 2, w: 0 };
+    if (lv < 301) return { s: 3, w: 0 };
+    return { s: 4, w: 0 };
+  }
+
+  // Einbauten je Level. Jedes Neue kommt zuerst allein in „seinem“ Level, danach gemischt (fester Zufall je Level).
+  //  rb = Anteil Regenbogen-Münzen beim Geben · eis/gs = Eis- bzw. Geschenk-Schalen (nehmen den Platz von Schlössern ein)
+  //  nur = Zahl-Schalen (kommen dazu) · verd = Schalen mit verdeckten Münzen · bonus = Bonus-Level (viele Regenbogen + Geschenk)
+  var NEU = { rb: 4, eis: 12, nur: 18, verd: 26, gs: 34, bonus: 50 };
+  function einbau(lv) {
+    var E = { rb: lv >= NEU.rb ? 0.04 : 0, eis: 0, gs: 0, nur: 0, verd: 0, bonus: (lv >= NEU.bonus && lv % 10 === 0) ? 1 : 0 };
+    if (lv === NEU.eis) E.eis = 1;
+    else if (lv === NEU.nur) E.nur = 1;
+    else if (lv === NEU.verd) E.verd = 1;
+    else if (lv === NEU.gs) E.gs = 1;
+    else if (lv > NEU.eis) {
+      var art = ['eis'], GR = { eis: 2, gs: 1, nur: 2, verd: 2 };
+      if (lv > NEU.nur) art.push('nur');
+      if (lv > NEU.verd) art.push('verd');
+      if (lv > NEU.gs) art.push('gs');
+      var max = lv < 60 ? 1 : lv < 200 ? 2 : 3, n = Math.floor(lvZufall(lv, 1) * (max + 1));
+      for (var i = 0; i < n; i++) { var k = art[Math.floor(lvZufall(lv, 2 + i) * art.length)]; if (E[k] < GR[k]) E[k]++; }
+    }
+    if (E.bonus) { E.rb = 0.18; if (!E.gs) E.gs = 1; }
+    return E;
   }
 
   function regeln(lv, df) {
-    var B = STUFEN[df] || STUFEN[1], D = {}, k;
+    var B = STUFEN[df] || STUFEN[1], D = {}, k, A = ausbau(lv);
+    // Knifflig bleibt knifflig: statt offener Extra-Schalen eine dritte verschlossene (ab 81), offen erst ab 301 eine mehr
+    if (df === 2) A = lv > 300 ? { s: 1, w: 1 } : { s: 0, w: 0 };
     for (k in B) D[k] = B[k];
     if (B.dann && lv >= B.dann.ab) for (k in B.dann) D[k] = B.dann[k]; // ab diesem Level gelten andere Werte
     var zi = zielZahl(lv);
     var schritte = lv <= 1 ? 1 : lv <= 3 ? 2 : ((lv - 4) % 4 === 3 ? 4 : 3);
     var st = Math.max(1, zi - schritte);
-    var offen = lv === 1 ? 4 : lv <= 3 ? Math.max(4, D.offen - 1) : D.offen;
-    var nl = lv < 4 ? 0 : lv < 10 ? 1 : 2;
+    var offen = Math.min(8, (lv === 1 ? 4 : lv <= 3 ? Math.max(4, D.offen - 1) : D.offen) + A.s);
+    var nl = lv < 4 ? 0 : lv < 10 ? 1 : (df === 2 && lv > 80) ? 3 : 2;
     var schloss = [];
     for (var i = 0; i < nl; i++) schloss.push(Math.max(st + 1, Math.min(zi - 1, st + 1 + i + (D.spaet || 0))));
+    var mehr = A.s >= 2 ? 1 : 0; // viele Schalen: eine Gruppe mehr je „Neue Münzen“
     return {
       start: st, ziel: zi, offen: offen, schloss: schloss,
-      W: D.W, g: D.g, s: D.s, hilfe: D.hilfe
+      W: D.W + A.w, g: [D.g[0] + mehr, D.g[1] + mehr], s: D.s, hilfe: D.hilfe
     };
   }
 
   function neu(lv, df, seed) {
-    var R = regeln(lv, df), i;
-    var G = { lv: lv, df: df, rs: seed | 0, r: [], sp: [], top: R.start, st: R.start, zi: R.ziel,
-      ex: 0, tu: 0, zg: 0, gb: 0, vs: 0, won: 0 };
-    for (i = 0; i < R.offen; i++) { G.r.push([]); G.sp.push(0); }
-    for (i = 0; i < R.schloss.length; i++) { G.r.push([]); G.sp.push(R.schloss[i]); }
+    var R = regeln(lv, df), E = einbau(lv), i, j;
+    var G = { lv: lv, df: df, rs: seed | 0, r: [], sp: [], eis: [], gs: [], nur: [], top: R.start, st: R.start, zi: R.ziel,
+      ex: 0, tu: 0, zg: 0, gb: 0, vs: 0, won: 0, topf: 0, bonus: E.bonus };
+    function schale(sp, eis, gs, nur, r) { G.r.push(r || []); G.sp.push(sp); G.eis.push(eis); G.gs.push(gs); G.nur.push(nur); }
+    var lo = Math.max(1, R.start - R.W + 1);
+    function zahl() { return lo + Math.floor(zufall(G) * (R.start - lo + 1)); }
+    // geschlossene Plätze: so viele wie Schlösser (Eis und Geschenk nehmen deren Platz ein, höchstens 3)
+    var zuP = Math.min(3, Math.max(R.schloss.length, E.eis + E.gs));
+    // nicht mehr als 12 Schalen zum Start (sonst werden die Münzen am Handy zu klein)
+    var nur = Math.max(0, Math.min(E.nur, 12 - R.offen - zuP));
+    for (i = 0; i < R.offen; i++) schale(0, 0, 0, 0);
+    // Schalen mit verdeckten Münzen: 4–7 Münzen, nur die oberste zeigt ihre Zahl
+    for (i = 0; i < E.verd && i < R.offen - 1; i++) {
+      var n = 4 + Math.floor(zufall(G) * 4), st = [];
+      for (j = 0; j < n; j++) st.push(-zahl());
+      st[n - 1] = -st[n - 1];
+      G.r[i] = st;
+    }
+    // Zahl-Schalen: zusätzliche Schale mit Schild „nur 5“
+    for (i = 0; i < nur; i++) schale(0, 0, 0, Math.max(lo, Math.min(R.ziel - 1, R.start + i)));
+    var k = 0;
+    for (i = 0; i < E.eis && k < zuP; i++, k++) { // Eis: ein paar Münzen eingefroren, taut nach 4–6 (bzw. 10–14) Verschmelzungen
+      var inh = [], m = 3 + Math.floor(zufall(G) * 4), v = Math.min(R.ziel - 1, R.start + (zufall(G) < 0.5 ? 1 : 0));
+      for (j = 0; j < m; j++) inh.push(v);
+      schale(0, k === 0 ? 4 + Math.floor(zufall(G) * 3) : 10 + Math.floor(zufall(G) * 5), 0, 0, inh);
+    }
+    for (i = 0; i < E.gs && k < zuP; i++, k++) schale(0, 6 + Math.floor(zufall(G) * 4), 1, 0, [RB, RB]); // Geschenk: 2 Regenbogen
+    for (; k < zuP; k++) schale(R.schloss[Math.min(k, R.schloss.length - 1)] || R.start + 1, 0, 0, 0);
+    return G;
+  }
+
+  // Ältere Spielstände (vor dem Ausbau) bekommen die neuen Felder
+  function ergaenze(G) {
+    var n = G.r.length;
+    ['sp', 'eis', 'gs', 'nur'].forEach(function (k) { if (!(G[k] instanceof Array)) G[k] = []; while (G[k].length < n) G[k].push(0); });
+    if (typeof G.topf !== 'number') G.topf = 0;
+    if (typeof G.ex !== 'number') G.ex = 0;
     return G;
   }
 
@@ -69,22 +150,47 @@
     while (k < n && r[n - 1 - k] === v) k++;
     return k;
   }
+  // Nur eine Zahl (plus Regenbogen) in der Schale? → diese Zahl · nur Regenbogen → RB · gemischt/verdeckt → -1
+  function rein(r) {
+    var v = RB;
+    for (var i = 0; i < r.length; i++) {
+      var c = r[i];
+      if (c < 0) return -1;
+      if (c === RB) continue;
+      if (v === RB) v = c; else if (c !== v) return -1;
+    }
+    return v;
+  }
+  // oberste echte Zahl (Regenbogen darüber zählt nicht); RB, wenn nur Regenbogen drin; null, wenn leer
+  function zahlOben(r) {
+    for (var i = r.length - 1; i >= 0; i--) if (r[i] !== RB) return r[i];
+    return r.length ? RB : null;
+  }
 
   function frei(G) {
     var f = 0;
-    for (var t = 0; t < G.r.length; t++) if (!G.sp[t]) f += CAP - G.r[t].length;
+    for (var t = 0; t < G.r.length; t++) if (!dicht(G, t)) f += CAP - G.r[t].length;
     return f;
   }
 
   function untergrenze(G) { return Math.max(1, G.top - regeln(G.lv, G.df).W + 1); }
 
+  // Darf Münze c (oben aus einer Schale) auf Schale t?
+  function passt(G, c, t) {
+    if (G.nur[t] && c !== RB && c !== G.nur[t]) return false;
+    var r = G.r[t];
+    if (!r.length) return true;
+    var o = r[r.length - 1];
+    return o === c || o === RB || c === RB;
+  }
+
   function kannZiehen(G, a, b) {
-    if (a === b || G.sp[a] || G.sp[b]) return 0;
+    if (a === b || dicht(G, a) || dicht(G, b)) return 0;
     var ra = G.r[a], rb = G.r[b];
     if (!ra.length) return 0;
     var platz = CAP - rb.length;
     if (platz <= 0) return 0;
-    if (rb.length && rb[rb.length - 1] !== ra[ra.length - 1]) return 0;
+    if (!passt(G, ra[ra.length - 1], b)) return 0;
     return Math.min(gruppe(ra), platz);
   }
 
@@ -93,29 +199,72 @@
       if (G.sp[t] && G.sp[t] <= G.top) { G.sp[t] = 0; ev.push({ typ: 'auf', t: t }); }
     }
   }
+  // Eis- und Geschenk-Schalen gehen bei jeder Verschmelzung ein Stück auf
+  function tauen(G, n, ev) {
+    for (var t = 0; t < G.r.length; t++) {
+      if (!G.eis[t]) continue;
+      G.eis[t] = Math.max(0, G.eis[t] - n);
+      if (!G.eis[t]) { ev.push({ typ: G.gs[t] ? 'gesch' : 'taut', t: t }); G.gs[t] = 0; }
+    }
+  }
+  // Liegt oben eine verdeckte Münze, dreht sie sich um
+  function aufdecken(G, t, ev) {
+    var r = G.r[t];
+    if (r.length && r[r.length - 1] < 0) { r[r.length - 1] = -r[r.length - 1]; if (ev) ev.push({ typ: 'zeig', t: t }); }
+  }
+  // Wohin mit einer geschenkten Regenbogen-Münze? Dahin, wo sie am meisten hilft (am liebsten macht sie eine Schale voll)
+  // streng: nur auf eine Schale mit einer einzigen Zahl (sonst -1)
+  function rbZiel(G, streng, ohne) {
+    var best = -1, bs = -1;
+    for (var t = 0; t < G.r.length; t++) {
+      if (dicht(G, t) || G.r[t].length >= CAP || (ohne && ohne[t])) continue;
+      var r = G.r[t], v = rein(r), s = v > 0 ? 10 + r.length * 10 : r.length ? 1 : 2;
+      if (streng && !(v > 0)) continue;
+      if (v > 0 && r.length === CAP - 1) s = 1000;
+      if (s > bs) { bs = s; best = t; }
+    }
+    return best;
+  }
+  function rbSchenken(G, ev) {
+    var t = rbZiel(G);
+    if (t < 0) return false;
+    G.r[t].push(RB);
+    ev.push({ typ: 'geben', liste: [{ t: t, v: RB, n: 1 }], gratis: 1 });
+    return true;
+  }
 
-  // Nach jeder Änderung: volle Schächte verschmelzen, Schlösser öffnen, kleine Münzen einschmelzen, Sieg prüfen
+  // Nach jeder Änderung: volle Schalen verschmelzen, Schlösser öffnen, Eis tauen, kleine Münzen einschmelzen, Sieg prüfen
   function pruefe(G, ev) {
-    var neuTop = false, t, r, v;
+    var neuTop = false, t, r, v, n = 0;
     for (t = 0; t < G.r.length; t++) {
       r = G.r[t];
-      if (r.length === CAP && gruppe(r) === CAP) {
-        v = r[0];
-        G.r[t] = [v + 1, v + 1];
-        G.vs++;
-        ev.push({ typ: 'fusion', t: t, v: v });
-        if (v + 1 > G.top) { G.top = v + 1; neuTop = true; }
-      }
+      if (dicht(G, t) || r.length !== CAP) continue;
+      v = rein(r);
+      if (v <= 0) continue; // gemischt, verdeckt oder nur Regenbogen
+      G.r[t] = [v + 1, v + 1];
+      if (G.nur[t]) G.nur[t] = v + 1; // das Schild der Zahl-Schale wandert mit
+      G.vs++; n++;
+      ev.push({ typ: 'fusion', t: t, v: v });
+      if (v + 1 > G.top) { G.top = v + 1; neuTop = true; }
     }
+    if (n) tauen(G, n, ev);
     if (!neuTop) return;
     oeffne(G, ev);
     if (G.top >= G.zi) { G.won = 1; ev.push({ typ: 'sieg' }); return; }
-    var lo = untergrenze(G), weg = false;
+    var lo = untergrenze(G), weg = 0;
     for (t = 0; t < G.r.length; t++) {
       r = G.r[t];
-      for (var i = r.length - 1; i >= 0; i--) if (r[i] < lo) { r.splice(i, 1); weg = true; }
+      for (var i = r.length - 1; i >= 0; i--) if (schmilzt(r[i], lo)) { r.splice(i, 1); weg++; }
+      aufdecken(G, t, null);
+      if (G.nur[t] && G.nur[t] < lo) G.nur[t] = lo;
     }
-    if (weg) { ev.push({ typ: 'weg', lo: lo }); pruefe(G, ev); }
+    if (weg) {
+      // 09.12. (sein Wunsch): nicht mehr still verschwinden – die Münzen fliegen sichtbar in den Regenbogen
+      G.topf = (G.topf | 0) + weg;
+      ev.push({ typ: 'weg', lo: lo, n: weg, topf: G.topf });
+      while (G.topf >= TOPF) { if (!rbSchenken(G, ev)) break; G.topf -= TOPF; ev[ev.length - 1].rest = G.topf; }
+      pruefe(G, ev);
+    }
   }
 
   function ziehen(G, a, b) {
@@ -126,33 +275,42 @@
     for (var i = 0; i < n; i++) G.r[b].push(v);
     G.zg++;
     ev.push({ typ: 'zug', a: a, b: b, n: n, v: v });
+    aufdecken(G, a, ev);
     pruefe(G, ev);
     return ev;
   }
 
   function geben(G) {
-    var R = regeln(G.lv, G.df), ev = [], liste = [], benutzt = {};
+    var R = regeln(G.lv, G.df), E = einbau(G.lv), ev = [], liste = [], benutzt = {};
     var hi = G.top, lo = Math.max(1, hi - R.W + 1);
     var k = R.g[0] + Math.floor(zufall(G) * (R.g[1] - R.g[0] + 1));
     for (var i = 0; i < k; i++) {
-      // Zahl: kleine Zahlen kommen öfter als große
-      var sum = 0, v, x;
-      for (v = lo; v <= hi; v++) sum += hi - v + 1;
-      x = zufall(G) * sum;
-      for (v = lo; v <= hi; v++) { x -= hi - v + 1; if (x < 0) break; }
-      if (v > hi) v = hi;
-      var n = R.s[0] + Math.floor(zufall(G) * (R.s[1] - R.s[0] + 1));
+      var v, n, x, sum = 0, rbT = -1;
+      // ab und zu eine Regenbogen-Münze – aber nur, wenn sie auf eine Schale mit einer einzigen Zahl fallen kann
+      if (E.rb && zufall(G) < E.rb && (rbT = rbZiel(G, true, benutzt)) >= 0) { v = RB; n = 1; }
+      else {
+        // Zahl: kleine Zahlen kommen öfter als große
+        for (v = lo; v <= hi; v++) sum += hi - v + 1;
+        x = zufall(G) * sum;
+        for (v = lo; v <= hi; v++) { x -= hi - v + 1; if (x < 0) break; }
+        if (v > hi) v = hi;
+        n = R.s[0] + Math.floor(zufall(G) * (R.s[1] - R.s[0] + 1));
+      }
       var kand = [], pass = [], leer = [], t;
       for (t = 0; t < G.r.length; t++) {
-        if (G.sp[t] || benutzt[t] || G.r[t].length >= CAP) continue;
+        if (dicht(G, t) || benutzt[t] || G.r[t].length >= CAP) continue;
+        if (G.nur[t] && v !== RB && v !== G.nur[t]) continue;
         kand.push(t);
         if (!G.r[t].length) leer.push(t);
-        else if (G.r[t][G.r[t].length - 1] === v) pass.push(t);
+        else if (v !== RB && zahlOben(G.r[t]) === v) pass.push(t);
       }
       if (!kand.length) break;
       var wahl = kand;
-      if (zufall(G) < R.hilfe) { if (pass.length) wahl = pass; else if (leer.length) wahl = leer; }
-      t = wahl[Math.floor(zufall(G) * wahl.length)];
+      if (v === RB) t = rbT;
+      else {
+        if (zufall(G) < R.hilfe) { if (pass.length) wahl = pass; else if (leer.length) wahl = leer; }
+        t = wahl[Math.floor(zufall(G) * wahl.length)];
+      }
       n = Math.min(n, CAP - G.r[t].length);
       for (var j = 0; j < n; j++) G.r[t].push(v);
       benutzt[t] = 1;
@@ -166,27 +324,41 @@
 
   function hammer(G, t) {
     var r = G.r[t], n = gruppe(r);
-    if (G.sp[t] || !n) return 0;
+    if (dicht(G, t) || !n) return 0;
     r.length -= n;
+    aufdecken(G, t, null);
     return n;
   }
 
   function extraSchacht(G) {
     if (G.ex >= 2) return false;
-    G.r.push([]); G.sp.push(0); G.ex++;
+    G.r.push([]); G.sp.push(0); G.eis.push(0); G.gs.push(0); G.nur.push(0); G.ex++;
     return true;
   }
 
-  // Turbo „Aufräumen“: alles nach Zahlen sortieren, volle Zehner verschmelzen, sauber verteilen
+  // Turbo „Aufräumen“: alles nach Zahlen sortieren (verdeckte drehen sich um), Regenbogen macht Zehner voll,
+  // volle Zehner verschmelzen, sauber verteilen. Geschlossene Schalen bleiben, wie sie sind.
   function aufraeumen(G) {
-    var ev = [], cnt = {}, t, i, v, maxV = 0, neuTop = false;
+    var ev = [], cnt = {}, t, i, v, maxV = 0, neuTop = false, rbs = 0, nf = 0, offen = [], weg = 0;
     for (t = 0; t < G.r.length; t++) {
-      for (i = 0; i < G.r[t].length; i++) { v = G.r[t][i]; cnt[v] = (cnt[v] || 0) + 1; if (v > maxV) maxV = v; }
+      if (dicht(G, t)) continue;
+      offen.push(t);
+      for (i = 0; i < G.r[t].length; i++) {
+        var c = G.r[t][i];
+        if (c === RB) { rbs++; continue; }
+        v = wert(c); cnt[v] = (cnt[v] || 0) + 1; if (v > maxV) maxV = v;
+      }
       G.r[t] = [];
+    }
+    while (rbs > 0) { // Regenbogen dahin, wo am wenigsten bis zum Zehner fehlt
+      var bv = -1, fehlt = CAP + 1;
+      for (v in cnt) { var f = CAP - (cnt[v] % CAP); if (cnt[v] && f <= rbs && (f < fehlt || (f === fehlt && +v > bv))) { fehlt = f; bv = +v; } }
+      if (bv < 0) break;
+      cnt[bv] += fehlt; rbs -= fehlt;
     }
     for (v = 1; v <= maxV + 3; v++) {
       while ((cnt[v] || 0) >= CAP) {
-        cnt[v] -= CAP; cnt[v + 1] = (cnt[v + 1] || 0) + 2; G.vs++;
+        cnt[v] -= CAP; cnt[v + 1] = (cnt[v + 1] || 0) + 2; G.vs++; nf++;
         if (v + 1 > maxV) maxV = v + 1;
         if (v + 1 > G.top) { G.top = v + 1; neuTop = true; }
       }
@@ -194,32 +366,43 @@
     if (neuTop) {
       oeffne(G, ev);
       if (G.top >= G.zi) G.won = 1;
-      else { var lo = untergrenze(G); for (v in cnt) if (+v < lo) delete cnt[v]; }
+      else {
+        var lo = untergrenze(G);
+        for (v in cnt) if (+v < lo) { weg += cnt[v]; delete cnt[v]; }
+        for (t = 0; t < G.r.length; t++) if (G.nur[t] && G.nur[t] < lo) G.nur[t] = lo;
+      }
     }
     var gr = [];
     for (v in cnt) if (cnt[v] > 0) gr.push({ v: +v, n: cnt[v] });
     gr.sort(function (a, b) { return b.n - a.n || b.v - a.v; });
-    var offen = [];
-    for (t = 0; t < G.r.length; t++) if (!G.sp[t]) offen.push(t);
+    if (rbs) gr.push({ v: RB, n: rbs });
+    function darf(o, w) { return !G.nur[o] || w === RB || G.nur[o] === w; }
     for (i = 0; i < gr.length; i++) {
-      var g = gr[i], best = -1, k;
-      for (k = 0; k < offen.length; k++) if (!G.r[offen[k]].length) { best = offen[k]; break; }
+      var g = gr[i], best = -1, k, o, rest = g.n;
+      for (k = 0; k < offen.length && best < 0; k++) { o = offen[k]; if (G.nur[o] && G.nur[o] === g.v && !G.r[o].length) best = o; } // Zahl-Schale zuerst
+      for (k = 0; k < offen.length && best < 0; k++) { o = offen[k]; if (!G.nur[o] && !G.r[o].length) best = o; }
       if (best < 0) { // kein leerer mehr: dahin, wo am meisten Platz ist
         var bp = -1;
         for (k = 0; k < offen.length; k++) {
-          var p = CAP - G.r[offen[k]].length;
-          if (p >= g.n && p > bp) { bp = p; best = offen[k]; }
+          o = offen[k]; if (!darf(o, g.v)) continue;
+          var p = CAP - G.r[o].length;
+          if (p >= g.n && p > bp) { bp = p; best = o; }
         }
       }
       if (best >= 0) { for (k = 0; k < g.n; k++) G.r[best].push(g.v); }
       else { // aufteilen
-        var rest = g.n;
         for (k = 0; k < offen.length && rest > 0; k++) {
-          while (rest > 0 && G.r[offen[k]].length < CAP) { G.r[offen[k]].push(g.v); rest--; }
+          o = offen[k]; if (!darf(o, g.v)) continue;
+          while (rest > 0 && G.r[o].length < CAP) { G.r[o].push(g.v); rest--; }
         }
       }
     }
     ev.unshift({ typ: 'neu' });
+    if (nf) tauen(G, nf, ev);
+    if (weg) { // eingeschmolzene füllen den Regenbogen (die geschenkte Münze liegt gleich mit drin)
+      G.topf = (G.topf | 0) + weg;
+      while (G.topf >= TOPF) { var z = rbZiel(G); if (z < 0) break; G.r[z].push(RB); G.topf -= TOPF; }
+    }
     if (G.won) ev.push({ typ: 'sieg' });
     return ev;
   }
@@ -228,23 +411,31 @@
   function besterZug(G) {
     var best = null, bs = -1, a, b, c;
     for (a = 0; a < G.r.length; a++) {
-      if (G.sp[a]) continue;
+      if (dicht(G, a)) continue;
       var ra = G.r[a]; if (!ra.length) continue;
-      var n = gruppe(ra), v = ra[ra.length - 1], reinA = (n === ra.length);
+      var n = gruppe(ra), v = ra[ra.length - 1], ra0 = rein(ra), reinA = v !== RB && ra0 === v;
       for (b = 0; b < G.r.length; b++) {
-        if (b === a || G.sp[b]) continue;
-        var rb = G.r[b], s = -1;
-        if (!rb.length) {
+        if (b === a || dicht(G, b)) continue;
+        var rb = G.r[b], s = -1, platz = CAP - rb.length;
+        if (platz <= 0 || !passt(G, v, b)) continue;
+        if (v === RB) { // Regenbogen: nur in eine Schale mit einer einzigen Zahl – am liebsten, wo sie voll wird
+          var w = rein(rb);
+          if (!(w > 0)) continue;
+          if (rb.length + Math.min(n, platz) >= CAP) s = 100;
+          else if (ra0 < 0) s = 12 + rb.length; // aus einer gemischten Schale heraus: macht dort Platz
+          else continue;
+        } else if (!rb.length) {
           if (reinA) continue;
           s = 10 + n * 0.5;
           var unter = ra[ra.length - n - 1];
           for (c = 0; c < G.r.length; c++) {
-            if (c !== a && c !== b && !G.sp[c] && G.r[c].length && G.r[c].length < CAP &&
-              G.r[c][G.r[c].length - 1] === unter) { s += 15; break; }
+            if (c !== a && c !== b && !dicht(G, c) && G.r[c].length && G.r[c].length < CAP &&
+              G.r[c][G.r[c].length - 1] === unter && passt(G, unter, c)) { s += 15; break; }
           }
-        } else if (rb[rb.length - 1] === v) {
-          var platz = CAP - rb.length; if (!platz) continue;
-          var nb = gruppe(rb), reinB = (nb === rb.length);
+        } else {
+          var ob = zahlOben(rb);
+          if (ob !== v && ob !== RB) continue; // oben Regenbogen auf einer anderen Zahl: lieber nicht
+          var nb = gruppe(rb), rbw = rein(rb), reinB = rbw === v || rbw === RB;
           if (n <= platz) {
             if (reinA && !reinB) continue;
             s = 50 + (reinB ? 20 : 0) + nb + (reinA ? 5 : 0);
@@ -265,14 +456,14 @@
       else if (frei(G) > 0) geben(G);
       else break;
     }
-    return { gewonnen: !!G.won, fest: !G.won, zuege: G.zg, geben: G.gb, fusionen: G.vs,
+    return { gewonnen: !!G.won, fest: !G.won, zuege: G.zg, geben: G.gb, fusionen: G.vs, schalen: G.r.length,
       sekunden: Math.round(G.zg * 3.5 + G.gb * 4 + G.vs * 1.2) }; // geschätzt: gemütliches Tempo
   }
 
   // Viele Durchläufe: je Level Quote „ohne Turbo geschafft“ und mittlere Dauer
-  function simReihe(df, von, bis, seeds) {
+  function simReihe(df, von, bis, seeds, schritt) {
     var aus = [];
-    for (var lv = von; lv <= bis; lv++) {
+    for (var lv = von; lv <= bis; lv += (schritt || 1)) {
       var ok = 0, sek = 0, zg = 0, gb = 0;
       for (var s = 1; s <= seeds; s++) {
         var e = sim(lv, df, s * 7919 + lv * 131 + df);
@@ -283,7 +474,6 @@
     }
     return aus;
   }
-
   /* =====================================================================
      2. FARBEN UND MÜNZEN ZEICHNEN
      ===================================================================== */
@@ -291,7 +481,8 @@
   var PAL = {
     klassisch: [[22, 64, 50], [210, 14, 76], [45, 90, 54], [212, 60, 56], [150, 46, 44], [4, 68, 55], [268, 50, 62], [184, 62, 45], [338, 68, 72], [220, 10, 36], [28, 92, 56], [82, 56, 50]],
     edel: [[352, 78, 50], [212, 80, 52], [145, 68, 40], [40, 92, 54], [278, 62, 56], [178, 70, 44], [322, 70, 66], [18, 88, 54], [58, 85, 52], [238, 60, 60], [0, 0, 24], [195, 30, 88]],
-    bonbon: [[342, 90, 74], [195, 85, 70], [50, 95, 68], [125, 60, 68], [272, 80, 78], [20, 95, 70], [165, 65, 66], [300, 70, 76], [80, 70, 66], [225, 85, 76], [0, 80, 66], [35, 60, 82]]
+    bonbon: [[342, 90, 74], [195, 85, 70], [50, 95, 68], [125, 60, 68], [272, 80, 78], [20, 95, 70], [165, 65, 66], [300, 70, 76], [80, 70, 66], [225, 85, 76], [0, 80, 66], [35, 60, 82]],
+    pastell: [[20, 70, 74], [205, 60, 74], [130, 45, 70], [48, 85, 72], [280, 45, 76], [350, 65, 78], [175, 45, 66], [30, 40, 62], [235, 50, 78], [95, 45, 68], [320, 45, 70], [0, 0, 70]]
   };
   var SCHRIFT = 'system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif';
 
@@ -307,7 +498,9 @@
   // band > 0: nur ein Streifen oben (so hoch) bleibt über der Münze davor sichtbar – die Zahl steht dort.
   // band = 0: ganze Fläche sichtbar, Zahl groß in der Mitte.
   function maleFront(x, rx, ry, th, v, sorte, band) {
-    var c = farbe(v, sorte), cy = ry + th, i, a, g, lw = Math.max(0.6, ry * 0.025);
+    var rb = v === RB, vd = v < 0; // Regenbogen-Münze / verdeckte Münze
+    if (rb || vd) sorte = 'klassisch';
+    var c = rb ? [45, 30, 86] : vd ? [32, 24, 50] : farbe(v, sorte), cy = ry + th, i, a, g, lw = Math.max(0.6, ry * 0.025);
     // --- oberer Rand (Mantel), schaut über der Fläche hervor ---
     g = x.createLinearGradient(0, 0, 0, th * 2 + 2);
     g.addColorStop(0, hsl(c, 26)); g.addColorStop(0.5, hsl(c, 2)); g.addColorStop(1, hsl(c, -30));
@@ -357,6 +550,19 @@
     x.beginPath(); x.ellipse(rx, cy, rx * 0.77, ry * 0.77, 0, -Math.PI * 0.25, Math.PI * 0.75); x.stroke();
     x.beginPath(); x.ellipse(rx * 0.62, cy - ry * 0.55, rx * 0.26, ry * 0.15, -0.35, 0, 6.2832);
     x.fillStyle = 'rgba(255,255,255,.42)'; x.fill();
+    if (rb) { // Regenbogen über Rand und Fläche
+      x.save();
+      x.beginPath(); x.ellipse(rx, ry, rx - 0.3, ry - 0.3, 0, 0, 6.2832); x.ellipse(rx, cy, rx - 0.3, ry - 0.3, 0, 0, 6.2832); x.clip();
+      g = x.createLinearGradient(0, 0, rx * 2, th + ry * 2);
+      var RBF = ['#ff5a5a', '#ffa53a', '#ffe14a', '#62d36a', '#4aa8ff', '#a46cff'];
+      for (i = 0; i < RBF.length; i++) g.addColorStop(i / (RBF.length - 1), RBF[i]);
+      x.globalAlpha = 0.74; x.fillStyle = g; x.fillRect(0, 0, rx * 2, th + ry * 2);
+      x.restore();
+      x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = Math.max(1, ry * 0.035);
+      x.beginPath(); x.ellipse(rx, cy, rx * 0.77, ry * 0.77, 0, 0, 6.2832); x.stroke();
+      x.strokeStyle = 'rgba(90,40,120,.55)'; x.lineWidth = Math.max(1, ry * 0.03);
+      x.beginPath(); x.ellipse(rx, cy, rx - 0.6, ry - 0.6, 0, 0, 6.2832); x.stroke();
+    }
     if (band) { // Schatten der Münze, die davor steht
       g = x.createLinearGradient(0, band * 0.55, 0, band * 1.05);
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
@@ -364,12 +570,21 @@
       x.fillStyle = g; x.fillRect(0, band * 0.55, rx * 2, band * 0.6); x.restore();
     }
     // --- Zahl: vertieft mit Kantenlicht ---
-    var txt = String(v), fs, ny, maxW, kmax;
+    var txt = vd ? '?' : String(v), fs, ny, maxW, kmax;
     if (band) {
       fs = Math.min(band * 1.08, ry * 0.74); ny = Math.min(band * 0.53, th + ry * 0.36);
       var dy = Math.min(0.97, Math.abs(cy - ny) / ry);
       maxW = 2 * rx * Math.sqrt(1 - dy * dy) * 0.86; kmax = 1;
     } else { fs = Math.min(ry * 1.0, rx * 0.95); ny = cy; maxW = rx * 1.45; kmax = 0.9; }
+    if (rb) { // statt einer Zahl ein weißer Stern
+      var sr = band ? Math.min(fs * 0.5, ry * 0.42) : ry * 0.56;
+      x.save(); x.translate(rx, ny); x.beginPath();
+      for (i = 0; i < 10; i++) { var rr = i % 2 ? sr * 0.46 : sr, an = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
+      x.closePath(); x.lineJoin = 'round'; x.lineWidth = Math.max(1.4, sr * 0.16); x.strokeStyle = 'rgba(90,40,120,.9)'; x.stroke();
+      x.fillStyle = '#fff'; x.fill();
+      x.restore();
+      return;
+    }
     x.font = '800 ' + fs + 'px ' + SCHRIFT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
     var kl = Math.max(0.8, fs * 0.06), k = Math.min(kmax, maxW / Math.max(1, x.measureText(txt).width));
     x.save(); x.translate(rx, ny + fs * 0.04); x.scale(k, 1);
@@ -386,6 +601,7 @@
   }
 
   function miniHTML(v, sorte) {
+    if (v === RB) return '<span class="mt-mini" style="background:linear-gradient(135deg,#ff5a5a,#ffa53a,#ffe14a,#62d36a,#4aa8ff,#a46cff);color:#fff;text-shadow:0 1px 2px #5a2878">★</span>';
     var c = farbe(v, sorte);
     return '<span class="mt-mini" style="background:radial-gradient(circle at 35% 30%,' + hsl(c, 24) + ',' + hsl(c, 0) + ' 60%,' + hsl(c, -18) + ');color:' +
       (hell(c) ? 'hsl(' + c[0] + ',60%,14%)' : '#fff') + '">' + v + '</span>';
@@ -410,7 +626,11 @@
     { ab: 8, art: 'bg', id: 'samt', name: 'Grüner Samt', sym: 'radial-gradient(#40a06a,#0d3d23)', text: 'wie am Spieltisch' },
     { ab: 18, art: 'sorte', id: 'edel', name: 'Edelstein-Münzen', sym: 'm', text: 'funkelnd und bunt' },
     { ab: 30, art: 'bg', id: 'truhe', name: 'Schatztruhe', sym: 'linear-gradient(#73401c 55%,#e0a030)', text: 'dunkles Holz, goldener Schein' },
-    { ab: 45, art: 'sorte', id: 'bonbon', name: 'Bonbon-Münzen', sym: 'm', text: 'zuckersüß gestreift' }
+    { ab: 45, art: 'sorte', id: 'bonbon', name: 'Bonbon-Münzen', sym: 'm', text: 'zuckersüß gestreift' },
+    // 09.12.: mehr zum Freischalten, weil es jetzt tausende Level gibt
+    { ab: 90, art: 'bg', id: 'nacht', name: 'Sternenhimmel', sym: 'radial-gradient(#3a4f8a,#0c1430)', text: 'Silber unter Sternen' },
+    { ab: 140, art: 'sorte', id: 'pastell', name: 'Pastell-Münzen', sym: 'm', text: 'zart und freundlich' },
+    { ab: 200, art: 'bg', id: 'wiese', name: 'Sommerwiese', sym: 'linear-gradient(#9fd86a,#4f9a2c)', text: 'Körbe im Gras' }
   ];
   var STERNE_JE_STUFE = 6;
 
@@ -421,6 +641,7 @@
     zurueck: svg('<path d="M9.5 4.5 3.5 10.5l6 6M4 10.5h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="#1f4f8a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
     plus: svg('<path d="M12 4v16M4 12h16" fill="none" stroke="#256b14" stroke-width="4" stroke-linecap="round"/>'),
     hammer: svg('<g transform="rotate(-38 12 12)"><rect x="10.4" y="8" width="3.2" height="14.5" rx="1.4" fill="#8a5426"/><rect x="4.5" y="2.5" width="15" height="7.5" rx="1.8" fill="#5d6672" stroke="#333a44" stroke-width="1"/><rect x="6" y="3.6" width="12" height="1.8" rx=".9" fill="#fff" opacity=".45"/></g>'),
+    regenbogen: svg('<g fill="none" stroke-linecap="round" stroke-width="2.9"><path d="M1.8 18.5a10.2 10.2 0 0 1 20.4 0" stroke="#ff4d4d"/><path d="M4.8 18.5a7.2 7.2 0 0 1 14.4 0" stroke="#ffb02e"/><path d="M7.8 18.5a4.2 4.2 0 0 1 8.4 0" stroke="#3fbf5a"/><path d="M10.6 18.5a1.4 1.4 0 0 1 2.8 0" stroke="#3a8cf0"/></g>'),
     besen: svg('<path d="M20.5 3 12 11.5" stroke="#8a5426" stroke-width="2.6" stroke-linecap="round"/><path d="M9.6 9.4l5 5-4.2 6.8L2.8 13.6z" fill="#f2c230" stroke="#9a6208" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.2 13.4l4.4 4.4M8.4 11.6l4.2 4.2" stroke="#9a6208" stroke-width="1" stroke-linecap="round"/><path d="M9.2 8.6l6.2 6.2" stroke="#6a4bb0" stroke-width="2.4" stroke-linecap="round"/>')
   };
   function symHTML(f) {
@@ -441,6 +662,8 @@
     '.mt-bg-holz{background-color:#b9793f;background-image:repeating-linear-gradient(91deg,rgba(80,42,14,0) 0,rgba(80,42,14,0) 17px,rgba(80,42,14,.13) 18px,rgba(255,225,175,.07) 20px,rgba(80,42,14,0) 34px),repeating-linear-gradient(89deg,rgba(60,30,10,.06) 0,rgba(60,30,10,.06) 2px,transparent 2px,transparent 7px),radial-gradient(130% 90% at 50% 30%,#dba565 0%,#b6773b 55%,#7a4820 100%)}',
     '.mt-bg-samt{background-color:#1f6b40;background-image:radial-gradient(rgba(255,255,255,.055) 1px,transparent 1.6px),radial-gradient(130% 90% at 50% 32%,#40a06a 0%,#1f6e42 55%,#0d3d23 100%);background-size:6px 6px,100% 100%}',
     '.mt-bg-truhe{background-color:#4a2410;background-image:radial-gradient(90% 46% at 50% 108%,rgba(255,205,80,.6),rgba(255,180,50,.18) 55%,transparent 75%),repeating-linear-gradient(0deg,rgba(0,0,0,.3) 0,rgba(0,0,0,.3) 3px,transparent 3px,transparent 86px),repeating-linear-gradient(90deg,rgba(255,200,120,.04) 0,rgba(255,200,120,.04) 3px,transparent 3px,transparent 11px),linear-gradient(#73401c,#3a1b09)}',
+    '.mt-bg-nacht{background-color:#141c3c;background-image:radial-gradient(1.2px 1.2px at 12% 18%,#fff,transparent),radial-gradient(1px 1px at 72% 12%,#fff,transparent),radial-gradient(1.4px 1.4px at 38% 42%,#fff8d0,transparent),radial-gradient(1px 1px at 86% 54%,#fff,transparent),radial-gradient(1.2px 1.2px at 22% 76%,#fff,transparent),radial-gradient(1px 1px at 60% 86%,#dfe8ff,transparent),radial-gradient(130% 90% at 50% 30%,#3a4f8a 0%,#1c2a5a 55%,#0c1430 100%);background-size:220px 260px,220px 260px,220px 260px,220px 260px,220px 260px,220px 260px,100% 100%}',
+    '.mt-bg-wiese{background-color:#5aa233;background-image:radial-gradient(circle at 20% 30%,rgba(255,255,255,.7) 0 2px,transparent 3px),radial-gradient(circle at 70% 60%,rgba(255,220,80,.8) 0 2px,transparent 3px),radial-gradient(circle at 45% 85%,rgba(255,150,190,.75) 0 2px,transparent 3px),repeating-linear-gradient(100deg,rgba(40,90,20,.1) 0 2px,transparent 2px 9px),radial-gradient(130% 90% at 50% 25%,#b5e27a 0%,#6fb33e 55%,#3d7a1f 100%);background-size:90px 90px,120px 110px,100px 130px,100% 100%,100% 100%}',
     /* Kopf */
     '.mt-hud{flex:none;padding:calc(5px*var(--u)) calc(8px*var(--u)) 0;display:flex;gap:calc(6px*var(--u));align-items:stretch}',
     '.mt-k{min-height:48px;height:calc(48px*var(--u));padding:0 calc(12px*var(--u));border-radius:calc(14px*var(--u));border:1px solid #c9a05c;background:linear-gradient(#fffdf6,#f9eac6 50%,#efd7a3 51%,#f4e0b4);box-shadow:inset 0 2px 0 #fff,inset 0 -3px 5px rgba(150,100,30,.22),0 3px 0 #96652a,0 7px 10px rgba(0,0,0,.38);text-shadow:0 1px 0 rgba(255,255,255,.8);font-weight:700;font-size:calc(16px*var(--u));color:#4a2c12;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}',
@@ -471,6 +694,17 @@
     '.mt-turbo:active .mt-tk{transform:translateY(4px);box-shadow:inset 0 -5px 7px rgba(0,0,0,.25),0 0 0 1px var(--k),0 1px 0 var(--k),0 3px 4px rgba(0,0,0,.4)}',
     '.mt-tw{font-size:calc(13px*var(--u));font-weight:700;color:#fff6de;text-shadow:0 1px 2px rgba(0,0,0,.85),0 0 5px rgba(0,0,0,.5);white-space:nowrap}',
     '.mt-t0{--h:#cfe5ff;--d:#79a9e2;--k:#3f6ea5}.mt-t1{--h:#d3f5c5;--d:#7cc761;--k:#3f8a2a}.mt-t2{--h:#ffd9bd;--d:#f08f52;--k:#a8521d}.mt-t3{--h:#ecd6ff;--d:#b98ae6;--k:#7446a6}',
+    // 09.12.: fünfter Turbo „Regenbogen“ – der Ring füllt sich mit eingeschmolzenen Münzen; voll = eine Regenbogen-Münze geschenkt
+    '.mt-t4{--h:#fff6c8;--d:#f59ac0;--k:#9a3f78;display:none}.mt-5t .mt-t4{display:flex}',
+    '.mt-5t .mt-tw{font-size:calc(12px*var(--u));white-space:normal;line-height:1.05;text-align:center;max-width:100%}',
+    '.mt-ring{position:absolute;left:50%;top:calc(-4px*var(--u));width:calc(58px*var(--u));height:calc(58px*var(--u));margin-left:calc(-29px*var(--u));border-radius:50%;pointer-events:none;' +
+      'background:conic-gradient(#ff5a5a,#ffa53a,#ffe14a,#62d36a,#4aa8ff,#a46cff calc(var(--p,0)*1%),rgba(30,10,0,.35) 0);' +
+      '-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px))}',
+    // Zähler bei 5 Knöpfen kleiner; beim Regenbogen unten mittig (rechts wäre er am Rand abgeschnitten)
+    '.mt-5t .mt-badge{margin-left:calc(6px*var(--u));font-size:11px;height:18px;min-width:18px;padding:0 4px;top:-5px}',
+    '.mt-5t .mt-t4 .mt-badge{left:50%;margin-left:0;transform:translateX(-50%);top:calc(36px*var(--u));color:#7a2a5a}',
+    '.mt-schluck .mt-tk{animation:mt-schluck .6s ease-out}',
+    '@keyframes mt-schluck{0%{transform:scale(1)}35%{transform:scale(1.25)}100%{transform:scale(1)}}',
     '.mt-turbo.mt-an .mt-tk{box-shadow:0 0 0 4px #fff,0 0 16px 6px #ffd24a}',
     '.mt-turbo.mt-leer .mt-tk{filter:grayscale(.8) brightness(.85)}',
     '.mt-badge{position:absolute;top:-4px;left:50%;margin-left:calc(12px*var(--u));min-width:22px;height:22px;border-radius:11px;background:#fff;color:#2f6a1d;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.5);padding:0 6px;white-space:nowrap}',
@@ -513,7 +747,13 @@
     '.mt-breit .mt-turbos{display:contents}',
     '.mt-breit .mt-turbo{flex:none;width:calc(88px*var(--u))}',
     '.mt-breit .mt-geben{order:3;flex:none;width:calc(250px*var(--u));max-width:none}',
-    '.mt-breit .mt-t0{order:1}.mt-breit .mt-t1{order:2}.mt-breit .mt-t2{order:4}.mt-breit .mt-t3{order:5}',
+    '.mt-breit .mt-t0{order:1}.mt-breit .mt-t1{order:2}.mt-breit .mt-t2{order:4}.mt-breit .mt-t3{order:5}.mt-breit .mt-t4{order:6}',
+    '.mt-breit.mt-5t .mt-turbo{width:calc(76px*var(--u))}.mt-breit.mt-5t .mt-geben{width:calc(215px*var(--u))}',
+    '.mt-bloecke{display:flex;flex-wrap:wrap;gap:calc(6px*var(--u));justify-content:center;margin:calc(8px*var(--u)) 0 calc(4px*var(--u))}',
+    '.mt-blk{min-height:44px;padding:0 calc(12px*var(--u));border-radius:12px;background:#f3e6c8;box-shadow:0 2px 0 #c9a368;font-size:calc(15px*var(--u));font-weight:700}',
+    '.mt-blk.mt-gew{outline:3px solid #f0a81e;background:#ffe9a6}',
+    '.mt-neubild{display:block;margin:calc(4px*var(--u)) auto calc(2px*var(--u))}',
+    '.mt-neuzeichen{font-size:calc(50px*var(--u));line-height:1.1}',
     '.mt-konf{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1}',
     '.mt-dreh{position:absolute;left:0;top:0;right:0;bottom:0;z-index:40;background:#5a3310;color:#fff3d6;display:none;flex-direction:column;align-items:center;justify-content:center;font-size:22px;font-weight:700;text-align:center;padding:20px;gap:10px}',
     '.mt-dreh b{font-size:54px;font-weight:400}',
@@ -555,7 +795,7 @@
       try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
       if (!d || typeof d !== 'object') d = {};
       var s = { v: 1, df: (d.df === 0 || d.df === 1 || d.df === 2) ? d.df : null, ton: d.ton !== false, vib: d.vib !== false,
-        sorte: PAL[d.sorte] ? d.sorte : 'klassisch', bg: /^(holz|samt|truhe)$/.test(d.bg) ? d.bg : 'holz',
+        sorte: PAL[d.sorte] ? d.sorte : 'klassisch', bg: /^(holz|samt|truhe|nacht|wiese)$/.test(d.bg) ? d.bg : 'holz',
         max: Math.max(1, d.max | 0), st: d.st || {}, md: d.md || {}, g: d.g || null, h: d.h || [], gesehen: d.gesehen || {} };
       if (s.g && !(s.g.r instanceof Array && s.g.sp instanceof Array && s.g.lv > 0)) s.g = null;
       return s;
@@ -586,6 +826,7 @@
           '<button class="mt-turbo mt-t1" type="button" data-t="1"><span class="mt-tk">' + IK.plus + '</span><span class="mt-tw">Extra-Schale</span><span class="mt-badge"></span></button>' +
           '<button class="mt-turbo mt-t2" type="button" data-t="2"><span class="mt-tk">' + IK.hammer + '</span><span class="mt-tw">Hammer</span></button>' +
           '<button class="mt-turbo mt-t3" type="button" data-t="3"><span class="mt-tk">' + IK.besen + '</span><span class="mt-tw">Aufräumen</span></button>' +
+          '<button class="mt-turbo mt-t4" type="button" data-t="4"><span class="mt-ring"></span><span class="mt-tk">' + IK.regenbogen + '</span><span class="mt-tw">Regen&shy;bogen</span><span class="mt-badge"></span></button>' +
         '</div>' +
       '</div>' +
       '<div class="mt-dreh"><b>📱</b>Bitte halte das Handy hochkant.<br>Dann geht es gleich weiter.</div>';
@@ -598,15 +839,15 @@
     var turboBtns = root.querySelectorAll('.mt-turbo');
 
     /* ---------- Sichtbarer Zustand ---------- */
-    var V = { r: [], sp: [], top: 1, fl: [], ev: [], pt: [], bl: [], mg: {}, pop: {}, auf: {}, kip: {}, sh: null, sel: null, selT: 0, ein: 0 };
-    var hammerAn = false, DLG = null, dlgArt = '';
+    var V = { r: [], sp: [], eis: [], gs: [], nur: [], top: 1, topf: 0, fl: [], ev: [], pt: [], bl: [], mg: {}, pop: {}, auf: {}, kip: {}, sh: null, sel: null, selT: 0, ein: 0, glut: null };
+    var hammerAn = false, rbAn = false, wegNeu = false, DLG = null, dlgArt = '';
     var BW = 0, BH = 0, dpr = 1, U = 1, L = null, SPR = {};
     var raf = 0, tipp = null;
 
     function jetzt() { return performance.now(); }
     function sync() {
       V.r = G.r.map(function (r) { return r.slice(); });
-      V.sp = G.sp.slice(); V.top = G.top;
+      V.sp = G.sp.slice(); V.eis = G.eis.slice(); V.gs = G.gs.slice(); V.nur = G.nur.slice(); V.top = G.top; V.topf = G.topf | 0;
     }
     function plan(at, fn) {
       var i = V.ev.length;
@@ -616,7 +857,7 @@
     function flush() { // alle laufenden Animationen sofort fertig machen
       var n = 0;
       while (V.ev.length && n++ < 2000) V.ev.shift().fn(true);
-      V.fl = []; V.bl = []; V.mg = {}; V.pop = {}; V.auf = {}; V.kip = {}; V.sh = null; V.ein = 0;
+      V.fl = []; V.bl = []; V.mg = {}; V.pop = {}; V.auf = {}; V.kip = {}; V.sh = null; V.ein = 0; V.glut = null;
       if (G) sync();
     }
 
@@ -716,7 +957,9 @@
     var STOFF = {
       holz: ['#fff6c8', '#f0cf70', '#c2902c', '#6e4a0e', '#3a2408'],   // poliertes Messing
       samt: ['#ffe6d2', '#eea878', '#b9683a', '#63300f', '#33170a'],   // Kupfer
-      truhe: ['#ffe9a8', '#c8894a', '#8a5426', '#3f2109', '#221004']   // dunkles Holz mit Goldkante
+      truhe: ['#ffe9a8', '#c8894a', '#8a5426', '#3f2109', '#221004'],   // dunkles Holz mit Goldkante
+      nacht: ['#ffffff', '#dfe6f2', '#9eabc0', '#4a566c', '#1c2434'],   // Silber
+      wiese: ['#fff6d8', '#e6c88e', '#b88d4e', '#6b4a1e', '#3a2810']    // Weidenkorb
     };
     var PAD = 14;
     function schaleMass(s) { var w = L.tw * s; return { w: w, h: L.Hb * s - L.ry * 0.55 * s, wall: L.wall * s, lip: L.lip * s, D: L.D * s, ro: w * 0.5, ru: w * 0.42 }; }
@@ -808,8 +1051,12 @@
     function flugPos(f, t) { // Ort, Größen-Fortschritt e und Dreh-Winkel
       var p = (t - f.t0) / f.dur, qq, yh;
       // ab = steckt noch in Schale a (wird hinter deren Münzen gemalt), an = gleitet schon in Schale b hinein
-      if (p < 0) return f.art === 1 ? { x: f.x0, y: f.y0, e: 0, dreh: 0, ab: f.a } : null;
+      if (p < 0) return f.art === 1 ? { x: f.x0, y: f.y0, e: 0, dreh: 0, ab: f.a } : f.art === 3 ? { x: f.x0, y: f.y0, e: 0, dreh: 0 } : null;
       if (p > 1) p = 1;
+      if (f.art === 3) { // eingeschmolzene Münze: kleiner Hüpfer, dann hinunter in den Regenbogen-Knopf
+        var e3 = eio(p);
+        return { x: f.x0 + (f.x1 - f.x0) * e3, y: f.y0 + (f.y1 - f.y0) * e3 * e3 - Math.sin(p * Math.PI) * 50 * U, e: e3, dreh: p * 5 };
+      }
       if (f.art === 1) { // Zug: heben, im Bogen hinüber (halbe Drehung und zurück), von oben hineinrutschen
         // 09.12.: Flugbahn bleibt im Bild (vorher flogen Münzen aus der oberen Reihe unsichtbar unter den Knöpfen entlang)
         yh = Math.max(Math.min(f.top0, f.top1, f.y0 - L.D) - L.D * 0.12, L.D * 1.15 + 4);
@@ -894,6 +1141,116 @@
       }
     }
 
+    // 09.12. Einbauten -------------------------------------------------------------------------------------------------
+    function schrift2(txt, cx, y, fs, rand) { // weiße Schrift mit dunklem Rand, gut lesbar auf Eis und Geschenkpapier
+      ctx.font = '800 ' + fs + 'px ' + SCHRIFT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(3, fs * 0.24); ctx.strokeStyle = rand; ctx.strokeText(txt, cx, y);
+      ctx.fillStyle = '#fff'; ctx.fillText(txt, cx, y);
+    }
+    function schneeflocke(x, y, z) {
+      ctx.save(); ctx.translate(x, y);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1.6, z * 0.17); ctx.lineCap = 'round';
+      ctx.shadowColor = 'rgba(20,70,120,.85)'; ctx.shadowBlur = 3;
+      for (var i = 0; i < 6; i++) {
+        ctx.rotate(Math.PI / 3); ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(0, -z);
+        ctx.moveTo(0, -z * 0.58); ctx.lineTo(z * 0.26, -z * 0.82); ctx.moveTo(0, -z * 0.58); ctx.lineTo(-z * 0.26, -z * 0.82);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Eis über der Schale: Münzen darin bleiben zu sehen; auf = 0 (fest) … 1 (weggetaut)
+    function maleEis(p, n, dx, auf) {
+      var m = schaleMass(p.s), x0 = p.x0 + dx, cx = p.cx + dx, yT = p.yT, g;
+      if (auf >= 1) return;
+      ctx.save();
+      ctx.globalAlpha = 1 - auf;
+      schalePfad(ctx, x0, yT, m, 2);
+      g = ctx.createLinearGradient(x0, yT, x0 + m.w, yT + m.h);
+      g.addColorStop(0, 'rgba(240,252,255,.66)'); g.addColorStop(0.45, 'rgba(175,222,250,.44)'); g.addColorStop(1, 'rgba(120,185,235,.58)');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.save(); schalePfad(ctx, x0, yT, m, 2); ctx.clip(); // Glanzstreifen
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineCap = 'round';
+      ctx.lineWidth = m.w * 0.08; ctx.beginPath(); ctx.moveTo(x0 + m.w * 0.12, yT + m.h * 0.5); ctx.lineTo(x0 + m.w * 0.6, yT + m.h * 0.12); ctx.stroke();
+      ctx.lineWidth = m.w * 0.04; ctx.beginPath(); ctx.moveTo(x0 + m.w * 0.3, yT + m.h * 0.86); ctx.lineTo(x0 + m.w * 0.9, yT + m.h * 0.34); ctx.stroke();
+      ctx.restore();
+      var fs = Math.max(11, Math.min(22, m.w * 0.17)), z = Math.min(m.w * 0.2, m.h * 0.11);
+      schneeflocke(cx, yT + m.h * 0.2, z);
+      schrift2('taut auf', cx, yT + m.h * 0.44, fs, 'rgba(20,70,120,.92)');
+      schrift2('noch ' + n, cx, yT + m.h * 0.44 + fs * 1.25, fs, 'rgba(20,70,120,.92)');
+      ctx.restore();
+    }
+    // Geschenk über der Schale (Inhalt verborgen); auf = 0 … 1 (Deckel hebt ab)
+    function maleGeschenk(p, n, dx, auf) {
+      var m = schaleMass(p.s), x0 = p.x0 + dx, cx = p.cx + dx, yT = p.yT, hD = m.h - m.lip * 0.55, g;
+      var hoch = Math.max(0, (auf - 0.2) / 0.8);
+      if (hoch >= 1) return;
+      ctx.save();
+      ctx.globalAlpha = 1 - hoch * hoch;
+      ctx.translate(0, -hoch * m.h * 0.6);
+      ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+      rundRecht(ctx, x0 + 2, yT, m.w - 4, hD, m.ro - 2, m.ru - 2);
+      g = ctx.createLinearGradient(x0, 0, x0 + m.w, 0);
+      g.addColorStop(0, '#8e1420'); g.addColorStop(0.3, '#e0384a'); g.addColorStop(0.55, '#c8222f'); g.addColorStop(1, '#7a0f1a');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.save(); ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,.2)';
+      for (var yy = yT + 8, zr = 0; yy < yT + hD; yy += 15, zr++) for (var xx = x0 + 6 + (zr % 2) * 7.5; xx < x0 + m.w; xx += 15) { ctx.beginPath(); ctx.arc(xx, yy, 2.2, 0, 6.2832); ctx.fill(); }
+      var bw = m.w * 0.17, by = yT + hD * 0.64;
+      g = ctx.createLinearGradient(cx - bw / 2, 0, cx + bw / 2, 0);
+      g.addColorStop(0, '#b97a0c'); g.addColorStop(0.5, '#fff0a0'); g.addColorStop(1, '#c98d18');
+      ctx.fillStyle = g; ctx.fillRect(cx - bw / 2, yT, bw, hD);
+      g = ctx.createLinearGradient(0, by - bw / 2, 0, by + bw / 2);
+      g.addColorStop(0, '#b97a0c'); g.addColorStop(0.5, '#fff0a0'); g.addColorStop(1, '#c98d18');
+      ctx.fillStyle = g; ctx.fillRect(x0, by - bw / 2, m.w, bw);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(60,0,8,.8)'; ctx.lineWidth = 1; ctx.stroke();
+      var sy = yT + hD * 0.13, sz = m.w * 0.19; // Schleife
+      ctx.fillStyle = '#f0b930'; ctx.strokeStyle = '#8a5a08'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(cx - sz * 0.72, sy, sz * 0.78, sz * 0.44, -0.4, 0, 6.2832); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx + sz * 0.72, sy, sz * 0.78, sz * 0.44, 0.4, 0, 6.2832); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, sy, sz * 0.32, 0, 6.2832); ctx.fillStyle = '#ffe27a'; ctx.fill(); ctx.stroke();
+      schrift2('noch ' + n, cx, yT + hD * 0.38, Math.max(11, Math.min(22, m.w * 0.17)), 'rgba(70,0,10,.92)');
+      ctx.restore();
+    }
+    // Zahl-Schale: Rand in der Farbe der Zahl (sieht man immer) …
+    function maleSchildRand(p, v, dx) {
+      var m = schaleMass(p.s);
+      ctx.save();
+      schalePfad(ctx, p.x0 + dx, p.yT, m, 2);
+      ctx.setLineDash([7, 5]); ctx.lineWidth = 3.2;
+      ctx.strokeStyle = hsl(farbe(v, S.sorte), 8, 0.95);
+      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+    // … und großes Schild „nur 7“ oben in der Schale (die Münzen schieben sich davor)
+    function maleSchild(p, v, dx) {
+      var m = schaleMass(p.s), cx = p.cx + dx, fs = Math.max(12, Math.min(21, m.w * 0.19));
+      var c = sprM(v, p.s * 0.6, true), tw, w, cw, ch, hh;
+      ctx.save();
+      for (var z = 0; z < 4; z++) { // passt das Schild in die Schale? sonst etwas kleiner
+        ctx.font = '800 ' + fs + 'px ' + SCHRIFT;
+        ch = fs * 1.75; cw = c.lw * ch / c.lh;
+        tw = ctx.measureText('nur').width; w = tw + cw + fs * 0.95; hh = Math.max(ch, fs * 1.2) + 6;
+        if (w <= m.w * 0.94) break;
+        fs *= m.w * 0.94 / w;
+      }
+      var x = cx - w / 2, y = p.yT + m.h * 0.07;
+      ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
+      rundRecht(ctx, x, y, w, hh, hh * 0.4, hh * 0.4);
+      var g = ctx.createLinearGradient(0, y, 0, y + hh); g.addColorStop(0, '#fffdf3'); g.addColorStop(1, '#efd9a6');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = '#8a5426'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#4a2c12'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('nur', x + fs * 0.35, y + hh / 2 + 1);
+      ctx.drawImage(c, x + fs * 0.6 + tw, y + (hh - ch) / 2, cw, ch);
+      ctx.restore();
+    }
+
     function malePfeil(cx, y, t) {
       var b = redMo ? 0 : Math.sin(t / 260) * 5, s = 13 * U;
       ctx.save(); ctx.translate(cx, y + b);
@@ -930,10 +1287,13 @@
           maleDeckel(p, V.sp[i], dx, au ? Math.max(0, Math.min(1, (t - au.t0) / au.dur)) : 0);
           continue;
         }
+        var istGs = V.eis[i] && V.gs[i], auE = V.auf[i], aufP = auE ? Math.max(0, Math.min(1, (t - auE.t0) / auE.dur)) : 0;
+        if (istGs && !auE) { bild(vorn, bx, bY); maleGeschenk(p, V.eis[i], dx, 0); continue; } // Inhalt bleibt verborgen
         var r = V.r[i], mg = V.mg[i], pop = V.pop[i], ng = 0, lift = 0, liftP = 0, mp = 0, pp = 1;
         if (V.sel === i) { ng = gruppe(r); liftP = Math.min(1, (t - V.selT) / (redMo ? 1 : 150)); lift = L.lift * s * eo(liftP); }
         if (mg) mp = Math.max(0, Math.min(1, (t - mg.t0) / mg.dur));
         if (pop) { pp = (t - pop.t0) / 720; if (pp >= 1) { delete V.pop[i]; pop = null; } }
+        if (V.nur[i] && !V.eis[i]) maleSchild(p, V.nur[i], dx);
         // Münzen, die gerade in diese Schale hinein- oder aus ihr herausgleiten, liegen hinter allen anderen
         for (j = V.fl.length - 1; j >= 0; j--) { var fa = V.fl[j], fpa = flugPos(fa, t); if (fpa && fpa.an === i) muenzeFlug(fa.v, fpa.x + dx, fpa.y, fa.s1, 0); }
         for (j = 0; j < V.fl.length; j++) { var fb = V.fl[j], fpb = flugPos(fb, t); if (fpb && fpb.ab === i) muenzeFlug(fb.v, fpb.x + dx, fpb.y, fb.s0, 0); }
@@ -943,10 +1303,12 @@
           var kp = V.kip[i + '_' + j];
           if (kp) { var qk = (t - kp) / 520; if (qk >= 1) delete V.kip[i + '_' + j]; else w += 0.3 * Math.exp(-5 * qk) * Math.cos(qk * 13); }
           if (oben) { y -= lift; ctx.shadowColor = '#ffdc5a'; ctx.shadowBlur = 16 * liftP * U; }
+          var gl = V.glut && schmilzt(r[j], V.glut.lo); // diese Münzen schmelzen gleich ein: glühen orange und zittern
+          if (gl) { var qg = Math.min(1, (t - V.glut.t0) / 450); ctx.shadowColor = 'rgba(255,110,20,' + (0.6 + 0.4 * qg) + ')'; ctx.shadowBlur = 22 * U * qg; if (!redMo) w += Math.sin(t / 45 + j * 1.7) * 0.07 * qg; }
           if (pop && j >= r.length - pop.n) { var q3 = Math.min(1, pp / 0.42); sc = 1 + 0.38 * Math.sin(q3 * Math.PI) * (1 - q3 * 0.5); }
           if (einP < 1) y -= (1 - eo(einP)) * 12;
           muenzeK(r[j], x, y, s, w, j === 0 || mp > 0.6, einP, sc);
-          if (oben) { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; }
+          if (oben || gl) { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; }
         }
         if (pop && pp > 0.3 && !redMo) { // Glanz-Funkeln wandert über die neuen Münzen
           var qs = (pp - 0.3) / 0.7, gxm = p.cx + dx - L.rx * s * (1 - 2 * qs), gym = mpos(i, 0).y - m.D * (0.8 - 0.45 * qs), gs = m.D * 0.2 * Math.sin(qs * Math.PI);
@@ -963,11 +1325,15 @@
           ctx.restore();
         }
         bild(vorn, bx, bY);
-        if (V.sel === i || (hammerAn && r.length)) {
+        if (V.eis[i]) { if (V.gs[i]) maleGeschenk(p, V.eis[i], dx, aufP); else maleEis(p, V.eis[i], dx, aufP); }
+        else if (V.nur[i]) maleSchildRand(p, V.nur[i], dx);
+        var rbZ = rbAn && r.length < CAP && !V.eis[i];
+        if (V.sel === i || (hammerAn && r.length && !V.eis[i]) || rbZ) {
           schalePfad(ctx, p.x0 + dx, p.yT, m, 3);
           ctx.lineWidth = 3;
-          ctx.strokeStyle = hammerAn ? 'rgba(255,140,90,' + (redMo ? 0.9 : 0.6 + 0.35 * Math.sin(t / 180)) + ')' : '#ffe27a';
-          ctx.shadowColor = hammerAn ? '#ff7a3a' : '#ffd24a'; ctx.shadowBlur = 14;
+          var puls = redMo ? 0.9 : 0.6 + 0.35 * Math.sin(t / 180);
+          ctx.strokeStyle = hammerAn ? 'rgba(255,140,90,' + puls + ')' : rbZ ? 'rgba(205,140,255,' + puls + ')' : '#ffe27a';
+          ctx.shadowColor = hammerAn ? '#ff7a3a' : rbZ ? '#b36bff' : '#ffd24a'; ctx.shadowBlur = 14;
           ctx.stroke(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
         }
       }
@@ -1012,7 +1378,7 @@
       }
       ctx.globalAlpha = 1;
       // Lern-Pfeil
-      if (tipp && !DLG && !V.ev.length && !hammerAn) {
+      if (tipp && !DLG && !V.ev.length && !hammerAn && !rbAn) {
         var zt = V.sel == null ? tipp.a : (V.sel === tipp.a ? tipp.b : -1);
         if (V.sel != null && zt < 0) { // andere Schale gewählt: zeig ein passendes Ziel
           for (var zb = 0; zb < G.r.length; zb++) if (G.r[zb].length && kannZiehen(G, V.sel, zb)) { zt = zb; break; }
@@ -1025,7 +1391,7 @@
     }
 
     function beschaeftigt() {
-      if (V.ev.length || V.fl.length || V.pt.length || V.bl.length || V.sh || V.ein || hammerAn) return true;
+      if (V.ev.length || V.fl.length || V.pt.length || V.bl.length || V.sh || V.ein || V.glut || hammerAn || rbAn) return true;
       for (var k in V.mg) return true;
       for (k in V.pop) return true;
       for (k in V.auf) return true;
@@ -1103,6 +1469,12 @@
     function tonAuf() { if (!bereit()) return; var t = AC.currentTime; osz('triangle', 784, t, 0.2, 0.06); osz('triangle', 1047, t + 0.12, 0.2, 0.06); osz('triangle', 1319, t + 0.24, 0.35, 0.06); }
     function tonNein() { if (bereit()) osz('sine', 250, AC.currentTime, 0.15, 0.07, 170); }
     function tonWisch() { if (bereit()) osz('sine', 700, AC.currentTime, 0.22, 0.035, 1500); }
+    function tonGlut() { if (!bereit()) return; var t = AC.currentTime; osz('triangle', 540, t, 0.45, 0.045, 240); osz('sine', 1620, t + 0.06, 0.3, 0.015, 700); }
+    function tonRegenbogen() {
+      if (!bereit()) return;
+      var t = AC.currentTime, n = [0, 4, 7, 11, 14, 19];
+      for (var i = 0; i < n.length; i++) osz('sine', 880 * Math.pow(2, n[i] / 12), t + i * 0.07, 0.4, 0.03);
+    }
     function tonSieg() {
       if (!bereit()) return;
       var t = AC.currentTime, n = [523.25, 659.25, 783.99, 1046.5], i;
@@ -1132,6 +1504,7 @@
       var g = '';
       if (G.won) g = '';
       else if (hammerAn) g = '🔨 Tippe die Schale an, aus der die vordersten Münzen weg sollen';
+      else if (rbAn) g = '🌈 Tippe die Schale an, auf die die Regenbogen-Münze soll';
       else if (V.sel != null) g = lern ? 'Jetzt die Schale antippen, wo die Münzen hin sollen' : '';
       else if (leerBrett()) g = '👇 Tippe auf „Neue Münzen“';
       else if (z) g = lern ? (G.lv === 1 ? 'Tippe eine Schale an, dann die Ziel-Schale' : 'Lege gleiche Zahlen zusammen – 10 Stück verschmelzen') : '';
@@ -1141,13 +1514,34 @@
       }
       if (z) keinZugGesagt = false;
       grund = g; zeigeHint();
-      var puls = !G.won && !hammerAn && V.sel == null && !z && frei(G) > 0;
+      var puls = !G.won && !hammerAn && !rbAn && V.sel == null && !z && frei(G) > 0;
       if (btnGeben.classList.contains('mt-puls') !== puls) btnGeben.classList.toggle('mt-puls', puls);
       var b = turboBtns[1].querySelector('.mt-badge');
       b.textContent = G.ex >= 2 ? '0' : 'noch ' + (2 - G.ex);
       turboBtns[1].classList.toggle('mt-leer', G.ex >= 2);
       turboBtns[2].classList.toggle('mt-an', hammerAn);
+      turboBtns[4].classList.toggle('mt-an', rbAn);
+      regenbogenZeigen();
       los();
+    }
+    // Regenbogen-Knopf: ab Level 4 da; der Ring zeigt, wie voll er mit eingeschmolzenen Münzen ist
+    function regenbogenZeigen() {
+      var b = turboBtns[4], mit = G.lv >= NEU.rb || !!S.gesehen.rb;
+      if (root.classList.contains('mt-5t') !== mit) { root.classList.toggle('mt-5t', mit); groesse(); }
+      var p = Math.max(0, Math.min(TOPF, V.topf | 0));
+      b.style.setProperty('--p', String(Math.round(100 * p / TOPF)));
+      b.querySelector('.mt-badge').textContent = p + '/' + TOPF;
+    }
+    function schluck() { // der Regenbogen-Knopf „schluckt“ die eingeschmolzenen Münzen
+      var b = turboBtns[4];
+      b.classList.remove('mt-schluck'); void b.offsetWidth; b.classList.add('mt-schluck');
+      setTimeout(function () { b.classList.remove('mt-schluck'); }, 650);
+    }
+    function rbZielPunkt() { // Mitte des Regenbogen-Knopfs, umgerechnet ins Spielfeld (liegt unterhalb davon)
+      var b = turboBtns[4], cr = cv.getBoundingClientRect(), br = b.getBoundingClientRect();
+      if (!br.width || !cr.width) return { x: BW / 2, y: BH + 40 };
+      var sx = BW / cr.width;
+      return { x: (br.left + br.width / 2 - cr.left) * sx, y: (br.top + 25 * U - cr.top) * sx };
     }
 
     function hud() {
@@ -1186,13 +1580,17 @@
           })(i);
           t += (e.n - 1) * 80 * k + 470 * k;
         } else if (e.typ === 'geben') {
-          var pend = {}, idx = 0;
+          var pend = {}, idx = 0, vonRB = (e.gratis || e.turbo) ? rbZielPunkt() : null; // Regenbogen-Münze kommt aus dem Regenbogen-Knopf
+          if (e.gratis) plan(t, function (fast) {
+            V.topf = e.rest != null ? e.rest : Math.max(0, V.topf - TOPF); regenbogenZeigen();
+            if (!fast) { schluck(); tonRegenbogen(); vib([20, 40, 20]); hinweis('🌈 Dein Regenbogen ist voll – eine Regenbogen-Münze für dich!', 4000); }
+          });
           e.liste.forEach(function (g) {
             var p = L.pos[g.t];
             for (var m = 0; m < g.n; m++) (function () {
               var j = V.r[g.t].length + (pend[g.t] || 0);
               pend[g.t] = (pend[g.t] || 0) + 1;
-              var f = { v: g.v, art: 2, b: g.t, x0: BW / 2 + (p.cx - BW / 2) * 0.45, y0: BH + L.D * 1.6, x1: mpos(g.t, j).x, y1: mpos(g.t, j).y, top1: p.top,
+              var f = { v: g.v, art: 2, b: g.t, x0: vonRB ? vonRB.x : BW / 2 + (p.cx - BW / 2) * 0.45, y0: vonRB ? vonRB.y : BH + L.D * 1.6, x1: mpos(g.t, j).x, y1: mpos(g.t, j).y, top1: p.top,
                 s0: 1.5, s1: p.s, t0: t + idx * 50 * k, dur: 560 * k }; // rollt groß von vorn herein
               idx++;
               V.fl.push(f);
@@ -1211,6 +1609,8 @@
             delete V.mg[e.t];
             V.r[e.t] = [e.v + 1, e.v + 1];
             if (e.v + 1 > V.top) V.top = e.v + 1;
+            if (V.nur[e.t]) V.nur[e.t] = e.v + 1;
+            for (var q = 0; q < V.eis.length; q++) if (V.eis[q] > 1) V.eis[q]--; // Eis/Geschenk zählen sichtbar mit
             hud();
             if (!fast) {
               V.pop[e.t] = { t0: jetzt(), n: 2 };
@@ -1237,20 +1637,68 @@
           });
           t += dA + 120 * k;
         } else if (e.typ === 'weg') {
-          plan(t, function (fast) {
-            var klein = 0;
+          // 09.12. (sein Wunsch): Einschmelzen soll man mitbekommen. Erst glühen die Münzen orange und zittern,
+          // dann fliegen sie in den Regenbogen-Knopf unten, und dessen Ring füllt sich.
+          var tG = t, dG = 800 * k, dF = 1050 * k;
+          plan(tG, function (fast) {
+            // Hinweis und erstmalige Erklärung auch dann, wenn man schnell weitertippt (dann ohne Glühen)
+            var zahlen = [];
+            for (var a = 0; a < V.r.length; a++) for (var j = 0; j < V.r[a].length; j++) {
+              var c = V.r[a][j]; if (schmilzt(c, e.lo) && zahlen.indexOf(wert(c)) < 0) zahlen.push(wert(c));
+            }
+            zahlen.sort(function (x, y) { return x - y; });
+            var wer = zahlen.length ? 'Die ' + zahlen.map(function (z) { return z + 'er'; }).join(' und ') : 'Die kleinen Münzen';
+            hinweis('✨ ' + wer + ' brauchst du nicht mehr – sie schmelzen in deinen Regenbogen', 4400);
+            if (!S.gesehen.weg) wegNeu = true;
+            if (fast) return;
+            V.glut = { lo: e.lo, t0: jetzt() };
+            tonGlut(); vib(15);
+          });
+          plan(tG + dG, function (fast) {
+            V.glut = null;
+            var ziel = rbZielPunkt(), n3 = 0, t3 = jetzt();
             for (var a = 0; a < V.r.length; a++) {
               var r = V.r[a], p = L.pos[a], neuR = [];
               for (var j = 0; j < r.length; j++) {
-                if (r[j] < e.lo) { klein = Math.max(klein, r[j]); if (!fast) funken(mpos(a, j).x, mpos(a, j).y - 0.5 * L.D * p.s, 3, 50, ['#fff', '#ffe9c0']); }
-                else neuR.push(r[j]);
+                if (!schmilzt(r[j], e.lo)) { neuR.push(r[j]); continue; }
+                if (!fast && n3 < 48) {
+                  var P = mpos(a, j);
+                  V.fl.push({ v: r[j], art: 3, x0: P.x, y0: P.y, x1: ziel.x, y1: ziel.y, s0: p.s, s1: 0.4, t0: t3 + (n3 % 12) * 30, dur: 640 });
+                  n3++;
+                }
               }
+              if (neuR.length && neuR[neuR.length - 1] < 0) neuR[neuR.length - 1] = -neuR[neuR.length - 1];
               V.r[a] = neuR;
             }
-            if (!fast && klein) { tonWisch(); if (!kurz) hinweis('✨ Die kleinen ' + klein + 'er sind eingeschmolzen – mehr Platz für dich!', 3600); }
             hud();
           });
-          t += 200 * k;
+          plan(tG + dG + dF, function (fast) {
+            for (var i3 = V.fl.length - 1; i3 >= 0; i3--) if (V.fl[i3].art === 3) V.fl.splice(i3, 1);
+            V.topf = Math.min(TOPF, e.topf); regenbogenZeigen();
+            if (!fast) { schluck(); klimper(); }
+          });
+          t += dG + dF + 100 * k;
+        } else if (e.typ === 'zeig') { // verdeckte Münze dreht sich um
+          plan(t, function (fast) {
+            var r = V.r[e.t]; if (r.length && r[r.length - 1] < 0) r[r.length - 1] = -r[r.length - 1];
+            if (!fast) { V.pop[e.t] = { t0: jetzt(), n: 1 }; klimper(); }
+          });
+          t += 120 * k;
+        } else if (e.typ === 'taut' || e.typ === 'gesch') { // Eis taut weg / Geschenk geht auf
+          var tT = t, dT = 850 * k, gesch = e.typ === 'gesch';
+          plan(tT, function (fast) {
+            if (fast) return;
+            V.auf[e.t] = { t0: tT, dur: dT };
+            if (gesch) tonRegenbogen(); else tonAuf();
+            vib(20);
+            hinweis(gesch ? '🎁 Das Geschenk ist offen – Regenbogen-Münzen für dich!' : '❄️ Die Eis-Schale ist aufgetaut – die Münzen darin gehören jetzt dir!', 3800);
+          });
+          plan(tT + dT, function (fast) {
+            delete V.auf[e.t];
+            V.eis[e.t] = 0; V.gs[e.t] = 0;
+            if (!fast) { var m = rohrMitte(e.t); funken(m.x, m.y, 26, 150, gesch ? ['#fff', '#ff5a5a', '#ffe14a', '#62d36a', '#4aa8ff', '#a46cff'] : ['#fff', '#e0f6ff', '#9ad7ff']); }
+          });
+          t += dT + 120 * k;
         } else if (e.typ === 'neu') {
           plan(t, function (fast) {
             sync(); hud();
@@ -1268,12 +1716,13 @@
 
     function nachRuhe() {
       lage();
+      if (!G.won && !DLG && wegNeu) { wegNeu = false; zeigeNeu('weg'); return; } // beim ersten Einschmelzen kurz erklären
       if (!G.won && !DLG && frei(G) === 0) zeigeFest();
     }
 
     /* ---------- Spielzüge ---------- */
     function merke() {
-      hist.push(JSON.stringify({ r: G.r, sp: G.sp, top: G.top, vs: G.vs }));
+      hist.push(JSON.stringify({ r: G.r, sp: G.sp, eis: G.eis, gs: G.gs, nur: G.nur, top: G.top, vs: G.vs, topf: G.topf }));
       if (hist.length > 40) hist.shift();
     }
     function nachAktion(ev, liftVon) {
@@ -1305,6 +1754,24 @@
         hinweis('🔒 Diese Schale ist noch zu. Sie geht von selbst auf, sobald du eine ' + G.sp[t] + ' hast.', 4200);
         lage(); return;
       }
+      if (G.eis[t]) {
+        var mal = G.eis[t] + (G.eis[t] === 1 ? ' Verschmelzung' : ' Verschmelzungen');
+        wackel(t); V.sel = null;
+        hinweis(G.gs[t] ? '🎁 Das Geschenk geht nach ' + mal + ' auf – drin sind Regenbogen-Münzen!' : '❄️ Diese Schale ist eingefroren. Sie taut nach ' + mal + ' auf.', 4400);
+        lage(); return;
+      }
+      if (rbAn) { // Turbo „Regenbogen“: eine Regenbogen-Münze auf diese Schale
+        if (G.r[t].length >= CAP) { wackel(t); hinweis('Diese Schale ist voll. Tippe eine Schale mit Platz an.'); return; }
+        merke();
+        G.tu++; rbAn = false;
+        G.r[t].push(RB);
+        var evR = [{ typ: 'geben', liste: [{ t: t, v: RB, n: 1 }], turbo: 1 }];
+        pruefe(G, evR);
+        tonRegenbogen(); vib(15);
+        hinweis('🌈 Eine Regenbogen-Münze – sie passt auf jede Zahl!');
+        nachAktion(evR);
+        return;
+      }
       if (hammerAn) {
         if (!G.r[t].length) { wackel(t); hinweis('Hier liegt nichts. Tippe eine Schale mit Münzen an.'); return; }
         merke();
@@ -1330,7 +1797,8 @@
         wackel(t);
         var oben = G.r[t][G.r[t].length - 1], hand = G.r[a][G.r[a].length - 1];
         if (G.r[t].length >= CAP) hinweis('Diese Schale ist voll. Such dir eine mit Platz aus.');
-        else hinweis('Das passt nicht: Auf eine ' + oben + ' darf nur eine ' + oben + '. Deine ' + hand + ' kann auf eine ' + hand + ' oder in eine leere Schale.', 4600);
+        else if (G.nur[t] && hand !== G.nur[t]) hinweis('In diese Schale dürfen nur ' + G.nur[t] + 'er (und Regenbogen-Münzen) – so steht es auf dem Schild.', 4600);
+        else hinweis('Das passt nicht: Auf eine ' + oben + ' darf nur eine ' + oben + '. Deine ' + hand + ' kann auf eine ' + hand + ', auf eine Regenbogen-Münze oder in eine leere Schale.', 4600);
         lage(); return;
       }
       merke();
@@ -1340,7 +1808,7 @@
     function gebenKlick() {
       flush(); audioAn();
       if (DLG || G.won) return;
-      if (hammerAn) { hammerAn = false; }
+      hammerAn = false; rbAn = false;
       V.sel = null;
       if (frei(G) === 0) { zeigeFest(); return; }
       merke();
@@ -1351,12 +1819,16 @@
       flush(); audioAn();
       if (G.won) return;
       V.sel = null;
+      if (i !== 4) rbAn = false;
       if (i === 0) {
         hammerAn = false;
         if (!hist.length) { hinweis('Es gibt gerade nichts zum Zurücknehmen.'); lage(); return; }
         var s = JSON.parse(hist.pop());
-        while (s.r.length < G.r.length) { s.r.push([]); s.sp.push(0); }
-        G.r = s.r; G.sp = s.sp; G.top = s.top; G.vs = s.vs;
+        while (s.r.length < G.r.length) s.r.push([]);
+        ['sp', 'eis', 'gs', 'nur'].forEach(function (k) { if (s[k] instanceof Array) G[k] = s[k]; });
+        G.r = s.r; G.top = s.top; G.vs = s.vs;
+        if (typeof s.topf === 'number') G.topf = s.topf;
+        ergaenze(G);
         G.tu++;
         sync(); V.ein = jetzt(); tonWisch();
         hinweis('Der letzte Schritt ist zurückgenommen.');
@@ -1381,20 +1853,66 @@
         G.tu++;
         hinweis('✨ Alles schön sortiert!');
         nachAktion(aufraeumen(G));
+      } else if (i === 4) { // Regenbogen-Münze holen: erst den Knopf, dann die Schale antippen
+        hammerAn = false;
+        if (frei(G) === 0) { hinweis('Alle Schalen sind voll – probier Aufräumen oder den Hammer.', 4000); rbAn = false; lage(); return; }
+        rbAn = !rbAn;
+        lage();
       }
+    }
+
+    // Erklär-Fenster, wenn in einem Level etwas Neues vorkommt (jedes nur einmal)
+    var NEU_TEXT = {
+      rb: ['🌈', 'Regenbogen-Münzen', 'Sie passen auf jede Zahl, und jede Zahl passt auf sie. Beim Verschmelzen zählen sie einfach mit.'],
+      rbt: ['', 'Der Regenbogen unten', 'Antippen, dann eine Schale – schon liegt dort eine Regenbogen-Münze (zählt als Turbo). Außerdem füllt er sich von allein mit eingeschmolzenen Münzen. Ist er voll, gibt es eine Regenbogen-Münze geschenkt.'],
+      eis: ['❄️', 'Eis-Schale', 'Die Münzen darin sind eingefroren. Bei jedem Verschmelzen taut das Eis ein Stück – die Zahl zeigt, wie oft noch. Dann gehören sie dir.'],
+      nur: ['🏷️', 'Zahl-Schale', 'Auf dem Schild steht, welche Zahl hinein darf (Regenbogen-Münzen auch). Verschmelzen sie dort, wandert das Schild eine Zahl weiter.'],
+      verd: ['❓', 'Verdeckte Münzen', 'Manche Münzen liegen umgedreht. Sobald sie ganz vorn liegen, drehen sie sich um.'],
+      gs: ['🎁', 'Geschenk-Schale', 'Darin liegen 2 Regenbogen-Münzen. Das Geschenk geht nach ein paar Verschmelzungen von selbst auf.'],
+      bonus: ['⭐', 'Bonus-Level', 'Jedes zehnte Level ist ein Bonus-Level: besonders viele Regenbogen-Münzen und ein Geschenk.'],
+      weg: ['✨', 'Wohin verschwinden die kleinen Münzen?', 'Sobald du eine neue größte Münze hast, brauchst du die kleinsten Zahlen nicht mehr. Sie leuchten kurz orange und fliegen dann in deinen Regenbogen unten. Bei ' + TOPF + ' Stück ist er voll – dann bekommst du eine Regenbogen-Münze geschenkt. Es geht nichts verloren, was du noch brauchst.']
+    };
+    function neuImLevel() { // was liegt in diesem Level wirklich auf dem Tisch? (auch bei einem geladenen Spielstand)
+      var k = [], t, da = {};
+      for (t = 0; t < G.r.length; t++) {
+        if (G.eis[t]) da[G.gs[t] ? 'gs' : 'eis'] = 1;
+        if (G.nur[t]) da.nur = 1;
+        for (var j = 0; j < G.r[t].length; j++) if (G.r[t][j] < 0) da.verd = 1;
+      }
+      if (G.lv >= NEU.rb) k.push('rb', 'rbt');
+      ['eis', 'nur', 'verd', 'gs'].forEach(function (n) { if (da[n]) k.push(n); });
+      if (G.bonus) k.push('bonus');
+      return k.filter(function (n) { return !S.gesehen[n]; });
+    }
+    function zeigeNeu(keys) {
+      if (typeof keys === 'string') keys = [keys];
+      if (!keys.length || DLG) return false;
+      var html = '<h2>' + (keys.length === 1 && keys[0] === 'weg' ? '' : 'Neu! ') + (keys.length === 1 ? NEU_TEXT[keys[0]][1] : 'Das gibt es jetzt') + '</h2><div class="mt-liste">';
+      keys.forEach(function (n) {
+        var T = NEU_TEXT[n], sym = n === 'rb' ? miniHTML(RB, S.sorte) : n === 'rbt' || n === 'weg' ? IK.regenbogen : T[0];
+        html += '<div><i>' + sym + '</i><span>' + (keys.length > 1 ? '<b>' + T[1] + ':</b> ' : '') + T[2] + '</span></div>';
+        S.gesehen[n] = 1;
+      });
+      html += '</div>' + gb('ok', '', 'Alles klar', '', '', 'mt-haupt');
+      sichern();
+      var b = fenster('neu', html);
+      b._klick = function () { zu(); lage(); };
+      regenbogenZeigen();
+      return true;
     }
 
     function neuesLevel(lv, still) {
       flush();
       G = neu(lv, S.df == null ? 0 : S.df, (Date.now() ^ (Math.random() * 0x7fffffff)) | 0);
-      hist = []; V.sel = null; hammerAn = false; V.pt = [];
+      hist = []; V.sel = null; hammerAn = false; rbAn = false; wegNeu = false; V.pt = [];
       sync(); anordnen(); hud(); sichern(); lage(); male();
       if (!still) {
         var R = regeln(lv, G.df);
         var extra = lv === 2 ? ' 10 gleiche verschmelzen zur nächsten Zahl.' : lv === 3 ? ' Wird es eng, helfen die Turbos unten – so oft du willst.' :
-          (lv === 4 && R.schloss.length) ? ' Die Schale mit dem 🔒 geht von selbst auf.' : '';
+          (lv === 4 && R.schloss.length) ? ' Die Schale mit dem 🔒 geht von selbst auf.' : G.bonus ? ' ⭐ Bonus-Level: viele Regenbogen-Münzen!' : '';
         hinweis('Level ' + lv + ': Bastle eine Münze mit der Zahl ' + G.zi + '.' + extra, extra ? 5500 : 3800);
       }
+      zeigeNeu(neuImLevel());
     }
 
     /* ---------- Fenster ---------- */
@@ -1529,21 +2047,37 @@
         '<div><i>👆</i><span><b>Schale antippen:</b> Die vordersten gleichen Münzen heben sich. Dann die Schale antippen, wo sie hin sollen – sie muss leer sein oder vorn dieselbe Zahl haben.</span></div>' +
         '<div><i>✨</i><span>Stehen <b>10 gleiche</b> in einer Schale, verschmelzen sie zu 2 Münzen mit der nächsten Zahl.</span></div>' +
         '<div><i>🎯</i><span>Bastle so die Münze mit der <b>Ziel-Zahl</b> oben.</span></div>' +
-        '<div><i>' + IK.hammer + '</i><span>Die vier <b>Turbos</b> unten helfen, wenn es eng wird. Sie kosten nichts und gehen nie aus. Ohne Turbo gibt es 3 Sterne.</span></div>' +
+        '<div><i>' + IK.hammer + '</i><span>Die <b>Turbos</b> unten helfen, wenn es eng wird. Sie kosten nichts und gehen nie aus. Ohne Turbo gibt es 3 Sterne.</span></div>' +
+        '<div><i>' + miniHTML(RB, S.sorte) + '</i><span><b>Regenbogen-Münze:</b> passt auf jede Zahl, und jede Zahl passt auf sie. Beim Verschmelzen zählt sie mit.</span></div>' +
+        '<div><i>' + IK.regenbogen + '</i><span><b>Einschmelzen:</b> Hast du eine neue größte Münze, werden die kleinsten Zahlen nicht mehr gebraucht. Sie leuchten orange und fliegen in deinen Regenbogen unten. Bei ' + TOPF + ' Stück gibt es eine Regenbogen-Münze geschenkt.</span></div>' +
+        '<div><i>❄️</i><span><b>Eis-Schale</b> und <b>🎁 Geschenk</b> gehen nach ein paar Verschmelzungen auf. Im Geschenk sind Regenbogen-Münzen.</span></div>' +
+        '<div><i>🏷️</i><span><b>Zahl-Schale:</b> Nur die Zahl auf dem Schild darf hinein.</span></div>' +
+        '<div><i>❓</i><span><b>Verdeckte Münzen</b> drehen sich um, sobald sie vorn liegen.</span></div>' +
         '</div>' + gb('ok', '', 'Verstanden', '', '', 'mt-haupt'));
       b._klick = function () { zu(); lage(); };
     }
 
-    function zeigeLevel() {
-      var html = '<h2>Level aussuchen</h2><p class="mt-klein">Alle Level, die du schon erreicht hast.</p><div class="mt-lvls">';
-      for (var i = 1; i <= S.max; i++) {
+    function zeigeLevel(blk) { // 09.12.: bei vielen Leveln in Hunderter-Blöcken
+      var B = 100, nb = Math.ceil(S.max / B), k;
+      if (blk == null) blk = Math.max(0, Math.min(nb - 1, Math.floor((G.lv - 1) / B)));
+      var html = '<h2>Level aussuchen</h2><p class="mt-klein">Alle Level, die du schon erreicht hast.</p>';
+      if (nb > 1) {
+        html += '<div class="mt-bloecke">';
+        for (k = 0; k < nb; k++) html += '<button type="button" class="mt-blk' + (k === blk ? ' mt-gew' : '') + '" data-a="b' + k + '">' + (k * B + 1) + '–' + Math.min(S.max, (k + 1) * B) + '</button>';
+        html += '</div>';
+      }
+      html += '<div class="mt-lvls">';
+      for (var i = blk * B + 1; i <= Math.min(S.max, (blk + 1) * B); i++) {
         var s = S.st[i] | 0;
         html += '<button type="button" class="mt-lv' + (i === G.lv ? ' mt-gew' : '') + '" data-a="' + i + '">' + i + '<small>' + (s ? '★★★'.slice(0, s) : '') + (S.md[i] ? '🏅' : '') + '</small></button>';
       }
       html += '</div>';
       var b = fenster('level', html);
       var akt = b.querySelector('.mt-lv.mt-gew'); if (akt && akt.scrollIntoView) akt.scrollIntoView({ block: 'center' });
-      b._klick = function (a) { var lv = +a; zu(); if (lv !== G.lv || G.won) neuesLevel(lv); else lage(); };
+      b._klick = function (a) {
+        if (a.charAt(0) === 'b') { zeigeLevel(+a.slice(1)); return; }
+        var lv = +a; zu(); if (lv !== G.lv || G.won) neuesLevel(lv); else lage();
+      };
     }
 
     function zeigeFest() {
@@ -1676,8 +2210,7 @@
 
     /* ---------- Los geht’s ---------- */
     if (S.g && S.df != null) {
-      G = S.g; hist = S.h || [];
-      if (typeof G.ex !== 'number') G.ex = 0;
+      G = ergaenze(S.g); hist = S.h || [];
       sync();
     } else {
       G = neu(S.df == null ? 1 : S.max, S.df == null ? 0 : S.df, (Date.now() ^ (Math.random() * 0x7fffffff)) | 0);
@@ -1687,8 +2220,11 @@
     if (S.df == null) zeigeWillkommen();
     else if (G.won) { if (!G.gez) siegBuchen(); zeigeSieg(); }
     else if (frei(G) === 0) zeigeFest();
-    else if (!G.zg && !G.gb) hinweis('Level ' + G.lv + ': Bastle eine Münze mit der Zahl ' + G.zi + '.', 3800);
-    else hinweis('Schön, dass du wieder da bist! Es geht genau da weiter.', 3200);
+    else {
+      if (!G.zg && !G.gb) hinweis('Level ' + G.lv + ': Bastle eine Münze mit der Zahl ' + G.zi + '.', 3800);
+      else hinweis('Schön, dass du wieder da bist! Es geht genau da weiter.', 3200);
+      zeigeNeu(neuImLevel());
+    }
 
     /* ---------- Auto-Spieler und Test-Helfer ---------- */
     var autoId = 0, autoZiel = -1;
@@ -1710,7 +2246,7 @@
       back: function () {
         if (tot) return false;
         if (DLG) { if (DLG._fest) return false; zu(); lage(); return true; }
-        if (hammerAn) { hammerAn = false; lage(); male(); return true; }
+        if (hammerAn || rbAn) { hammerAn = false; rbAn = false; lage(); male(); return true; }
         if (V.sel != null) { flush(); V.sel = null; lage(); male(); return true; }
         return false;
       },
@@ -1737,7 +2273,14 @@
         fenster: function (name) { ({ mehr: zeigeMehr, sterne: zeigeSterne, hilfe: zeigeHilfe, level: zeigeLevel, fest: zeigeFest, start: zeigeWillkommen, sorte: function () { zeigeAuswahl('sorte'); }, bg: function () { zeigeAuswahl('bg'); } })[name](); },
         tipp: tippSchacht, geben: gebenKlick, turbo: turbo,
         zustand: function () { return { G: G, V: V, L: L, S: S, dlg: dlgArt, hint: hintEl.textContent, raf: !!raf }; },
-        setze: function (r, top) { flush(); G.r = r; if (top) G.top = top; sync(); hud(); lage(); male(); }
+        setze: function (r, top, mehr) {
+          flush(); G.r = r; if (top) G.top = top;
+          ['sp', 'eis', 'gs', 'nur'].forEach(function (k) { G[k] = G[k].slice(0, r.length); });
+          ergaenze(G);
+          if (mehr) for (var k in mehr) G[k] = mehr[k];
+          sync(); anordnen(); hud(); lage(); male();
+        },
+        pruefe: function () { var ev = []; pruefe(G, ev); nachAktion(ev); return ev; }
       }
     };
   }
@@ -1747,6 +2290,7 @@
     _sim: sim,
     _simReihe: simReihe,
     _logik: { neu: neu, regeln: regeln, zielZahl: zielZahl, geben: geben, ziehen: ziehen, kannZiehen: kannZiehen, besterZug: besterZug,
-      aufraeumen: aufraeumen, hammer: hammer, extraSchacht: extraSchacht, frei: frei, STUFEN: STUFEN }
+      aufraeumen: aufraeumen, hammer: hammer, extraSchacht: extraSchacht, frei: frei, STUFEN: STUFEN,
+      einbau: einbau, ausbau: ausbau, pruefe: pruefe, RB: RB, TOPF: TOPF }
   };
 })();
