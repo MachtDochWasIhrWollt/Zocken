@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=7">
+<link rel="stylesheet" href="schale.css?v=8">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -122,12 +122,46 @@
       </span>
       <span class="se-text"><b>Pixel-Kleben</b><span>Bunte Steinchen nach Nummern kleben – auch aus deinen eigenen Fotos.</span><i>▶ Spielen</i><small class="se-stand" data-stand="pixel"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="malen.html" aria-label="Malen nach Zahlen spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <radialGradient id="mnH" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#fff6e6"/><stop offset="1" stop-color="#f0d6b4"/></radialGradient>
+            <clipPath id="mnC"><rect x="15" y="17" width="66" height="58" rx="2"/></clipPath>
+          </defs>
+          <rect width="100" height="100" fill="url(#mnH)"/>
+          <g transform="rotate(-4 48 46)">
+            <rect x="15" y="18" width="70" height="62" rx="3" fill="#5a3a22" opacity=".18"/>
+            <rect x="13" y="15" width="70" height="62" rx="3" fill="#fffdf8" stroke="#b78d5e" stroke-width="1.5"/>
+            <g clip-path="url(#mnC)" stroke="#6b5a48" stroke-width=".9" stroke-linejoin="round">
+              <path d="M15 17H52V50L15 54Z" fill="#9fd0f0"/>
+              <path d="M52 17H81V46L52 50Z" fill="#fffdf8"/>
+              <circle cx="31" cy="32" r="8" fill="#ffd23f"/>
+              <path d="M15 56Q35 41 60 57V75H15Z" fill="#7cbf4a"/>
+              <path d="M46 61Q64 39 81 51V75H46Z" fill="#fffdf8"/>
+              <path d="M15 67Q48 59 81 69V75H15Z" fill="#fffdf8"/>
+            </g>
+            <g font-family="Arial, sans-serif" font-weight="700" font-size="9" text-anchor="middle" fill="#8a6440">
+              <text x="68" y="33">3</text><text x="68" y="62">2</text><text x="36" y="73.5">4</text>
+            </g>
+          </g>
+          <g transform="translate(76 78) rotate(-40)">
+            <rect x="-3.5" y="0" width="7" height="30" rx="3" fill="#c8553d"/><rect x="-3.5" y="0" width="2.5" height="30" rx="1.2" fill="#fff" opacity=".3"/>
+            <rect x="-4" y="-6" width="8" height="7" rx="1" fill="#c9ced6"/>
+            <path d="M-4 -6Q-4 -15 0 -21Q4 -15 4 -6Z" fill="#4a90d9"/>
+          </g>
+          <g fill="#fff"><path d="M86 12l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z"/></g>
+        </svg>
+      </span>
+      <span class="se-text"><b>Malen nach Zahlen</b><span>Große Bilder Feld für Feld ausmalen – auch aus deinen eigenen Fotos.</span><i>▶ Spielen</i><small class="se-stand" data-stand="malen"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=7"></script>
+<script src="schale.js?v=8"></script>
 <script>
 (function () {
   'use strict';
@@ -144,6 +178,12 @@
       d = lies('spiele-ecke-pixel'); var zl = null;
       if (d && d.liste) d.liste.forEach(function (m) { if (!m.fertig && m.n && (!zl || (m.zuletzt || 0) > (zl.zuletzt || 0))) zl = m; });
       if (zl) st[i].textContent = 'Zuletzt: „' + zl.name + '“ – ' + Math.min(99, Math.floor(zl.cnt * 100 / zl.n)) + ' %';
+      continue;
+    }
+    if (art === 'malen') {   // Malen nach Zahlen: das zuletzt gemalte, noch nicht fertige Bild mit Prozent
+      d = lies('spiele-ecke-malen'); var zm = null;
+      if (d && d.werke) d.werke.forEach(function (w) { if (!w.fertig && w.pct > 0 && w.name && (!zm || (w.t || 0) > (zm.t || 0))) zm = w; });
+      if (zm) st[i].textContent = 'Zuletzt: „' + zm.name + '“ – ' + Math.min(99, zm.pct) + ' %';
       continue;
     }
     d = lies(art === 'ameisen' ? 'spiele-ecke-ameisen' : 'spiele-ecke-muenzen');
