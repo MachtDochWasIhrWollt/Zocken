@@ -1253,6 +1253,7 @@ function start(container, opts) {
   var raf = 0, letzt = 0, uiT = 0, sichernT = 0, himmelT = 0, sichtbar = document.visibilityState !== 'hidden';
   function schleife(now) {
     raf = 0; if (dead) return;
+    if (!root.isConnected) { sichern(); return; }   /* Spiel gerade nicht zu sehen (z. B. anderer Bereich in einer App): ruhen, bis resume() kommt */
     var dt = letzt ? Math.min(0.1, (now - letzt) / 1000) : 0.016; letzt = now;
     var fak = turboAn() ? 2 : 1;
     try { schritt(dt * fak); S.spielzeit += dt; zeichne(); } catch (e) { try { console.error(e); } catch (e2) {} }
