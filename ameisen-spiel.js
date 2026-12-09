@@ -3142,6 +3142,24 @@
     '.ag-draht svg{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px)}' +
     '.ag-draht b{position:relative;font-size:15px;line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}' +
     '.ag-tipbsp .ag-tipslot{width:50px;height:50px;flex:none;margin:0 auto}' +
+    /* 09.12. 📷 Foto-Puzzle */
+    /* so breit wie möglich (großes Foto, gut für Tablets), aber nie höher als der Bildschirm – auch quer gehalten */
+    '.ag-card.ag-fz{max-width:max(300px,min(560px,calc((100vh - 490px) * 4 / 3 + 34px)));max-width:max(300px,min(560px,calc((100dvh - 490px) * 4 / 3 + 34px)))}' +
+    '.ag-fzbox{position:relative;margin:6px 0 4px;border:3px solid #7a4a2a;border-radius:12px;overflow:hidden;background:#2b1d12;line-height:0}' +
+    '.ag-fzc,.ag-fvor{display:block;width:100%;height:auto;aspect-ratio:4/3;touch-action:none}' +
+    '.ag-fzc{cursor:grab}.ag-fvor{image-rendering:pixelated}' +
+    '.ag-fchips .ag-lv{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;min-width:70px;height:54px;font-size:17px}' +
+    '.ag-fchips .ag-lv small{font-size:12px;font-weight:700;opacity:.8}' +
+    '.ag-flist{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;text-align:left}' +
+    '.ag-fit{position:relative}' +
+    '.ag-ov .ag-fit .ag-fbtn{display:flex;flex-direction:column;gap:4px;width:100%;padding:6px;border:2.5px solid #7a4a2a;border-radius:12px;background:#fff8e8;color:#5a3420;font:inherit;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 3px 0 #7a4a2a}' +
+    '.ag-fbtn:active{transform:translateY(2px);box-shadow:0 1px 0 #7a4a2a}' +
+    '.ag-fbtn canvas{width:100%;height:auto;aspect-ratio:4/3;border-radius:6px;image-rendering:pixelated}' +
+    '.ag-fbtn small{display:block;font-size:12px;opacity:.75}' +
+    '.ag-ov .ag-fit .ag-fdel{position:absolute;right:4px;top:4px;z-index:2;width:40px;height:40px;padding:0;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #7a4a2a;background:#fffdf6;font-size:19px;line-height:1;cursor:pointer;box-shadow:0 2px 0 #7a4a2a,0 3px 6px rgba(60,30,10,.3)}' +
+    '.ag-fhol{margin:10px 0 0;padding:6px 8px;border-radius:12px;background:#fff1bf;font-weight:700;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}' +
+    '.ag-fhol .ag-btn{height:40px;padding:0 12px}' +
+    '.ag-fin{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px}' +
     '.ag-lupe[hidden]{display:none}' +
     '.ag-hole{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}' +
     '.ag-slots{flex:0 0 auto;display:flex;justify-content:center;align-items:center;gap:6px;height:58px}' +
@@ -3749,6 +3767,7 @@ try { var raw = window.localStorage.getItem(KEY); if (raw) { var o0 = JSON.parse
 if (!store.fav || typeof store.fav !== 'object') store.fav = {};
 if (!store.pure || typeof store.pure !== 'object') store.pure = {};
 if (!store.tips || typeof store.tips !== 'object') store.tips = {};
+if (!Array.isArray(store.fotos)) store.fotos = [];   /* 09.12.: eigene Foto-Puzzles (nur das kleine Klötzchen-Raster, nie das Foto) */
 function save() { try { window.localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
 /* 08.12.: Normal = Tempo wie bei Food Hunt (0,47 statt 0,6) - wer noch auf dem alten Normal stand, rutscht einmal mit */
 if (!store.t47) { if (+store.speed === 0.6) store.speed = 0.47; store.t47 = 1; }
@@ -4251,12 +4270,21 @@ function malMotiv(m, r) {
 }
 function buildGrid(n) {
   var r = lrng(n * 7919 + 17), i, x, y, k, t, used = [], order = [], K, map = [], keep = [], best, bd, d, a, b, si, minCnt;
-  GW = gridSize(n, S.hard); GH = GW * 3 / 4; RW = GW + 2; RH = GH + 2;
+  GW = S.eigen ? S.eigen.w : gridSize(n, S.hard); GH = GW * 3 / 4; RW = GW + 2; RH = GH + 2;
   CARRY = GW * GH >= 7000 ? 3 : (GW * GH >= 4000 ? 2 : 1);   /* 09.12.: bei großen Bildern trägt eine Ameise 2–3 Klötzchen */
   grid = new Uint8Array(GW * GH); mask = new Uint8Array(GW * GH); res = new Uint8Array(GW * GH); PG = new Uint8Array(GW * GH);
   crate = new Uint8Array(GW * GH); web = new Uint8Array(GW * GH); crates = []; spiders = [];
   reach = new Int16Array(GW * GH); dist = new Int16Array(RW * RH); par = new Int16Array(RW * RH); Q = new Int16Array(RW * RH);
   if (tmp.length < RW * RH) tmp = new Int16Array(RW * RH);
+  if (S.eigen) {   /* 09.12. 📷 eigenes Foto: Raster und Farben kommen fertig aus fotoRechnen() */
+    S.scene = 0; S.motiv = { name: S.eigen.name }; S.bgThema = null;
+    pal = [mkCol(TH.neutral)];
+    for (i = 0; i < S.eigen.pal.length; i++) pal.push(mkCol(S.eigen.pal[i]));
+    grid.set(S.eigen.g); PG.set(S.eigen.g);
+    cnt = []; lists = []; rp = [];
+    for (i = 0; i < pal.length; i++) { cnt.push(0); lists.push([]); rp.push(0); }
+    recount(); return;
+  }
   r(); r();
   si = n <= TH.order.length ? TH.order[n - 1] : Math.floor(r() * SCENES.length);
   S.scene = si; S.motiv = null; S.bgThema = null;
@@ -5307,9 +5335,10 @@ function setNum(s) {
   if (!RUHIG && s.numEl.animate) { try { s.numEl.animate([{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' }); } catch (e) {} }
 }
 function renderTop() {
-  lvlEl.innerHTML = '<span>' + (S.level > 999 ? 'Lvl ' : 'Level ') + S.level + '</span>' + ICO_AUF;
+  lvlEl.innerHTML = '<span>' + (S.eigen ? '📷 Foto' : (S.level > 999 ? 'Lvl ' : 'Level ') + S.level) + '</span>' + ICO_AUF;
   favEl.innerHTML = store.fav[S.level] ? icoHerz(true) + ' Gemerkt' : icoHerz(false) + ' Merken';
   favEl.className = 'ag-pill ag-fav' + (store.fav[S.level] ? ' ag-on' : '');
+  favEl.style.visibility = S.eigen ? 'hidden' : '';   /* Foto-Puzzles sind schon gemerkt (unter 📷 Foto-Puzzle) */
   var sp = nearSpeed(S.speed);
   tempoEl.innerHTML = icoTacho(SPEEDS.indexOf(sp)) + ' ' + sp.k;
   root.classList.toggle('ag-ishard', S.hard);
@@ -5874,6 +5903,14 @@ function showStuck() {
 }
 function showWin() {
   var pure = !S.jok;
+  if (S.eigen) {   /* 09.12. 📷 Foto-Puzzle geschafft: der Level-Stand bleibt, wie er war */
+    S.ov = 'win'; ovEl.className = 'ag-ov ag-ovwin';
+    ovEl.innerHTML = '<div class="ag-card"><h2>Geschafft! 🎉</h2><div class="ag-stars"><b>★</b><b>★</b><b>★</b></div>' +
+      '<p>Dein Foto „' + esc(S.eigen.name) + '“ ist ratzeputz aufgefuttert! 🐜</p>' + (pure ? '<div class="ag-medal">ohne Joker geschafft 🏅</div>' : '') +
+      '<div class="ag-row"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Nochmal</button><button type="button" class="ag-btn ag-b2" data-a="fotos">📷 Foto-Puzzles</button></div>' +
+      '<button type="button" class="ag-btn ag-big ag-b1" data-a="next">Weiter mit Level ' + store.level + ' ▶</button></div>';
+    ovEl.hidden = false; snd('sterne'); return;
+  }
   if (pure) store.pure[S.level] = 1;
   store.level = S.level + 1; if (store.level > store.max) store.max = store.level;
   save(); S.ov = 'win';
@@ -5953,7 +5990,7 @@ function showLevels(keep) {
   /* Nachtschicht 08.12.: hier nur noch Level wählen – Ton, Vibration, Bild-Art und Neu starten wohnen jetzt hinter „Mehr“
      (vorher öffneten beide Knöpfe dasselbe volle Fenster; Grundregel „eine Sache pro Bildschirm“) */
   h += '<button type="button" class="ag-btn ag-big ag-b1" data-a="go">▶ Level ' + n + ' spielen</button>' +
-    '<div class="ag-row" style="margin:10px 0 0"><button type="button" class="ag-btn ag-b2" data-a="close">✕ Schließen</button></div></div>';
+    '<div class="ag-row" style="margin:10px 0 0"><button type="button" class="ag-btn ag-b2" data-a="fotos">📷 Eigenes Foto</button><button type="button" class="ag-btn ag-b2" data-a="close">✕ Schließen</button></div></div>';
   ovEl.className = 'ag-ov'; ovEl.innerHTML = h; ovEl.hidden = false;
   var vc = ovEl.querySelector('.ag-vor'); if (vc && !vorschauMalen(vc, n)) vc.style.display = 'none';
 }
@@ -5961,6 +5998,7 @@ function showLevels(keep) {
 function showMehr(keep) {
   var h = '<div class="ag-card' + (keep ? ' ag-noanim' : '') + '"><h2>Mehr</h2>' +
     '<button type="button" class="ag-btn ag-big ag-b1" data-a="hilfe">❓ So geht’s</button>' +
+    '<button type="button" class="ag-btn ag-big ag-b2" data-a="fotos" style="margin-top:10px">📷 Foto-Puzzle aus eigenem Bild</button>' +
     '<div class="ag-row" style="margin-top:12px"><button type="button" class="ag-btn ag-b2" data-a="ton">' + (S.ton ? '🔊 Ton: an' : '🔇 Ton: aus') + '</button>' +
     '<button type="button" class="ag-btn ag-b2" data-a="vib">' + (S.vib ? '📳 Vibration: an' : '📴 Vibration: aus') + '</button></div>' +
     '<div class="ag-row" style="margin:0"><button type="button" class="ag-btn ag-b2" data-a="plast"><span>' + ({ v: '🧩 Bild: verbunden', f: '🟦 Bild: flach', p: '🧊 Bild: plastisch' }[S.stil] || '🧩 Bild: verbunden') +
@@ -5968,6 +6006,281 @@ function showMehr(keep) {
       '<br><small>(' + ({ v: 'Farben als Fläche', f: 'Klötzchen einzeln', p: 'kleine Würfel' }[S.stil] || 'Farben als Fläche') + ' · tippen = wechseln)</small></span></button></div>' +
     '<div class="ag-row" style="margin:0"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Level neu starten</button><button type="button" class="ag-btn ag-b2" data-a="close">✕ Schließen</button></div></div>';
   S.ov = 'mehr'; ovEl.className = 'ag-ov'; ovEl.innerHTML = h; ovEl.hidden = false;
+}
+/* ===== 09.12.: 📷 Eigenes Foto als Puzzle (sein Wunsch „inkl. Fotos aus der eigenen Mediathek“) =====
+   Ablauf: Foto auswählen → Ausschnitt mit dem Finger schieben/zoomen → Größe + Farben, Vorschau „So wird dein Puzzle“ → spielen.
+   Das Foto verlässt nie das Gerät: es wird nur hier im Browser zu einem kleinen Klötzchen-Raster umgerechnet. Gespeichert wird
+   nur dieses Raster (bis 20 Stück) im Spielstand. Welches Foto, entscheidet allein der Spieler: in der Spiele-Ecke über die
+   normale Foto-Auswahl des Geräts, oder über opts.fotoWaehlen, wenn die einbettende App eine eigene Auswahl mitbringt
+   (auch dort nur selbst angetippte Fotos, nie zufällige). */
+var FOTO_GR = [{ w: 40, n: 'Klein' }, { w: 60, n: 'Mittel' }, { w: 80, n: 'Groß' }, { w: 100, n: 'Riesig' }], FOTO_MAX = 20;
+var FZ = null, fotoIn = null, fotoWegL = null;
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function fotoName(n) {
+  n = String(n || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_]+/g, ' ').replace(/[<>&"]/g, '').trim();
+  /* Kamera-Namen wie „IMG_20261209_1432“ oder „PXL_…“ sagen nichts – dann „Mein Foto 3“ */
+  if (!/[a-zäöüß]{3}/i.test(n.replace(/^(img|dsc|dscn|pxl|mvimg|vid|wp|photo|screenshot|bildschirmfoto)\b/i, ''))) n = '';
+  if (n.length > 28) n = n.slice(0, 26) + '…';
+  return n || 'Mein Foto ' + (store.fotos.length + 1);
+}
+function fotoEncode(g) { var a = [], i; for (i = 0; i < g.length; i++) a.push(String.fromCharCode(96 + g[i])); return a.join(''); }
+function fotoAuspacken(f) {
+  var g = new Uint8Array(f.g.length), i;
+  for (i = 0; i < g.length; i++) g[i] = clamp(f.g.charCodeAt(i) - 96, 1, f.pal.length);
+  return { name: f.name, w: f.w, pal: f.pal.slice(), g: g };
+}
+/* Klötzchen-Raster als kleines Bild (Vorschau und Liste) */
+function malRaster(cv, w, g, ph, z) {
+  var h = w * 3 / 4, x, y, ctx;
+  if (!cv) return;
+  cv.width = w * z; cv.height = h * z; ctx = cv.getContext('2d');
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) { ctx.fillStyle = ph[g[y * w + x] - 1] || '#fff'; ctx.fillRect(x * z, y * z, z, z); }
+  if (z >= 4) { ctx.fillStyle = 'rgba(0,0,0,.12)'; for (x = 1; x < w; x++) ctx.fillRect(x * z, 0, 1, h * z); for (y = 1; y < h; y++) ctx.fillRect(0, y * z, w * z, 1); }
+}
+function showFotos(keep) {
+  var i, f, h = '<div class="ag-card ag-fz' + (keep ? ' ag-noanim' : '') + '"><h2>📷 Foto-Puzzle</h2>' +
+    '<p class="ag-leg">Mach aus einem eigenen Foto ein Puzzle. ' + (typeof opts.fotoWaehlen === 'function' ? 'Du suchst das Foto selbst aus deinen Bildern aus.' : 'Das Foto bleibt auf deinem Gerät – es wird nirgends hochgeladen.') + '</p>' +
+    '<button type="button" class="ag-btn ag-big ag-b1" data-a="fwahl">🖼️ Foto auswählen</button>';
+  if (fotoWegL) h += '<div class="ag-fhol">🗑️ „' + esc(fotoWegL.f.name) + '“ gelöscht <button type="button" class="ag-btn ag-b2" data-a="fholen">↶ Zurückholen</button></div>';
+  if (store.fotos.length) {
+    h += '<p class="ag-leg" style="margin:12px 0 6px">Deine Foto-Puzzles – antippen zum Spielen:</p><div class="ag-flist">';
+    for (i = 0; i < store.fotos.length; i++) {
+      f = store.fotos[i];
+      h += '<div class="ag-fit"><button type="button" class="ag-fbtn" data-a="fspiel" data-i="' + i + '"><canvas class="ag-fmini" data-i="' + i + '" width="4" height="3"></canvas>' +
+        '<span>' + esc(f.name) + '<small>' + f.w + ' × ' + (f.w * 3 / 4) + '</small></span></button>' +
+        '<button type="button" class="ag-fdel" data-a="fweg" data-i="' + i + '" title="Dieses Foto-Puzzle löschen (das Foto selbst bleibt)" aria-label="Löschen">🗑️</button></div>';
+    }
+    h += '</div>';
+  }
+  h += '<div class="ag-row" style="margin:12px 0 0"><button type="button" class="ag-btn ag-b2" data-a="close">✕ Schließen</button></div></div>';
+  S.ov = 'fotos'; ovEl.className = 'ag-ov'; ovEl.innerHTML = h; ovEl.hidden = false;
+  [].forEach.call(ovEl.querySelectorAll('.ag-fmini'), function (cv) {
+    var f2 = store.fotos[+cv.getAttribute('data-i')], e2;
+    if (f2) { e2 = fotoAuspacken(f2); malRaster(cv, e2.w, e2.g, e2.pal, Math.max(1, Math.round(200 / e2.w))); }
+  });
+}
+function fotoWeg(i) {   /* Löschen ohne Angst-Frage – dafür gibt es „↶ Zurückholen“ */
+  var f = store.fotos[i]; if (!f) return;
+  store.fotos.splice(i, 1); save(); fotoWegL = { f: f, i: i };
+  showFotos(true); toast('Gelöscht. Das Foto selbst ist natürlich noch da.', 2200);
+}
+function fotoHolen() {
+  if (!fotoWegL) return;
+  store.fotos.splice(Math.min(fotoWegL.i, store.fotos.length), 0, fotoWegL.f); fotoWegL = null; save();
+  showFotos(true); toast('Wieder da! 👍', 1500);
+}
+function fotoWaehlen() {
+  if (typeof opts.fotoWaehlen === 'function') {   /* Auswahl der einbettenden App – der Spieler tippt selbst ein Foto an */
+    try { opts.fotoWaehlen(function (src, name) { if (!dead && src) fotoLaden(src, name); }); }
+    catch (e) { toast('Die Bilder gehen gerade nicht auf. Versuch es gleich nochmal.', 3000); }
+    return;
+  }
+  if (!fotoIn) {
+    fotoIn = el('input'); fotoIn.type = 'file'; fotoIn.accept = 'image/*'; fotoIn.className = 'ag-fin';
+    fotoIn.setAttribute('aria-hidden', 'true'); fotoIn.tabIndex = -1;
+    fotoIn.addEventListener('change', function () { var f = fotoIn.files && fotoIn.files[0]; if (f) fotoLaden(f, f.name); });
+    root.appendChild(fotoIn);
+  }
+  fotoIn.value = ''; fotoIn.click();
+}
+/* Foto öffnen und gleich verkleinert abmalen (höchstens 1600 Punkte) – das schont alte Tablets; das Original wird nicht verändert */
+function fotoLaden(src, name) {
+  var img = new Image(), url = typeof src === 'string' ? src : null, own = false;
+  if (!url) { try { url = URL.createObjectURL(src); own = true; } catch (e) { toast('Dieses Foto kann ich leider nicht öffnen.', 3000); return; } }
+  toast('📷 Foto wird geöffnet …', 1400);
+  function fertig() { if (own) { try { URL.revokeObjectURL(url); } catch (e) {} } }
+  img.onload = function () {
+    var iw = img.naturalWidth, ih = img.naturalHeight, f, c;
+    if (dead) { fertig(); return; }
+    if (!iw || !ih) { fertig(); toast('Dieses Foto kann ich leider nicht öffnen. Probier ein anderes.', 3000); return; }
+    f = Math.min(1, 1600 / Math.max(iw, ih)); c = mkCanvas(Math.round(iw * f), Math.round(ih * f));
+    try { var cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(img, 0, 0, c.width, c.height); cx.getImageData(0, 0, 1, 1); }
+    catch (e) { fertig(); toast('Dieses Foto kann ich leider nicht öffnen. Probier ein anderes.', 3000); return; }
+    fertig();
+    FZ = { src: c, name: fotoName(name), w: [40, 60, 80, 100].indexOf(store.fotoW) >= 0 ? store.fotoW : 60, k: [6, 8, 10].indexOf(store.fotoK) >= 0 ? store.fotoK : 8 };
+    showZuschnitt();
+  };
+  img.onerror = function () { fertig(); if (!dead) toast('Dieses Foto kann ich leider nicht öffnen. Probier ein anderes.', 3000); };
+  img.src = url;
+}
+function fotoZu() { FZ = null; }
+/* ---- Schritt 1: Ausschnitt (4 : 3) mit dem Finger schieben, mit zwei Fingern / ➖ ➕ / Mausrad zoomen ---- */
+function showZuschnitt() {
+  var h = '<div class="ag-card ag-fz"><h2>✂️ Ausschnitt wählen</h2>' +
+    '<p class="ag-leg">Schieb das Foto mit dem Finger, bis das Wichtige im Rahmen ist. Mit zwei Fingern – oder mit ➖ ➕ – weiter weg oder näher ran.</p>' +
+    '<div class="ag-fzbox"><canvas class="ag-fzc" width="4" height="3"></canvas></div>' +
+    '<div class="ag-row" style="margin:8px 0 2px"><button type="button" class="ag-btn ag-b2" data-a="fzoom" data-d="-1">➖ Weiter weg</button><button type="button" class="ag-btn ag-b2" data-a="fzoom" data-d="1">➕ Näher ran</button></div>' +
+    '<button type="button" class="ag-btn ag-big ag-b1" data-a="fweiter">Weiter ›</button>' +
+    '<div class="ag-row" style="margin:10px 0 0"><button type="button" class="ag-btn ag-b2" data-a="fwahl">🖼️ Anderes Foto</button><button type="button" class="ag-btn ag-b2" data-a="fotos">✕ Abbrechen</button></div></div>';
+  S.ov = 'foto1'; ovEl.className = 'ag-ov'; ovEl.innerHTML = h; ovEl.hidden = false;
+  /* offsetWidth statt getBoundingClientRect: die Karte schwebt gerade herein (kleiner skaliert) – gemessen wird die echte Breite */
+  var cv = ovEl.querySelector('.ag-fzc'), d = Math.min(2, window.devicePixelRatio || 1), iw = FZ.src.width, ih = FZ.src.height;
+  FZ.cv = cv; FZ.cw = Math.max(240, Math.round((cv.offsetWidth || 320) * d)); FZ.ch = Math.round(FZ.cw * 3 / 4);
+  cv.width = FZ.cw; cv.height = FZ.ch;
+  FZ.zmin = Math.max(FZ.cw / iw, FZ.ch / ih); FZ.pt = {};
+  if (FZ.crop) { FZ.z = FZ.cw / FZ.crop.sw; FZ.x = -FZ.crop.sx * FZ.z; FZ.y = -FZ.crop.sy * FZ.z; }   /* zurück aus Schritt 2: gleicher Ausschnitt */
+  else { FZ.z = FZ.zmin; FZ.x = (FZ.cw - iw * FZ.z) / 2; FZ.y = (FZ.ch - ih * FZ.z) / 2; }
+  cv.addEventListener('pointerdown', fzDown); cv.addEventListener('pointermove', fzMove);
+  cv.addEventListener('pointerup', fzUp); cv.addEventListener('pointercancel', fzUp); cv.addEventListener('wheel', fzWheel, { passive: false });
+  fzMal();
+}
+function fzMal() {
+  if (!FZ || !FZ.cv) return;
+  var c = FZ.cv.getContext('2d'), iw, ih, x, y, n;
+  FZ.z = clamp(FZ.z, FZ.zmin, FZ.zmin * 8); iw = FZ.src.width * FZ.z; ih = FZ.src.height * FZ.z;
+  FZ.x = clamp(FZ.x, FZ.cw - iw, 0); FZ.y = clamp(FZ.y, FZ.ch - ih, 0);
+  c.fillStyle = '#2b1d12'; c.fillRect(0, 0, FZ.cw, FZ.ch);
+  c.imageSmoothingQuality = 'high'; c.drawImage(FZ.src, FZ.x, FZ.y, iw, ih);
+  /* zarte Drittel-Linien helfen beim Ausrichten */
+  c.fillStyle = 'rgba(255,255,255,.35)';
+  for (n = 1; n < 3; n++) { x = Math.round(FZ.cw * n / 3); y = Math.round(FZ.ch * n / 3); c.fillRect(x, 0, 1, FZ.ch); c.fillRect(0, y, FZ.cw, 1); }
+}
+function fzZoom(f, px, py) {
+  if (!FZ || !FZ.cv) return;
+  var nz = clamp(FZ.z * f, FZ.zmin, FZ.zmin * 8);
+  FZ.x = px - (px - FZ.x) * nz / FZ.z; FZ.y = py - (py - FZ.y) * nz / FZ.z; FZ.z = nz; fzMal();
+}
+function fzPos(e) { var r = FZ.cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * FZ.cw / (r.width || 1), y: (e.clientY - r.top) * FZ.ch / (r.height || 1) }; }
+function fzDown(e) { if (!FZ || !FZ.cv) return; FZ.pt[e.pointerId] = fzPos(e); try { FZ.cv.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); }
+function fzMove(e) {
+  if (!FZ || !FZ.pt || !FZ.pt[e.pointerId]) return;
+  var p = FZ.pt[e.pointerId], q = fzPos(e), ids = Object.keys(FZ.pt), A, B, a0, b0, a1, b1, d0, d1;
+  e.preventDefault();
+  if (ids.length >= 2) {   /* zwei Finger: schieben und zoomen zugleich */
+    A = ids[0]; B = ids[1]; a0 = FZ.pt[A]; b0 = FZ.pt[B];
+    FZ.pt[e.pointerId] = q; a1 = FZ.pt[A]; b1 = FZ.pt[B];
+    d0 = Math.sqrt((a0.x - b0.x) * (a0.x - b0.x) + (a0.y - b0.y) * (a0.y - b0.y)) || 1;
+    d1 = Math.sqrt((a1.x - b1.x) * (a1.x - b1.x) + (a1.y - b1.y) * (a1.y - b1.y)) || 1;
+    FZ.x += (a1.x + b1.x - a0.x - b0.x) / 2; FZ.y += (a1.y + b1.y - a0.y - b0.y) / 2;
+    fzZoom(d1 / d0, (a1.x + b1.x) / 2, (a1.y + b1.y) / 2);
+  } else { FZ.x += q.x - p.x; FZ.y += q.y - p.y; FZ.pt[e.pointerId] = q; fzMal(); }
+}
+function fzUp(e) { if (FZ && FZ.pt) delete FZ.pt[e.pointerId]; }
+function fzWheel(e) { if (!FZ || !FZ.cv) return; e.preventDefault(); var p = fzPos(e); fzZoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, p.x, p.y); }
+/* ---- Schritt 2: Größe und Farben, Vorschau „So wird dein Puzzle“ ---- */
+function showFotoGroesse(keep) {
+  var i, k, h = '<div class="ag-card ag-fz' + (keep ? ' ag-noanim' : '') + '"><h2>🧩 So wird dein Puzzle</h2>' +
+    '<div class="ag-fzbox"><canvas class="ag-fvor" width="4" height="3"></canvas></div>' +
+    '<p class="ag-leg" style="margin:10px 0 4px"><b>Wie groß?</b></p><div class="ag-chips ag-fchips">';
+  for (i = 0; i < FOTO_GR.length; i++) h += '<button type="button" class="ag-lv' + (FZ.w === FOTO_GR[i].w ? ' ag-cur' : '') + '" data-a="fgr" data-w="' + FOTO_GR[i].w + '">' + FOTO_GR[i].n + '<small>' + FOTO_GR[i].w + ' × ' + (FOTO_GR[i].w * 3 / 4) + '</small></button>';
+  h += '</div><p class="ag-leg" style="margin:4px 0 4px"><b>Wie viele Farben?</b></p><div class="ag-chips ag-fchips">';
+  for (k = 6; k <= 10; k += 2) h += '<button type="button" class="ag-lv' + (FZ.k === k ? ' ag-cur' : '') + '" data-a="ffarb" data-k="' + k + '">' + k + '<small>' + (k === 6 ? 'einfach' : (k === 8 ? 'gut' : 'genau')) + '</small></button>';
+  h += '</div><p class="ag-leg">Größer = mehr Klötzchen, das Puzzle dauert länger. Mehr Farben = mehr Einzelheiten.</p>' +
+    '<button type="button" class="ag-btn ag-big ag-b1" data-a="fstart">▶ Puzzle starten</button>' +
+    '<div class="ag-row" style="margin:10px 0 0"><button type="button" class="ag-btn ag-b2" data-a="fzurueck">‹ Ausschnitt ändern</button><button type="button" class="ag-btn ag-b2" data-a="fotos">✕ Abbrechen</button></div></div>';
+  S.ov = 'foto2'; ovEl.className = 'ag-ov'; ovEl.innerHTML = h; ovEl.hidden = false;
+  fotoRechnen();
+  malRaster(ovEl.querySelector('.ag-fvor'), FZ.w, FZ.g, FZ.pal, Math.max(3, Math.round(600 / FZ.w)));
+}
+/* Farbraum Lab: dort entspricht der Abstand zweier Farben ungefähr dem, was das Auge als „verschieden“ sieht */
+function zuLab(r, g, b) {
+  function li(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  function f(t) { return t > 0.008856 ? Math.pow(t, 1 / 3) : 7.787 * t + 16 / 116; }
+  var R = li(r), G = li(g), B = li(b),
+    X = f((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047), Y = f(R * 0.2126 + G * 0.7152 + B * 0.0722), Z = f((R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883);
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+}
+function ausLab(L, A, Bb) {
+  var fy = (L + 16) / 116, fx = fy + A / 500, fz = fy - Bb / 200;
+  function fi(t) { var t3 = t * t * t; return t3 > 0.008856 ? t3 : (t - 16 / 116) / 7.787; }
+  function ga(v) { v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(Math.max(0, v), 1 / 2.4) - 0.055; return clamp(Math.round(v * 255), 0, 255); }
+  var X = fi(fx) * 0.95047, Y = fi(fy), Z = fi(fz) * 1.08883;
+  return '#' + ((1 << 24) | (ga(X * 3.2406 - Y * 1.5372 - Z * 0.4986) << 16) | (ga(-X * 0.9689 + Y * 1.8758 + Z * 0.0415) << 8) | ga(X * 0.0557 - Y * 0.2040 + Z * 1.0570)).toString(16).slice(1);
+}
+/* Foto → Klötzchen: je Klötzchen den Mittelwert der Fotopunkte, dann die K wichtigsten Farben suchen (k-Means in Lab),
+   fast gleiche Farben zusammenlegen (sonst sähen zwei Würfel gleich aus), Farben etwas kräftiger („klare Farben“),
+   einzelne Ausreißer-Klötzchen glätten und ganz seltene Farben in die nächste ähnliche geben. */
+function fotoRechnen() {
+  var w = FZ.w, h = w * 3 / 4, n = w * h, K = FZ.k, key = w + '|' + K + '|' + Math.round(FZ.crop.sx) + '|' + Math.round(FZ.crop.sy) + '|' + Math.round(FZ.crop.sw);
+  if (FZ.key === key && FZ.g) return;
+  var U = 4, c = mkCanvas(w * U, h * U), x = c.getContext('2d'), d, P = new Float32Array(n * 3), i, j, q, o, r, g, b, px, py, lab, rng = lrng(20261209);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(FZ.src, FZ.crop.sx, FZ.crop.sy, FZ.crop.sw, FZ.crop.sh, 0, 0, w * U, h * U);
+  d = x.getImageData(0, 0, w * U, h * U).data;
+  for (py = 0; py < h; py++) for (px = 0; px < w; px++) {
+    r = 0; g = 0; b = 0;
+    for (j = 0; j < U; j++) for (q = 0; q < U; q++) { o = ((py * U + j) * w * U + px * U + q) * 4; r += d[o]; g += d[o + 1]; b += d[o + 2]; }
+    lab = zuLab(r / (U * U), g / (U * U), b / (U * U)); i = (py * w + px) * 3; P[i] = lab[0]; P[i + 1] = lab[1]; P[i + 2] = lab[2];
+  }
+  /* k-Means++: Startfarben weit auseinander, dann 14 Runden verfeinern */
+  var C = [], D = new Float32Array(n), A = new Uint8Array(n), sum, t, best, bd, dd, it, cs, cn;
+  function ab(p, cc) { var e0 = P[p * 3] - cc[0], e1 = P[p * 3 + 1] - cc[1], e2 = P[p * 3 + 2] - cc[2]; return e0 * e0 + e1 * e1 + e2 * e2; }
+  q = Math.floor(rng() * n); C.push([P[q * 3], P[q * 3 + 1], P[q * 3 + 2]]);
+  for (i = 0; i < n; i++) D[i] = ab(i, C[0]);
+  while (C.length < K) {
+    sum = 0; for (i = 0; i < n; i++) sum += D[i];
+    if (sum <= 0) break;
+    t = rng() * sum; for (i = 0; i < n - 1; i++) { t -= D[i]; if (t <= 0) break; }
+    C.push([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]);
+    for (j = 0; j < n; j++) { dd = ab(j, C[C.length - 1]); if (dd < D[j]) D[j] = dd; }
+  }
+  for (it = 0; it < 14; it++) {
+    cs = []; cn = [];
+    for (j = 0; j < C.length; j++) { cs.push([0, 0, 0]); cn.push(0); }
+    for (i = 0; i < n; i++) {
+      best = 0; bd = 1e12; for (j = 0; j < C.length; j++) { dd = ab(i, C[j]); if (dd < bd) { bd = dd; best = j; } }
+      A[i] = best; cs[best][0] += P[i * 3]; cs[best][1] += P[i * 3 + 1]; cs[best][2] += P[i * 3 + 2]; cn[best]++;
+    }
+    for (j = 0; j < C.length; j++) if (cn[j]) C[j] = [cs[j][0] / cn[j], cs[j][1] / cn[j], cs[j][2] / cn[j]];
+  }
+  /* fast gleiche Farben zusammenlegen (Abstand unter 13) */
+  var alias = [], m1, m2, gw2;
+  for (j = 0; j < C.length; j++) alias.push(j);
+  function wurzel(j2) { while (alias[j2] !== j2) j2 = alias[j2]; return j2; }
+  for (m1 = 0; m1 < C.length; m1++) for (m2 = m1 + 1; m2 < C.length; m2++) {
+    if (!cn[m1] || !cn[m2] || wurzel(m1) === wurzel(m2)) continue;
+    dd = Math.sqrt(ab2(C[m1], C[m2]));
+    if (dd < 13) { gw2 = wurzel(m2); alias[gw2] = wurzel(m1); }
+  }
+  function ab2(a2, b2) { var e0 = a2[0] - b2[0], e1 = a2[1] - b2[1], e2 = a2[2] - b2[2]; return e0 * e0 + e1 * e1 + e2 * e2; }
+  for (i = 0; i < n; i++) A[i] = wurzel(A[i]);
+  /* einzelne Ausreißer glätten: liegt ein Klötzchen ganz allein und haben 5 seiner 8 Nachbarn dieselbe Farbe, bekommt es die */
+  var A2 = new Uint8Array(A), z = [], zx, zy, nb, mx, mc, allein;
+  for (py = 0; py < h; py++) for (px = 0; px < w; px++) {
+    i = py * w + px; allein = true; z.length = 0;
+    for (zy = -1; zy <= 1; zy++) for (zx = -1; zx <= 1; zx++) {
+      if ((!zx && !zy) || px + zx < 0 || py + zy < 0 || px + zx >= w || py + zy >= h) continue;
+      nb = A[(py + zy) * w + px + zx]; z[nb] = (z[nb] || 0) + 1;
+      if (nb === A[i] && (!zx || !zy)) allein = false;
+    }
+    if (!allein) continue;
+    mx = 0; mc = -1; for (j = 0; j < z.length; j++) if ((z[j] || 0) > mx) { mx = z[j]; mc = j; }
+    if (mx >= 5) A2[i] = mc;
+  }
+  A = A2;
+  /* seltene Farben (unter 0,4 % der Klötzchen) in die ähnlichste andere geben */
+  var zahl = [], minC = Math.max(4, Math.round(n * 0.004)), ok2;
+  for (j = 0; j < C.length; j++) zahl[j] = 0;
+  for (i = 0; i < n; i++) zahl[A[i]]++;
+  for (j = 0; j < C.length; j++) {
+    if (!zahl[j] || zahl[j] >= minC) continue;
+    best = -1; bd = 1e12;
+    for (m2 = 0; m2 < C.length; m2++) if (m2 !== j && zahl[m2] >= minC) { dd = ab2(C[j], C[m2]); if (dd < bd) { bd = dd; best = m2; } }
+    if (best < 0) continue;
+    for (i = 0; i < n; i++) if (A[i] === j) A[i] = best;
+    zahl[best] += zahl[j]; zahl[j] = 0;
+  }
+  /* Reihenfolge: häufigste Farbe zuerst; Farben etwas kräftiger (Buntheit × 1,2) */
+  var ord = [], neu = [], ph = [], G = new Uint8Array(n), L0, a0, b0;
+  for (j = 0; j < C.length; j++) if (zahl[j]) ord.push(j);
+  ord.sort(function (p1, p2) { return zahl[p2] - zahl[p1]; });
+  for (j = 0; j < ord.length; j++) {
+    neu[ord[j]] = j + 1; L0 = C[ord[j]][0]; a0 = C[ord[j]][1] * 1.2; b0 = C[ord[j]][2] * 1.2;
+    ph.push(ausLab(clamp(L0, 0, 100), a0, b0));
+  }
+  for (i = 0; i < n; i++) G[i] = neu[A[i]];
+  FZ.g = G; FZ.pal = ph; FZ.key = key;
+}
+function fotoStart() {
+  if (!FZ || !FZ.g) return;
+  if (FZ.pal.length < 2) { toast('Das Foto hat fast nur eine Farbe – such dir lieber ein bunteres aus.', 3200); return; }
+  var e = { id: Date.now(), name: FZ.name, w: FZ.w, pal: FZ.pal.slice(), g: fotoEncode(FZ.g) }, i;
+  for (i = store.fotos.length - 1; i >= 0; i--) if (store.fotos[i].g === e.g && store.fotos[i].w === e.w) store.fotos.splice(i, 1);   /* dasselbe nicht doppelt */
+  store.fotos.unshift(e);
+  if (store.fotos.length > FOTO_MAX) store.fotos.length = FOTO_MAX;
+  fotoWegL = null; save();
+  var sp = fotoAuspacken(e); fotoZu();
+  startLevel(S.level, sp);
 }
 /* „So geht's“: die Regeln in Alltagssprache, die Joker und alle besonderen Würfel – zum Nachlesen, wann immer man will */
 var HILFE = [
@@ -6256,12 +6569,14 @@ function setBg(si) {
 }
 
 /* ---- Level starten ---- */
-function startLevel(n) {
+function startLevel(n, eigen) {
   var m, i;
   n = clamp(Math.floor(+n) || 1, 1, 9999);
-  S.tok++; S.level = n; S.hard = isHard(n);
-  S.F = featuresFor(n, S.hard);
-  store.level = n; if (n > store.max) store.max = n; save();
+  /* 09.12. 📷 eigen = Foto-Puzzle: ohne Hindernisse, zählt nicht als Level (der Level-Stand bleibt, wie er ist) */
+  S.eigen = eigen || null;
+  S.tok++; S.level = n; S.hard = eigen ? false : isHard(n);
+  S.F = featuresFor(eigen ? 0 : n, S.hard);
+  if (!eigen) { store.level = n; if (n > store.max) store.max = n; save(); }
   buildGrid(n); setBg(S.bgThema || S.scene);
   S.total = S.left; S.target = Math.round(Math.min(22 + S.total / 90, 10 + S.total / 30) * (S.hard ? 1.2 : 1) * (n > 200 ? 1.1 : 1)); S.avg = S.total / S.target;
   SPAWN = clamp(0.075 * Math.sqrt(768 / S.total), 0.03, 0.075); dirty.length = 0; boardDirty = true;
@@ -6281,7 +6596,7 @@ function levelBanner() {   /* Nachtschicht 08.12.: kurzer Auftakt – blockiert 
   /* nur das Schild bewegt sich – der Rahmen bleibt stehen, sonst misst measure() die Bildlage im verkleinerten Zustand */
   var b = root.querySelector('.ag-lvban'), nm = S.motiv && S.motiv.name ? String(S.motiv.name) : '';
   if (!b) return;
-  b.firstChild.textContent = 'Level ' + S.level;
+  b.firstChild.textContent = S.eigen ? '📷 Dein Foto' : 'Level ' + S.level;
   b.lastChild.textContent = nm; b.lastChild.style.display = nm ? '' : 'none';
   b.classList.remove('ag-los'); void b.offsetWidth; b.classList.add('ag-los');
   boardC.classList.remove('ag-neu'); void boardC.offsetWidth; boardC.classList.add('ag-neu');
@@ -6316,15 +6631,27 @@ function act(a, t) {
     showMehr(true); vib(10); return;
   }
   if (a === 'lupe') { lupe(); vib(8); return; }
+  /* 09.12. 📷 Foto-Puzzle */
+  if (a === 'fotos') { fotoZu(); setMode(null); showFotos(false); vib(8); return; }
+  if (a === 'fwahl') { fotoWaehlen(); vib(8); return; }
+  if (a === 'fzoom') { if (FZ && FZ.cv) fzZoom(+t.getAttribute('data-d') > 0 ? 1.25 : 0.8, FZ.cw / 2, FZ.ch / 2); vib(8); return; }
+  if (a === 'fweiter') { if (FZ && FZ.cv) { FZ.crop = { sx: -FZ.x / FZ.z, sy: -FZ.y / FZ.z, sw: FZ.cw / FZ.z, sh: FZ.ch / FZ.z }; showFotoGroesse(false); } vib(8); return; }
+  if (a === 'fzurueck') { if (FZ) showZuschnitt(); vib(8); return; }
+  if (a === 'fgr') { if (FZ) { FZ.w = +t.getAttribute('data-w') || 60; store.fotoW = FZ.w; save(); showFotoGroesse(true); } vib(8); return; }
+  if (a === 'ffarb') { if (FZ) { FZ.k = +t.getAttribute('data-k') || 8; store.fotoK = FZ.k; save(); showFotoGroesse(true); } vib(8); return; }
+  if (a === 'fstart') { fotoStart(); return; }
+  if (a === 'fspiel') { var fe = store.fotos[+t.getAttribute('data-i')]; if (fe) startLevel(S.level, fotoAuspacken(fe)); return; }
+  if (a === 'fweg') { fotoWeg(+t.getAttribute('data-i')); vib(15); return; }
+  if (a === 'fholen') { fotoHolen(); vib(15); return; }
   if (a === 'levels') { setMode(null); S.pick = S.level; showLevels(false); return; }
   if (a === 'pl') { S.pick = clamp((S.pick || S.level) + (+t.getAttribute('data-d')), 1, 9999); showLevels(true); vib(8); return; }
   if (a === 'jump') { S.pick = +t.getAttribute('data-n'); showLevels(true); vib(8); return; }
   if (a === 'go') { startLevel(S.pick || S.level); return; }
   if (a === 'close') { hideOv(); return; }
   if (a === 'lvl') { startLevel(+t.getAttribute('data-n')); return; }
-  if (a === 'again') { startLevel(S.level); return; }
+  if (a === 'again') { startLevel(S.level, S.eigen); return; }
   if (a === 'next') {
-    startLevel(S.level + 1);
+    startLevel(S.eigen ? store.level : S.level + 1);
     /* 08.12. abends: gute Gelegenheit, nach einer neuen Fassung zu schauen (gerade läuft kein Level, der Stand ist gespeichert) */
     if (typeof opts.onNext === 'function') { try { opts.onNext(S.level); } catch (e) {} }
     return;
@@ -6351,7 +6678,8 @@ function onClick(e) {
     act(a, t);
   }
 }
-var UI_KLICK = { tempo: 1, sp: 1, fav: 1, mehr: 1, hilfe: 1, plast: 1, levels: 1, pl: 1, jump: 1, close: 1, cancel: 1, vib: 1, lupe: 1 };
+var UI_KLICK = { tempo: 1, sp: 1, fav: 1, mehr: 1, hilfe: 1, plast: 1, levels: 1, pl: 1, jump: 1, close: 1, cancel: 1, vib: 1, lupe: 1,
+  fotos: 1, fwahl: 1, fzoom: 1, fweiter: 1, fzurueck: 1, fgr: 1, ffarb: 1, fweg: 1, fholen: 1 };
 function onTile(e) {
   var t = e.target && e.target.closest ? e.target.closest('.ag-tile') : null;
   if (!t) return;
@@ -6929,6 +7257,8 @@ return {
     if (dead) return false;
     if (S.mode) { setMode(null); return true; }
     if (!ovEl.hidden && S.ov === 'hilfe') { showMehr(false); return true; }   /* aus „So geht's“ zurück zu „Mehr“ */
+    if (!ovEl.hidden && S.ov === 'foto2' && FZ) { showZuschnitt(); return true; }   /* 09.12. 📷 Schritt zurück */
+    if (!ovEl.hidden && S.ov === 'foto1') { fotoZu(); showFotos(false); return true; }
     if (!ovEl.hidden && S.ov !== 'win') { hideOv(); return true; }
     return false;
   },
