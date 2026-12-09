@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=12">
+<link rel="stylesheet" href="schale.css?v=13">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -244,12 +244,47 @@
       </span>
       <span class="se-text"><b>Fensterbank</b><span>Zieh zwei gleiche Pflanzen zusammen – was wohl daraus wächst? Über 100 Pflanzen zum Entdecken.</span><i>▶ Spielen</i><small class="se-stand" data-stand="fenster"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="raetsel.html" aria-label="Rätselrad spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <linearGradient id="rrH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34215c"/><stop offset="1" stop-color="#6a3a80"/></linearGradient>
+          </defs>
+          <rect width="100" height="100" fill="url(#rrH)"/>
+          <g fill="#fff"><circle cx="9" cy="40" r=".9"/><circle cx="90" cy="44" r="1.1"/><circle cx="14" cy="78" r=".8"/><circle cx="87" cy="84" r=".9"/></g>
+          <rect x="7" y="5" width="86" height="25" rx="4" fill="#7a4a26" stroke="#ffd46b" stroke-width="1.3"/>
+          <g fill="#fff3d6"><rect x="11" y="9" width="11.5" height="17" rx="2"/><rect x="24.5" y="9" width="11.5" height="17" rx="2"/><rect x="38" y="9" width="11.5" height="17" rx="2"/><rect x="51.5" y="9" width="11.5" height="17" rx="2"/><rect x="65" y="9" width="11.5" height="17" rx="2"/><rect x="78.5" y="9" width="11.5" height="17" rx="2"/></g>
+          <g font-family="system-ui,sans-serif" font-size="12" font-weight="900" fill="#3b2410" text-anchor="middle"><text x="16.75" y="22">R</text><text x="43.75" y="22">T</text><text x="70.75" y="22">E</text><text x="84.25" y="22">L</text></g>
+          <circle cx="50" cy="67" r="31" fill="#7a4a26"/>
+          <g>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#e8453c"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#f6b93b" transform="rotate(30 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#3c8ce7" transform="rotate(60 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#2fb36d" transform="rotate(90 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#262130" transform="rotate(120 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#d94f9e" transform="rotate(150 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#8a5ad6" transform="rotate(180 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#18a7b5" transform="rotate(210 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#f07d2e" transform="rotate(240 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#2fb36d" transform="rotate(270 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#e8453c" transform="rotate(300 50 67)"/>
+            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#3c8ce7" transform="rotate(330 50 67)"/>
+          </g>
+          <g fill="#ffe27a"><circle cx="50" cy="37.5" r="1.3"/><circle cx="64.8" cy="41.5" r="1.3"/><circle cx="75.5" cy="52.2" r="1.3"/><circle cx="79.5" cy="67" r="1.3"/><circle cx="75.5" cy="81.8" r="1.3"/><circle cx="64.8" cy="92.5" r="1.3"/><circle cx="50" cy="96.5" r="1.3"/><circle cx="35.2" cy="92.5" r="1.3"/><circle cx="24.5" cy="81.8" r="1.3"/><circle cx="20.5" cy="67" r="1.3"/><circle cx="24.5" cy="52.2" r="1.3"/><circle cx="35.2" cy="41.5" r="1.3"/></g>
+          <circle cx="50" cy="67" r="7" fill="#ffc93c"/><circle cx="50" cy="67" r="4.6" fill="#fff3d6"/>
+          <path d="M44.5 31.5h11L50 42z" fill="#e8453c" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>
+          <g fill="#ffe27a"><path d="M88 34l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z"/></g>
+        </svg>
+      </span>
+      <span class="se-text"><b>Rätselrad</b><span>Dreh am Rad, rate Buchstaben und löse Sprichwörter – mit den Talern baust du dir einen Rummelplatz.</span><i>▶ Spielen</i><small class="se-stand" data-stand="raetsel"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=12"></script>
+<script src="schale.js?v=13"></script>
 <script>
 (function () {
   'use strict';
@@ -286,6 +321,11 @@
         var nf = 0; for (var fa in d.album) for (var b = d.album[fa]; b; b >>= 1) nf += b & 1;
         st[i].textContent = 'Gärtner-Stufe ' + d.lvl + ' · ' + nf + ' Pflanzen entdeckt';
       }
+      continue;
+    }
+    if (art === 'raetsel') {   // Rätselrad: laufendes Spiel oder wie weit der Rummelplatz ist
+      d = lies('spiele-ecke-raetsel');
+      if (d && d.kurz && (d.lauf || (d.zahlen && d.zahlen.spiele > 0))) st[i].textContent = d.kurz;
       continue;
     }
     if (art === 'imbiss') {   // Imbiss-Meile: welche Bude, wie viel in der Kasse
