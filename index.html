@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=9">
+<link rel="stylesheet" href="schale.css?v=10">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -156,12 +156,38 @@
       </span>
       <span class="se-text"><b>Malen nach Zahlen</b><span>Große Bilder Feld für Feld ausmalen – auch aus deinen eigenen Fotos.</span><i>▶ Spielen</i><small class="se-stand" data-stand="malen"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="sterne.html" aria-label="Sternenwache spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <radialGradient id="swH" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#1b2a6b"/><stop offset="1" stop-color="#070b1d"/></radialGradient>
+            <radialGradient id="swG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#5ff2ff" stop-opacity=".45"/><stop offset="1" stop-color="#5ff2ff" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="100" height="100" fill="url(#swH)"/>
+          <g fill="#fff"><circle cx="12" cy="14" r="1"/><circle cx="84" cy="10" r="1.2"/><circle cx="90" cy="46" r=".9"/><circle cx="8" cy="62" r="1.1"/><circle cx="30" cy="90" r=".9"/><circle cx="74" cy="88" r="1"/><circle cx="56" cy="8" r=".8"/></g>
+          <circle cx="50" cy="52" r="30" fill="none" stroke="#3a4a9a" stroke-width=".8" stroke-dasharray="3 3"/>
+          <circle cx="50" cy="52" r="20" fill="url(#swG)"/>
+          <circle cx="50" cy="52" r="13" fill="none" stroke="#5ff2ff" stroke-width="2.2"/>
+          <path d="M50 41 L60 59 L40 59 Z" fill="none" stroke="#5ff2ff" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M50 47 L55 56 L45 56 Z" fill="none" stroke="#c8fbff" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M50 39 L50 22" stroke="#ffe27a" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="50" cy="18" r="2.6" fill="#ffe27a"/>
+          <rect x="44" y="6" width="12" height="12" rx="1.5" fill="none" stroke="#ff5c8a" stroke-width="2.4" transform="rotate(20 50 12)" opacity=".9"/>
+          <rect x="78" y="62" width="10" height="10" rx="1.5" fill="none" stroke="#ff5c8a" stroke-width="2.2" transform="rotate(-15 83 67)"/>
+          <path d="M14 76 L24 80 L14 84 Z" fill="none" stroke="#ffd34d" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M18 30 l6.5 -3.5 6.5 3.5 -2.5 7 h-8 z" fill="none" stroke="#ff8c42" stroke-width="2.2" stroke-linejoin="round"/>
+          <g fill="#ffe27a"><path d="M86 22l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z"/></g>
+        </svg>
+      </span>
+      <span class="se-text"><b>Sternenwache</b><span>Deine Raumstation wehrt Angreifer ab – du rüstest sie klug auf und wirst immer stärker.</span><i>▶ Spielen</i><small class="se-stand" data-stand="sterne"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=9"></script>
+<script src="schale.js?v=10"></script>
 <script>
 (function () {
   'use strict';
@@ -184,6 +210,12 @@
       d = lies('spiele-ecke-malen'); var zm = null;
       if (d && d.werke) d.werke.forEach(function (w) { if (!w.fertig && w.pct > 0 && w.name && (!zm || (w.t || 0) > (zm.t || 0))) zm = w; });
       if (zm) st[i].textContent = 'Zuletzt: „' + zm.name + '“ – ' + Math.min(99, zm.pct) + ' %';
+      continue;
+    }
+    if (art === 'sterne') {   // Sternenwache: laufende Runde oder Rekord
+      d = lies('spiele-ecke-sterne');
+      if (d && d.lauf && d.lauf.welle) st[i].textContent = 'Runde läuft: Welle ' + d.lauf.welle;
+      else if (d && d.rekord) st[i].textContent = 'Dein Rekord: Welle ' + d.rekord;
       continue;
     }
     d = lies(art === 'ameisen' ? 'spiele-ecke-ameisen' : 'spiele-ecke-muenzen');
