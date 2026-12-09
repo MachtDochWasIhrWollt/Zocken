@@ -1,0 +1,97 @@
+/* Spiele-Ecke – gemeinsames Aussehen (Startseite + Kopfzeile der Spiele). Warm, groß, einfach. */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: ui-rounded, "Nunito", "Varela Round", "Segoe UI", "Trebuchet MS", system-ui, -apple-system, sans-serif;
+  color: #4a2c17; background: #f6ead7; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+
+/* ---------- Update-Knopf (Grundregel: neue Fassung nur auf Knopfdruck) ---------- */
+.se-update {
+  position: fixed; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); z-index: 9999;
+  min-height: 56px; padding: 10px 16px; border: 3px solid #1f5f2c; border-radius: 16px;
+  background: linear-gradient(#5fbf6a, #3f9a4b); color: #fff; font-size: 19px; font-weight: 800;
+  box-shadow: 0 4px 0 #1f5f2c, 0 10px 24px rgba(0,0,0,.3); animation: seRein .4s ease-out;
+}
+.se-update:active { transform: translateY(3px); box-shadow: 0 1px 0 #1f5f2c, 0 6px 16px rgba(0,0,0,.3); }
+.se-update.se-update-fluss { position: relative; left: auto; right: auto; top: auto; flex: 0 0 auto; margin: 6px 8px; min-height: 52px; font-size: 18px; box-shadow: 0 4px 0 #1f5f2c; z-index: 4; }
+.se-update.se-update-start { display: block; width: 100%; margin: 0 0 14px; }
+@keyframes seRein { from { transform: translateY(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- Spiel-Seiten: Kopfzeile + Spielfläche ---------- */
+body.se-spielseite { height: 100%; overflow: hidden; overscroll-behavior: none; background: #2b2118; }
+html.se-spielseite-html { height: 100%; overflow: hidden; }
+.se-rahmen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: 760px; margin: 0 auto; }
+/* Spiele mit eigenem Zahnrad-Menü brauchen keine Kopfzeile – mehr Platz fürs Spielfeld */
+.se-ohne-kopf .se-kopf { display: none; }
+.se-ohne-kopf .se-rahmen { padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+.se-kopf {
+  flex: 0 0 auto; height: 48px; margin-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding: 0 8px;
+  background: linear-gradient(#5a3a22, #432a17); color: #fff4e0; box-shadow: 0 2px 6px rgba(0,0,0,.35); position: relative; z-index: 5;
+}
+.se-heim {
+  height: 38px; padding: 0 14px; border: 2px solid #2c1a0d; border-radius: 12px; background: linear-gradient(#fff6e6, #f1dcb8);
+  color: #4a2c17; font-size: 16px; font-weight: 800; white-space: nowrap; box-shadow: 0 3px 0 #2c1a0d;
+}
+.se-heim:active { transform: translateY(2px); box-shadow: 0 1px 0 #2c1a0d; }
+.se-titel { flex: 1 1 auto; text-align: center; font-size: 19px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+.se-spiel { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; padding-bottom: env(safe-area-inset-bottom); }
+.se-laden { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; color: #fff4e0; font-size: 20px; font-weight: 700; text-align: center; padding: 20px; }
+.se-laden b { font-size: 46px; animation: sePuls 1.2s ease-in-out infinite; }
+@keyframes sePuls { 50% { transform: scale(1.15); } }
+
+/* ---------- Startseite ---------- */
+body.se-start {
+  min-height: 100vh; padding: calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 20% 10%, #fffaf0 0, rgba(255,250,240,0) 45%), radial-gradient(circle at 90% 90%, #f0d9b5 0, rgba(240,217,181,0) 50%), #f6ead7;
+}
+.se-inhalt { max-width: 640px; margin: 0 auto; }
+.se-gruss { text-align: center; margin: 8px 0 18px; }
+.se-gruss h1 { margin: 0; font-size: 34px; line-height: 1.15; color: #6b3a1c; letter-spacing: .5px; }
+.se-gruss p { margin: 6px 0 0; font-size: 19px; color: #7a5232; font-weight: 600; }
+.se-kacheln { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.se-kachel {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; text-align: left;
+  border: 3px solid #7a4a2a; border-radius: 22px; background: linear-gradient(#fffdf7, #fbefd9);
+  box-shadow: 0 5px 0 #7a4a2a, 0 12px 22px rgba(90,52,28,.22); transition: transform .08s;
+}
+.se-kachel:active { transform: translateY(4px); box-shadow: 0 1px 0 #7a4a2a, 0 6px 14px rgba(90,52,28,.2); }
+.se-bild { flex: 0 0 96px; width: 96px; height: 96px; border-radius: 20px; overflow: hidden; box-shadow: inset 0 0 0 2px rgba(90,52,28,.25); }
+.se-bild svg { display: block; width: 100%; height: 100%; }
+.se-text { flex: 1 1 auto; min-width: 0; }
+.se-text b { display: block; font-size: 23px; line-height: 1.15; color: #5a3420; }
+.se-text span { display: block; margin-top: 4px; font-size: 16px; line-height: 1.3; color: #7a5232; font-weight: 600; }
+.se-text i { display: inline-block; margin-top: 8px; padding: 6px 14px; border-radius: 999px; font-style: normal; font-size: 17px; font-weight: 800; color: #fff; background: linear-gradient(#6cc46f, #3f9a4b); box-shadow: 0 3px 0 #2a6e34; }
+.se-stand { display: block; margin-top: 6px; font-size: 14px; color: #8a6a4a; font-weight: 700; }
+.se-bald { opacity: .75; border-style: dashed; box-shadow: none; background: rgba(255,253,247,.6); }
+.se-bald .se-text i { background: #c9b79c; box-shadow: none; }
+
+.se-tipp {
+  margin: 20px 0 0; padding: 14px 16px; border-radius: 18px; border: 2px dashed #c79a1e; background: #fff6d6; font-size: 17px; line-height: 1.4; font-weight: 600; color: #5a3420;
+}
+.se-tipp b { display: block; font-size: 19px; margin-bottom: 4px; }
+.se-tipp .se-knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.se-knopf {
+  min-height: 48px; padding: 8px 16px; border: 2px solid #7a4a2a; border-radius: 14px; background: linear-gradient(#fffdf7, #f1dcb8);
+  font-size: 17px; font-weight: 800; color: #4a2c17; box-shadow: 0 3px 0 #7a4a2a;
+}
+.se-knopf.se-gruen { background: linear-gradient(#6cc46f, #3f9a4b); color: #fff; border-color: #2a6e34; box-shadow: 0 3px 0 #2a6e34; }
+.se-knopf:active { transform: translateY(2px); box-shadow: 0 1px 0 #7a4a2a; }
+.se-fuss { margin: 26px 0 0; text-align: center; font-size: 14px; line-height: 1.5; color: #8a6a4a; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .se-update, .se-laden b { animation: none; } }
+
+/* Tablet: alles eine Nummer größer, eine Spalte; erst sehr breit (Tablet quer) zwei Spalten */
+@media (min-width: 600px) {
+  .se-inhalt { max-width: 720px; }
+  .se-gruss h1 { font-size: 46px; }
+  .se-gruss p { font-size: 23px; }
+  .se-kachel { padding: 18px; gap: 20px; border-radius: 26px; }
+  .se-bild { flex-basis: 140px; width: 140px; height: 140px; border-radius: 26px; }
+  .se-text b { font-size: 32px; }
+  .se-text span { font-size: 20px; }
+  .se-text i { font-size: 21px; padding: 8px 20px; }
+  .se-stand { font-size: 17px; }
+  .se-tipp, .se-fuss { font-size: 19px; }
+}
+@media (min-width: 1000px) { .se-inhalt { max-width: 1100px; } .se-kacheln { grid-template-columns: 1fr 1fr; } }

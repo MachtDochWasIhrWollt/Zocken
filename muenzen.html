@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#432a17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Münz-Türmchen – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="schale.css?v=1">
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<div class="se-rahmen">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">Münz-Türmchen</div>
+  </div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>⭐</b>Die Münzen werden poliert …</div></div>
+</div>
+<script src="schale.js?v=1"></script>
+<script src="muenzen-spiel.js?v=1"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden');
+  function fehler() { laden.innerHTML = '<b>😕</b>Das Spiel konnte nicht starten.<br>Bitte die Seite neu öffnen.'; }
+  try {
+    if (!window.MuenzTuermchen) return fehler();
+    laden.parentNode.removeChild(laden);
+    window.MuenzTuermchen.start(platz, {
+      heim: function () { location.href = './'; }, // „🏠 Alle Spiele“ steckt im Zahnrad-Menü des Spiels
+      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+    });
+  } catch (e) { fehler(); }
+})();
+</script>
+</body>
+</html>
