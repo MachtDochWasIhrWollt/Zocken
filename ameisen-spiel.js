@@ -3398,6 +3398,8 @@
     opts = opts || {};
     addStyle();
 
+/* 09.12. abends: Handy/Tablet (hohe Bildschirmdichte) bekommt kräftigere Fugen im Bild – am PC sah es schon gut aus */
+function FUGE_HANDY() { return (typeof dpr === 'number' ? dpr : (window.devicePixelRatio || 1)) >= 1.5; }
 /* ================= Aussehen: Picknick-Ameisen ================= */
 var TH = {
   id: 'picknick', framePad: 10, order: [0, 1, 6, 3, 4, 7, 11, 12, 13, 5, 9, 10, 2, 8], inkDark: '#4a2c1a', neutral: '#6b4630',
@@ -3414,8 +3416,10 @@ var TH = {
   block: function (ctx, s, col) {
     /* Grafik-Stufe 2: auf Wunsch „plastisch“ (Schalter unter ☰ Mehr, von Haus aus aus – flach war sein ausdrücklicher Wunsch) */
     if (S.plast) { AgStufe2.blockPlastisch(ctx, s, col); return; }
-    var g = s >= 10 ? Math.max(1, Math.round(s * 0.06)) : (s >= 6 ? 1 : 0), L = lum(col.m), lt = L > 0.8, o = lt ? Math.max(1, Math.round(s * 0.05)) : 0, w = s - g - o, r = w >= 14 ? w * 0.14 : 0;
-    ctx.fillStyle = mix(col.m, 0, lt ? 0.24 : 0.16); ctx.fillRect(0, 0, s, s);
+    var hd = FUGE_HANDY(), g = s >= 10 ? Math.max(1, Math.round(s * 0.06)) : (s >= 6 ? 1 : 0), L = lum(col.m), lt = L > 0.8, o = lt ? Math.max(1, Math.round(s * 0.05)) : 0, w, r;
+    if (hd && s >= 6) g = Math.max(g, Math.min(Math.round(dpr * 0.75), Math.round(s * 0.14)));   /* 09.12. abends: am Handy kräftigere Fuge (siehe blockV) */
+    w = s - g - o; r = w >= 14 ? w * 0.14 : 0;
+    ctx.fillStyle = mix(col.m, 0, hd ? (lt ? 0.36 : 0.32) : (lt ? 0.24 : 0.16)); ctx.fillRect(0, 0, s, s);
     ctx.fillStyle = col.m;
     if (r >= 2) { rr(ctx, o, o, w, w, r); ctx.fill(); } else ctx.fillRect(o, o, w, w);
   },
@@ -3428,7 +3432,11 @@ var TH = {
     var N = m & 1, E = m & 2, D = m & 4, W = m & 8, L = lum(col.m), lt = L > 0.78, dk = L < 0.25;
     /* 09.12. (sein Wunsch „Pixel etwas erkennbarer, die zarte Linie nur leicht dicker oder dunkler – kein Licht-Schatten-Gedöns“):
        Fuge f von 3,5 % auf 7 % der Klötzchen-Breite und gut doppelt so dunkel (siehe unten) */
-    var o = Math.max(1, Math.round(s * (lt ? 0.07 : 0.055))), e = Math.max(1, Math.round(s * 0.1)), R = s * 0.27, f = Math.max(1, Math.round(s * 0.07));
+    /* 09.12. abends (sein Wunsch „am PC ok, am Handy zwei Stufen dunkler, man sieht die Raster nicht gut“): am Handy/Tablet ist ein
+       Klötzchen nur ~15 feine Bildpunkte breit – eine Fuge von 1 Punkt verschwindet dort. Ab 1,5-facher Bildschirmdichte
+       ist die Fuge deshalb mindestens 2 Punkte breit (bei winzigen Klötzchen höchstens 14 %) und deutlich dunkler. Der PC bleibt wie er war. */
+    var hd = FUGE_HANDY(), f = Math.max(1, Math.round(s * 0.07), hd ? Math.min(Math.round(dpr * 0.75), Math.round(s * 0.14)) : 0);
+    var o = Math.max(1, Math.round(s * (lt ? 0.07 : 0.055))), e = Math.max(1, Math.round(s * 0.1)), R = s * 0.27;
     var x0 = W ? 0 : o, y0 = N ? 0 : o, x1 = s - (E ? 0 : o), y1 = s - (D ? 0 : o);
     if (rc === undefined) rc = ((!N && !W) ? 1 : 0) | ((!N && !E) ? 2 : 0) | ((!D && !E) ? 4 : 0) | ((!D && !W) ? 8 : 0);
     function pfad(ax, ay, bx, by, rad) {
@@ -3450,7 +3458,7 @@ var TH = {
     if (!D) { ctx.fillStyle = mix(col.m, 0, lt ? 0.16 : 0.2); ctx.fillRect(0, y1 - e, s, e); }
     if (!E) { ctx.fillStyle = mix(col.m, 0, lt ? 0.1 : 0.13); ctx.fillRect(x1 - e, 0, e, s); }
     /* feine Fuge zum Nachbarn gleicher Farbe (nur oben und links, so wird jede Fuge einmal gemalt) */
-    ctx.fillStyle = mix(col.m, 0, lt ? 0.16 : 0.2);
+    ctx.fillStyle = mix(col.m, 0, hd ? (lt ? 0.3 : (dk ? 0.5 : 0.38)) : (lt ? 0.16 : 0.2));
     if (N) ctx.fillRect(0, 0, s, f);
     if (W) ctx.fillRect(0, 0, f, s);
     /* kleiner Glanzpunkt in der Ecke oben links einer Fläche */
