@@ -7,7 +7,6 @@
  *       heim()     – Knopf „🏠 Alle Spiele“ im Menü
  *       onNext()   – nach einem fertigen Bild (gute Gelegenheit, nach einer neuen Fassung zu schauen)
  *       fotoWaehlen(fertig) – eigene Foto-Auswahl der einbettenden App; fertig(src, name), src = Adresse oder Datei
- * Plan und Begründungen: C:\CLAUDE_DEV\Spiele-Ecke\Plan-Malen-nach-Zahlen.md
  */
 (function () {
 'use strict';
