@@ -1143,7 +1143,8 @@ function start(container, opts) {
     var sieg = G.phase === 'sieg', xp = Math.round(G.xp), erg = { sieg: sieg, xp: xp, modus: G.modus, n: G.n, neu: [], rangVor: S.rang, meter: Math.floor(G.dist), rekord: false, kills: G.kills, max: G.tr.max };
     S.zahlen.spiele++; if (sieg) { S.zahlen.siege++; S.zahlen.bosse += G.boss.length; } S.zahlen.gegner += G.kills;
     if (G.modus === 'level' && sieg) { if (G.n > S.max) S.max = G.n; if (G.n >= S.level) S.level = G.n + 1; S.anlauf = null; }
-    if (G.modus === 'level' && !sieg) { S.anlauf = { n: G.n, k: Math.min(ANLAUF_MAX, anlaufVon(G.n) + 1) }; erg.anlauf = S.anlauf.k; }
+    erg.aufgehoert = !!G.aufgehoert;
+    if (G.modus === 'level' && !sieg && !G.aufgehoert) { S.anlauf = { n: G.n, k: Math.min(ANLAUF_MAX, anlaufVon(G.n) + 1) }; erg.anlauf = S.anlauf.k; }
     if (G.modus === 'endlos' && erg.meter > S.rekord) { S.rekord = erg.meter; erg.rekord = true; }
     S.xp += xp; S.xpGes += xp;
     while (S.xp >= noetig(S.rang)) { S.xp -= noetig(S.rang); S.rang++; FAEHIG.forEach(function (f) { if (f.r === S.rang) erg.neu.push(f); }); }
@@ -1153,7 +1154,9 @@ function start(container, opts) {
   function ergebnisZeigen(erg) {
     if (!erg) return;
     var h = '';
-    if (erg.modus === 'level') h += erg.sieg ? '<div class="bb-gross">🎉🎆🎉</div><h2>Level ' + erg.n + ' geschafft!</h2>' : '<div class="bb-gross">💥</div><h2>Die Grummel waren zu viele!</h2><p>Kein Problem: Deine Erfahrung bleibt, und mit jedem Rang wird deine Brigade stärker.</p>';
+    if (erg.modus === 'level') h += erg.sieg ? '<div class="bb-gross">🎉🎆🎉</div><h2>Level ' + erg.n + ' geschafft!</h2>' :
+      erg.aufgehoert ? '<div class="bb-gross">🏠</div><h2>Runde beendet</h2><p>Deine Erfahrung aus dieser Runde ist gespeichert.</p>' :
+      '<div class="bb-gross">💥</div><h2>Die Grummel waren zu viele!</h2><p>Kein Problem: Deine Erfahrung bleibt, und mit jedem Rang wird deine Brigade stärker.</p>';
     else h += '<div class="bb-gross">♾️</div><h2>' + fmt(erg.meter) + ' m weit!</h2>' + (erg.rekord ? '<p><b>🏆 Neuer Rekord!</b></p>' : '<p>Rekord: ' + fmt(S.rekord) + ' m</p>');
     h += '<div class="bb-zahlen"><div>Grummel vertrieben<b>' + fmt(erg.kills) + '</b></div><div>Größte Truppe<b>👥 ' + fmt(erg.max) + '</b></div></div>';
     h += '<p style="margin-bottom:4px"><b>⭐ +' + fmt(erg.xp) + ' Erfahrung</b></p><div class="bb-xp"><i></i></div><p><small>' + fmt(S.xp) + ' von ' + fmt(noetig(S.rang)) + ' bis Rang ' + (S.rang + 1) + '</small></p>';
@@ -1240,8 +1243,8 @@ function start(container, opts) {
     if (a === 'mehr') { if (seite === 'spiel') pausieren(); else zeigeMehr(); return; }
     if (a === 'pause') { if (ovEl.hidden) pausieren(); return; }
     if (a === 'weiter') { weiter(); return; }
-    if (a === 'neu') { if (G) { var m = G.modus, n = G.n; G.phase = 'aus'; abrechnen(); lauf(m, n); } return; }
-    if (a === 'aufhoeren') { if (G) { G.phase = 'aus'; ergebnisZeigen(abrechnen()); } return; }
+    if (a === 'neu') { if (G) { var m = G.modus, n = G.n; G.phase = 'aus'; G.aufgehoert = true; abrechnen(); lauf(m, n); } return; }
+    if (a === 'aufhoeren') { if (G) { G.phase = 'aus'; G.aufgehoert = true; ergebnisZeigen(abrechnen()); } return; }
     if (a === 'menue') { zumMenue(); return; }
     if (a === 'willkommenLos') { S.gesehen.willkommen = true; sichern(); hideOv(); return; }
     if (a === 'zu') { if (ovArt === 'willkommen') { S.gesehen.willkommen = true; sichern(); } hideOv(); if (seite === 'spiel' && G && G.pause) pausieren(); return; }
