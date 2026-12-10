@@ -218,7 +218,7 @@ function xpProEinheit(e) {   /* Endlos-Lauf: gleich viel Erfahrung pro Meter wie
 }
 
 /* ================= Ein Lauf (die ganze Spiel-Logik, ohne Zeichnen – läuft auch im Rechen-Spieler) ================= */
-var LEER = { boom: function () {}, ton: function () {}, toast: function () {}, aua: function () {}, treffer: function () {}, blitz: function () {} };
+var LEER = { boom: function () {}, ton: function () {}, toast: function () {}, aua: function () {}, treffer: function () {}, blitz: function () {}, mehr: function () {} };
 var ANLAUF_MAX = 5;
 function neuerLauf(modus, n, rang, tf, zufall, anlauf) {
   var w = werte(rang);
@@ -332,7 +332,7 @@ function torWirkung(G, t) {
   tr.n = Math.max(1, Math.min(999, Math.round(tr.n)));
   if (tr.n > tr.max) tr.max = tr.n;
   if (gut) G.toreGut++;
-  G.cb.ton(gut ? 'tor' : 'torweh'); G.cb.boom(tr.x, 0.6, 0.5, gut ? '#4dc3ff' : '#ff4d4d', 24, 2, 'tor');
+  G.cb.ton(gut ? 'tor' : 'torweh'); G.cb.boom(tr.x, 0.6, 0.5, gut ? '#4dc3ff' : '#ff4d4d', 24, 2, 'tor'); G.cb.mehr(torText(t), gut);
 }
 function torText(t) {
   if (t.a === 'plus') return '+' + t.v;
@@ -1247,8 +1247,13 @@ function start(container, opts) {
     },
     plopp: function () { if (darf('plopp', 70)) { sinus(260 + Math.random() * 80, 0.09, 'sine', 0.09, 0, 90); knall(0.06, 0.05, 3000); } },
     waffe: function () { knall(0.2, 0.5, 2500); [392, 523, 659, 784, 1047].forEach(function (f, i) { sinus(f, 0.22, 'triangle', 0.13, i * 0.07); sinus(f / 2, 0.22, 'square', 0.03, i * 0.07); }); sinus(80, 0.5, 'sine', 0.3, 0.32, 40); },
-    tor: function () { sinus(660, 0.12, 'triangle', 0.16); sinus(990, 0.18, 'triangle', 0.13, 0.07); },
-    torweh: function () { sinus(330, 0.2, 'sawtooth', 0.08, 0, 200); },
+    tor: function () {   /* blaues Tor: fröhlicher Lauf nach oben mit Schwung */
+      [523, 659, 784, 1047].forEach(function (f, i) { sinus(f, 0.16, 'triangle', 0.15, i * 0.05); sinus(f * 2, 0.1, 'sine', 0.04, i * 0.05); });
+      sinus(1568, 0.3, 'sine', 0.07, 0.2); sinus(200, 0.25, 'sine', 0.12, 0, 520); knall(0.05, 0.22, 7000);
+    },
+    torweh: function () {   /* rotes Tor: „wah-wah“ nach unten und ein dumpfer Plumps */
+      sinus(392, 0.18, 'sawtooth', 0.08, 0, 330); sinus(311, 0.34, 'sawtooth', 0.08, 0.16, 160); sinus(90, 0.3, 'sine', 0.22, 0, 40);
+    },
     kiste: function () { knall(0.3, 0.2, 1800); [784, 988, 1318].forEach(function (f, i) { sinus(f, 0.15, 'triangle', 0.13, i * 0.06); }); },
     boss: function () { sinus(110, 0.7, 'sawtooth', 0.12, 0, 70); sinus(165, 0.7, 'sawtooth', 0.08, 0.15, 90); },
     wurf: function () { if (darf('wurf', 400)) sinus(220, 0.2, 'square', 0.05, 0, 140); },
@@ -1389,7 +1394,13 @@ function start(container, opts) {
     blitz: function (x1, z1, x2, z2) { if (blitzLinien.length < 30) blitzLinien.push({ x1: x1, z1: z1, x2: x2, z2: z2, life: 0.16, max: 0.16 }); },
     ton: function (n) { if (klang[n]) klang[n](); if (n === 'bossweg') { for (var i = 0; i < 8; i++) himmelsRakete(0.1 + Math.random() * 0.8, 0.15 + Math.random() * 0.5); } },
     toast: toast,
-    aua: function (k) { klang.aua(); if (k >= 3) wackeln(35); G && (G.rot = 0.25); }
+    aua: function (k) { klang.aua(); if (k >= 3) wackeln(35); G && (G.rot = 0.25); },
+    mehr: function (txt, gut) {   /* durchs Tor gelaufen: große Zahl, Ring so groß wie die Truppe */
+      schwebe.forEach(function (s) { s.life = Math.min(s.life, 0.2); });   /* die alte Zahl macht schnell Platz */
+      schwebe.push({ txt: txt, gut: gut, life: 1.15, max: 1.15 });
+      if (G) { ringe.push({ x: G.tr.x, z: 0.1, r: TV.R * 0.6, vr: 2.6, life: 0.45, max: 0.45, f: gut ? '#8fdcff' : '#ff5a4a' }); lichter.push({ x: G.tr.x, z: 0.1, r: TV.R + 0.5, life: 0.45, max: 0.45, f: gut ? '#40b8ff' : '#ff3a2a' }); }
+      if (!gut) wackeln(60);
+    }
   };
 
   /* ---- Projektion: Straße mit Tiefe ---- */
@@ -1532,7 +1543,7 @@ function start(container, opts) {
       cx.globalAlpha = 0.45 * fa; bodenBlit(weichBild(torGut(tg.l) ? '#2a8cff' : '#ff3030'), bodenFlaeche(-0.5, tg.z - 0.15, 0.5)); bodenBlit(weichBild(torGut(tg.r) ? '#2a8cff' : '#ff3030'), bodenFlaeche(0.5, tg.z - 0.15, 0.5));
     }
     for (i = 0; i < lichter.length; i++) { p = lichter[i]; cx.globalAlpha = 0.8 * p.life / p.max; bodenBlit(weichBild(p.f), bodenFlaeche(p.x, p.z, p.r * (1.2 - 0.4 * p.life / p.max))); }
-    if (imSpiel && mundLicht > 0.01 && G.tr.n > 0) { cx.globalAlpha = Math.min(0.55, mundLicht) * (0.8 + Math.random() * 0.2); bodenBlit(weichBild('#ffb060'), bodenFlaeche(G.tr.x, 0.35, 0.5 + truppRadius(G.tr.n))); }
+    if (imSpiel && mundLicht > 0.01 && G.tr.n > 0) { cx.globalAlpha = Math.min(0.55, mundLicht) * (0.8 + Math.random() * 0.2); bodenBlit(weichBild('#ffb060'), bodenFlaeche(G.tr.x, 0.35, 0.5 + TV.R)); }
     for (i = 0; i < ringe.length; i++) { p = ringe[i]; e = bodenFlaeche(p.x, p.z, p.r); a = p.life / p.max; cx.globalAlpha = a; cx.strokeStyle = p.f; cx.lineWidth = Math.max(1, e[2] * 0.09 * a); cx.beginPath(); cx.ellipse(e[0], e[1], e[2], e[3], 0, 0, 6.2832); cx.stroke(); }
     cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
   }
@@ -1639,34 +1650,112 @@ function start(container, opts) {
     if (b.blink > 0) { cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = a0 * 0.4; cx.drawImage(bild, x - w / 2, top, w, h); cx.globalAlpha = a0; cx.globalCompositeOperation = 'source-over'; }
     if (b.gross) { var kw = s * 0.62, kh = kw * 0.65; cx.drawImage(kronenBild(), x - kw / 2, top + h * 0.22 - kh * (118 / 130), kw, kh); }
   }
-  function truppeZeichnen(G) {
-    var tr = G.tr, m = formation(tr.n, FORM), gold = G.w.gold, y0 = yz(0), idx = [], R = truppRadius(tr.n), tx = xz(tr.x, 0), i;
-    schatten(cx, tx, y0 - P.sc0 * 0.03, P.sc0 * (R + 0.12), P.sc0 * (R * 0.42 + 0.06), 0.35);
-    if (G.waffeFx > 0) {   /* gerade eine neue Waffe bekommen: goldener Schein */
-      var gr = P.sc0 * (R + 0.35); cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = Math.min(1, G.waffeFx) * 0.7;
-      cx.drawImage(weichBild('#ffd23f'), tx - gr, y0 - P.sc0 * 0.15 - gr * 0.8, gr * 2, gr * 1.6); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+  /* ---- Die Truppe: wächst und schrumpft sichtbar (nur fürs Bild – die Spielregeln rechnen weiter mit formation()) ---- */
+  var VMAX = 220, flieger = [], schwebe = [],
+    TV = { key: null, n: 0, vm: 0, R: 0.1, zm: -1, zahl: 0, puls: 0, gut: true, px: new Float32Array(VMAX), pz: new Float32Array(VMAX), geb: new Float32Array(VMAX), ziel: new Float32Array(VMAX * 2), idx: [] };
+  function sichtAnz(n) { return n <= 80 ? n : Math.min(VMAX, Math.round(80 + (n - 80) * 0.45)); }   /* bis 80 jeder einzeln, danach dichter, höchstens 220 Figuren */
+  function sichtRadius(m) { return 0.046 * Math.sqrt(Math.max(1, m)) + 0.065; }
+  function zielForm(m) {
+    if (TV.zm === m) return; TV.zm = m; var R = sichtRadius(m) - 0.05;
+    for (var i = 0; i < m; i++) { var r = R * Math.sqrt((i + 0.5) / m), a = i * 2.39996323; TV.ziel[i * 2] = Math.cos(a) * r; TV.ziel[i * 2 + 1] = Math.sin(a) * r * 0.75; }
+  }
+  function rausHuepf(a) { a -= 1; return 1 + 2.7 * a * a * a + 1.7 * a * a; }   /* schnell groß, kurz drüber, dann ruhig */
+  function truppeLeben(G, dt) {
+    var tr = G.tr, n = Math.max(0, Math.round(tr.n)), vm = n > 0 ? sichtAnz(n) : 0, key = G.plan ? G : 'menue', i;
+    if (TV.key !== key) {   /* neue Runde: alle sofort an ihren Platz */
+      TV.key = key; TV.n = n; TV.zahl = n; TV.vm = vm; TV.puls = 0; zielForm(vm); TV.R = sichtRadius(vm);
+      for (i = 0; i < vm; i++) { TV.px[i] = TV.ziel[i * 2]; TV.pz[i] = TV.ziel[i * 2 + 1]; TV.geb[i] = -9; }
+      flieger.length = 0; schwebe.length = 0;
     }
-    for (i = 0; i < m; i++) idx.push(i);
-    idx.sort(function (a, b) { return FORM[b * 2 + 1] - FORM[a * 2 + 1]; });
-    for (var j = 0; j < m; j++) {
-      var k = idx[j], z = FORM[k * 2 + 1], f = fz(z), s = P.sc0 * 0.19 * f, ph = zeit * 11 + k, x = xz(tr.x + FORM[k * 2], z), y = yz(z) - Math.abs(Math.sin(ph)) * s * 0.05;
-      cx.drawImage(schuetzeBild(gold, Math.sin(ph) > 0 ? 1 : 0), x - s * 0.365, y - s * 0.955, s * 0.73, s);
+    if (n !== TV.n) {
+      TV.gut = n > TV.n; TV.puls = Math.min(1, 0.4 + Math.abs(n - TV.n) / Math.max(3, TV.n * 0.4)); TV.n = n; zielForm(vm);
+      if (vm > TV.vm) {   /* Neue laufen von vorn ein und hüpfen in die Truppe */
+        var takt = Math.min(0.03, 0.6 / (vm - TV.vm));
+        for (i = TV.vm; i < vm; i++) { TV.geb[i] = zeit + (i - TV.vm) * takt; TV.px[i] = TV.ziel[i * 2] * 0.5; TV.pz[i] = TV.ziel[i * 2 + 1] + 0.55; }
+      } else {   /* Verlorene fliegen in hohem Bogen weg */
+        for (i = vm; i < TV.vm; i++) {
+          if (zeit < TV.geb[i] || flieger.length >= 36) continue;
+          var ex = TV.px[i], ez = TV.pz[i], dir = ex < 0 ? -1 : 1;
+          flieger.push({ x: tr.x + ex, z: ez, h: 0, vx: ex * 2 + dir * (1 + Math.random() * 1.4), vz: 0.3 + Math.random() * 0.8, vh: 2 + Math.random() * 1.2, rot: 0, vr: dir * (6 + Math.random() * 8), life: 0.65 + Math.random() * 0.25 });
+        }
+      }
+      TV.vm = vm;
     }
-    if (tr.schild > 0) {
-      var rx = P.sc0 * (R + 0.1), ry = P.sc0 * (R * 0.55 + 0.16), cyy = y0 - P.sc0 * 0.1;
-      cx.save(); cx.translate(tx, cyy); cx.scale(1, ry / rx); cx.globalCompositeOperation = 'lighter';
-      var sg = cx.createRadialGradient(0, 0, rx * 0.55, 0, 0, rx); sg.addColorStop(0, 'rgba(80,180,255,0)'); sg.addColorStop(0.85, 'rgba(110,200,255,' + (0.22 + 0.08 * Math.sin(zeit * 4)) + ')'); sg.addColorStop(1, 'rgba(200,240,255,.5)');
-      cx.fillStyle = sg; cx.beginPath(); cx.arc(0, 0, rx, 0, 6.2832); cx.fill(); cx.restore();
+    var k = Math.min(1, dt * 6);
+    for (i = 0; i < TV.vm; i++) { TV.px[i] += (TV.ziel[i * 2] - TV.px[i]) * k; TV.pz[i] += (TV.ziel[i * 2 + 1] - TV.pz[i]) * k; }
+    TV.R += (sichtRadius(vm) - TV.R) * k;
+    TV.zahl += (n - TV.zahl) * Math.min(1, dt * 7); if (Math.abs(n - TV.zahl) < 0.6) TV.zahl = n;
+    TV.puls = Math.max(0, TV.puls - dt * 1.5);
+    for (i = flieger.length - 1; i >= 0; i--) {   /* sie wirbeln seitlich weg und bleiben dabei neben der Truppe */
+      var p = flieger[i]; p.life -= dt; p.x += p.vx * dt; p.z += p.vz * dt; p.vh -= 7 * dt; p.h += p.vh * dt; p.rot += p.vr * dt;
+      if (p.h < 0) { p.h = 0; p.vh *= -0.3; p.vx *= 0.5; p.vz *= 0.5; p.vr *= 0.5; }
+      if (p.life <= 0) flieger.splice(i, 1);
     }
-    var fs = clamp(P.sc0 * 0.1, 14, 30), txt = fmt(tr.n), rot = G.rot > 0;
-    if (G.rot > 0) G.rot -= 1 / 60;
-    cx.font = '900 ' + fs + 'px ' + SCHRIFT; var tw = cx.measureText(txt).width + fs * 1.3, ty = y0 - P.sc0 * 0.22 - P.sc0 * R * 0.5;
-    var gb = cx.createLinearGradient(0, ty - fs * 0.7, 0, ty + fs * 0.7);
-    gb.addColorStop(0, rot ? '#ff8a7a' : '#7ac0ff'); gb.addColorStop(0.5, rot ? '#e8453c' : '#2f86e8'); gb.addColorStop(1, rot ? '#9a1a14' : '#1a4ea8');
-    cx.fillStyle = 'rgba(0,0,0,.3)'; rundRect(tx - tw / 2 + 2, ty - fs * 0.7 + 3, tw, fs * 1.4, fs * 0.7); cx.fill();
-    cx.fillStyle = gb; rundRect(tx - tw / 2, ty - fs * 0.7, tw, fs * 1.4, fs * 0.7); cx.fill();
-    cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 1.5; cx.stroke();
-    cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, tx, ty + fs * 0.04);
+    for (i = schwebe.length - 1; i >= 0; i--) { schwebe[i].life -= dt; if (schwebe[i].life <= 0) schwebe.splice(i, 1); }
+  }
+  function truppeZeichnen(G, dt) {
+    truppeLeben(G, dt || 0);
+    var tr = G.tr, gold = G.w.gold, y0 = yz(0), R = TV.R, tx = xz(tr.x, 0), m = TV.vm, idx = TV.idx, i, j;
+    if (m > 0) {
+      schatten(cx, tx, y0 - P.sc0 * 0.03, P.sc0 * (R + 0.12), P.sc0 * (R * 0.42 + 0.06), 0.35);
+      if (G.waffeFx > 0) {   /* gerade eine neue Waffe bekommen: goldener Schein */
+        var gr = P.sc0 * (R + 0.35); cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = Math.min(1, G.waffeFx) * 0.7;
+        cx.drawImage(weichBild('#ffd23f'), tx - gr, y0 - P.sc0 * 0.15 - gr * 0.8, gr * 2, gr * 1.6); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+      }
+      idx.length = 0; for (i = 0; i < m; i++) if (zeit >= TV.geb[i]) idx.push(i);
+      idx.sort(function (a, b) { return TV.pz[b] - TV.pz[a]; });
+      var funk = [];
+      for (j = 0; j < idx.length; j++) {
+        var k = idx[j], z = TV.pz[k], f = fz(z), alt = (zeit - TV.geb[k]) / 0.32, g = alt >= 1 ? 1 : Math.max(0, rausHuepf(alt));
+        var s = P.sc0 * 0.19 * f * g, ph = zeit * 11 + k, x = xz(tr.x + TV.px[k], z), y = yz(z) - Math.abs(Math.sin(ph)) * s * 0.05 - (alt < 1 ? Math.sin(alt * Math.PI) * P.sc0 * f * 0.14 : 0);
+        if (s > 0.5) cx.drawImage(schuetzeBild(gold, Math.sin(ph) > 0 ? 1 : 0), x - s * 0.365, y - s * 0.955, s * 0.73, s);
+        if (alt < 1 && funk.length < 120) funk.push(x, y - P.sc0 * f * 0.1, (1 - alt) * P.sc0 * f * 0.15);
+      }
+      if (funk.length) {   /* kurzes blaues Funkeln, wo Neue dazukommen */
+        cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = 0.55; var gl = glutBild('#8fdcff');
+        for (j = 0; j < funk.length; j += 3) { var fr = funk[j + 2]; cx.drawImage(gl, funk[j] - fr, funk[j + 1] - fr, fr * 2, fr * 2); }
+        cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+      }
+      if (tr.schild > 0) {
+        var rx = P.sc0 * (R + 0.1), ry = P.sc0 * (R * 0.55 + 0.16), cyy = y0 - P.sc0 * 0.1;
+        cx.save(); cx.translate(tx, cyy); cx.scale(1, ry / rx); cx.globalCompositeOperation = 'lighter';
+        var sg = cx.createRadialGradient(0, 0, rx * 0.55, 0, 0, rx); sg.addColorStop(0, 'rgba(80,180,255,0)'); sg.addColorStop(0.85, 'rgba(110,200,255,' + (0.22 + 0.08 * Math.sin(zeit * 4)) + ')'); sg.addColorStop(1, 'rgba(200,240,255,.5)');
+        cx.fillStyle = sg; cx.beginPath(); cx.arc(0, 0, rx, 0, 6.2832); cx.fill(); cx.restore();
+      }
+    }
+    fliegerZeichnen(gold);
+    if (m > 0) {   /* Zahl über der Truppe: zählt hoch oder runter und pumpt bei jeder Änderung */
+      var pu = TV.puls, fs = clamp(P.sc0 * 0.1, 14, 30) * (1 + 0.6 * pu * pu), txt = fmt(TV.zahl), rot = G.rot > 0 || (!TV.gut && pu > 0.05), hell = TV.gut && pu > 0.05;
+      if (G.rot > 0) G.rot -= 1 / 60;
+      cx.font = '900 ' + fs + 'px ' + SCHRIFT; var tw = cx.measureText(txt).width + fs * 1.3, ty = y0 - P.sc0 * 0.22 - P.sc0 * R * 0.5 - fs * 0.3 * pu;
+      if (pu > 0.05) { var gw = tw * 1.4; cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = pu * 0.8; cx.drawImage(weichBild(rot ? '#ff4a3a' : '#40c8ff'), tx - gw / 2, ty - gw * 0.4, gw, gw * 0.8); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over'; }
+      var gb = cx.createLinearGradient(0, ty - fs * 0.7, 0, ty + fs * 0.7);
+      gb.addColorStop(0, rot ? '#ff8a7a' : hell ? '#b8f4ff' : '#7ac0ff'); gb.addColorStop(0.5, rot ? '#e8453c' : hell ? '#22b4ff' : '#2f86e8'); gb.addColorStop(1, rot ? '#9a1a14' : '#1a4ea8');
+      cx.fillStyle = 'rgba(0,0,0,.3)'; rundRect(tx - tw / 2 + 2, ty - fs * 0.7 + 3, tw, fs * 1.4, fs * 0.7); cx.fill();
+      cx.fillStyle = gb; rundRect(tx - tw / 2, ty - fs * 0.7, tw, fs * 1.4, fs * 0.7); cx.fill();
+      cx.strokeStyle = 'rgba(255,255,255,.55)'; cx.lineWidth = 1.5; cx.stroke();
+      cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, tx, ty + fs * 0.04);
+    }
+  }
+  function fliegerZeichnen(gold) {   /* weggeschleuderte Schützen drehen sich durch die Luft */
+    for (var i = 0; i < flieger.length; i++) {
+      var p = flieger[i], z = Math.max(-0.3, p.z), f = fz(z), s = P.sc0 * 0.19 * f, x = xz(p.x, z), y = yz(z) - p.h * P.sc0 * f;
+      cx.globalAlpha = Math.min(1, p.life * 2.5); cx.save(); cx.translate(x, y - s * 0.5); cx.rotate(p.rot);
+      cx.drawImage(schuetzeBild(gold, 0), -s * 0.365, -s * 0.5, s * 0.73, s); cx.restore();
+    }
+    cx.globalAlpha = 1;
+  }
+  function schwebeZeichnen(G) {   /* große Zahl vom Tor („+12“, „×2“, „÷2“) steigt über der Truppe auf */
+    for (var i = 0; i < schwebe.length; i++) {
+      var s = schwebe[i], a = 1 - s.life / s.max, gr = Math.max(2, clamp(P.sc0 * 0.28, 42, 110) * (a < 0.18 ? rausHuepf(a / 0.18) : 1));
+      var x = xz(G.tr.x, 0), y = yz(0) - P.sc0 * (0.5 + TV.R * 0.5) - a * P.sc0 * 0.5;
+      cx.globalAlpha = s.life < 0.35 ? s.life / 0.35 : 1;
+      cx.font = '900 ' + gr + 'px ' + SCHRIFT; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineJoin = 'round';
+      cx.lineWidth = Math.max(3, gr * 0.16); cx.strokeStyle = s.gut ? '#062a60' : '#560606'; cx.strokeText(s.txt, x, y);
+      var g = cx.createLinearGradient(0, y - gr * 0.5, 0, y + gr * 0.5); g.addColorStop(0, s.gut ? '#d0f6ff' : '#ffc8c0'); g.addColorStop(1, s.gut ? '#22a4ff' : '#ff3424');
+      cx.fillStyle = g; cx.fillText(s.txt, x, y);
+    }
+    cx.globalAlpha = 1;
   }
   function rundRect(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.lineTo(x + w - r, y); cx.arcTo(x + w, y, x + w, y + r, r); cx.lineTo(x + w, y + h - r); cx.arcTo(x + w, y + h, x + w - r, y + h, r); cx.lineTo(x + r, y + h); cx.arcTo(x, y + h, x, y + h - r, r); cx.lineTo(x, y + r); cx.arcTo(x, y, x + r, y, r); cx.closePath(); }
 
@@ -2075,17 +2164,17 @@ function start(container, opts) {
       var truppeGemalt = false;
       for (i = 0; i < liste.length; i++) {
         var o = liste[i];
-        if (!truppeGemalt && o.z < 0.3) { if (G.tr.n > 0) truppeZeichnen(G); truppeGemalt = true; }
+        if (!truppeGemalt && o.z < 0.3) { truppeZeichnen(G, G.pause ? 0 : dt); truppeGemalt = true; }
         cx.globalAlpha = clamp((60 - o.z) / 14, 0, 1);
         if (o.t) gegnerZeichnen(o, wi); else if (o.l) torZeichnen(o); else if (o.art) dingZeichnen(o); else bossZeichnen(o);
         cx.globalAlpha = 1;
       }
-      if (!truppeGemalt && G.tr.n > 0) truppeZeichnen(G);
+      if (!truppeGemalt) truppeZeichnen(G, G.pause ? 0 : dt);
     } else {
-      truppeZeichnen({ tr: { n: Math.min(60, werte(S.rang).start + 4), x: 0, schild: 0 }, w: werte(S.rang), rot: 0 });
+      truppeZeichnen({ tr: { n: Math.min(60, werte(S.rang).start + 4), x: 0, schild: 0 }, w: werte(S.rang), rot: 0 }, dt);
     }
     rauchZeichnen(); feuerZeichnen(); fxZeichnen(); truemmerZeichnen();
-    if (imSpiel) raketenZeichnen(G);
+    if (imSpiel) { raketenZeichnen(G); schwebeZeichnen(G); }
     if (welt.schnee) schneeZeichnen(dt);
     if (imSpiel && G.sternFx > 0) { G.sternFx -= dt; cx.globalCompositeOperation = 'lighter'; cx.fillStyle = 'rgba(255,240,150,' + G.sternFx * 0.25 + ')'; cx.fillRect(-40, -40, W + 80, H + 80); cx.globalCompositeOperation = 'source-over'; }
     if (blitz > 0) { cx.globalCompositeOperation = 'lighter'; cx.fillStyle = 'rgba(255,225,170,' + Math.min(0.6, blitz * 0.55) + ')'; cx.fillRect(-40, -40, W + 80, H + 80); cx.globalCompositeOperation = 'source-over'; }
