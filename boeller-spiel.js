@@ -1,7 +1,8 @@
 /* Böller-Brigade – ein eigenes Ballerspiel mit viel Feuerwerk.
    Die Grummel wollen das Fest verderben: Horde um Horde kommt die Straße entlang, am Ende jedes Levels wartet ein Endgegner.
    Man schiebt seine Truppe nur nach links und rechts – geschossen wird von selbst (bunte Feuerwerks-Raketen).
-   Blaue Tore machen die Truppe größer, rote kleiner (anschießen macht sie besser), Fässer knallen, Kisten bringen Verstärkung.
+   Blaue Tore machen die Truppe größer, rote kleiner (anschießen macht sie besser), Fässer knallen, Kisten bringen Verstärkung,
+   goldene Kisten machen die Waffe eine Stufe besser (Raketen, Knallfrösche, Dreifach-Raketen, Feuerkugeln, Blitz-Funken, Kanonenschläge).
    Stärker wird man nur durch Erfahrung: jede Runde bringt Erfahrung (auch eine verlorene), jeder Rang macht die Brigade stärker
    und schaltet neue Fähigkeiten frei. Kein Laden, kein Geld. Endlos viele Level (zehn Welten, danach Runde 2, 3 …) und ein Endlos-Lauf.
    Alles wird im Spiel gezeichnet, Töne werden live erzeugt, nichts geht ins Internet.
@@ -70,6 +71,18 @@ var FAEHIG = [
   { r: 30, s: '🏅', n: 'Feuerwerks-Meister', t: 'Verstärkung kommt doppelt, 15 % mehr Feuerkraft.' },
   { r: 40, s: '🎖️', n: 'Orden der Funken', t: 'Ab jetzt alle 10 Ränge noch einmal 10 % mehr Feuerkraft.' }
 ];
+/* Waffen: Jede goldene Kiste hebt die Waffe eine Stufe höher – dann kommt vorne etwas anderes raus.
+   m = mehr Feuerkraft, fair = wie viel stärker die Waffe gegen Horden wirklich ist (für die Fairness-Rechnung). */
+var WAFFEN = [
+  { id: 'rakete', r: 1, s: '🚀', n: 'Raketen', t: 'Bunte Raketen fliegen auf den nächsten Grummel.', m: 1, fair: 1 },
+  { id: 'frosch', r: 1, s: '🐸', n: 'Knallfrösche', t: 'Hüpfen über die Straße und knallen auch auf die Grummel daneben.', m: 1.08, fair: 1.2, spritz: 0.09, spritzF: 0.45, bogen: 1, farben: ['#7dff6a', '#3ddc97', '#c8ff5a'] },
+  { id: 'dreifach', r: 1, s: '🔱', n: 'Dreifach-Raketen', t: 'Drei Raketen auf einmal im Fächer – trifft breite Horden.', m: 1.16, fair: 1.32, anz: 3 },
+  { id: 'feuer', r: 3, s: '☄️', n: 'Feuerkugeln', t: 'Dicke Feuerkugeln fliegen durch zwei Grummel hindurch.', m: 1.24, fair: 1.46, durch: 2, anzF: 0.6, farben: ['#ff9f40'] },
+  { id: 'blitz', r: 7, s: '🌩️', n: 'Blitz-Funken', t: 'Superschnelle Funken – der Blitz springt auf zwei Grummel weiter.', m: 1.32, fair: 1.62, kette: 2, tempo: 1.6, farben: ['#9ae6ff', '#e0f8ff'] },
+  { id: 'kanone', r: 11, s: '🧨', n: 'Kanonenschläge', t: 'Schwere Böller mit Riesenknall – räumen ganze Horden weg.', m: 1.4, fair: 1.8, anzF: 0.4, spritz: 0.16, spritzF: 0.6, bogen: 2, farben: ['#ffd23f'] }
+];
+function waffenMax(rang) { var k = 0; for (var i = 0; i < WAFFEN.length; i++) if (WAFFEN[i].r <= rang) k = i; return k; }
+function waffenKisten(n) { return BAL.ohneWaffen ? 0 : n <= 2 ? 2 : n <= 8 ? 3 : n <= 16 ? 4 : 5; }   /* so viele goldene Kisten liegen in Level n */
 function werte(r) {
   var w = { r: r };
   w.start = 6 + Math.floor(Math.sqrt(r) * 2.6) + (r >= 25 ? 5 : 0);
@@ -83,7 +96,7 @@ function werte(r) {
 function noetig(r) { return Math.round(105 + 20 * r); }          /* Erfahrung bis zum nächsten Rang */
 function lvXp(n) { return 100 + 20 * n; }                       /* so viel Erfahrung bringt ein ganzes Level */
 function staerke(n) { return Math.pow(BAL.steigG, n - 1) * clamp(0.45 + 0.055 * n, 0.5, 1) * (1 + BAL.lin * Math.min(n, 60)); }   /* die ersten Level sind sanfter */
-var BAL = { endlosM: 52, fairExp: 0.85, steigG: 1.085, lin: 0.008, bossLin: 0.035, horde: 1.4, boss: 340, plusA: 3, plusB: 1.2, mal: 12, zweiGut: 0.35, lad: 4, fass: 150 };   /* Stellschrauben (per Rechen-Spieler abgestimmt) */
+var BAL = { endlosM: 52, fairExp: 0.85, steigG: 1.085, lin: 0.008, bossLin: 0.035, horde: 1.4, boss: 340, plusA: 3, plusB: 1.2, mal: 12, zweiGut: 0.35, lad: 4, fass: 150, waffeM: 230, waffeFair: 1 };   /* Stellschrauben (per Rechen-Spieler abgestimmt) */
 function bossHp(n, gross) { return BAL.boss * staerke(n) * (1 + BAL.bossLin * Math.min(n, 100)) * (gross ? 1.6 : 1); }
 
 /* ================= Level bauen (jedes Level ist immer gleich, Level 1 bis unendlich) ================= */
@@ -132,6 +145,7 @@ function torPaar(r, e, at, gutStart, glueck) {
   return { art: 'tore', at: at, l: a, r: b };
 }
 function kiste(r, e, at, glueck) { return { art: 'kiste', at: at, x: (r() * 2 - 1) * 0.7, inhalt: r() < 0.72 ? 'truppe' : 'funken', wert: plusWert(e, 0.9 + r() * 0.5, glueck) }; }
+function waffenKiste(r, e, at) { return { art: 'kiste', at: at, x: (r() * 2 - 1) * 0.35, inhalt: 'waffe', wert: plusWert(e, 1, false) }; }   /* ist die Waffe schon ganz oben, gibt es stattdessen Schützen */
 function abschnitt(r, e, at, mod, plan, gew, glueck, zwang) {
   var art = zwang || waehle(r, gew), j;
   if (art === 'horde') { plan.push(horde(r, e, at, 0.8 + r() * 0.5, mod)); return at + 15 + r() * 6; }
@@ -153,13 +167,15 @@ function gewichte(mod) {
 function levelPlan(n, glueck) {
   var info = levelInfo(n), r = rng(n * 7919 + 17), plan = [], at = 12, mod = info.mod && info.mod.id, gew = gewichte(mod);
   if (n <= 3) { gew.fass = n === 1 ? 0 : 6; gew.mix = n === 1 ? 0 : 8; gew.kiste = 16; gew.tore = 28; }   /* zum Reinkommen: erst mal ohne Fass-Wände */
-  var teile = 13 + Math.min(10, Math.floor(n / 5));
+  var teile = 13 + Math.min(10, Math.floor(n / 5)), rw = rng(n * 4211 + 3), wk = waffenKisten(n), wStellen = {};
+  for (var k = 1; k <= wk; k++) wStellen[Math.max(0, Math.round(k * teile / (wk + 1)) - 1)] = true;   /* goldene Waffen-Kisten, gleichmäßig verteilt */
   plan.push(torPaar(r, n, at, true, glueck)); at += 14;
   for (var i = 0, ohne = 0; i < teile; i++) {
     var vorher = plan.length;
     at = abschnitt(r, n, at, mod, plan, gew, glueck, ohne >= 2 ? 'tore' : null);   /* spätestens jeder 3. Abschnitt hat Tore */
     ohne = plan.slice(vorher).some(function (p) { return p.art === 'tore'; }) ? 0 : ohne + 1;
     if (n >= 12 && i === Math.floor(teile / 2) && r() < 0.5) { plan.push({ art: 'riese', at: at, x: (r() * 2 - 1) * 0.4 }); at += 10; }
+    if (wStellen[i]) { plan.push(waffenKiste(rw, n, at)); at += 5; }
   }
   var boss = { art: 'boss', at: at + 6, zwei: mod === 'zwilling' };
   plan.push(boss);
@@ -175,8 +191,12 @@ function kraftNach(n, t) {
 }
 function kraftErwartet(n) { return 1.06 * (3.2 + 0.5 * Math.log(1 + n / 20) / Math.LN2); }   /* typische Stärke bei bester Tor-Wahl (ausgemessen über Level 1–400) */
 function fairMachen(plan, n) {
-  var reihe = plan.slice().sort(function (a, b) { return a.at - b.at; }), nI = werte(n).start, mI = 1;
+  var reihe = plan.slice().sort(function (a, b) { return a.at - b.at; }), nI = werte(n).start, mI = 1, wI = 0, wMax = waffenMax(n);
   reihe.forEach(function (p) {
+    if (p.art === 'kiste' && p.inhalt === 'waffe') {   /* fast jeder holt sich die goldene Kiste */
+      if (wI < wMax) { mI *= 1 + BAL.waffeFair * (WAFFEN[wI + 1].fair / WAFFEN[wI].fair - 1); wI++; } else nI = Math.min(999, nI + p.wert);
+      return;
+    }
     if (p.art === 'tore') {
       /* gerechnet wird mit einem Spieler, der meistens (nicht immer) das bessere Tor nimmt */
       var a = kraftNach(nI, p.l), b = kraftNach(nI, p.r), wa = truppFaktor(a.n) * mI * a.m + a.n / 60, wb = truppFaktor(b.n) * mI * b.m + b.n / 60, c = wa >= wb ? a : b, d = c === a ? b : a;
@@ -198,7 +218,7 @@ function xpProEinheit(e) {   /* Endlos-Lauf: gleich viel Erfahrung pro Meter wie
 }
 
 /* ================= Ein Lauf (die ganze Spiel-Logik, ohne Zeichnen – läuft auch im Rechen-Spieler) ================= */
-var LEER = { boom: function () {}, ton: function () {}, toast: function () {}, aua: function () {}, treffer: function () {} };
+var LEER = { boom: function () {}, ton: function () {}, toast: function () {}, aua: function () {}, treffer: function () {}, blitz: function () {} };
 var ANLAUF_MAX = 5;
 function neuerLauf(modus, n, rang, tf, zufall, anlauf) {
   var w = werte(rang);
@@ -207,7 +227,7 @@ function neuerLauf(modus, n, rang, tf, zufall, anlauf) {
   var G = { modus: modus, n: n, rang: rang, w: w, tf: tf || 1, t: 0, dist: 0, v: 0, vSoll: 6.2, rand: zufall || Math.random,
     tr: { n: w.start, x: 0, tx: 0, schild: w.schild, max: w.start }, gegner: [], tore: [], dinge: [], raketen: [], boss: [], fx: [],
     anlauf: anlauf, phase: 'lauf', ende: 0, xp: 0, kills: 0, emit: 0, feuerM: 1, tempoM: 1, funken: 0, sternT: 14, verstT: 8, megaT: 7, biss: 0,
-    arena: false, bossDa: false, bosseTot: 0, cb: LEER, verlust: 0, toreGut: 0 };
+    arena: false, bossDa: false, bosseTot: 0, cb: LEER, verlust: 0, toreGut: 0, ws: 0, wsMax: waffenMax(rang), waffeAt: 60 };
   if (modus === 'level') {
     var L = levelPlan(n, w.glueck);
     G.info = L.info; G.plan = L.plan; G.laenge = L.laenge; G.pi = 0; G.xpF = 0.75 * lvXp(n) / planXp(L.plan); G.e = n;
@@ -232,6 +252,7 @@ function endlosNachschub(G) {
   while (G.next - G.dist < SICHT + 4) {
     var e = G.e0 + G.next / BAL.endlosM, r = G.planR;
     if (G.next >= G.rieseAt) { G.plan.push({ art: 'riese', at: G.next, x: (r() * 2 - 1) * 0.4, krone: true }); G.next += 10; G.rieseAt += 400; continue; }
+    if (G.next >= G.waffeAt && !BAL.ohneWaffen) { G.plan.push(waffenKiste(r, e, G.next)); G.next += 5; G.waffeAt += BAL.waffeM; continue; }
     var vorher = G.plan.length;
     G.next = abschnitt(r, e, G.next, null, G.plan, gewichte(null), G.w.glueck, (G.ohneTor || 0) >= 2 ? 'tore' : null);
     G.ohneTor = G.plan.slice(vorher).some(function (p) { return p.art === 'tore'; }) ? 0 : (G.ohneTor || 0) + 1;
@@ -242,6 +263,7 @@ function spawnen(G) {
   while (G.pi < G.plan.length && G.plan[G.pi].at - G.dist < SICHT) {
     if (G.plan[G.pi].art === 'boss' && (G.tore.some(function (g) { return !g.done; }) || G.dinge.some(function (d) { return !d.weg && d.z > -0.4; }))) break;   /* der Endgegner kommt erst, wenn die Straße frei ist */
     var p = G.plan[G.pi++], z = p.at - G.dist, e = G.modus === 'level' ? G.n : G.e0 + p.at / BAL.endlosM, s = staerke(e) * (p.hpM || 1), i;
+    if (G.modus === 'endlos') s *= Math.pow(WAFFEN[G.ws].fair, BAL.fairExp);   /* im Endlos-Lauf wachsen die Grummel mit deiner Waffe mit */
     if (p.art === 'horde') {
       for (i = 0; i < p.liste.length; i++) { var g = p.liste[i], ty = TYP[g.t]; G.gegner.push({ t: g.t, x: g.x, z: z + g.dz, hp: ty.hp * s, max: ty.hp * s, ph: G.rand() * 6.28, blink: 0 }); }
     } else if (p.art === 'riese') G.gegner.push({ t: 'm', x: p.x, z: z, hp: TYP.m.hp * s, max: TYP.m.hp * s, ph: 0, blink: 0, krone: true });
@@ -249,7 +271,7 @@ function spawnen(G) {
       var lad = BAL.lad * s;
       G.tore.push({ z: z, l: { a: p.l.a, v: p.l.v, lad: 0, schritt: lad, start: p.l.v }, r: { a: p.r.a, v: p.r.v, lad: 0, schritt: lad, start: p.r.v }, done: false, puls: 0 });
     } else if (p.art === 'fass') G.dinge.push({ art: 'fass', x: p.x, z: z, hp: 8 * s, max: 8 * s, s: s });
-    else if (p.art === 'kiste') G.dinge.push({ art: 'kiste', x: p.x, z: z, hp: 20 * s, max: 20 * s, inhalt: p.inhalt, wert: p.wert });
+    else if (p.art === 'kiste') { var khp = (p.inhalt === 'waffe' ? 14 : 20) * s; G.dinge.push({ art: 'kiste', x: p.x, z: z, hp: khp, max: khp, inhalt: p.inhalt, wert: p.wert }); }
     else if (p.art === 'boss') {
       var info = G.info, hp = bossHp(G.n, info.gross) * (p.hpM || 1), zz = clamp(z, 24, 30);
       if (p.zwei) {
@@ -292,7 +314,11 @@ function explodiere(G, d) {
 }
 function oeffne(G, d) {
   d.weg = true;
-  if (d.inhalt === 'truppe') { G.tr.n = Math.min(999, G.tr.n + d.wert); G.cb.toast('📦 +' + d.wert + ' Schützen!'); }
+  if (d.inhalt === 'waffe' && G.ws < G.wsMax) {
+    G.ws++; var wf = WAFFEN[G.ws]; G.waffeFx = 1.2;
+    G.cb.toast('⬆ Neue Waffe: ' + wf.s + ' ' + wf.n + '!'); G.cb.ton('waffe'); G.cb.boom(G.tr.x, 0.3, 0.35, '#ffd23f', 34, 2.2, 'waffe');
+  }
+  else if (d.inhalt === 'truppe' || d.inhalt === 'waffe') { G.tr.n = Math.min(999, G.tr.n + d.wert); if (G.tr.n > G.tr.max) G.tr.max = G.tr.n; G.cb.toast('📦 +' + d.wert + ' Schützen!'); }
   else { G.funken = 6; G.cb.toast('🎆 Funkenregen – doppelt so viele Raketen!'); }
   G.cb.boom(d.x, d.z, 0.3, '#ffd23f', 30, 2, 'kiste'); G.cb.ton('kiste');
 }
@@ -323,13 +349,34 @@ function ziel(G, sx) {   /* nächster Gegner vor dem Schützen (leichtes Zielen)
   for (var j = 0; j < G.boss.length; j++) { var b = G.boss[j]; if (b.hp > 0 && b.z < bz && Math.abs(b.x - sx) < b.r + 0.4) { best = b; bz = b.z; } }
   return best;
 }
-function rakete(G, dmg, i, m, mega) {
-  var tr = G.tr, k = (i % m) * 2, sx = tr.x + FORM[k], sz = FORM[k + 1], z = mega ? null : ziel(G, sx), vx = 0;
+function rakete(G, dmg, i, m, mega) {   /* ein Schuss der aktuellen Waffe (Dreifach-Raketen: drei im Fächer) */
+  var wf = mega ? WAFFEN[0] : WAFFEN[G.ws], n = wf.anz || 1, ok = false;
+  for (var j = 0; j < n; j++) ok = einSchuss(G, dmg / n, i, m, mega, wf, n > 1 ? (j - (n - 1) / 2) * 0.3 : 0) || ok;
+  return ok;
+}
+function einSchuss(G, dmg, i, m, mega, wf, off) {
+  var tr = G.tr, k = (i % m) * 2, sx = tr.x + FORM[k] + off * 0.2, sz = FORM[k + 1], z = mega ? null : ziel(G, sx + off), vx = off * 1.4, tempo = wf.tempo || 1, zeit = 0;
   if (mega) { var best = null; G.boss.forEach(function (b) { if (b.hp > 0) best = b; }); if (!best) G.gegner.forEach(function (e) { if (!e.tot && e.z > 0.5 && e.z < G.w.range && (!best || e.hp > best.hp)) best = e; }); if (!best) return false; z = best; }
-  if (z) vx = clamp((z.x - sx) / Math.max(0.15, (z.z - sz) / (VZ + G.v + E_TEMPO)), -2.2, 2.2);
-  G.raketen.push({ x: sx, z: sz + 0.1, vx: vx, dmg: dmg, life: G.w.range / VZ * (mega ? 1.6 : 1), durch: G.w.durch, kr: G.w.kracher, mega: !!mega,
-    farbe: G.w.bunt ? 'hsl(' + Math.floor(G.t * 120 + i * 37) % 360 + ',100%,62%)' : BUNT[Math.floor(G.rand() * 7)], h: 0.28 });
+  if (z) { zeit = Math.max(0.15, (z.z - sz) / (VZ * tempo + G.v + E_TEMPO)); vx = clamp((z.x - sx) / zeit, -2.2, 2.2); }
+  var life = G.w.range / (VZ * tempo) * (mega ? 1.6 : 1), fa = wf.farben;
+  G.raketen.push({ x: sx, z: sz + 0.1, vx: vx, dmg: dmg, life: life, l0: life, zeit: zeit || life * 0.7, tempo: tempo, w: mega ? 0 : WAFFEN.indexOf(wf), bogen: mega ? 0 : wf.bogen || 0,
+    durch: G.w.durch + (mega ? 0 : wf.durch || 0), kr: G.w.kracher, mega: !!mega, spritz: mega ? 0 : wf.spritz || 0, spritzF: wf.spritzF || 0, kette: mega ? 0 : wf.kette || 0,
+    farbe: fa ? fa[Math.floor(G.rand() * fa.length)] : G.w.bunt ? 'hsl(' + Math.floor(G.t * 120 + i * 37) % 360 + ',100%,62%)' : BUNT[Math.floor(G.rand() * 7)], h: 0.28 });
   return true;
+}
+function flaeche(G, x, z, r2, dmg, ausser) {   /* Knall trifft auch die Grummel rundherum */
+  for (var i = 0; i < G.gegner.length; i++) { var o = G.gegner[i]; if (o === ausser || o.tot) continue; var dx = o.x - x, dz = (o.z - z) * 0.5; if (dx * dx + dz * dz < r2) { o.hp -= dmg; o.blink = 0.08; if (o.hp <= 0) toeten(G, o); } }
+}
+function kette(G, e, dmg, n) {   /* der Blitz springt weiter zum nächsten Grummel */
+  var von = e, schon = [e];
+  for (var j = 0; j < n; j++) {
+    var best = null, bd = 0.5;
+    for (var i = 0; i < G.gegner.length; i++) { var o = G.gegner[i]; if (o.tot || o.z < 0.3 || schon.indexOf(o) >= 0) continue; var dx = o.x - von.x, dz = (o.z - von.z) * 0.5, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = o; } }
+    if (!best) return;
+    G.cb.blitz(von.x, von.z, best.x, best.z);
+    best.hp -= dmg; best.blink = 0.08; if (best.hp <= 0) toeten(G, best);
+    schon.push(best); von = best;
+  }
 }
 function trefferSuche(G, k, z0) {
   var lo = z0 - 0.35, hi = k.z + 0.35, best = null, bz = 1e9, art = '', i;
@@ -348,7 +395,7 @@ function schritt(G, dt) {
   var tr = G.tr, tf = G.tf, i, e;
   if (G.phase !== 'lauf') {
     G.ende += dt; G.v *= Math.max(0, 1 - dt * 2);
-    for (i = G.raketen.length - 1; i >= 0; i--) { G.raketen[i].z += VZ * dt; G.raketen[i].life -= dt; if (G.raketen[i].life <= 0) G.raketen.splice(i, 1); }
+    for (i = G.raketen.length - 1; i >= 0; i--) { G.raketen[i].z += VZ * G.raketen[i].tempo * dt; G.raketen[i].life -= dt; if (G.raketen[i].life <= 0) G.raketen.splice(i, 1); }
     return;
   }
   G.v += ((G.arena ? 0 : G.vSoll * tf) - G.v) * Math.min(1, dt * 1.5);
@@ -362,8 +409,9 @@ function schritt(G, dt) {
   tr.x += (clamp(tr.tx, -0.86, 0.86) - tr.x) * Math.min(1, dt * 12);
   var R = truppRadius(tr.n), m = formation(tr.n, FORM);
   /* Feuern */
-  var rate = G.w.rate * G.tempoM * (G.funken > 0 ? 2 : 1), dmg = G.w.dmg * G.feuerM, tfak = truppFaktor(tr.n), dps = 10 * rate * tfak * dmg;
-  var sicht = Math.min(34, 8 + Math.sqrt(tr.n) * 3) * (G.funken > 0 ? 1.5 : 1) * (G.w.doppel ? 1.15 : 1), pro = dps / sicht;
+  var wf = WAFFEN[G.ws], rate = G.w.rate * G.tempoM * (G.funken > 0 ? 2 : 1), dmg = G.w.dmg * G.feuerM, tfak = truppFaktor(tr.n), dps = 10 * rate * tfak * dmg * wf.m;
+  var sicht = Math.min(34, 8 + Math.sqrt(tr.n) * 3) * (G.funken > 0 ? 1.5 : 1) * (G.w.doppel ? 1.15 : 1) * (wf.anzF || 1), pro = dps / sicht;
+  if (G.waffeFx > 0) G.waffeFx -= dt;
   G.emit += sicht * dt;
   while (G.emit >= 1) { G.emit -= 1; G.si = (G.si || 0) + 1; rakete(G, pro, Math.floor(G.rand() * 997), m); }
   if (G.funken > 0) G.funken -= dt;
@@ -374,14 +422,17 @@ function schritt(G, dt) {
   /* Raketen */
   for (i = G.raketen.length - 1; i >= 0; i--) {
     var k = G.raketen[i], z0 = k.z, weg = false;
-    k.z += VZ * dt; k.x += k.vx * dt; k.life -= dt;
+    k.z += VZ * k.tempo * dt; k.x += k.vx * dt; k.life -= dt;
+    if (k.bogen) { var q = Math.min(1, (k.l0 - k.life) / k.zeit); k.h = k.bogen === 1 ? 0.05 + Math.abs(Math.sin(q * Math.PI * 2)) * 0.2 : 0.1 + 0.18 * (1 - q) + Math.sin(q * Math.PI) * 0.75; }   /* Frösche hüpfen, Kanonenschläge fliegen im Bogen */
     var hit = trefferSuche(G, k, z0);
     if (hit) {
-      G.cb.treffer(k.x, k.z, k.h, hit.art);
+      G.cb.treffer(k.x, k.z, k.h, hit.art, k.w);
       if (hit.art === 'gegner') {
-        var tot = treffeGegner(G, hit.o, k.dmg, k.kr || k.mega);
-        if (tot && k.durch > 0) { k.durch--; k.zuletzt = hit.o; } else weg = true;
-      } else if (hit.art === 'boss') { hit.o.hp -= k.dmg; hit.o.blink = 0.06; weg = true; if (k.mega) G.cb.boom(k.x, k.z, 0.6, '#ffffff', 30, 2.5, 'mega'); }
+        var ziel0 = hit.o, tot = treffeGegner(G, ziel0, k.dmg, k.kr || k.mega);
+        if (k.spritz) flaeche(G, ziel0.x, ziel0.z, k.spritz, k.dmg * k.spritzF, ziel0);
+        if (k.kette) kette(G, ziel0, k.dmg * 0.6, k.kette);
+        if (tot && k.durch > 0) { k.durch--; k.zuletzt = ziel0; } else weg = true;
+      } else if (hit.art === 'boss') { hit.o.hp -= k.dmg; hit.o.blink = 0.06; weg = true; if (k.spritz) flaeche(G, k.x, k.z, k.spritz, k.dmg * k.spritzF); if (k.mega) G.cb.boom(k.x, k.z, 0.6, '#ffffff', 30, 2.5, 'mega'); }
       else if (hit.art === 'ding') { hit.o.hp -= k.dmg; if (hit.o.hp <= 0) { if (hit.o.art === 'fass') explodiere(G, hit.o); else oeffne(G, hit.o); } weg = true; }
       else if (hit.art === 'tor') {
         var s = hit.o; s.lad += k.dmg; hit.o._g.puls = 0.15;
@@ -412,6 +463,7 @@ function schritt(G, dt) {
   /* Fässer und Kisten */
   for (i = G.dinge.length - 1; i >= 0; i--) {
     var d = G.dinge[i]; d.z -= G.v * dt;
+    if (d.inhalt === 'waffe' && !d.weg && d.z < 12) d.x += clamp(tr.x - d.x, -1, 1) * 0.9 * dt;   /* die goldene Kiste schwebt zur Truppe */
     if (!d.weg && d.z < 0.35 && d.z > -0.4 && Math.abs(d.x - tr.x) < R + 0.12) {
       if (d.art === 'fass') { explodiere(G, d); verlust(G, Math.ceil(1 + tr.n * 0.08)); }
       else oeffne(G, d);
@@ -469,6 +521,7 @@ function bot(G, art, r) {
     for (i = 0; i < G.gegner.length; i++) { var e = G.gegner[i]; if (!e.tot && e.z > 0 && e.z < 15) { var w = TYP[e.t].hp; sx += e.x * w; sw += w; } }
     z = sw ? sx / sw : 0;
     if (art === 'faul') z = Math.sin(G.t * 0.5) * 0.4;
+    else for (i = 0; i < G.dinge.length; i++) { var wk = G.dinge[i]; if (wk.inhalt === 'waffe' && !wk.weg && wk.z > 0.3 && wk.z < 8) z = wk.x; }   /* goldene Kiste holen */
   }
   if (art !== 'faul') for (i = 0; i < G.dinge.length; i++) { var d = G.dinge[i]; if (d.art === 'fass' && !d.weg && d.z > 0 && d.z < 3 && Math.abs(d.x - z) < 0.35) z = d.x > 0 ? d.x - 0.5 : d.x + 0.5; }
   if (!G.botT || G.t > G.botT) { G.botT = G.t + (art === 'klug' ? 0.15 : 0.4); tr.tx = z; }
@@ -478,7 +531,7 @@ function sim(n, rang, opts) {
   var r = rng(opts.seed || (n * 31 + rang * 7 + 1)), G = neuerLauf(opts.modus || 'level', n, rang, opts.tf || 1, r, opts.anlauf), dt = 1 / 30, t = 0;
   var bossAb = 0, truppeBoss = 0;
   while (G.phase === 'lauf' && t < (opts.maxZeit || 300)) { bot(G, opts.art || 'normal', r); schritt(G, dt); t += dt; if (G.bossDa && !bossAb) { bossAb = t; truppeBoss = G.tr.n; } if (opts.beob) opts.beob(G, t); }
-  return { sieg: G.phase === 'sieg', xp: Math.round(G.xp), zeit: Math.round(t), weg: Math.round(G.dist), truppeMax: G.tr.max, rest: G.tr.n, kills: G.kills,
+  return { sieg: G.phase === 'sieg', xp: Math.round(G.xp), zeit: Math.round(t), weg: Math.round(G.dist), truppeMax: G.tr.max, rest: G.tr.n, kills: G.kills, waffe: G.ws,
     bossZeit: bossAb ? Math.round(t - bossAb) : -1, truppeBoss: truppeBoss, anteil: G.modus === 'level' ? Math.min(1, G.dist / G.laenge) : 0,
     boss: G.boss.length ? Math.round(100 * G.boss.reduce(function (s, b) { return s + Math.max(0, b.hp); }, 0) / G.boss.reduce(function (s, b) { return s + b.max; }, 0)) : -1 };
 }
@@ -530,7 +583,7 @@ var CSS = [
 '.bb-mk .bb-k small{font-size:13px;font-weight:700;opacity:.9}',
 '.bb-mk .bb-breit{grid-column:1/-1;min-height:70px;font-size:22px}',
 '.bb-quer .bb-menue{left:auto;top:0;width:min(46%,430px);justify-content:flex-end;padding:12px 14px 14px 30px;background:linear-gradient(90deg,rgba(14,8,34,0),rgba(14,8,34,.86) 26px,rgba(14,8,34,.95))}',
-'.bb-toast{position:absolute;left:50%;top:96px;transform:translate(-50%,-14px);background:rgba(20,10,40,.88);color:#fff;border-radius:16px;padding:10px 18px;font-size:19px;font-weight:800;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:15;max-width:92%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35)}',
+'.bb-toast{position:absolute;left:50%;top:162px;transform:translate(-50%,-14px);background:rgba(20,10,40,.88);color:#fff;border-radius:16px;padding:10px 18px;font-size:19px;font-weight:800;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:15;max-width:92%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.35)}',
 '.bb-toast.bb-zeig{opacity:1;transform:translate(-50%,0)}',
 '.bb-ov{position:absolute;inset:0;background:rgba(10,5,25,.6);display:flex;align-items:center;justify-content:center;z-index:20;padding:10px}',
 '.bb-box{background:#fff6e6;color:#2a1640;border-radius:20px;padding:18px 18px 16px;width:min(480px,100%);max-height:100%;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.45);animation:bbAuf .25s ease}',
@@ -831,21 +884,31 @@ function fassBild() {
   x.fillStyle = 'rgba(255,255,255,.2)'; rr(x, 26, 24, 6, 92, 3); x.fill();
   bilder.fass = c; return c;
 }
-function kisteBild() {
-  if (bilder.kiste) return bilder.kiste;
+function kisteBild(gold) {   /* Holzkiste – oder die goldene Waffen-Kiste (schwebt, deshalb ohne eigenen Schatten) */
+  var key = gold ? 'kisteG' : 'kiste'; if (bilder[key]) return bilder[key];
   var c = leinwand(140, 140), x = c.getContext('2d'), r = rng(3), i; x.scale(1.4, 1.4);
-  schatten(x, 50, 94, 50, 8, 0.6);
-  var g = x.createLinearGradient(0, 26, 0, 94); g.addColorStop(0, '#c98c4a'); g.addColorStop(1, '#8a5626'); x.fillStyle = g; x.fillRect(8, 26, 84, 68);
-  x.strokeStyle = 'rgba(70,36,10,.5)'; x.lineWidth = 1.2; x.beginPath(); [43, 60, 77].forEach(function (y) { x.moveTo(8, y); x.lineTo(92, y); }); x.stroke();
-  x.strokeStyle = 'rgba(90,50,20,.22)'; x.lineWidth = 0.8; x.beginPath(); for (i = 0; i < 14; i++) { var y = 28 + r() * 64, x0 = 10 + r() * 50; x.moveTo(x0, y); x.quadraticCurveTo(x0 + 12, y + (r() - 0.5) * 4, x0 + 26, y); } x.stroke();
-  var rahmen = '#6a3e16';
+  var F = gold ? ['#ffe58a', '#c8901a', '#8a5a08', '#fff2b0', '#e0a830', 'rgba(110,60,0,.5)', 'rgba(140,80,0,.25)', '#fff6d0'] : ['#c98c4a', '#8a5626', '#6a3e16', '#e6ae6c', '#b87a3a', 'rgba(70,36,10,.5)', 'rgba(90,50,20,.22)', '#b8b8c0'];
+  if (!gold) schatten(x, 50, 94, 50, 8, 0.6);
+  var g = x.createLinearGradient(0, 26, 0, 94); g.addColorStop(0, F[0]); g.addColorStop(1, F[1]); x.fillStyle = g; x.fillRect(8, 26, 84, 68);
+  x.strokeStyle = F[5]; x.lineWidth = 1.2; x.beginPath(); [43, 60, 77].forEach(function (y) { x.moveTo(8, y); x.lineTo(92, y); }); x.stroke();
+  x.strokeStyle = F[6]; x.lineWidth = 0.8; x.beginPath(); for (i = 0; i < 14; i++) { var y = 28 + r() * 64, x0 = 10 + r() * 50; x.moveTo(x0, y); x.quadraticCurveTo(x0 + 12, y + (r() - 0.5) * 4, x0 + 26, y); } x.stroke();
+  var rahmen = F[2];
   x.save(); x.beginPath(); x.rect(16, 33, 68, 54); x.clip(); x.strokeStyle = rahmen; x.lineWidth = 9; x.beginPath(); x.moveTo(14, 90); x.lineTo(86, 30); x.stroke(); x.restore();
   x.fillStyle = rahmen; x.fillRect(8, 26, 84, 7); x.fillRect(8, 87, 84, 7); x.fillRect(8, 26, 8, 68); x.fillRect(84, 26, 8, 68);
-  x.fillStyle = 'rgba(255,220,170,.25)'; x.fillRect(8, 26, 84, 1.5); x.fillRect(8, 26, 1.5, 68);
-  var t = x.createLinearGradient(0, 12, 0, 26); t.addColorStop(0, '#e6ae6c'); t.addColorStop(1, '#b87a3a'); x.fillStyle = t; x.beginPath(); x.moveTo(8, 26); x.lineTo(92, 26); x.lineTo(84, 12); x.lineTo(16, 12); x.closePath(); x.fill();
-  x.strokeStyle = 'rgba(70,36,10,.45)'; x.lineWidth = 1; x.beginPath(); x.moveTo(36, 26); x.lineTo(38.5, 12); x.moveTo(64, 26); x.lineTo(61.5, 12); x.stroke();
-  x.fillStyle = '#b8b8c0'; [[12, 29], [88, 29], [12, 90], [88, 90]].forEach(function (p) { ellipse(x, p[0], p[1], 1.6, 1.6); });
-  bilder.kiste = c; return c;
+  x.fillStyle = 'rgba(255,240,200,' + (gold ? 0.6 : 0.25) + ')'; x.fillRect(8, 26, 84, 1.5); x.fillRect(8, 26, 1.5, 68);
+  var t = x.createLinearGradient(0, 12, 0, 26); t.addColorStop(0, F[3]); t.addColorStop(1, F[4]); x.fillStyle = t; x.beginPath(); x.moveTo(8, 26); x.lineTo(92, 26); x.lineTo(84, 12); x.lineTo(16, 12); x.closePath(); x.fill();
+  x.strokeStyle = F[5]; x.lineWidth = 1; x.beginPath(); x.moveTo(36, 26); x.lineTo(38.5, 12); x.moveTo(64, 26); x.lineTo(61.5, 12); x.stroke();
+  x.fillStyle = F[7]; [[12, 29], [88, 29], [12, 90], [88, 90]].forEach(function (p) { ellipse(x, p[0], p[1], 1.6, 1.6); });
+  if (gold) { x.fillStyle = 'rgba(255,255,255,.5)'; x.save(); x.translate(30, 50); x.rotate(-0.7); ellipse(x, 0, 0, 16, 3); x.restore(); }
+  bilder[key] = c; return c;
+}
+function kanonenBild() {   /* Kanonenschlag: schwere dunkle Kugel mit Lunte */
+  if (bilder.kanone) return bilder.kanone;
+  var c = leinwand(64, 64), x = c.getContext('2d');
+  kugel(x, 30, 36, 22, 22, '#3c3c48', 0.8);
+  x.strokeStyle = '#8a6a3a'; x.lineWidth = 3; x.lineCap = 'round'; x.beginPath(); x.moveTo(42, 18); x.quadraticCurveTo(48, 8, 56, 8); x.stroke();
+  x.fillStyle = '#d8b04a'; rr(x, 37, 13, 10, 7, 2); x.fill();
+  bilder.kanone = c; return c;
 }
 
 /* Licht, Feuer, Rauch */
@@ -1173,7 +1236,17 @@ function start(container, opts) {
     knall: function () { if (darf('knall', 55)) { knall(0.24, 0.15, 2600 + Math.random() * 1500); sinus(150, 0.09, 'sine', 0.14, 0, 60); } },
     bumm: function () { if (darf('bumm', 90)) { knall(0.48, 0.4, 1000); sinus(115, 0.32, 'sine', 0.34, 0, 42); knister(5, 0.35, 0.07, 0.06); } },
     fass: function () { knall(0.85, 0.75, 1500); knall(0.5, 1.3, 420, 0.04); sinus(85, 0.7, 'sine', 0.55, 0, 28); knister(12, 0.9, 0.09, 0.12); },
-    schuss: function () { if (darf('schuss', 110)) knall(0.05, 0.08, 5000); },
+    schuss: function (w) {   /* jede Waffe klingt anders */
+      if (!darf('schuss', 110)) return;
+      if (w === 1) sinus(420, 0.07, 'sine', 0.06, 0, 160);
+      else if (w === 2) { knall(0.04, 0.06, 5200); knall(0.035, 0.06, 4600, 0.035); knall(0.03, 0.06, 4000, 0.07); }
+      else if (w === 3) knall(0.08, 0.22, 1400);
+      else if (w === 4) sinus(2200, 0.08, 'sawtooth', 0.025, 0, 700);
+      else if (w === 5) { sinus(110, 0.16, 'sine', 0.16, 0, 45); knall(0.07, 0.12, 900); }
+      else knall(0.05, 0.08, 5000);
+    },
+    plopp: function () { if (darf('plopp', 70)) { sinus(260 + Math.random() * 80, 0.09, 'sine', 0.09, 0, 90); knall(0.06, 0.05, 3000); } },
+    waffe: function () { knall(0.2, 0.5, 2500); [392, 523, 659, 784, 1047].forEach(function (f, i) { sinus(f, 0.22, 'triangle', 0.13, i * 0.07); sinus(f / 2, 0.22, 'square', 0.03, i * 0.07); }); sinus(80, 0.5, 'sine', 0.3, 0.32, 40); },
     tor: function () { sinus(660, 0.12, 'triangle', 0.16); sinus(990, 0.18, 'triangle', 0.13, 0.07); },
     torweh: function () { sinus(330, 0.2, 'sawtooth', 0.08, 0, 200); },
     kiste: function () { knall(0.3, 0.2, 1800); [784, 988, 1318].forEach(function (f, i) { sinus(f, 0.15, 'triangle', 0.13, i * 0.06); }); },
@@ -1199,13 +1272,13 @@ function start(container, opts) {
   function toast(t) { toastEl.textContent = t; toastEl.classList.add('bb-zeig'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('bb-zeig'); }, 2200); }
 
   /* ---- Effekte: Funken, Feuerbälle, Rauch, Druckwellen, Lichter – und Feuerwerk am Himmel ---- */
-  var fx = [], himmel = [], himmelLicht = [], sterne = [], flocken = [], baelle = [], rauch = [], ringe = [], lichter = [], flecken = [], truemmer = [];
+  var fx = [], himmel = [], himmelLicht = [], sterne = [], flocken = [], baelle = [], rauch = [], ringe = [], lichter = [], flecken = [], truemmer = [], blitzLinien = [];
   var blitz = 0, ruck = 0, mundLicht = 0;
   for (var si = 0; si < 90; si++) sterne.push({ x: Math.random(), y: Math.random(), r: 0.5 + Math.random() * 1.3, p: Math.random() * 6 });
   for (si = 0; si < 70; si++) flocken.push({ x: Math.random(), y: Math.random(), v: 0.04 + Math.random() * 0.08, r: 1 + Math.random() * 2 });
   function jetztDist() { return seite === 'spiel' && G ? G.dist : M ? M.dist : 0; }
   function schuetteln(k) { if (S.einst.wackeln) ruck = Math.max(ruck, k); }
-  function effekteLeeren() { fx.length = 0; himmel.length = 0; himmelLicht.length = 0; baelle.length = 0; rauch.length = 0; ringe.length = 0; lichter.length = 0; flecken.length = 0; truemmer.length = 0; blitz = 0; ruck = 0; mundLicht = 0; }
+  function effekteLeeren() { fx.length = 0; himmel.length = 0; himmelLicht.length = 0; baelle.length = 0; rauch.length = 0; ringe.length = 0; lichter.length = 0; flecken.length = 0; truemmer.length = 0; blitzLinien.length = 0; blitz = 0; ruck = 0; mundLicht = 0; }
   function funken(x, z, h, farbe, anz, kraft, f2) {
     for (var i = 0; i < anz; i++) {
       var a = Math.random() * 6.283, b = Math.random() * 2 - 1, s = kraft * (0.55 + Math.random() * 0.8), c = Math.sqrt(1 - b * b);
@@ -1229,6 +1302,20 @@ function start(container, opts) {
     var f2 = BUNT[Math.floor(Math.random() * BUNT.length)], i;
     funken(x, z, h, farbe, fx.length > 1100 ? Math.ceil(anz / 4) : anz, kraft * (art === 'tor' ? 0.8 : 1.15), f2);
     if (art === 'funken') return;
+    if (art === 'waffe') {   /* neue Waffe: goldener Ring und Licht um die Truppe */
+      lichter.push({ x: x, z: z, r: 1.1, life: 0.8, max: 0.8, f: '#ffd23f' }); ringe.push({ x: x, z: z, r: 0.1, vr: 5, life: 0.6, max: 0.6, f: '#ffe27a' }); ringe.push({ x: x, z: z, r: 0.05, vr: 3, life: 0.5, max: 0.5, f: '#ffffff' });
+      blitz = Math.max(blitz, 0.3); return;
+    }
+    if (art === 'frosch') {   /* Knallfrosch platzt: grüner Plopp */
+      baelle.push({ x: x, z: z, h: h, r: 0.06, life: 0.16, max: 0.16, v: Math.floor(Math.random() * 3) }); lichter.push({ x: x, z: z, r: 0.3, life: 0.25, max: 0.25, f: '#7dff6a' });
+      ringe.push({ x: x, z: z, r: 0.04, vr: 1.8, life: 0.25, max: 0.25, f: '#c8ff5a' }); return;
+    }
+    if (art === 'kanone') {   /* Kanonenschlag schlägt ein: Feuerball, Rauch, Druckwelle */
+      baelle.push({ x: x, z: z, h: h, r: 0.17, life: 0.3, max: 0.3, v: Math.floor(Math.random() * 3) }); rauchWolke(x, z, h, 1, 1.4);
+      lichter.push({ x: x, z: z, r: 0.6, life: 0.3, max: 0.3, f: '#ff9a40' }); ringe.push({ x: x, z: z, r: 0.06, vr: 2.6, life: 0.4, max: 0.4, f: '#ffe2b0' });
+      if (Math.random() < 0.12 && flecken.length < 30) flecken.push({ X: x, Z: z + jetztDist(), r: 0.3 });
+      return;
+    }
     if (art === 'tor') { lichter.push({ x: x, z: z, r: 0.9, life: 0.5, max: 0.5, f: farbe }); ringe.push({ x: x, z: z, r: 0.1, vr: 4, life: 0.4, max: 0.4, f: farbe }); return; }
     if (art === 'kiste') { lichter.push({ x: x, z: z, r: 0.6, life: 0.4, max: 0.4, f: '#ffd23f' }); truemmerWerfen(x, z, h, 10, ['#b07a3a', '#8a5626', '#d8a060'], 1.6); rauchWolke(x, z, h, 2, 0.9); baelle.push({ x: x, z: z, h: h, r: 0.16, life: 0.22, max: 0.22, v: 0 }); return; }
     var g = kraft, nb = g >= 2.4 ? 3 : 1;
@@ -1244,7 +1331,11 @@ function start(container, opts) {
       if (art === 'boss' || art === 'fass') wackeln(art === 'boss' ? 120 : 50);
     }
   }
-  function treffer(x, z, h, art) {
+  function treffer(x, z, h, art, w) {
+    if (w === 1) { if (baelle.length < 70) boom(x, z, h, '#7dff6a', 6, 0.9, 'frosch'); klang.plopp(); return; }
+    if (w === 5) { if (baelle.length < 70) boom(x, z, h, '#ffb03a', 12, 1.8, 'kanone'); klang.bumm(); return; }
+    if (w === 4) { if (fx.length < 1100) funken(x, z, h, '#9ae6ff', 5, 0.9, '#ffffff'); if (lichter.length < 40) lichter.push({ x: x, z: z, r: 0.25, life: 0.15, max: 0.15, f: '#6ae0ff' }); return; }
+    if (w === 3) { if (baelle.length < 70) baelle.push({ x: x, z: z, h: h, r: 0.09, life: 0.18, max: 0.18, v: Math.floor(Math.random() * 3) }); if (fx.length < 1100) funken(x, z, h, '#ff9f40', 4, 0.9, '#ffd23f'); return; }
     if (fx.length < 1100) for (var i = 0; i < 3; i++) { var a = Math.random() * 6.283; fx.push({ x: x, z: z, h: h, vx: Math.cos(a) * 0.5, vz: -0.4 - Math.random() * 0.6, vh: Math.sin(a) * 0.6 + 0.3, life: 0.18 + Math.random() * 0.12, max: 0.3, f: '#fff1c0', g: 0.8 }); }
     if (baelle.length < 70) baelle.push({ x: x, z: z, h: h, r: art === 'boss' ? 0.07 : 0.05, life: 0.1, max: 0.1, v: Math.floor(Math.random() * 3) });
   }
@@ -1289,11 +1380,13 @@ function start(container, opts) {
       if (p.h < 0) { p.h = 0; p.vh *= -0.35; p.vx *= 0.6; p.vz *= 0.6; p.vr *= 0.6; }
       if (p.life <= 0) truemmer.splice(i, 1);
     }
+    for (i = blitzLinien.length - 1; i >= 0; i--) { p = blitzLinien[i]; p.life -= dt; p.z1 -= v * dt; p.z2 -= v * dt; if (p.life <= 0) blitzLinien.splice(i, 1); }
     var d0 = jetztDist(); for (i = flecken.length - 1; i >= 0; i--) if (flecken[i].Z - d0 < -6) flecken.splice(i, 1);
     blitz = Math.max(0, blitz - dt * 3.2); ruck *= Math.exp(-dt * 7); if (ruck < 0.02) ruck = 0;
   }
   var rueckmeldung = {
     boom: boom, treffer: treffer,
+    blitz: function (x1, z1, x2, z2) { if (blitzLinien.length < 30) blitzLinien.push({ x1: x1, z1: z1, x2: x2, z2: z2, life: 0.16, max: 0.16 }); },
     ton: function (n) { if (klang[n]) klang[n](); if (n === 'bossweg') { for (var i = 0; i < 8; i++) himmelsRakete(0.1 + Math.random() * 0.8, 0.15 + Math.random() * 0.5); } },
     toast: toast,
     aua: function (k) { klang.aua(); if (k >= 3) wackeln(35); G && (G.rot = 0.25); }
@@ -1519,13 +1612,21 @@ function start(container, opts) {
       var h = s * 1.3; cx.drawImage(fassBild(), x - s / 2, y - h * (123 / 130), s, h);
       if (Math.sin(zeit * 7 + d.x * 9) > 0.2) { var gs = s * 0.55; cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = a0 * 0.9; cx.drawImage(glutBild('#ff3a2a'), x + s * 0.1 - gs / 2, y - h * 0.86 - gs / 2, gs, gs); cx.globalAlpha = a0; cx.globalCompositeOperation = 'source-over'; }
     } else {
-      var w2 = s * 1.05; cx.drawImage(kisteBild(), x - w2 / 2, y - w2 * 0.94, w2, w2);
-      var tr = d.inhalt === 'truppe', fs = clamp(s * 0.4, 8, 56), txt = tr ? '+' + d.wert : '🎆', ly = y - w2 * 1.1;
+      var w2 = s * 1.05, gold = d.inhalt === 'waffe', hoch = 0, neueW = gold && G && G.ws < G.wsMax;
+      if (gold) {   /* goldene Waffen-Kiste: schwebt, leuchtet und zeigt die nächste Waffe */
+        hoch = w2 * (0.22 + 0.06 * Math.sin(zeit * 4 + d.x * 7)); w2 *= 1.1;
+        schatten(cx, x, y - w2 * 0.02, w2 * 0.42, w2 * 0.09, 0.45 * a0);
+        cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = a0 * (0.45 + 0.15 * Math.sin(zeit * 5)); cx.drawImage(weichBild('#ffc830'), x - w2, y - w2 * 0.5 - hoch - w2 * 0.6, w2 * 2, w2 * 1.6); cx.globalAlpha = a0; cx.globalCompositeOperation = 'source-over';
+      }
+      cx.drawImage(kisteBild(gold), x - w2 / 2, y - w2 * 0.94 - hoch, w2, w2);
+      var tr = d.inhalt === 'truppe' || (gold && !neueW), fs = clamp(s * 0.4, 8, 56), txt = tr ? '+' + d.wert : neueW ? '⬆' + WAFFEN[G.ws + 1].s : '🎆', ly = y - w2 * 1.1 - hoch;
       cx.font = '900 ' + fs + 'px ' + (tr ? SCHRIFT : EMO); var tw = cx.measureText(txt).width + fs * 0.9;
-      var gb = cx.createLinearGradient(0, ly - fs * 0.65, 0, ly + fs * 0.65); gb.addColorStop(0, tr ? '#7ac0ff' : '#d8a0ff'); gb.addColorStop(1, tr ? '#1a4ea8' : '#5a1a9a');
+      var gb = cx.createLinearGradient(0, ly - fs * 0.65, 0, ly + fs * 0.65);
+      if (gold) { gb.addColorStop(0, '#fff0a0'); gb.addColorStop(1, '#c8861a'); } else { gb.addColorStop(0, tr ? '#7ac0ff' : '#d8a0ff'); gb.addColorStop(1, tr ? '#1a4ea8' : '#5a1a9a'); }
       cx.fillStyle = gb; rundRect(x - tw / 2, ly - fs * 0.65, tw, fs * 1.3, fs * 0.55); cx.fill();
       cx.strokeStyle = 'rgba(255,255,255,.6)'; cx.lineWidth = Math.max(1, fs * 0.06); cx.stroke();
-      cx.fillStyle = tr ? '#ffffff' : '#000000'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, x, ly + fs * 0.05);
+      cx.fillStyle = tr && !gold ? '#ffffff' : gold && tr ? '#5a3000' : '#000000'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(txt, x, ly + fs * 0.05);
+      y -= hoch;
       if (d.hp < d.max) { cx.fillStyle = 'rgba(0,0,0,.5)'; cx.fillRect(x - w2 * 0.42, y - w2 * 0.86, w2 * 0.84, Math.max(2, s * 0.07)); cx.fillStyle = '#ffd23f'; cx.fillRect(x - w2 * 0.42, y - w2 * 0.86, w2 * 0.84 * (1 - d.hp / d.max), Math.max(2, s * 0.07)); }
     }
   }
@@ -1541,6 +1642,10 @@ function start(container, opts) {
   function truppeZeichnen(G) {
     var tr = G.tr, m = formation(tr.n, FORM), gold = G.w.gold, y0 = yz(0), idx = [], R = truppRadius(tr.n), tx = xz(tr.x, 0), i;
     schatten(cx, tx, y0 - P.sc0 * 0.03, P.sc0 * (R + 0.12), P.sc0 * (R * 0.42 + 0.06), 0.35);
+    if (G.waffeFx > 0) {   /* gerade eine neue Waffe bekommen: goldener Schein */
+      var gr = P.sc0 * (R + 0.35); cx.globalCompositeOperation = 'lighter'; cx.globalAlpha = Math.min(1, G.waffeFx) * 0.7;
+      cx.drawImage(weichBild('#ffd23f'), tx - gr, y0 - P.sc0 * 0.15 - gr * 0.8, gr * 2, gr * 1.6); cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
+    }
     for (i = 0; i < m; i++) idx.push(i);
     idx.sort(function (a, b) { return FORM[b * 2 + 1] - FORM[a * 2 + 1]; });
     for (var j = 0; j < m; j++) {
@@ -1567,32 +1672,64 @@ function start(container, opts) {
 
   /* ---- Raketen mit Rauchspur, Leuchtkopf und Mündungsfeuer ---- */
   function raketenZeichnen(G) {
-    var L0 = G.w.range / VZ, n = 0, i, k, b, wb = [P.sc0 * 0.045, P.sc0 * 0.026, P.sc0 * 0.014];
+    var n = 0, i, k, b, wb = [P.sc0 * 0.045, P.sc0 * 0.026, P.sc0 * 0.014], MUND = ['#ffc860', '#b8ff8a', '#ffc860', '#ffb050', '#bff4ff', '#ffd890'];
+    /* Rauchspuren (nicht bei Knallfröschen und Blitz-Funken) */
     cx.lineCap = 'round'; cx.strokeStyle = 'rgba(200,196,215,.13)';
     for (b = 0; b < 3; b++) {
       cx.lineWidth = Math.max(1.5, wb[b]); cx.beginPath();
       for (i = 0; i < G.raketen.length; i++) {
-        k = G.raketen[i]; var fk = fz(k.z); if ((fk > 0.7 ? 0 : fk > 0.4 ? 1 : 2) !== b) continue;
-        var zt = Math.max(-P.D * 0.5, k.z - (k.mega ? 2.8 : 1.7)); cx.moveTo(xz(k.x - k.vx * 0.07, zt), yz(zt) - k.h * P.sc0 * fz(zt)); cx.lineTo(xz(k.x, k.z), yz(k.z) - k.h * P.sc0 * fk);
+        k = G.raketen[i]; if (k.w === 1 || k.w === 4) continue; var fk = fz(k.z); if ((fk > 0.7 ? 0 : fk > 0.4 ? 1 : 2) !== b) continue;
+        var zt = Math.max(-P.D * 0.5, k.z - (k.mega ? 2.8 : k.w === 5 ? 0.9 : k.w === 3 ? 2.2 : 1.7)); cx.moveTo(xz(k.x - k.vx * 0.07, zt), yz(zt) - k.h * P.sc0 * fz(zt)); cx.lineTo(xz(k.x, k.z), yz(k.z) - k.h * P.sc0 * fk);
       }
       cx.stroke();
     }
     cx.globalCompositeOperation = 'lighter';
     for (i = 0; i < G.raketen.length; i++) {
       k = G.raketen[i];
-      var z1 = k.z, z0 = Math.max(-P.D * 0.5, k.z - (k.mega ? 1.6 : 0.9)), h = k.h, f1 = fz(z1);
-      var x1 = xz(k.x, z1), y1 = yz(z1) - h * P.sc0 * f1, x0 = xz(k.x - k.vx * 0.04, z0), y0 = yz(z0) - h * P.sc0 * fz(z0);
-      var lw = Math.max(1.6, P.sc0 * f1 * (k.mega ? 0.06 : 0.024));
-      cx.strokeStyle = k.farbe; cx.lineWidth = lw; cx.globalAlpha = 0.85; cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke();
-      var gs = lw * (k.mega ? 9 : 6); cx.globalAlpha = 0.95; cx.drawImage(glutBild(k.farbe), x1 - gs / 2, y1 - gs / 2, gs, gs);
-      var alter = L0 * (k.mega ? 1.6 : 1) - k.life;
-      if (alter < 0.06) {
-        n++; var zm = k.z - VZ * alter, fm = fz(zm), xm = xz(k.x - k.vx * alter, zm), ym = yz(zm) - h * P.sc0 * fm, ms = P.sc0 * fm * 0.16 * (1 - alter / 0.06) + 2;
-        cx.globalAlpha = 1; cx.drawImage(glutBild('#ffc860'), xm - ms, ym - ms, ms * 2, ms * 2);
+      var z1 = k.z, h = k.h, f1 = fz(z1), sc = P.sc0 * f1, x1 = xz(k.x, z1), y1 = yz(z1) - h * sc, gs, z0, x0, y0;
+      if (k.w === 1) {   /* Knallfrosch: hüpfende grüne Leuchtkugel mit kurzem Schweif */
+        z0 = Math.max(-P.D * 0.5, z1 - 0.35); x0 = xz(k.x - k.vx * 0.015, z0); y0 = yz(z0) - Math.max(0.04, h * 0.6) * P.sc0 * fz(z0);
+        cx.strokeStyle = k.farbe; cx.lineWidth = Math.max(1.5, sc * 0.02); cx.globalAlpha = 0.45; cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke();
+        gs = Math.max(7, sc * 0.16); cx.globalAlpha = 1; cx.drawImage(glutBild(k.farbe), x1 - gs / 2, y1 - gs / 2, gs, gs);
+      } else if (k.w === 3) {   /* Feuerkugel mit Flammenschweif */
+        z0 = Math.max(-P.D * 0.5, z1 - 1.2); x0 = xz(k.x - k.vx * 0.05, z0); y0 = yz(z0) - h * P.sc0 * fz(z0);
+        cx.strokeStyle = '#ff6a20'; cx.lineWidth = Math.max(2, sc * 0.05); cx.globalAlpha = 0.4; cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke();
+        gs = Math.max(10, sc * 0.36); cx.globalAlpha = 0.95; cx.drawImage(feuerballBild(i % 3), x1 - gs / 2, y1 - gs / 2, gs, gs);
+        gs *= 0.45; cx.globalAlpha = 1; cx.drawImage(glutBild('#ffb050'), x1 - gs / 2, y1 - gs / 2, gs, gs);
+      } else if (k.w === 4) {   /* Blitz-Funken: zackiger Strahl */
+        z0 = Math.max(-P.D * 0.5, z1 - 1.4); x0 = xz(k.x - k.vx * 0.05, z0); y0 = yz(z0) - h * P.sc0 * fz(z0);
+        zacke(x0, y0, x1, y1, Math.max(2, sc * 0.02), k.farbe, 4);
+        gs = Math.max(6, sc * 0.07); cx.globalAlpha = 1; cx.drawImage(glutBild('#bff4ff'), x1 - gs / 2, y1 - gs / 2, gs, gs);
+      } else if (k.w === 5) {   /* Kanonenschlag: dunkle Kugel mit glühender Lunte */
+        var ks = Math.max(4, sc * 0.08); cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1; cx.drawImage(kanonenBild(), x1 - ks / 2, y1 - ks / 2, ks, ks);
+        cx.globalCompositeOperation = 'lighter'; gs = ks * 1.2; cx.globalAlpha = 0.6 + 0.4 * Math.random(); cx.drawImage(glutBild('#ffd23f'), x1 + ks * 0.38 - gs / 2, y1 - ks * 0.4 - gs / 2, gs, gs);
+      } else {   /* Rakete (auch Dreifach- und Mega-Rakete) */
+        z0 = Math.max(-P.D * 0.5, k.z - (k.mega ? 1.6 : 0.9)); x0 = xz(k.x - k.vx * 0.04, z0); y0 = yz(z0) - h * P.sc0 * fz(z0);
+        var lw = Math.max(1.6, sc * (k.mega ? 0.06 : 0.024));
+        cx.strokeStyle = k.farbe; cx.lineWidth = lw; cx.globalAlpha = 0.85; cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke();
+        gs = lw * (k.mega ? 9 : 6); cx.globalAlpha = 0.95; cx.drawImage(glutBild(k.farbe), x1 - gs / 2, y1 - gs / 2, gs, gs);
       }
+      var alter = k.l0 - k.life;
+      if (alter < 0.06) {   /* Mündungsfeuer */
+        n++; var zm = k.z - VZ * k.tempo * alter, fm = fz(zm), xm = xz(k.x - k.vx * alter, zm), ym = yz(zm) - 0.28 * P.sc0 * fm, ms = P.sc0 * fm * (k.w === 5 ? 0.24 : 0.16) * (1 - alter / 0.06) + 2;
+        cx.globalAlpha = 1; cx.drawImage(glutBild(MUND[k.w] || MUND[0]), xm - ms, ym - ms, ms * 2, ms * 2);
+      }
+    }
+    /* Blitze, die von Grummel zu Grummel springen */
+    for (i = 0; i < blitzLinien.length; i++) {
+      var bl = blitzLinien[i], fa = fz(bl.z1), fb = fz(bl.z2), a = bl.life / bl.max;
+      cx.globalAlpha = a; zacke(xz(bl.x1, bl.z1), yz(bl.z1) - 0.22 * P.sc0 * fa, xz(bl.x2, bl.z2), yz(bl.z2) - 0.22 * P.sc0 * fb, Math.max(2, P.sc0 * fb * 0.025), '#9ae6ff', 6);
     }
     cx.globalAlpha = 1; cx.globalCompositeOperation = 'source-over';
     mundLicht += (n * 0.07 - mundLicht) * 0.3;
+  }
+  function zacke(x0, y0, x1, y1, w, f, teile) {   /* Blitz-Linie mit Zacken, flackert jedes Bild neu */
+    var dx = x1 - x0, dy = y1 - y0, L = Math.sqrt(dx * dx + dy * dy) || 1, nx = -dy / L, ny = dx / L, j, a0 = cx.globalAlpha;
+    cx.beginPath(); cx.moveTo(x0, y0);
+    for (j = 1; j < teile; j++) { var t = j / teile, o = (Math.random() * 2 - 1) * Math.min(L * 0.12, w * 5); cx.lineTo(x0 + dx * t + nx * o, y0 + dy * t + ny * o); }
+    cx.lineTo(x1, y1);
+    cx.strokeStyle = f; cx.lineWidth = w * 2.2; cx.globalAlpha = a0 * 0.35; cx.stroke();
+    cx.strokeStyle = '#ffffff'; cx.lineWidth = Math.max(1, w * 0.6); cx.globalAlpha = a0; cx.stroke();
   }
   /* ---- Funken als leuchtende Striche (nach Farbe gebündelt, damit es flüssig bleibt) ---- */
   function fxZeichnen() {
@@ -1681,6 +1818,11 @@ function start(container, opts) {
     if (G.funken > 0) zeile.push('🎆 ' + Math.ceil(G.funken) + ' s');
     if (G.tr.schild > 0) zeile.push('🛡️ ' + G.tr.schild);
     cx.fillStyle = '#fff'; cx.fillText(zeile.join('  '), 10, y + 40);
+    /* aktuelle Waffe */
+    var wf = WAFFEN[G.ws], wt = wf.s + ' ' + wf.n, wy = y + 40 + fs * 1.55, fw = fs * 0.85;
+    cx.font = '800 ' + fw + 'px ' + SCHRIFT; var ww = cx.measureText(wt).width + fw * 1.2, neu = G.waffeFx > 0;
+    cx.fillStyle = neu ? 'rgba(255,200,40,' + (0.5 + 0.4 * Math.sin(zeit * 12)) + ')' : 'rgba(0,0,0,.4)'; rundRect(8, wy - fw * 0.75, ww, fw * 1.5, fw * 0.75); cx.fill();
+    cx.fillStyle = neu ? '#2a1600' : '#fff'; cx.fillText(wt, 8 + fw * 0.6, wy + fw * 0.04);
   }
 
   /* ---- Größe ---- */
@@ -1783,7 +1925,10 @@ function start(container, opts) {
     if (G.modus === 'level' && !sieg && !G.aufgehoert) { S.anlauf = { n: G.n, k: Math.min(ANLAUF_MAX, anlaufVon(G.n) + 1) }; erg.anlauf = S.anlauf.k; }
     if (G.modus === 'endlos' && erg.meter > S.rekord) { S.rekord = erg.meter; erg.rekord = true; }
     S.xp += xp; S.xpGes += xp;
-    while (S.xp >= noetig(S.rang)) { S.xp -= noetig(S.rang); S.rang++; FAEHIG.forEach(function (f) { if (f.r === S.rang) erg.neu.push(f); }); }
+    while (S.xp >= noetig(S.rang)) {
+      S.xp -= noetig(S.rang); S.rang++; FAEHIG.forEach(function (f) { if (f.r === S.rang) erg.neu.push(f); });
+      WAFFEN.forEach(function (f) { if (f.r === S.rang) erg.neu.push({ s: f.s, n: 'Waffe ' + f.n, t: f.t + ' Kommt aus den goldenen ⬆ Kisten.' }); });
+    }
     sichern();
     return erg;
   }
@@ -1832,6 +1977,7 @@ function start(container, opts) {
       '<div class="bb-zeile"><b>🔴</b><span><b>Rote Tore</b> nehmen Schützen weg. Wenn du auf ein Tor mit Zahl schießt, wird die Zahl besser – aus Rot kann Blau werden!</span></div>' +
       '<div class="bb-zeile"><b>😈</b><span>Läuft ein Grummel in deine Truppe, nimmt er Schützen mit. Große Grummel nehmen mehr.</span></div>' +
       '<div class="bb-zeile"><b>📦</b><span>Kisten abschießen: Verstärkung oder 🎆 Funkenregen (doppelt so viele Raketen).</span></div>' +
+      '<div class="bb-zeile"><b>⬆</b><span><b>Goldene Kisten</b> schweben zu dir und machen deine <b>Waffe</b> besser: 🚀 Raketen → 🐸 Knallfrösche → 🔱 Dreifach-Raketen → ☄️ Feuerkugeln → 🌩️ Blitz-Funken → 🧨 Kanonenschläge. Jedes Level beginnt wieder mit Raketen.</span></div>' +
       '<div class="bb-zeile"><b>👑</b><span>Am Ende jedes Levels kommt ein Endgegner, alle 10 Level ein ganz großer. Alle 10 Level beginnt eine neue Welt.</span></div>' +
       '<div class="bb-zeile"><b>⭐</b><span>Erfahrung macht dich stärker: Mit jedem Rang wächst die Feuerkraft, ab und zu kommt eine neue Fähigkeit dazu. Es gibt nichts zu kaufen.</span></div>' +
       '<div class="bb-zeile"><b>💪</b><span><b>Anlauf-Bonus:</b> Klappt ein Level nicht, bist du beim nächsten Versuch etwas stärker – bis es klappt.</span></div>' +
@@ -1842,6 +1988,9 @@ function start(container, opts) {
     var w = werte(S.rang), h = '<h2>🏅 Was deine Brigade kann</h2><p><b>⭐ Rang ' + S.rang + '</b> · Start-Truppe <b>' + w.start + '</b> · Feuerkraft <b>×' + w.dmg.toFixed(1).replace('.', ',') + '</b></p><div class="bb-zeilen">';
     FAEHIG.forEach(function (f) { var da = S.rang >= f.r; h += '<div class="bb-zeile' + (da ? '' : ' bb-zu') + '"><b>' + (da ? f.s : '🔒') + '</b><span><b>' + f.n + '</b>' + (da ? '' : ' · ab Rang ' + f.r) + '<br>' + f.t + '</span></div>'; });
     h += '</div><p><small>Jeder Rang macht die Feuerkraft um ' + Math.round((STEIG - 1) * 100) + ' % stärker. Erfahrung gibt es für jeden vertriebenen Grummel, für Endgegner und geschaffte Level.</small></p>';
+    h += '<h3>⬆ Deine Waffen</h3><p><small>Jede goldene Kiste macht die Waffe eine Stufe besser. Jedes Level beginnt wieder mit Raketen.</small></p><div class="bb-zeilen">';
+    WAFFEN.forEach(function (f, i) { var da = S.rang >= f.r; h += '<div class="bb-zeile' + (da ? '' : ' bb-zu') + '"><b>' + (da ? f.s : '🔒') + '</b><span><b>Stufe ' + (i + 1) + ': ' + f.n + '</b>' + (da ? '' : ' · ab Rang ' + f.r) + '<br>' + f.t + '</span></div>'; });
+    h += '</div>';
     zeigeOv('faehig', h + '<button type="button" class="bb-k bb-gruen" data-a="zu">👍 Schön</button>');
   }
   function zeigeWahl() {
@@ -1953,7 +2102,7 @@ function start(container, opts) {
         if (!G.pause) {
           if (tasten.l !== tasten.r) G.tr.tx = clamp(G.tr.tx + (tasten.r ? 1 : -1) * 2.2 * dt, -0.86, 0.86);
           var rest = dt; while (rest > 0) { var st = Math.min(rest, 1 / 60); schritt(G, st); rest -= st; }
-          if (G.phase === 'lauf' && Math.random() < dt * 6) klang.schuss();
+          if (G.phase === 'lauf' && Math.random() < dt * 6) klang.schuss(G.ws);
           fxSchritt(dt, G.v);
           himmelSchritt(dt, G.phase === 'sieg' ? 0.14 : 1.1);
           if (G.phase === 'sieg' && G.ende > 3.4 && !G.abgerechnet) ergebnisZeigen(abrechnen());
@@ -2013,11 +2162,12 @@ function start(container, opts) {
         lauf: lauf, ergebnis: function (sieg) { if (!G) return; G.phase = sieg ? 'sieg' : 'aus'; G.ende = 9; },
         bossJetzt: function () { if (G && G.modus === 'level') { G.gegner.length = 0; G.tore.length = 0; G.dinge.length = 0; while (G.pi < G.plan.length && G.plan[G.pi].art !== 'boss') G.pi++; if (G.pi < G.plan.length) G.dist = G.plan[G.pi].at - 47; } },
         bot: function (art) { if (G && G.phase === 'lauf') bot(G, art || 'klug', Math.random); },
+        waffe: function (n) { if (G) { G.ws = n; G.wsMax = Math.max(G.wsMax, n); G.waffeFx = 1.2; } },
         knall: function (art, x, z, k) { boom(x || 0, z == null ? 8 : z, 0.3, '#ffd23f', 40, k || 2.5, art); }
       };
     }
   };
 }
 
-window.BoellerBrigade = { start: start, _kern: { BAL: BAL, sim: sim, simWeg: simWeg, levelPlan: levelPlan, levelInfo: levelInfo, werte: werte, noetig: noetig, WELTEN: WELTEN }, _bilder: { gegner: gegnerBild, schuetze: schuetzeBild, boss: bossBild, fass: fassBild, kiste: kisteBild, deko: dekoBild, boden: bodenBild, feuer: feuerballBild, rauch: rauchBild, krone: kronenBild } };
+window.BoellerBrigade = { start: start, _kern: { BAL: BAL, sim: sim, simWeg: simWeg, levelPlan: levelPlan, levelInfo: levelInfo, werte: werte, noetig: noetig, WELTEN: WELTEN, WAFFEN: WAFFEN, waffenMax: waffenMax }, _bilder: { gegner: gegnerBild, schuetze: schuetzeBild, boss: bossBild, fass: fassBild, kiste: kisteBild, deko: dekoBild, boden: bodenBild, feuer: feuerballBild, rauch: rauchBild, krone: kronenBild } };
 })();
