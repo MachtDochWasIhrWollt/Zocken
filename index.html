@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=13">
+<link rel="stylesheet" href="schale.css?v=14">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -279,12 +279,34 @@
       </span>
       <span class="se-text"><b>Rätselrad</b><span>Dreh am Rad, rate Buchstaben und löse Sprichwörter – mit den Talern baust du dir einen Rummelplatz.</span><i>▶ Spielen</i><small class="se-stand" data-stand="raetsel"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="flipper.html" aria-label="Flipper-Halle spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <linearGradient id="flpH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1450"/><stop offset=".6" stop-color="#1d1a3c"/><stop offset="1" stop-color="#12261c"/></linearGradient>
+            <radialGradient id="flpK" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#b3bac6"/><stop offset="1" stop-color="#3a3f48"/></radialGradient>
+          </defs>
+          <rect width="100" height="100" fill="#0c0712"/>
+          <path d="M24 92 L30 22 Q50 2 70 22 L76 92 Z" fill="url(#flpH)" stroke="#5c3d75" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="40" cy="24" r="6" fill="#fff3c4"/>
+          <path d="M36 70 Q34 40 44 32 Q52 30 52 40" fill="none" stroke="#57e389" stroke-width="4.5" stroke-linecap="round" opacity=".75"/>
+          <circle cx="58" cy="34" r="7" fill="#ff7b1c"/><path d="M55 33l1.5-2.5 1.5 2.5zM59 33l1.5-2.5 1.5 2.5zM55 36.5h6l-1 1.6h-4z" fill="#3a1500"/>
+          <circle cx="63" cy="46" r="5.5" fill="#ff7b1c"/>
+          <path d="M45 58l5 -6 5 6" fill="#ffd23a" opacity=".9"/>
+          <circle cx="53" cy="66" r="4.2" fill="url(#flpK)"/>
+          <path d="M35 80 L47 85" stroke="#efe9dc" stroke-width="5" stroke-linecap="round"/><path d="M65 80 L53 85" stroke="#efe9dc" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="35" cy="80" r="2" fill="#7a2bd6"/><circle cx="65" cy="80" r="2" fill="#7a2bd6"/>
+        </svg>
+      </span>
+      <span class="se-text"><b>Flipper-Halle</b><span>Echter Flipper zum Antippen: 10 Tische von der Spukvilla bis zur Tiefsee – mit Rampen, Multiball und Aufzug aufs Oberdeck.</span><i>▶ Spielen</i><small class="se-stand" data-stand="flipper"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=13"></script>
+<script src="schale.js?v=14"></script>
 <script>
 (function () {
   'use strict';
@@ -326,6 +348,14 @@
     if (art === 'raetsel') {   // Rätselrad: laufendes Spiel oder wie weit der Rummelplatz ist
       d = lies('spiele-ecke-raetsel');
       if (d && d.kurz && (d.lauf || (d.zahlen && d.zahlen.spiele > 0))) st[i].textContent = d.kurz;
+      continue;
+    }
+    if (art === 'flipper') {   // Flipper-Halle: bester Rekord über alle Tische und wie viele Spiele
+      d = lies('spiele-ecke-flipper'); var best = 0, nsp = 0, tk;
+      if (d && d.hs) for (tk in d.hs) { var hl = d.hs[tk]; if (hl && hl[0] && hl[0].p > best) best = hl[0].p; }
+      if (d && d.st) for (tk in d.st) nsp += (d.st[tk] && d.st[tk].spiele) || 0;
+      if (best > 0) st[i].textContent = 'Dein Rekord: ' + Math.round(best).toLocaleString('de-DE') + ' Punkte';
+      else if (nsp) st[i].textContent = nsp + (nsp === 1 ? ' Spiel' : ' Spiele') + ' gespielt';
       continue;
     }
     if (art === 'imbiss') {   // Imbiss-Meile: welche Bude, wie viel in der Kasse

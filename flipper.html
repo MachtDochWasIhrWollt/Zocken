@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#060409">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Flipper-Halle – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="schale.css?v=14">
+<style>
+  /* Der Flipper ist dunkel und nutzt die ganze Fläche; „🏠 Alle Spiele“ steckt im Menü des Spiels */
+  body.se-spielseite { background: #060409; }
+  .se-spiel .se-laden { color: #f4efe8; }
+</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">🎰 Flipper-Halle</div>
+  </div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🎰</b>Die Flipper werden aufgebaut …</div></div>
+</div>
+<script src="schale.js?v=14"></script>
+<script src="flipper-spiel.js?v=14"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  function fehler() { laden.innerHTML = '<b>😕</b>Das Spiel konnte nicht starten.<br>Bitte die Seite neu öffnen.'; }
+  try {
+    if (!window.FlipperHalle || !window.FlipperHalle.start) return fehler();
+    laden.parentNode.removeChild(laden);
+    spiel = window.FlipperHalle.start(platz, {
+      heim: function () { location.href = './'; },
+      /* nach einem Spiel kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+    });
+  } catch (e) { return fehler(); }
+  /* Erscheint oben eine Leiste (z. B. „Neue Version da“), wird die Spielfläche kleiner – dann den Tisch neu einpassen */
+  try {
+    if (window.ResizeObserver) {
+      var zuletzt = '';
+      new ResizeObserver(function () {
+        var g = platz.clientWidth + 'x' + platz.clientHeight;
+        if (g !== zuletzt) { zuletzt = g; window.dispatchEvent(new Event('resize')); }
+      }).observe(platz);
+    }
+  } catch (e) {}
+  /* Zurück-Taste am Handy: erst ein offenes Fenster schließen bzw. pausieren – erst danach die Seite verlassen */
+  try {
+    history.pushState({ flipper: 1 }, '');
+    window.addEventListener('popstate', function () {
+      var genommen = false;
+      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+      if (genommen) history.pushState({ flipper: 1 }, ''); else history.back();
+    });
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
