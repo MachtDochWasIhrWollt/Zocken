@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f3a2c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Stapel-Fieber – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="schale.css?v=24">
+<style>body.se-spielseite { background: #0f3a2c; }</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Stapel-Fieber nutzt die ganze Fläche (am PC und Handy quer: Gegner links, Tisch rechts) und hat eigene Knöpfe für „Alle Spiele“ -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">🃏 Stapel-Fieber</div>
+  </div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🃏</b>Die Karten werden gemischt …</div></div>
+</div>
+<script src="schale.js?v=24"></script>
+<script src="stapel-spiel.js?v=24"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  function fehler() { laden.innerHTML = '<b>😕</b>Das Spiel konnte nicht starten.<br>Bitte die Seite neu öffnen.'; }
+  try {
+    if (!window.StapelSpiel) return fehler();
+    laden.parentNode.removeChild(laden);
+    spiel = window.StapelSpiel.start(platz, {
+      heim: function () { location.href = './'; },
+      /* nach jedem Spiel kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+    });
+  } catch (e) { return fehler(); }
+  /* Zurück-Taste am Handy: erst ein offenes Fenster bzw. das Spiel schließen – erst danach die Seite verlassen */
+  try {
+    history.pushState({ stapel: 1 }, '');
+    window.addEventListener('popstate', function () {
+      var genommen = false;
+      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+      if (genommen) history.pushState({ stapel: 1 }, ''); else history.back();
+    });
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

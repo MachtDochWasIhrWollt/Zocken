@@ -1,9 +1,9 @@
 /* Spiele-Ecke – Service Worker: legt alle Dateien auf dem Gerät ab, damit die Spiele auch ohne Internet gehen.
    Eine neue Fassung wartet, bis auf der Seite der Knopf „🔄 Neue Version da – jetzt aktualisieren“ gedrückt wird
-   (Nachricht 'jetzt') – sie wird nie von selbst eingespielt. Fassung: 23 */
+   (Nachricht 'jetzt') – sie wird nie von selbst eingespielt. Fassung: 24 */
 'use strict';
-var CACHE = 'spiele-ecke-23';
-var DATEIEN = ["./", "ameisen-spiel.js", "ameisen.html", "apple-touch-icon.png", "boeller-spiel.js", "boeller.html", "fenster-spiel.js", "fenster.html", "flipper-spiel.js", "flipper.html", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "imbiss-spiel.js", "imbiss.html", "index.html", "malen-spiel.js", "malen.html", "manifest.webmanifest", "muenzen-spiel.js", "muenzen.html", "pixel-gemaelde.js", "pixel-spiel.js", "pixel.html", "raetsel-spiel.js", "raetsel.html", "schale.css", "schale.js", "sterne-spiel.js", "sterne.html", "sudoku-spiel.js", "sudoku.html"];
+var CACHE = 'spiele-ecke-24';
+var DATEIEN = ["./", "ameisen-spiel.js", "ameisen.html", "apple-touch-icon.png", "boeller-spiel.js", "boeller.html", "fenster-spiel.js", "fenster.html", "flipper-spiel.js", "flipper.html", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "imbiss-spiel.js", "imbiss.html", "index.html", "malen-spiel.js", "malen.html", "manifest.webmanifest", "muenzen-spiel.js", "muenzen.html", "pixel-gemaelde.js", "pixel-spiel.js", "pixel.html", "raetsel-spiel.js", "raetsel.html", "schale.css", "schale.js", "stapel-spiel.js", "stapel.html", "sterne-spiel.js", "sterne.html", "sudoku-spiel.js", "sudoku.html"];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

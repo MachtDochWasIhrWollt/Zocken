@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=23">
+<link rel="stylesheet" href="schale.css?v=24">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -359,12 +359,35 @@
       </span>
       <span class="se-text"><b>Sudoku</b><span>Klassisch 9×9 oder riesig bis 25×25 – jeden Tag ein neues Sudoku, Tipps mit Erklärung und schöne Farben, auch mit eigenem Foto.</span><i>▶ Spielen</i><small class="se-stand" data-stand="sudoku"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="stapel.html" data-seit="2026-12-10" data-sorten="knobeln gemuetlich" aria-label="Stapel-Fieber spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <radialGradient id="stfH" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#2f8a63"/><stop offset="1" stop-color="#0c3326"/></radialGradient>
+            <linearGradient id="stfS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f7a"/><stop offset="1" stop-color="#151848"/></linearGradient>
+          </defs>
+          <rect width="100" height="100" fill="url(#stfH)"/>
+          <g font-family="system-ui,sans-serif" font-weight="900" text-anchor="middle">
+            <g transform="rotate(-34 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"/><text x="43" y="43" font-size="11" fill="#7c4ddf">3</text></g>
+            <g transform="rotate(-17 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"/><text x="43" y="43" font-size="11" fill="#13968a">6</text></g>
+            <g transform="rotate(34 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"/><text x="56" y="43" font-size="11" fill="#df3f66">12</text></g>
+            <g transform="rotate(17 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"/><text x="57" y="43" font-size="11" fill="#d9861c">9</text></g>
+            <rect x="36" y="28" width="28" height="40" rx="4" fill="url(#stfS)" stroke="#f5c542" stroke-width="1.6"/>
+            <path d="M50 37l3.2 6.6 7.2 1-5.2 5 1.3 7.2-6.5-3.4-6.5 3.4 1.3-7.2-5.2-5 7.2-1z" fill="#ffd34d"/>
+          </g>
+          <path d="M14 14l1.6 3.8 3.8 1.6-3.8 1.6-1.6 3.8-1.6-3.8-3.8-1.6 3.8-1.6z" fill="#ffd34d"/>
+          <path d="M84 10l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#ff8fb1"/>
+        </svg>
+      </span>
+      <span class="se-text"><b>Stapel-Fieber</b><span>Kartenspiel gegen Oma Hilde, Fuchs Fiete &amp; Co.: Türme von 1 bis 12 bauen, wer zuerst seinen Stapel los ist, gewinnt. Mit endloser Arcade-Reise und Bossen.</span><i>▶ Spielen</i><small class="se-stand" data-stand="stapel"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=23"></script>
+<script src="schale.js?v=24"></script>
 <script>
 (function () {
   'use strict';
@@ -421,6 +444,11 @@
     }
     if (art === 'sudoku') {   // Sudoku: angefangenes Rätsel oder wie viele gelöst (+ ob das Tages-Sudoku geschafft ist)
       d = lies('spiele-ecke-sudoku');
+      if (d && d.kurz) st[i].textContent = d.kurz;
+      continue;
+    }
+    if (art === 'stapel') {   // Stapel-Fieber: angefangenes Spiel oder wie weit die Arcade-Reise ist
+      d = lies('spiele-ecke-stapel');
       if (d && d.kurz) st[i].textContent = d.kurz;
       continue;
     }

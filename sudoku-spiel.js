@@ -1225,7 +1225,7 @@ T.Spiel = function (S) {
   function tick() {
     var jetzt = performance.now(), d = jetzt - G.tLetzt;
     G.tLetzt = jetzt;
-    if (G.fertig || !G.lauf || S.ort !== 'spiel' || document.hidden) return;
+    if (G.fertig || !G.lauf || S.ort !== 'spiel' || document.hidden || !S.wurzel.isConnected) return;
     G.lauf.zeit = (G.lauf.zeit || 0) + Math.min(d, 2000);
     zeigeUhr();
   }
