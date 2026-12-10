@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=19">
+<link rel="stylesheet" href="schale.css?v=0">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -34,8 +34,11 @@
     </div>
   </section>
 
+  <!-- Jede Kachel: data-ziel = Spiel-Seite, data-seit = Tag, an dem das Spiel auf die Seite kam (JJJJ-MM-TT; 14 Tage lang
+       „✨ Neu für dich“, bis man es einmal geöffnet hat), data-sorten = Sorten mit Leerzeichen getrennt
+       (knobeln, basteln, aufbauen, action, gemuetlich, karten, quiz – siehe SORTEN im Skript unten). -->
   <div class="se-kacheln">
-    <button type="button" class="se-kachel" data-ziel="muenzen.html" aria-label="Münz-Türmchen spielen">
+    <button type="button" class="se-kachel" data-ziel="muenzen.html" data-seit="2026-12-09" data-sorten="knobeln gemuetlich" aria-label="Münz-Türmchen spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -57,7 +60,7 @@
       <span class="se-text"><b>Münz-Türmchen</b><span>Münzen sortieren – 10 gleiche werden zu einer größeren.</span><i>▶ Spielen</i><small class="se-stand" data-stand="muenzen"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="ameisen.html" aria-label="Ameisen-Puzzle spielen">
+    <button type="button" class="se-kachel" data-ziel="ameisen.html" data-seit="2026-12-09" data-sorten="knobeln gemuetlich" aria-label="Ameisen-Puzzle spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -84,7 +87,7 @@
       <span class="se-text"><b>Ameisen-Puzzle</b><span>Ameisen futtern ein buntes Pixelbild auf – Farbe für Farbe.</span><i>▶ Spielen</i><small class="se-stand" data-stand="ameisen"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="pixel.html" aria-label="Pixel-Kleben spielen">
+    <button type="button" class="se-kachel" data-ziel="pixel.html" data-seit="2026-12-09" data-sorten="basteln gemuetlich" aria-label="Pixel-Kleben spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -123,7 +126,7 @@
       <span class="se-text"><b>Pixel-Kleben</b><span>Bunte Steinchen nach Nummern kleben – auch aus deinen eigenen Fotos.</span><i>▶ Spielen</i><small class="se-stand" data-stand="pixel"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="malen.html" aria-label="Malen nach Zahlen spielen">
+    <button type="button" class="se-kachel" data-ziel="malen.html" data-seit="2026-12-09" data-sorten="basteln gemuetlich" aria-label="Malen nach Zahlen spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -157,7 +160,7 @@
       <span class="se-text"><b>Malen nach Zahlen</b><span>Große Bilder Feld für Feld ausmalen – auch aus deinen eigenen Fotos.</span><i>▶ Spielen</i><small class="se-stand" data-stand="malen"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="sterne.html" aria-label="Sternenwache spielen">
+    <button type="button" class="se-kachel" data-ziel="sterne.html" data-seit="2026-12-09" data-sorten="action aufbauen" aria-label="Sternenwache spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -183,7 +186,7 @@
       <span class="se-text"><b>Sternenwache</b><span>Deine Raumstation wehrt Angreifer ab – du rüstest sie klug auf und wirst immer stärker.</span><i>▶ Spielen</i><small class="se-stand" data-stand="sterne"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="imbiss.html" aria-label="Imbiss-Meile spielen">
+    <button type="button" class="se-kachel" data-ziel="imbiss.html" data-seit="2026-12-09" data-sorten="aufbauen gemuetlich" aria-label="Imbiss-Meile spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -212,7 +215,7 @@
       <span class="se-text"><b>Imbiss-Meile</b><span>Deine eigene Imbissbude: Gäste kommen von selbst, du baust aus – Bude für Bude.</span><i>▶ Spielen</i><small class="se-stand" data-stand="imbiss"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="fenster.html" aria-label="Fensterbank spielen">
+    <button type="button" class="se-kachel" data-ziel="fenster.html" data-seit="2026-12-09" data-sorten="aufbauen gemuetlich" aria-label="Fensterbank spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -245,7 +248,7 @@
       <span class="se-text"><b>Fensterbank</b><span>Zieh zwei gleiche Pflanzen zusammen – was wohl daraus wächst? Über 100 Pflanzen zum Entdecken.</span><i>▶ Spielen</i><small class="se-stand" data-stand="fenster"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="raetsel.html" aria-label="Rätselrad spielen">
+    <button type="button" class="se-kachel" data-ziel="raetsel.html" data-seit="2026-12-09" data-sorten="knobeln" aria-label="Rätselrad spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -280,7 +283,7 @@
       <span class="se-text"><b>Rätselrad</b><span>Dreh am Rad, rate Buchstaben und löse Sprichwörter – mit den Talern baust du dir einen Rummelplatz.</span><i>▶ Spielen</i><small class="se-stand" data-stand="raetsel"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="flipper.html" aria-label="Flipper-Halle spielen">
+    <button type="button" class="se-kachel" data-ziel="flipper.html" data-seit="2026-12-10" data-sorten="action" aria-label="Flipper-Halle spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -302,7 +305,7 @@
       <span class="se-text"><b>Flipper-Halle</b><span>Echter Flipper zum Antippen: 10 Tische von der Spukvilla bis zur Tiefsee – mit Rampen, Multiball und Aufzug aufs Oberdeck.</span><i>▶ Spielen</i><small class="se-stand" data-stand="flipper"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="boeller.html" aria-label="Böller-Brigade spielen">
+    <button type="button" class="se-kachel" data-ziel="boeller.html" data-seit="2026-12-10" data-sorten="action" aria-label="Böller-Brigade spielen">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100">
           <defs>
@@ -335,13 +338,11 @@
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=19"></script>
+<script src="schale.js?v=0"></script>
 <script>
 (function () {
   'use strict';
-  /* Kacheln: ein Tipp öffnet das Spiel */
-  var k = document.querySelectorAll('.se-kachel');
-  for (var i = 0; i < k.length; i++) k[i].addEventListener('click', function () { location.href = this.getAttribute('data-ziel'); });
+  var i;   /* Kacheln öffnen: siehe „Meine Seite einrichten“ im nächsten Skript */
 
   /* Wo war ich stehen geblieben? (aus dem Speicher der Spiele, nur lesen) */
   function lies(schluessel) { try { return JSON.parse(localStorage.getItem(schluessel) || 'null'); } catch (e) { return null; } }
@@ -425,6 +426,372 @@
   });
   document.getElementById('se-inst-nein').addEventListener('click', function () { box.hidden = true; try { localStorage.setItem('spiele-ecke-installhinweis', 'spaeter'); } catch (e) {} });
   window.addEventListener('appinstalled', function () { box.hidden = true; });
+})();
+</script>
+<script>
+/* ---------- „Meine Seite einrichten“: Weiterspielen, Lieblinge, Sorten, Sortieren, Neu, Ausblenden ----------
+   Wunsch 10.12.2026: „wie so ne professionelle Spiele-App, aber für lau“ – jeder richtet sich die Seite auf seinem Gerät ein.
+   Alles bleibt auf diesem Gerät (Speicher „spiele-ecke-start“). Ausblenden löscht nie etwas: Spielstände bleiben, eine Blase
+   zeigt immer, wie viele Spiele ausgeblendet sind, ein Tipp holt sie zurück. Rückgängig statt Nachfragen.
+   Klappt hier irgendwas nicht, öffnen die Kacheln ihr Spiel trotzdem (einfach()). */
+(function () {
+  'use strict';
+  var kacheln = [].slice.call(document.querySelectorAll('.se-kacheln > .se-kachel'));
+  function einfach() { kacheln.forEach(function (k) { k.onclick = function () { location.href = k.getAttribute('data-ziel'); }; }); }
+  try { regal(); } catch (e) { einfach(); }
+
+  function regal() {
+    var KEY = 'spiele-ecke-start', NEU_TAGE = 14;
+    var SORTEN = [['knobeln', '🧩', 'Knobeln'], ['basteln', '🎨', 'Malen'], ['aufbauen', '🏗️', 'Aufbauen'],
+      ['action', '💥', 'Action'], ['gemuetlich', '☕', 'Gemütlich'], ['karten', '🃏', 'Karten & Würfel'], ['quiz', '❓', 'Raten & Quiz']];
+    var ORDNUNGEN = [
+      ['empfohlen', '⭐ Empfohlen', 'So, wie wir die Spiele vorschlagen', 'Empfohlen'],
+      ['eigen', '✋ Meine Reihenfolge', 'So, wie du sie unter „⚙ Einrichten“ gelegt hast', 'Meine Reihenfolge'],
+      ['zuletzt', '🕑 Zuletzt gespielt', 'Was du zuletzt gespielt hast, steht oben', 'Zuletzt gespielt'],
+      ['oft', '🔥 Am meisten gespielt', 'Deine meistgespielten Spiele stehen oben', 'Am meisten gespielt'],
+      ['az', '🔤 A bis Z', 'Nach dem Alphabet', 'A bis Z'],
+      ['neu', '🆕 Neueste zuerst', 'Die neuesten Spiele stehen oben', 'Neueste zuerst']];
+    var SORTE = {}, ORD = {};
+    SORTEN.forEach(function (s) { SORTE[s[0]] = s; });
+    ORDNUNGEN.forEach(function (o) { ORD[o[0]] = o; });
+    var alteListe = document.querySelector('.se-kacheln');
+    if (!kacheln.length || !alteListe) { einfach(); return; }
+
+    function el(tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; }
+    function knopf(klasse, text, fn) { var b = el('button', klasse, text); b.type = 'button'; if (fn) b.addEventListener('click', fn); return b; }
+    function feld(a) { return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : []; }
+    function hatStand(id) { try { return localStorage.getItem('spiele-ecke-' + id) !== null; } catch (e) { return false; } }
+    function ordnet() { return document.body.classList.contains('se-ordnen'); }
+
+    /* Jede Kachel kommt in eine Karte mit einer Knopfleiste darunter (♡ Liebling, ⋯ Mehr – beim Einrichten ⬆ ⬇ 🙈) */
+    var SP = {}, IDS = [];
+    kacheln.forEach(function (k, i) {
+      var id = (k.getAttribute('data-ziel') || ('spiel' + i)).replace(/\.html.*$/, '');
+      if (SP[id]) return;
+      var nameEl = k.querySelector('.se-text b'), karte = el('div', 'se-karte');
+      var sp = { id: id, i: i, name: nameEl ? nameEl.textContent : id, kachel: k, karte: karte,
+        stand: k.querySelector('.se-stand') || el('small', 'se-stand'),
+        seit: k.getAttribute('data-seit') || '', sorten: (k.getAttribute('data-sorten') || '').split(/\s+/).filter(Boolean) };
+      karte.setAttribute('data-id', id);
+      var leiste = el('div', 'se-leiste se-leiste-normal'), kn = el('span', 'se-leiste-knoepfe');
+      sp.herz = knopf('se-mini se-herz', '♡ Liebling', function () { herz(id); });
+      sp.mehr = knopf('se-mini se-mehr', '⋯ Mehr', function () { mehrBlatt(id); });
+      sp.mehr.setAttribute('aria-label', 'Mehr zu ' + sp.name);
+      kn.appendChild(sp.herz); kn.appendChild(sp.mehr);
+      leiste.appendChild(sp.stand); leiste.appendChild(kn);
+      var ord = el('div', 'se-leiste se-leiste-ordnen');
+      sp.hoch = knopf('se-mini', '⬆ Hoch', function () { verschiebe(id, -1); });
+      sp.runter = knopf('se-mini', '⬇ Runter', function () { verschiebe(id, 1); });
+      sp.hoch.setAttribute('aria-label', sp.name + ' nach oben schieben');
+      sp.runter.setAttribute('aria-label', sp.name + ' nach unten schieben');
+      var weg = knopf('se-mini', '🙈 Ausblenden', function () { ausblenden(id); });
+      weg.setAttribute('aria-label', sp.name + ' ausblenden');
+      ord.appendChild(sp.hoch); ord.appendChild(sp.runter); ord.appendChild(weg);
+      k.parentNode.insertBefore(karte, k);
+      karte.appendChild(el('span', 'se-neu-band', '✨ NEU'));
+      karte.appendChild(k); karte.appendChild(leiste); karte.appendChild(ord);
+      k.addEventListener('click', function () {
+        if (ordnet()) toast('Zum Spielen erst unten auf „✔ Fertig“ tippen.');
+        else starte(id);
+      });
+      SP[id] = sp; IDS.push(id);
+    });
+
+    /* Gespeicherte Einrichtung (nur Spiel-Kennungen – neue Spiele finden so immer ihren Platz, alte stören nicht) */
+    var S = null;
+    try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { S = null; }
+    var erstesMal = !S || typeof S !== 'object';
+    if (erstesMal) S = {};
+    S.lieb = feld(S.lieb); S.weg = feld(S.weg); S.reihe = feld(S.reihe); S.kennt = feld(S.kennt);
+    if (!S.z || typeof S.z !== 'object') S.z = {};
+    if (!ORD[S.sort]) S.sort = 'empfohlen';
+    if (erstesMal) {
+      /* Ganz neu hier: alles ist neu, also nichts besonders markieren. Wer schon gespielt hat, sieht die jüngsten Spiele,
+         die er noch nie geöffnet hat, unter „✨ Neu für dich“. */
+      var dabei = IDS.some(hatStand), juengste = IDS.reduce(function (m, id) { return SP[id].seit > m ? SP[id].seit : m; }, '');
+      S.kennt = IDS.filter(function (id) { return !dabei || hatStand(id) || SP[id].seit !== juengste; });
+    }
+    IDS.forEach(function (id) { if (S.kennt.indexOf(id) < 0 && hatStand(id)) S.kennt.push(id); });
+    function speichere() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+    function schnapp() { return JSON.stringify(S); }
+    function zurueck(s) { try { S = JSON.parse(s); } catch (e) { return; } speichere(); render(); }
+    speichere();
+
+    function istLieb(id) { return S.lieb.indexOf(id) >= 0; }
+    function istWeg(id) { return S.weg.indexOf(id) >= 0; }
+    function tageSeit(d) {
+      var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || '');
+      return m ? (Date.now() - new Date(+m[1], m[2] - 1, +m[3]).getTime()) / 864e5 : 1e9;
+    }
+    function istNeu(id) { return S.kennt.indexOf(id) < 0 && tageSeit(SP[id].seit) <= NEU_TAGE; }
+    function zt(id) { return (S.z[id] && S.z[id].t) || 0; }
+    function zn(id) { return (S.z[id] && S.z[id].n) || 0; }
+    function reihenfolge(ids) {
+      var a = ids.slice(), s = S.sort;
+      function ix(id) { return SP[id].i; }
+      if (s === 'eigen') {
+        var pos = {};
+        S.reihe.forEach(function (id, n) { if (!(id in pos)) pos[id] = n; });
+        a.sort(function (x, y) { return ((x in pos) ? pos[x] : 1e6 + ix(x)) - ((y in pos) ? pos[y] : 1e6 + ix(y)); });
+      } else if (s === 'zuletzt') a.sort(function (x, y) { return (zt(y) - zt(x)) || (ix(x) - ix(y)); });
+      else if (s === 'oft') a.sort(function (x, y) { return (zn(y) - zn(x)) || (zt(y) - zt(x)) || (ix(x) - ix(y)); });
+      else if (s === 'az') a.sort(function (x, y) { return SP[x].name.localeCompare(SP[y].name, 'de'); });
+      else if (s === 'neu') a.sort(function (x, y) { return SP[x].seit > SP[y].seit ? -1 : SP[x].seit < SP[y].seit ? 1 : ix(y) - ix(x); });
+      else a.sort(function (x, y) { return ix(x) - ix(y); });
+      return a;
+    }
+
+    /* ---------- Aufbau der Seite ---------- */
+    var inhalt = alteListe.parentNode, sorte = 'alle', weiterId = null, zaehl = 0;
+    function bildKopie(id) {   /* Bild einer Kachel als Kopie (mit eigenen Kennungen, damit die Farbverläufe stimmen) */
+      var svg = SP[id].kachel.querySelector('.se-bild svg'), n = '-k' + (++zaehl);
+      return svg ? svg.outerHTML.replace(/id="([^"]+)"/g, 'id="$1' + n + '"').replace(/url\(#([^)]+)\)/g, 'url(#$1' + n + ')') : '';
+    }
+    var weiter = knopf('se-weiter', '', function () { if (weiterId) starte(weiterId); });
+    var regalEl = el('section', 'se-regal'); regalEl.setAttribute('aria-label', 'Spiele auswählen und ordnen');
+    var chips = el('div', 'se-sorten'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Nach Sorte zeigen');
+    var rk = el('div', 'se-regal-knoepfe');
+    var sortKnopf = knopf('se-knopf se-sortknopf', '', sortBlatt);
+    var einKnopf = knopf('se-knopf', '⚙ Einrichten', ordnenAn);
+    einKnopf.title = 'Spiele verschieben, ausblenden und zurückholen';
+    rk.appendChild(sortKnopf); rk.appendChild(einKnopf);
+    regalEl.appendChild(chips); regalEl.appendChild(rk);
+    var info = el('div', 'se-ordnen-info');
+    info.appendChild(el('b', '', '⚙ Deine Seite einrichten'));
+    info.appendChild(document.createTextNode('Mit ⬆ und ⬇ verschiebst du ein Spiel, mit 🙈 blendest du es aus – zurück holst du es über die Blase. Das alles gilt nur auf diesem Gerät.'));
+    var blase = knopf('se-blase', '', wegBlatt), blase2 = knopf('se-blase', '', wegBlatt);
+    function abschnitt() { var b = { el: el('section', 'se-abschnitt'), h: el('h2'), p: el('p', 'se-hinweis'), liste: el('div', 'se-kacheln') }; b.el.appendChild(b.h); b.el.appendChild(b.p); b.el.appendChild(b.liste); return b; }
+    var B = { neu: abschnitt(), lieb: abschnitt(), alle: abschnitt() };
+    var anfang = knopf('se-knopf se-anfang', '↺ Alles auf Anfang …', anfangBlatt);
+    var ablage = el('div'); ablage.hidden = true;
+    var fertig = el('div', 'se-fertigbar');
+    fertig.appendChild(knopf('se-knopf se-gruen', '✔ Fertig', function () { zu(); }));
+    [weiter, regalEl, info, blase, B.neu.el, B.lieb.el, B.alle.el, blase2, anfang, ablage].forEach(function (e) { inhalt.insertBefore(e, alteListe); });
+    document.body.appendChild(fertig);
+
+    function fuelle(b, ids) { ids.forEach(function (id) { b.liste.appendChild(SP[id].karte); }); b.el.hidden = !ids.length; }
+    function chip(key, text, n) {   /* ohne Zahl, damit die Knöpfe am Handy in zwei Reihen passen – die Zahl steht in der Überschrift */
+      var c = knopf('se-chip', text, function () { sorte = key; render(); });
+      c.setAttribute('aria-label', text + ' – ' + n + (n === 1 ? ' Spiel' : ' Spiele'));
+      c.setAttribute('aria-pressed', sorte === key ? 'true' : 'false');
+      chips.appendChild(c);
+    }
+    function render() {
+      var ord = ordnet(), sichtbar = IDS.filter(function (id) { return !istWeg(id); }), weg = IDS.filter(istWeg);
+      function inSorte(id) { return SP[id].sorten.indexOf(sorte) >= 0; }
+      if (sorte !== 'alle' && !sichtbar.some(inSorte)) sorte = 'alle';
+      var neu = [], lieb = [], rest = [], gefiltert = sorte !== 'alle' && !ord;
+      if (gefiltert) {
+        var r = reihenfolge(sichtbar.filter(inSorte));
+        rest = r.filter(istLieb).concat(r.filter(function (id) { return !istLieb(id); }));
+      } else {
+        sichtbar.forEach(function (id) { (istLieb(id) ? lieb : (!ord && istNeu(id)) ? neu : rest).push(id); });
+        neu.sort(function (x, y) { return SP[x].seit > SP[y].seit ? -1 : SP[x].seit < SP[y].seit ? 1 : SP[y].i - SP[x].i; });
+        lieb = reihenfolge(lieb); rest = reihenfolge(rest);
+      }
+      fuelle(B.neu, neu); fuelle(B.lieb, lieb); fuelle(B.alle, rest);
+      weg.forEach(function (id) { ablage.appendChild(SP[id].karte); });
+      B.neu.h.textContent = '✨ Neu für dich';
+      B.neu.p.textContent = neu.length === 1 ? 'Noch nie gespielt – probier es mal aus!' : 'Noch nie gespielt – probier sie mal aus!';
+      B.lieb.h.textContent = '❤️ Meine Lieblinge';
+      B.lieb.p.textContent = ord ? 'Lieblinge stehen immer ganz oben.' : '';
+      if (gefiltert) {
+        B.alle.h.textContent = SORTE[sorte][1] + ' ' + SORTE[sorte][2];
+        B.alle.p.textContent = rest.length + (rest.length === 1 ? ' Spiel' : ' Spiele') + ' – oben auf „Alle“ tippen, dann siehst du wieder alle.';
+      } else if (!sichtbar.length) {
+        B.alle.h.textContent = '🙈 Alle Spiele sind ausgeblendet';
+        B.alle.p.textContent = 'Tipp auf die Blase, dann holst du sie zurück.';
+        B.alle.el.hidden = false;
+      } else {
+        B.alle.h.textContent = (lieb.length || neu.length) ? '🎮 Weitere Spiele' : '🎮 Alle Spiele';
+        B.alle.p.textContent = (!ord && !S.lieb.length) ? 'Tipp: Mit „♡ Liebling“ holst du deine liebsten Spiele ganz nach oben.' : '';
+      }
+      IDS.forEach(function (id) {
+        var sp = SP[id], l = istLieb(id);
+        sp.herz.textContent = l ? '❤️ Liebling' : '♡ Liebling';
+        sp.herz.setAttribute('aria-pressed', l ? 'true' : 'false');
+        sp.herz.setAttribute('aria-label', l ? sp.name + ' ist ein Liebling – antippen zum Herausnehmen' : sp.name + ' zu den Lieblingen');
+        sp.karte.classList.toggle('se-ist-neu', !ord && istNeu(id));
+      });
+      [lieb, rest].forEach(function (l) { l.forEach(function (id, n) { SP[id].hoch.disabled = n === 0; SP[id].runter.disabled = n === l.length - 1; }); });
+      chips.textContent = '';
+      chip('alle', 'Alle', sichtbar.length);
+      SORTEN.forEach(function (s) { var n = sichtbar.filter(function (id) { return SP[id].sorten.indexOf(s[0]) >= 0; }).length; if (n) chip(s[0], s[1] + ' ' + s[2], n); });
+      sortKnopf.textContent = '↕ Sortieren: ' + ORD[S.sort][3];
+      var t = weg.length + (weg.length === 1 ? ' Spiel' : ' Spiele') + ' ausgeblendet – 👁 zeigen';
+      blase.textContent = blase2.textContent = '🙈 ' + t;
+      blase.hidden = blase2.hidden = !weg.length;
+      anfang.hidden = !ord || (S.sort === 'empfohlen' && !S.weg.length);
+      /* ▶ Weiterspielen: das zuletzt geöffnete Spiel */
+      var vorher = weiterId, tmax = 0; weiterId = null;
+      IDS.forEach(function (id) { if (zt(id) > tmax && !istWeg(id)) { tmax = zt(id); weiterId = id; } });
+      weiter.hidden = !weiterId;
+      if (weiterId) {
+        if (weiterId !== vorher) {
+          weiter.innerHTML = '<span class="se-weiter-bild" aria-hidden="true">' + bildKopie(weiterId) + '</span>' +
+            '<span class="se-weiter-text"><small>▶ Weiterspielen</small><b></b><em></em></span><span class="se-weiter-los" aria-hidden="true">▶ Los</span>';
+          weiter.querySelector('b').textContent = SP[weiterId].name;
+          weiter.setAttribute('aria-label', SP[weiterId].name + ' weiterspielen');
+        }
+        var em = weiter.querySelector('em'); em.textContent = SP[weiterId].stand.textContent; em.hidden = !em.textContent;
+      }
+    }
+
+    /* ---------- Was man tun kann ---------- */
+    function starte(id) {
+      var z = S.z[id] || { n: 0, t: 0 };
+      z.n = (z.n || 0) + 1; z.t = Date.now(); S.z[id] = z;
+      if (S.kennt.indexOf(id) < 0) S.kennt.push(id);
+      speichere();
+      location.href = SP[id].kachel.getAttribute('data-ziel');
+    }
+    function herz(id) {
+      var v = schnapp(), i = S.lieb.indexOf(id), n = SP[id].name;
+      if (i >= 0) S.lieb.splice(i, 1); else S.lieb.push(id);
+      speichere(); render();
+      toast(i >= 0 ? '„' + n + '“ ist nicht mehr bei deinen Lieblingen.' : '❤️ „' + n + '“ steht jetzt oben bei deinen Lieblingen.', 'Rückgängig', function () { zurueck(v); });
+    }
+    function ausblenden(id) {
+      var v = schnapp();
+      if (!istWeg(id)) S.weg.push(id);
+      speichere(); render();
+      toast('🙈 „' + SP[id].name + '“ ist ausgeblendet.', 'Rückgängig', function () { zurueck(v); });
+    }
+    function eigeneReihe() {   /* ab jetzt „Meine Reihenfolge“ – genau so, wie es gerade dasteht */
+      var war = S.sort; S.reihe = reihenfolge(IDS); S.sort = 'eigen'; return war !== 'eigen';
+    }
+    function verschiebe(id, r) {
+      var liste = [].map.call(SP[id].karte.parentNode.children, function (k) { return k.getAttribute('data-id'); });
+      var n = liste.indexOf(id), m = n + r;
+      if (n < 0 || m < 0 || m >= liste.length) return;
+      var wechsel = eigeneReihe(), a = S.reihe.indexOf(id), b = S.reihe.indexOf(liste[m]);
+      S.reihe[a] = liste[m]; S.reihe[b] = id;
+      var oben = SP[id].karte.getBoundingClientRect().top;
+      speichere(); render();
+      window.scrollBy(0, SP[id].karte.getBoundingClientRect().top - oben);   /* die Karte bleibt unter dem Finger */
+      if (wechsel) toast('Du sortierst jetzt selbst („✋ Meine Reihenfolge“).');
+    }
+    function nachOben(id) {
+      var v = schnapp();
+      eigeneReihe(); S.reihe.splice(S.reihe.indexOf(id), 1); S.reihe.unshift(id);
+      speichere(); render();
+      toast('⬆ „' + SP[id].name + '“ steht jetzt ganz oben.', 'Rückgängig', function () { zurueck(v); });
+    }
+    function ordnenAn() {
+      if (ordnet()) return;
+      document.body.classList.add('se-ordnen'); sorte = 'alle'; render(); schiebe('ordnen');
+      window.scrollTo(0, Math.max(0, info.getBoundingClientRect().top + window.pageYOffset - 12));
+    }
+    function ordnenAus() { document.body.classList.remove('se-ordnen'); render(); }
+
+    /* ---------- Kurze Meldung unten, oft mit „↩ Rückgängig“ ---------- */
+    var toastEl = null, toastUhr = 0;
+    function toastWeg() { clearTimeout(toastUhr); if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl); toastEl = null; }
+    function toast(text, knopfText, fn) {
+      toastWeg();
+      toastEl = el('div', 'se-toast'); toastEl.setAttribute('role', 'status');
+      toastEl.appendChild(el('span', '', text));
+      if (fn) toastEl.appendChild(knopf('', '↩ ' + knopfText, function () { toastWeg(); fn(); }));
+      document.body.appendChild(toastEl);
+      toastUhr = setTimeout(toastWeg, fn ? 7000 : 4000);
+    }
+
+    /* ---------- Blätter (unten aufklappende Auswahl) – die Zurück-Taste schließt sie ---------- */
+    var stapel = [], danach = null, blattEl = null;
+    function schiebe(art) { var h = true; try { history.pushState({ seStart: stapel.length + 1 }, ''); } catch (e) { h = false; } stapel.push({ art: art, hist: h }); }
+    function schliesseOben() {
+      var e = stapel.pop(); if (!e) return;
+      if (e.art === 'blatt') { if (blattEl && blattEl.parentNode) blattEl.parentNode.removeChild(blattEl); blattEl = null; }
+      else ordnenAus();
+    }
+    function zu(dann) {
+      var oben = stapel[stapel.length - 1];
+      if (!oben) { if (dann) dann(); return; }
+      if (oben.hist) { danach = dann || null; history.back(); }
+      else { schliesseOben(); if (dann) dann(); }
+    }
+    window.addEventListener('popstate', function () {
+      if (!stapel.length) return;
+      schliesseOben();
+      var d = danach; danach = null; if (d) d();
+    });
+    function oeffneBlatt(titel, bauen) {
+      var hg = el('div', 'se-blatt-hg'), b = el('div', 'se-blatt');
+      b.setAttribute('role', 'dialog'); b.setAttribute('aria-modal', 'true'); b.setAttribute('aria-label', titel);
+      b.appendChild(el('h3', '', titel));
+      bauen(b);
+      b.appendChild(knopf('se-knopf se-blatt-zu', '✕ Schließen', function () { zu(); }));
+      hg.appendChild(b);
+      hg.addEventListener('click', function (e) { if (e.target === hg) zu(); });
+      document.body.appendChild(hg); blattEl = hg; schiebe('blatt');
+    }
+    function wahl(b, titel, klein, fn, klasse) {
+      var w = knopf('se-wahl' + (klasse ? ' ' + klasse : ''), titel, fn);
+      if (klein) w.appendChild(el('small', '', klein));
+      b.appendChild(w); return w;
+    }
+    function sortBlatt() {
+      oeffneBlatt('↕ Wie sollen die Spiele sortiert sein?', function (b) {
+        ORDNUNGEN.forEach(function (o) {
+          var klein = o[0] === 'eigen' && !S.reihe.length ? 'Noch nicht eingerichtet – unter „⚙ Einrichten“ verschiebst du die Spiele selbst' : o[2];
+          var w = wahl(b, o[1] + (S.sort === o[0] ? '  ✔' : ''), klein, function () { zu(function () { S.sort = o[0]; speichere(); render(); }); });
+          if (S.sort === o[0]) w.classList.add('an');
+        });
+      });
+    }
+    function mehrBlatt(id) {
+      var sp = SP[id], l = istLieb(id);
+      oeffneBlatt(sp.name, function (b) {
+        if (sp.stand.textContent) b.appendChild(el('p', '', sp.stand.textContent));
+        wahl(b, '▶ Spielen', '', function () { starte(id); }, 'gruen');
+        wahl(b, l ? '💔 Aus meinen Lieblingen nehmen' : '❤️ Zu meinen Lieblingen', l ? 'Es kommt wieder zu den anderen Spielen.' : 'Dann steht es ganz oben.', function () { zu(function () { herz(id); }); });
+        wahl(b, '⬆ Ganz nach oben', 'An die erste Stelle', function () { zu(function () { nachOben(id); }); });
+        wahl(b, '↕ Reihenfolge ändern …', 'Alle Spiele mit ⬆ und ⬇ verschieben', function () { zu(ordnenAn); });
+        wahl(b, '🙈 Ausblenden', 'Du kannst es jederzeit zurückholen – der Spielstand bleibt.', function () { zu(function () { ausblenden(id); }); });
+      });
+    }
+    function wegBlatt() {
+      oeffneBlatt('🙈 Ausgeblendete Spiele', function (b) {
+        b.appendChild(el('p', '', 'Die Spielstände sind nicht weg. Ein Tipp holt ein Spiel zurück.'));
+        var zeilen = el('div'); b.appendChild(zeilen);
+        function bau() {
+          zeilen.textContent = '';
+          var weg = IDS.filter(istWeg);
+          weg.forEach(function (id) {
+            var z = el('div', 'se-weg-zeile'), m = el('span', 'se-mbild');
+            m.innerHTML = bildKopie(id); m.setAttribute('aria-hidden', 'true');
+            z.appendChild(m); z.appendChild(el('b', '', SP[id].name));
+            z.appendChild(knopf('se-mini', '👁 Wieder zeigen', function () {
+              S.weg.splice(S.weg.indexOf(id), 1); speichere(); render();
+              toast('👁 „' + SP[id].name + '“ ist wieder da.');
+              if (IDS.some(istWeg)) bau(); else zu();
+            }));
+            zeilen.appendChild(z);
+          });
+          if (weg.length > 1) wahl(zeilen, '👁 Alle wieder zeigen', '', function () {
+            S.weg = []; speichere(); render(); toast('👁 Alle Spiele sind wieder da.'); zu();
+          }, 'gruen');
+        }
+        bau();
+      });
+    }
+    function anfangBlatt() {
+      oeffneBlatt('↺ Alles auf Anfang?', function (b) {
+        if (S.sort !== 'empfohlen') b.appendChild(el('p', '', '• Die Reihenfolge wird wieder „⭐ Empfohlen“.'));
+        if (S.weg.length) b.appendChild(el('p', '', '• ' + S.weg.length + (S.weg.length === 1 ? ' ausgeblendetes Spiel kommt' : ' ausgeblendete Spiele kommen') + ' zurück.'));
+        b.appendChild(el('p', '', 'Deine Lieblinge, Rekorde und Spielstände bleiben.'));
+        wahl(b, '↺ Ja, alles auf Anfang', '', function () {
+          zu(function () {
+            var v = schnapp(); S.sort = 'empfohlen'; S.reihe = []; S.weg = []; speichere(); render();
+            toast('↺ Alles wieder wie am Anfang.', 'Rückgängig', function () { zurueck(v); });
+          });
+        }, 'gruen');
+      });
+    }
+
+    render();
+    if (alteListe.parentNode && !alteListe.children.length) alteListe.parentNode.removeChild(alteListe);
+  }
 })();
 </script>
 </body>
