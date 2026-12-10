@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=14">
+<link rel="stylesheet" href="schale.css?v=15">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -301,12 +301,41 @@
       </span>
       <span class="se-text"><b>Flipper-Halle</b><span>Echter Flipper zum Antippen: 10 Tische von der Spukvilla bis zur Tiefsee – mit Rampen, Multiball und Aufzug aufs Oberdeck.</span><i>▶ Spielen</i><small class="se-stand" data-stand="flipper"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="boeller.html" aria-label="Böller-Brigade spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <defs>
+            <linearGradient id="bbH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120a2a"/><stop offset=".55" stop-color="#3a1f63"/><stop offset="1" stop-color="#a0457e"/></linearGradient>
+          </defs>
+          <rect width="100" height="100" fill="url(#bbH)"/>
+          <g stroke-linecap="round" stroke-width="2.4">
+            <g stroke="#ffd23f"><path d="M30 22v-8M30 30v8M22 26h-8M38 26h8M24 20l-5-5M36 20l5-5M24 32l-5 5M36 32l5 5"/></g>
+            <g stroke="#4dc3ff"><path d="M70 16v-7M70 24v7M63 20h-7M77 20h7M65 15l-4-4M75 15l4-4M65 25l-4 4M75 25l4 4"/></g>
+            <g stroke="#ff5fa2" stroke-width="2"><path d="M54 40v-5M54 46v5M48 43h-5M60 43h5"/></g>
+          </g>
+          <circle cx="30" cy="26" r="3" fill="#fff6c4"/><circle cx="70" cy="20" r="2.6" fill="#e8f7ff"/><circle cx="54" cy="43" r="2" fill="#ffe1ef"/>
+          <path d="M22 100 L42 58 H58 L78 100 Z" fill="#5d4a72"/>
+          <path d="M50 62v6M50 74v7M50 87v9" stroke="#efe3ff" stroke-width="2" stroke-linecap="round"/>
+          <path d="M44 66 L47 52" stroke="#ffd23f" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
+          <path d="M56 68 L54 54" stroke="#4dc3ff" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
+          <circle cx="47" cy="51" r="2" fill="#fff"/><circle cx="54" cy="53" r="2" fill="#fff"/>
+          <g>
+            <circle cx="40" cy="82" r="5" fill="#ffc93c"/><rect x="36" y="85" width="8" height="8" rx="2" fill="#2e6fd6"/>
+            <circle cx="50" cy="80" r="5" fill="#ffc93c"/><rect x="46" y="83" width="8" height="8" rx="2" fill="#2e6fd6"/>
+            <circle cx="60" cy="82" r="5" fill="#ffc93c"/><rect x="56" y="85" width="8" height="8" rx="2" fill="#2e6fd6"/>
+          </g>
+          <g transform="translate(70 58)"><ellipse cx="0" cy="0" rx="6.5" ry="6" fill="#7b5ea8"/><circle cx="-2.4" cy="-1" r="1.8" fill="#fff"/><circle cx="2.4" cy="-1" r="1.8" fill="#fff"/><circle cx="-2.2" cy="-.8" r=".9" fill="#1a0f2a"/><circle cx="2.6" cy="-.8" r=".9" fill="#1a0f2a"/><path d="M-4.5 -3.8l3 1.2M4.5 -3.8l-3 1.2" stroke="#1a0f2a" stroke-width="1" stroke-linecap="round"/></g>
+        </svg>
+      </span>
+      <span class="se-text"><b>Böller-Brigade</b><span>Einfach ballern: Deine Truppe schießt von selbst Feuerwerk auf Grummel-Horden und Endgegner – du wischst nur links und rechts. Endlos viele Level.</span><i>▶ Spielen</i><small class="se-stand" data-stand="boeller"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=14"></script>
+<script src="schale.js?v=15"></script>
 <script>
 (function () {
   'use strict';
@@ -356,6 +385,11 @@
       if (d && d.st) for (tk in d.st) nsp += (d.st[tk] && d.st[tk].spiele) || 0;
       if (best > 0) st[i].textContent = 'Dein Rekord: ' + Math.round(best).toLocaleString('de-DE') + ' Punkte';
       else if (nsp) st[i].textContent = nsp + (nsp === 1 ? ' Spiel' : ' Spiele') + ' gespielt';
+      continue;
+    }
+    if (art === 'boeller') {   // Böller-Brigade: Rang, nächstes Level und Endlos-Rekord
+      d = lies('spiele-ecke-boeller');
+      if (d && d.kurz && d.zahlen && d.zahlen.spiele > 0) st[i].textContent = d.kurz;
       continue;
     }
     if (art === 'imbiss') {   // Imbiss-Meile: welche Bude, wie viel in der Kasse
