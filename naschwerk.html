@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#22083c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Naschwerk – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=42">
+<style>body.se-spielseite { background: #12041f; } #spiel { background: radial-gradient(90% 55% at 50% 30%, #8a3a9e 0%, #4a1668 38%, #22083c 72%, #12041f 100%); }</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Naschwerk nutzt die ganze Fläche (am PC und quer: Anzeige links, Spielfeld rechts) und hat eigene Knöpfe für „Alle Spiele“. -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">🍬 Naschwerk</div>
+  </div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🍬</b>Die Naschereien werden ausgepackt …</div></div>
+</div>
+<script src="schale.js?v=42"></script>
+<script src="startbild.js?v=42"></script>
+<script src="naschwerk-spiel.js?v=42"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  function fehler() { laden.innerHTML = '<b>😕</b>Das Spiel konnte nicht starten.<br>Bitte die Seite neu öffnen.'; }
+  try {
+    if (!window.Naschwerk || !window.Naschwerk.start) return fehler();
+    laden.parentNode.removeChild(laden);
+    spiel = window.Naschwerk.start(platz, {
+      heim: function () { location.href = './'; },
+      /* nach jedem Level kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+    });
+  } catch (e) { return fehler(); }
+  /* Zurück-Taste am Handy: erst ein offenes Fenster bzw. das Level schließen – erst auf dem Startbildschirm die Seite verlassen */
+  try {
+    history.pushState({ nasch: 1 }, '');
+    window.addEventListener('popstate', function () {
+      var genommen = false;
+      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+      if (genommen) history.pushState({ nasch: 1 }, ''); else history.back();
+    });
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
