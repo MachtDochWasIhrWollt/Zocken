@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '37 (12.12.2026)';
+  var FASSUNG = '38 (12.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {

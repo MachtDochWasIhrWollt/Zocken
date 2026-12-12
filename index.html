@@ -25,7 +25,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=37">
+<link rel="stylesheet" href="schale.css?v=38">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -140,12 +140,19 @@
       </span>
       <span class="se-text"><b>Flughafen-Fieber</b><span>Dein eigener Flughafen von oben: Gäste checken ein, gehen durch die Kontrolle und steigen in den Flieger – du baust Station für Station aus. 8 Flughäfen vom Wiesen-Flugplatz bis zum Weltflughafen.</span><i>▶ Spielen</i><small class="se-stand" data-stand="flughafen"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="loch.html" data-seit="2026-12-12" data-sorten="action" aria-label="Loch Nimmersatt spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="lnlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6e07e"></stop><stop offset="1" stop-color="#5daf48"></stop></linearGradient> <clipPath id="lnlC"><rect width="100" height="73"></rect></clipPath></defs> <rect width="100" height="100" fill="url(#lnlH)"></rect> <rect y="14" width="100" height="14" fill="#878d9b"></rect><path d="M3 21h94" stroke="#fff" stroke-width="1.6" stroke-dasharray="6 5"></path> <rect x="12.5" y="43" width="4" height="11" rx="1" fill="#7a4a26"></rect><circle cx="14.5" cy="39" r="9" fill="#2f8a3a"></circle><circle cx="11" cy="36" r="3" fill="#4fae55"></circle> <rect x="70" y="38" width="22" height="17" fill="#f6e4c6" stroke="#8a5a3a" stroke-width="1.2"></rect><path d="M67 39.5 81 29l14 10.5z" fill="#d9483b" stroke="#8a2f26" stroke-width="1.2" stroke-linejoin="round"></path><rect x="78" y="45" width="6" height="10" fill="#8a5a3a"></rect><rect x="72.5" y="42" width="4" height="4" fill="#9fd4f5"></rect><rect x="85.5" y="42" width="4" height="4" fill="#9fd4f5"></rect> <ellipse cx="50" cy="73" rx="33" ry="17" fill="#7c4dff" opacity=".35"></ellipse> <ellipse cx="50" cy="73" rx="29" ry="14" fill="#9b7bff"></ellipse> <ellipse cx="50" cy="73.5" rx="26.5" ry="12" fill="#000"></ellipse> <g clip-path="url(#lnlC)"><g transform="rotate(32 47 68)"><rect x="35" y="61" width="24" height="11" rx="3.5" fill="#ffcf3d" stroke="#8a6a10" stroke-width="1.2"></rect><rect x="40" y="56.5" width="13" height="6.5" rx="2.4" fill="#bfe3ff" stroke="#8a6a10" stroke-width="1.2"></rect><circle cx="41" cy="72" r="3" fill="#333"></circle><circle cx="54" cy="72" r="3" fill="#333"></circle></g></g> <circle cx="68" cy="66" r="3.6" fill="#ff5252" stroke="#a82828" stroke-width=".8"></circle><path d="M68 62.5q1-2 3-2" stroke="#3b7a2a" stroke-width="1.2" fill="none"></path> <circle cx="31" cy="66.5" r="3" fill="#ffffff" stroke="#c9c9c9" stroke-width=".8"></circle><path d="M29 65.5h4M31 64v5" stroke="#e04848" stroke-width=".9"></path> <path d="M24 50l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#fff6b0"></path><path d="M77 61l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff6b0"></path></svg>
+      </span>
+      <span class="se-text"><b>Loch Nimmersatt</b><span>Du bist ein Loch und frisst alles: erst Äpfel, dann Autos, am Ende ganze Häuser! 14 Welten vom Dorf bis ins Weltall – mit Riesen, Duell und Sticker-Album.</span><i>▶ Spielen</i><small class="se-stand" data-stand="loch"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=37"></script>
+<script src="schale.js?v=38"></script>
 <script>
 (function () {
   'use strict';
@@ -213,6 +220,11 @@
     if (art === 'flughafen') {   // Flughafen-Fieber: welcher Flughafen, wie viele Stationen stehen
       d = lies('spiele-ecke-flughafen');
       if (d && d.kurz) st[i].textContent = d.kurz;
+      continue;
+    }
+    if (art === 'loch') {   // Loch Nimmersatt: Level und Taler (erst, wenn schon eine Runde gespielt wurde)
+      d = lies('spiele-ecke-loch');
+      if (d && d.kurz && d.stat && d.stat.spiele > 0) st[i].textContent = d.kurz;
       continue;
     }
     if (art === 'imbiss') {   // Imbiss-Meile: welche Bude, wie viel in der Kasse

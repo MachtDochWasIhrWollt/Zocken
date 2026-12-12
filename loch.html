@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d1352">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Loch Nimmersatt – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=38">
+<style>
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 6 MB) – danach liegt sie auf dem Gerät */
+  #spiel.ln-hg { background: radial-gradient(130% 90% at 50% 0%, #3b2a8c 0%, #1d1352 55%, #0f0a2e 100%); }
+  .ln-balken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(255, 255, 255, .16); overflow: hidden; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); }
+  .ln-balken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #ffd23f, #ff8a3d); transition: width .2s; }
+  .ln-lade-klein { font-size: 15px; font-weight: 600; opacity: .8; max-width: 320px; }
+  .ln-lade-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #1b1340; background: #ffd23f; border: 0; border-radius: 14px; padding: 12px 22px; box-shadow: 0 4px 0 #b8860b; cursor: pointer; }
+</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Loch Nimmersatt nutzt die ganze Breite (die 3D-Welt füllt den ganzen Bildschirm) -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">🕳️ Loch Nimmersatt</div>
+  </div>
+  <div class="se-spiel ln-hg" id="spiel"><div class="se-laden" id="laden"><b>🕳️</b><span id="laden-text">Das Loch wird gebuddelt …</span><div class="ln-balken"><i id="laden-balken"></i></div><span class="ln-lade-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 6 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
+</div>
+<script src="schale.js?v=38"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}], V = '0ac317f532';   // die zwei großen Bibliotheken (Name + Größe), Kennung ihres Inhalts
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < BIB.length; i++) gesamt += BIB[i].g;
+
+  function fehler(was) {
+    laden.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '😕'; laden.appendChild(b);
+    var t = document.createElement('span'); t.textContent = was; laden.appendChild(t);
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'ln-lade-knopf'; k.textContent = '🔄 Nochmal versuchen';
+    k.onclick = function () { location.reload(); }; laden.appendChild(k);
+  }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'Die 3D-Welt kommt … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { nein(new Error(src)); };
+      document.body.appendChild(s);
+    });
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + V;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.LochSpiel) return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.');
+      laden.parentNode.removeChild(laden); platz.classList.remove('ln-hg');
+      spiel = window.LochSpiel.start(platz, {
+        heim: function () { location.href = './'; },
+        /* nach jeder Runde kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.'); }
+    /* Zurück-Taste am Handy: erst Pause/Menü – erst auf der Startseite des Spiels die Seite verlassen */
+    try {
+      history.pushState({ loch: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ loch: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  Promise.all(BIB.map(hole)).then(function () {
+    text.textContent = 'Die Welt wird aufgebaut …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
+    return kette.then(function () { return skript('loch-spiel.js?v=38'); });
+  }).then(los, function () {
+    fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – die 3D-Welt muss einmal geladen werden.'
+                                      : 'Die 3D-Welt ließ sich nicht laden. Bitte nochmal versuchen.');
+  });
+})();
+</script>
+</body>
+</html>
