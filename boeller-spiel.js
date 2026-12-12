@@ -1704,7 +1704,7 @@ function start(container, opts) {
 
   /* ---- Fenster, Meldungen ---- */
   var ovArt = '', toastT = 0;
-  function zeigeOv(art, html) { if (startBild && art !== 'willkommen') { var sb0 = startBild; startBild = null; sb0.zu(true); } ovArt = art; ovEl.innerHTML = '<div class="bb-box">' + html + '</div>'; ovEl.hidden = false; }
+  function zeigeOv(art, html) { if (startBild && art !== 'willkommen' && art !== 'pause') { var sb0 = startBild; startBild = null; sb0.zu(true); } ovArt = art; ovEl.innerHTML = '<div class="bb-box">' + html + '</div>'; ovEl.hidden = false; }
   function hideOv() { ovEl.hidden = true; ovEl.innerHTML = ''; ovArt = ''; }
   function toast(t) { toastEl.textContent = t; toastEl.classList.add('bb-zeig'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('bb-zeig'); }, 2200); }
 
@@ -2750,7 +2750,8 @@ function start(container, opts) {
     zeigeOv('pause', '<h2>⏸ Pause</h2><p>Die Grummel warten so lange.</p>' +
       '<button type="button" class="bb-k bb-gruen" data-a="weiter">▶ Weiter</button>' +
       '<button type="button" class="bb-k" data-a="neu">🔁 Neu starten</button>' +
-      '<button type="button" class="bb-k" data-a="aufhoeren">🏠 Aufhören <small>(Erfahrung bleibt)</small></button>' +
+      '<button type="button" class="bb-k" data-a="aufhoeren">🏁 Aufhören <small>(Erfahrung bleibt)</small></button>' +
+      (startDa() ? '<button type="button" class="bb-k" data-a="zumstart">🏠 Startbildschirm</button>' : '') +
       '<div class="bb-reihe" style="margin-top:10px"><button type="button" class="bb-k' + (S.einst.ton ? ' bb-an' : '') + '" data-a="ton">' + (S.einst.ton ? '🔊 Ton an' : '🔇 Ton aus') + '</button></div>');
   }
   function weiter() { hideOv(); if (G) G.pause = false; letzt = 0; }
@@ -2855,7 +2856,7 @@ function start(container, opts) {
       '<h3>Tempo</h3><div class="bb-reihe">' +
       [['ruhig', '🐢 Gemütlich'], ['normal', '🚶 Normal'], ['flott', '🐇 Flott']].map(function (t) { return '<button type="button" class="bb-k' + (S.einst.tempo === t[0] ? ' bb-an' : '') + '" data-a="tempo" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       '<p><small>Gemütlich: Die Grummel laufen langsamer – gut zum Reinkommen.</small></p>' +
-      (opts.heim ? '<button type="button" class="bb-k bb-gelb" data-a="heim">🏠 Zu allen Spielen</button>' : '') +
+      (startDa() ? '<button type="button" class="bb-k bb-gelb" data-a="heim">🏠 Startbildschirm</button>' : opts.heim ? '<button type="button" class="bb-k bb-gelb" data-a="heim">🏠 Zu allen Spielen</button>' : '') +
       '<button type="button" class="bb-k" data-a="hilfe">❓ So geht\'s</button>' +
       '<button type="button" class="bb-k" data-a="vonvorn">🗑️ Ganz von vorn anfangen</button>' +
       (alt ? '<button type="button" class="bb-k" data-a="zurueckholen">↩ Alten Stand zurückholen</button>' : '') +
@@ -2872,6 +2873,7 @@ function start(container, opts) {
     if (a === 'mehr') { if (seite === 'spiel') pausieren(); else zeigeMehr(); return; }
     if (a === 'pause') { if (ovEl.hidden) pausieren(); return; }
     if (a === 'weiter') { weiter(); return; }
+    if (a === 'zumstart') { zumStart(); return; }
     if (a === 'neu') { if (G) { var m = G.modus, n = G.n; G.phase = 'aus'; G.aufgehoert = true; abrechnen(); lauf(m, n); } return; }
     if (a === 'aufhoeren') { if (G) { G.phase = 'aus'; G.aufgehoert = true; ergebnisZeigen(abrechnen()); } return; }
     if (a === 'menue') { zumMenue(); return; }
@@ -2880,7 +2882,7 @@ function start(container, opts) {
     if (a === 'ton') { S.einst.ton = !S.einst.ton; sichern(); if (ovArt === 'pause') pausieren(); else zeigeMehr(); return; }
     if (a === 'wackeln') { S.einst.wackeln = !S.einst.wackeln; sichern(); zeigeMehr(); return; }
     if (a === 'tempo') { S.einst.tempo = el.getAttribute('data-t'); sichern(); zeigeMehr(); return; }
-    if (a === 'heim') { hideOv(); if (opts.heim) opts.heim(); return; }
+    if (a === 'heim') { hideOv(); if (!zumStart() && opts.heim) opts.heim(); return; }
     if (a === 'vonvorn') {
       zeigeOv('frage', '<h2>🗑️ Ganz von vorn?</h2><p>Rang, Erfahrung und Level fangen wieder bei 1 an. Den alten Stand kannst du danach unter „☰ Mehr“ zurückholen.</p>' +
         '<button type="button" class="bb-k bb-rot" data-a="vonvornJa">Ja, von vorn anfangen</button><button type="button" class="bb-k" data-a="zu">Nein, lieber nicht</button>');
@@ -3018,14 +3020,25 @@ function start(container, opts) {
       unter: 'Die Grummel wollen das Fest verderben – vertreib sie mit allem, was knallt!',
       pillen: [{ sym: '⭐', wert: 'Rang ' + S.rang, titel: 'Dein Rang' }, { sym: '🗺️', wert: 'Level ' + S.level, titel: 'Dein Level' }],
       heim: opts.heim ? function () { sichern(); opts.heim(); } : null,
-      haupt: { text: 'Spielen', unter: 'Level ' + S.level + ' · ' + welterName(info) + ' · ' + info.mod.s + ' ' + info.mod.n,
+      haupt: laufWartet() ? { text: 'Weiterspielen', unter: (G.modus === 'endlos' ? 'Endlos-Lauf' : 'Level ' + G.n) + ' · deine Runde wartet', fn: function () { weiter(); } }
+        : { text: 'Spielen', unter: 'Level ' + S.level + ' · ' + welterName(info) + ' · ' + info.mod.s + ' ' + info.mod.n,
         fn: function () { if (!S.gesehen.willkommen) return; lauf('level', S.level); } },
       kacheln: startKacheln(),
       beimZu: function () { startBild = null; root.classList.remove('bb-imstart'); groesse(); if (seite === 'menue') menueZeichnen(); if (!S.gesehen.willkommen && ovEl.hidden) zeigeWillkommen(); }
     });
   }
+  /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+  function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+  function laufWartet() { return seite === 'spiel' && G && G.phase === 'lauf'; }
+  function zumStart() {
+    if (dead || startBild || !startDa()) return false;
+    if (laufWartet()) { if (!G.pause || ovEl.hidden) pausieren(); }   /* die Runde wartet – „Weiterspielen“ macht genau da weiter */
+    else if (seite === 'spiel') zumMenue();
+    else if (!ovEl.hidden && ovArt !== 'willkommen') hideOv();
+    sichern(); zeigeStartbild(); return !!startBild;
+  }
   var START_CSS = '' +
-    '.bb-imstart .bb-menue,.bb-imstart .bb-kopf{visibility:hidden}' +
+    '.bb-imstart .bb-menue,.bb-imstart .bb-kopf,.bb-imstart .bb-ov,.bb-imstart .bb-ansage{visibility:hidden}' +   /* 12.12.: auch das Pause-Fenster wartet unsichtbar */
     /* Comic-Knallstern hinter dem Schriftzug */
     '.sb-boeller .sb-logo{position:relative;z-index:0;padding:22px 30px 26px}' +
     '.sb-boeller .sb-logo::before{content:"";position:absolute;z-index:-1;inset:-6px -16px;background:radial-gradient(circle,#fff27a 0%,#ffcf3a 40%,#ff8a1f 75%);clip-path:polygon(50.0% 0.0%,55.4% 12.4%,64.1% 2.0%,65.8% 15.4%,77.0% 7.9%,74.9% 21.3%,87.8% 17.3%,82.0% 29.5%,95.5% 29.2%,86.5% 39.3%,99.5% 42.9%,88.0% 50.0%,99.5% 57.1%,86.5% 60.7%,95.5% 70.8%,82.0% 70.5%,87.8% 82.7%,74.9% 78.7%,77.0% 92.1%,65.8% 84.6%,64.1% 98.0%,55.4% 87.6%,50.0% 100.0%,44.6% 87.6%,35.9% 98.0%,34.2% 84.6%,23.0% 92.1%,25.1% 78.7%,12.2% 82.7%,18.0% 70.5%,4.5% 70.8%,13.5% 60.7%,0.5% 57.1%,12.0% 50.0%,0.5% 42.9%,13.5% 39.3%,4.5% 29.2%,18.0% 29.5%,12.2% 17.3%,25.1% 21.3%,23.0% 7.9%,34.2% 15.4%,35.9% 2.0%,44.6% 12.4%);filter:drop-shadow(0 4px 0 #8a2a0a)}' +
@@ -3059,13 +3072,13 @@ function start(container, opts) {
   function back() {
     if (startBild) return false;   /* Startbildschirm: die Seite darf gehen */
     if (!ovEl.hidden) {
-      if (ovArt === 'pause') { weiter(); return true; }
+      if (ovArt === 'pause') { if (!zumStart()) weiter(); return true; }
       if (ovArt === 'sieg' || ovArt === 'ende') { zumMenue(); return true; }
       if (ovArt === 'willkommen') { S.gesehen.willkommen = true; sichern(); }
       hideOv(); if (seite === 'spiel' && G && G.pause) pausieren(); return true;
     }
-    if (seite === 'spiel') { if (G && G.phase === 'lauf') pausieren(); else zumMenue(); return true; }
-    return false;
+    if (seite === 'spiel') { if (G && G.phase === 'lauf') { if (!zumStart()) pausieren(); } else zumMenue(); return true; }
+    return zumStart();
   }
   return {
     destroy: function () {
@@ -3075,6 +3088,7 @@ function start(container, opts) {
       if (root.parentNode) root.parentNode.removeChild(root);
     },
     back: back,
+    zumStart: zumStart,
     busy: function () { return false; },   /* Spiele bremsen nie ein Update */
     pause: function () { sichern(); if (seite === 'spiel' && G && G.phase === 'lauf' && ovEl.hidden) pausieren(); if (raf) { cancelAnimationFrame(raf); raf = 0; } },
     resume: function () { groesse(); if (seite === 'menue') menueZeichnen(); if (warWeg && seite === 'spiel' && G && G.phase === 'lauf' && ovEl.hidden) pausieren(); warWeg = false; weiterlaufen(); },

@@ -1480,7 +1480,7 @@ function start(container, opts) {
     h += '<button type="button" class="mz-sorte' + (store.sorte === 'foto' ? ' mz-an' : '') + '" data-a="sorte" data-s="foto">📷 Eigenes Foto</button>';
     h += '<button type="button" class="mz-sorte' + (store.sorte === 'werke' ? ' mz-an' : '') + '" data-a="sorte" data-s="werke">🖼️ Meine Werke</button></div>';
     h += '<div class="mz-inhalt"></div>';
-    h += '<div class="mz-reihe">' + (typeof opts.heim === 'function' ? '<button type="button" class="mz-k" data-a="heim">🏠 Alle Spiele</button>' : '') + (G ? '<button type="button" class="mz-k mz-gruen" data-a="zu">✕ Weiter malen</button>' : '') + '</div></div>';
+    h += '<div class="mz-reihe">' + (startDa() ? '<button type="button" class="mz-k" data-a="heim">🏠 Startbildschirm</button>' : typeof opts.heim === 'function' ? '<button type="button" class="mz-k" data-a="heim">🏠 Alle Spiele</button>' : '') + (G ? '<button type="button" class="mz-k mz-gruen" data-a="zu">✕ Weiter malen</button>' : '') + '</div></div>';
     ov(h, 'bilder');
     bilderZahl = BILD_SEITE; inhaltZeigen();
   }
@@ -1560,7 +1560,7 @@ function start(container, opts) {
   var wegL = null;
   function ovAktion(a, t) {
     if (a === 'zu') { hideOv(); return; }
-    if (a === 'heim') { if (G) sichernJetzt(); opts.heim(); return; }
+    if (a === 'heim') { if (!zumStart() && typeof opts.heim === 'function') { if (G) sichernJetzt(); opts.heim(); } return; }
     if (a === 'sorte') { store.sorte = t.getAttribute('data-s'); sichern(); [].forEach.call(ovEl.querySelectorAll('.mz-sorte'), function (b) { b.classList.toggle('mz-an', b === t); }); bilderZahl = BILD_SEITE; inhaltZeigen(); return; }
     if (a === 'mehrbilder') { bilderZahl += BILD_SEITE; var y = ovEl.scrollTop; inhaltZeigen(); ovEl.scrollTop = y; return; }
     if (a === 'neu') { zeigeGroesse(bildSpec(t.getAttribute('data-s'), +t.getAttribute('data-nr'), t.getAttribute('data-asp')), false); return; }
@@ -1599,7 +1599,7 @@ function start(container, opts) {
       '<button type="button" data-a="finger">' + (store.finger === 'malt' ? '🖌️ Wischen malt' : '✋ Wischen schiebt') + '<small>' + (store.finger === 'malt' ? 'mit einem Finger über die Felder wischen = malen; schieben mit zwei Fingern' : 'ein Finger schiebt das Bild; malen = antippen') + '</small></button>' +
       (G && G.reihe.length ? '<button type="button" data-a="raffer">🎞️ Zeitraffer<small>so ist dein Bild bisher entstanden</small></button>' : '') +
       '</div><p class="mz-leg" style="text-align:center;font-size:15px">Mit einem Eingabestift gilt immer: Stift malt, Finger schiebt.</p>' +
-      '<div class="mz-reihe">' + (typeof opts.heim === 'function' ? '<button type="button" class="mz-k" data-a="heim">🏠 Alle Spiele</button>' : '') + '<button type="button" class="mz-k mz-gruen" data-a="zu">✕ Schließen</button></div></div>';
+      '<div class="mz-reihe">' + (startDa() ? '<button type="button" class="mz-k" data-a="heim">🏠 Startbildschirm</button>' : typeof opts.heim === 'function' ? '<button type="button" class="mz-k" data-a="heim">🏠 Alle Spiele</button>' : '') + '<button type="button" class="mz-k mz-gruen" data-a="zu">✕ Schließen</button></div></div>';
     ov(h, 'mehr');
   }
   function zeigeHilfe() {
@@ -1795,10 +1795,21 @@ function start(container, opts) {
       pillen: fertig ? [{ sym: '🏅', wert: String(fertig), titel: 'Fertig gemalte Bilder' }] : [],
       heim: typeof opts.heim === 'function' ? function () { if (G) sichernJetzt(); opts.heim(); } : null,
       haupt: letztes ? { text: 'Weitermalen', unter: bildName(letztes.spec) + ' · ' + (letztes.pct || 0) + ' % gemalt' }
-                     : { text: 'Bild aussuchen', unter: 'Mandalas, Landschaften, Tiere & mehr' },
+                     : { text: 'Bild aussuchen', unter: 'Mandalas, Landschaften, Tiere & mehr', fn: function () { if (G) zeigeBilder(); } },
       kacheln: kacheln,
       beimZu: function () { startBild = null; if (!dead && !G && ovEl.hidden) zeigeBilder(); }
     });
+  }
+  /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+  function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+  function zumStart() {
+    if (dead || startBild || !startDa()) return false;
+    if (!ovEl.hidden && ovArt === 'laden') return false;
+    if (zeitraffer) zeitrafferEnde();
+    if (G) sichernJetzt();
+    if (!ovEl.hidden) hideOv();
+    var w = G && store.aktuell ? werkVon(store.aktuell) : null;
+    zeigeStartbild(w && !w.fertig ? w : null); return !!startBild;
   }
   var START_CSS = '' +
     /* Leinwand mit Farbklecksen in den Ecken */
@@ -1832,12 +1843,12 @@ function start(container, opts) {
   function back() {
     if (startBild) return false;   // Startbildschirm: die Seite darf gehen
     if (zeitraffer) { zeitrafferEnde(); return true; }
-    if (ovEl.hidden) return false;
+    if (ovEl.hidden) return zumStart();
     if (ovArt === 'laden') return true;
     if (ovArt === 'foto2' && FZ) { zeigeZuschnitt(); return true; }
     if (ovArt === 'foto3' && FZ) { zeigeFotoFarben(); return true; }
     if (ovArt === 'foto1' || ovArt === 'groesse') { zeigeBilder(); return true; }
-    if (ovArt === 'bilder' && !G) return false;
+    if (ovArt === 'bilder' && !G) return zumStart();
     hideOv(); return true;
   }
   var ro = null;
@@ -1865,6 +1876,7 @@ function start(container, opts) {
       if (root.parentNode) root.parentNode.removeChild(root);
     },
     back: back,
+    zumStart: zumStart,
     busy: function () { return false; },   /* Spiele bremsen nie ein Update */
     _pruef: function () {   /* nur für die Testseite: Einblick und Zeitmessung */
       return { cam: cam, G: G, sel: sel, zGanz: zGanz(), zMax: zMax(), W0: W0, H0: H0, malen: malen, farbeWaehlen: farbeWaehlen, neu: neuZeichnen,

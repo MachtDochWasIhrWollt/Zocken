@@ -1154,7 +1154,7 @@ function start(container, opts) {
     var at = adventsTag(), alt = null;
     try { alt = localStorage.getItem(KEY + '-alt'); } catch (e) {}
     zeigeOv('mehr', '<h2>☰ Mehr</h2><div class="im-menue">' +
-      (opts.heim ? '<button type="button" class="im-k" data-a="heim">🏠 Zu allen Spielen</button>' : '') +
+      (startDa() ? '<button type="button" class="im-k" data-a="heim">🏠 Startbildschirm</button>' : opts.heim ? '<button type="button" class="im-k" data-a="heim">🏠 Zu allen Spielen</button>' : '') +
       '<button type="button" class="im-k" data-a="hilfe">❓ So geht\'s</button>' +
       '<button type="button" class="im-k" data-a="kalender">' + (at ? '🎄 Adventskalender' : '🎁 Tagesgeschenk') + (geschenkFaellig() ? ' – wartet auf dich!' : '') + '</button>' +
       '<button type="button" class="im-k" data-a="zahlen">📊 Meine Zahlen</button>' +
@@ -1199,7 +1199,7 @@ function start(container, opts) {
     else if (a === 'sterne') { zeigeTab('s'); }
     else if (a === 'mehr') zeigeMehr();
     else if (a === 'zu') hideOv();
-    else if (a === 'heim') { sichern(); hideOv(); if (opts.heim) opts.heim(); }
+    else if (a === 'heim') { sichern(); hideOv(); if (!zumStart() && opts.heim) opts.heim(); }
     else if (a === 'hilfe') zeigeHilfe();
     else if (a === 'zahlen') zeigeZahlen();
     else if (a === 'kalender') zeigeGeschenk();
@@ -1293,6 +1293,12 @@ function start(container, opts) {
     startBild = null; root.classList.remove('im-imstart'); groesseAnpassen();
     kopfAktualisieren(); aktualisiereListe();
     if (ovEl.hidden) { var n = warteschlange.shift(); if (n) n(); }
+  }
+  /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+  function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+  function zumStart() {
+    if (dead || startBild || !startDa()) return false;
+    sichern(); zeigeStartbild(); return !!startBild;
   }
   var START_CSS = '' +
     /* rot-weiße Markise oben, mit Bögen */
@@ -1398,7 +1404,7 @@ function start(container, opts) {
   weiterlaufen();
 
   function back() {
-    if (ovEl.hidden) return false;
+    if (ovEl.hidden) return zumStart();
     if (ovArt === 'offline') { var e2 = offlineBetrag; S.geld += e2; S.verdient += e2; S.gesamt += e2; offlineBetrag = 0; }
     hideOv(); return true;
   }
@@ -1409,6 +1415,7 @@ function start(container, opts) {
       if (root.parentNode) root.parentNode.removeChild(root);
     },
     back: back,
+    zumStart: zumStart,
     busy: function () { return false; },   /* Spiele bremsen nie ein Update */
     pause: function () { sichern(); if (raf) { cancelAnimationFrame(raf); raf = 0; } },
     resume: function () { groesseAnpassen(); nachPause(); kopfAktualisieren(); weiterlaufen(); },

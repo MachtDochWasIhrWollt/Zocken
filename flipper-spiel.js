@@ -2818,7 +2818,7 @@
       box.scrollTop = 0;
     }
     function zuOv() { ov.classList.remove('zu'); ov.textContent = ''; ovArt = null; }
-    function heimKnopf() { return opts.heim ? knopf('fl-gk', '🏠', 'Alle Spiele', function () { zuOv(); if (sitz && sitz.zustand === 'spiel') pause(true); opts.heim(); }) : null; }
+    function heimKnopf() { var mit = startDa(); return (mit || opts.heim) ? knopf('fl-gk', '🏠', mit ? 'Startbildschirm' : 'Alle Spiele', function () { zuOv(); if (sitz && sitz.zustand === 'spiel') pause(true); if (!zumStart() && opts.heim) opts.heim(); }) : null; }
     function halleKnopf() { return FH.tische.length > 1 ? knopf('fl-gk', '🎰', 'Anderer Tisch', function () { zeigeHalle(); }) : null; }
 
     function startPanel() {
@@ -2956,7 +2956,7 @@
       if (sitz) { sitz.weg(); }
       halle.textContent = '';
       var hk = el('div', 'fl-hk');
-      if (opts.heim) hk.appendChild(knopf('fl-k', '🏠', 'Spiele', function () { opts.heim(); }));
+      if (startDa() || opts.heim) hk.appendChild(knopf('fl-k', '🏠', startDa() ? 'Start' : 'Spiele', function () { if (!zumStart() && opts.heim) opts.heim(); }));
       hk.appendChild(txt('h1', '', '🎰 Flipper-Halle'));
       halle.append(hk, txt('p', 'fl-ht', 'Such dir einen Tisch aus. Jeder hat eigene Rampen, Multiball, Aufgaben und ein großes Finale.'));
       var karten = el('div', 'fl-karten');
@@ -3154,7 +3154,8 @@
         unter: '10 eigene Tische mit Rampen, Multiball und großem Finale!',
         pillen: rek != null ? [{ sym: '🏆', wert: fmt(rek), titel: 'Dein Rekord auf diesem Tisch' }] : [],
         heim: opts.heim ? function () { speichern(); opts.heim(); } : null,
-        haupt: demo ? { text: 'Spielen', unter: T.emoji + ' ' + T.name + (rek != null ? ' · 🏆 ' + fmt(rek) : ' · noch kein Rekord'), fn: function () { los(); } }
+        haupt: demo && sitz.zustand === 'pause' ? { text: 'Weiterspielen', unter: T.emoji + ' ' + T.name + ' · deine Kugel wartet', fn: function () { weiter(); } }
+                    : demo ? { text: 'Spielen', unter: T.emoji + ' ' + T.name + (rek != null ? ' · 🏆 ' + fmt(rek) : ' · noch kein Rekord'), fn: function () { los(); } }
                     : { text: 'Tisch aussuchen', unter: FH.tische.length + ' Tische warten auf dich' },
         kacheln: demo ? [
           { sym: '🎰', text: 'Anderer Tisch', unter: FH.tische.length + ' Tische', fn: function () { zeigeHalle(); }, farbe: ['#5ae0ff', '#1ab0ff', '#0a5a8a'], titel: 'Einen anderen Flipper-Tisch aussuchen' },
@@ -3163,6 +3164,13 @@
         ] : [],
         beimZu: function () { startBild = null; wurzel.classList.remove('fl-imstart'); passe(); if (sitz && !ovArt && sitz.zustand !== 'spiel' && sitz.zustand !== 'bonus') startPanel(); }
       });
+    }
+    /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+    function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+    function zumStart() {
+      if (tot || startBild || !startDa() || !FH.tische.length) return false;
+      if (sitz && (sitz.zustand === 'spiel' || sitz.zustand === 'bonus')) pause(true);   /* die Kugel wartet */
+      speichern(); zeigeStartbild(); return !!startBild;
     }
     var START_CSS = '' +
       '.fl-imstart .fl-kopf{visibility:hidden}' +
@@ -3202,8 +3210,9 @@
 
     function back() {
       if (startBild) return false;   // Startbildschirm: die Seite darf gehen
-      if (ovArt === 'pause') { weiter(); return true; }
       if (ovArt === 'regeln' || ovArt === 'steuer') { zurueckPanel(); return true; }
+      if (zumStart()) return true;
+      if (ovArt === 'pause') { weiter(); return true; }
       if (sitz && (sitz.zustand === 'spiel' || sitz.zustand === 'bonus')) { pause(); return true; }
       if (halle.classList.contains('zu')) return false;
       if (FH.tische.length > 1) { zeigeHalle(); return true; }
@@ -3223,7 +3232,7 @@
       if (wurzel.parentNode) wurzel.parentNode.removeChild(wurzel);
     }
     return {
-      destroy: destroy, back: back,
+      destroy: destroy, back: back, zumStart: zumStart,
       _test: {
         sitz: function () { return sitz; }, S: function () { return S; }, oeffne: oeffne, halle: zeigeHalle,
         los: function () { zuOv(); S.tipps.steuerung = 1; sitz.spielStart(); }, pause: pause, weiter: weiter,

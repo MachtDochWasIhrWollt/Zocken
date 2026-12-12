@@ -1611,7 +1611,7 @@ var h = T.h, K = window.SudokuKern;
 T.Startseite = function (S) {
   var d = S.daten, L = d.lauf, tag = T.heute(), innen = h('div', { class: 'sd-innen' });
   var kopf = h('div', { class: 'sd-kopf' },
-    S.opts.heim ? T.knopf('←', 'Alle Spiele', function () { S.opts.heim(); }) : null,
+    S.mitStart ? T.knopf('🏠', 'Start', function () { if (!S.zumStart() && S.opts.heim) S.opts.heim(); }) : S.opts.heim ? T.knopf('←', 'Alle Spiele', function () { S.opts.heim(); }) : null,
     h('div', { class: 'sd-titel' }),
     T.knopf('⚙', 'Einstellungen', function () { T.zeigeEinstellungen(S); }));
   var logo = h('div', { class: 'sd-logo', role: 'img', 'aria-label': 'Sudoku' });
@@ -2144,6 +2144,14 @@ window.SudokuSpiel = {
         beimZu: function () { startBild = null; }
       });
     }
+    /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+    function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+    function zumStart() {
+      if (startBild || !startDa()) return false;
+      S.blattZu();
+      if (S.ort !== 'start') S.startseite();   /* das Rätsel bleibt gespeichert – „Weiterspielen“ holt es zurück */
+      S.speichere(); zeigeStartbild(); return !!startBild;
+    }
     var START_CSS = '' +
       /* Rechenpapier mit rotem Rand */
       '.sb-sudoku.sb-voll .sb-grund{background:linear-gradient(90deg,rgba(0,0,0,0) 30px,rgba(226,71,93,.55) 30px,rgba(226,71,93,.55) 32px,rgba(0,0,0,0) 32px),' +
@@ -2179,9 +2187,9 @@ window.SudokuSpiel = {
       var tz = wurzel.querySelector('.sd-toast');
       if (S.blattEl) { S.blattZu(); return true; }
       if (S.zurueckFn && S.zurueckFn()) return true;
-      if (S.ort !== 'start') { S.startseite(); return true; }
+      if (S.ort !== 'start') { if (!zumStart()) S.startseite(); return true; }
       if (tz) tz.remove();
-      return false;
+      return zumStart();
     }
     function groesse() {
       wurzel.classList.toggle('sd-breit-genug', wurzel.clientWidth >= 700);
@@ -2202,12 +2210,14 @@ window.SudokuSpiel = {
     document.addEventListener('visibilitychange', function () { if (document.hidden) wegSpeichern(); });
     window.addEventListener('pagehide', wegSpeichern);
 
+    S.mitStart = startDa(); S.zumStart = zumStart;
     T.Startseite(S);
     groesse();
     zeigeStartbild();
 
     return {
       back: back,
+      zumStart: zumStart,
       stand: function () { return kurzText(); },
       weiter: function () { groesse(); },
       stop: function () { if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); } wegSpeichern(); if (S.spiel) S.spiel.stopp(); }

@@ -1036,7 +1036,7 @@
         '<button type="button" class="st-zweit" data-a="werft">🛠️ Werft – für immer stärker (💎 ' + fmt(S.kristalle) + ')</button>' +
         '<button type="button" class="st-zweit" data-a="hilfe">❓ So geht das Spiel</button>' +
         (laeuft ? '<button type="button" class="st-zweit" data-a="aufgeben">🏳️ Runde beenden (Kristalle bekommst du trotzdem)</button>' : '') +
-        (opts.heim ? '<button type="button" class="st-zweit" data-a="heim">🏠 Alle Spiele</button>' : '') +
+        (startDa() ? '<button type="button" class="st-zweit" data-a="heim">🏠 Startbildschirm</button>' : opts.heim ? '<button type="button" class="st-zweit" data-a="heim">🏠 Alle Spiele</button>' : '') +
         '<p class="st-klein" style="margin-top:12px">Rekord: Welle ' + (S.rekord || '–') + ' · Runden: ' + S.runden + ' · Gegner besiegt: ' + fmt(S.besiegt + (L && !L.abgerechnet ? L.kills : 0)) + ' · Kristalle gesammelt: ' + fmt(S.gesamtKristalle) + '</p>' +
         '<button type="button" class="st-gross" data-a="ovzu">✓ Fertig</button>');
     }
@@ -1182,7 +1182,7 @@
         case 'mehr': zeigeMehr(); break;
         case 'ovzu': schliesseOv(); break;
         case 'hilfe': zeigeHilfe(); break;
-        case 'heim': schliesseOv(); if (L && L.laeuft && !L.pause && !L.tot) pausiere(); speichern(); if (opts.heim) opts.heim(); break;
+        case 'heim': schliesseOv(); if (L && L.laeuft && !L.pause && !L.tot) pausiere(); speichern(); if (!zumStart() && opts.heim) opts.heim(); break;
         case 'pause': if (L && !L.tot) { if (L.laeuft && !L.pause) pausiere(); else weiter(); } break;
         case 'weiter': weiter(); break;
         case 'verteilen': {
@@ -1474,10 +1474,18 @@
         unter: 'Halte deine Raumstation – Welle um Welle, so lange es geht!',
         pillen: [{ sym: '💎', wert: fmt(S.kristalle), titel: 'Kristalle für die Werft' }, { sym: '🏆', wert: S.rekord ? 'Welle ' + S.rekord : '–', titel: 'Dein Rekord' }],
         heim: opts.heim ? function () { speichern(); opts.heim(); } : null,
-        haupt: { text: laeuft && L.fortsetzen ? 'Weiterspielen' : 'Spielen', unter: laeuft ? 'Deine Runde wartet – Welle ' + L.welle : (S.rekord ? 'Dein Rekord: Welle ' + S.rekord : 'Halte die Station, so lange es geht!'), fn: startLos },
+        haupt: { text: laeuft && (L.fortsetzen || L.pause) ? 'Weiterspielen' : 'Spielen', unter: laeuft ? 'Deine Runde wartet – Welle ' + L.welle : (S.rekord ? 'Dein Rekord: Welle ' + S.rekord : 'Halte die Station, so lange es geht!'), fn: startLos },
         kacheln: startKacheln(),
         beimZu: function () { startBild = null; groesse(); ui(); }
       });
+    }
+    /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+    function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+    function zumStart() {
+      if (dead || startBild || !startDa()) return false;
+      if (werftOffen()) schliesseWerft();
+      if (L && L.laeuft && !L.pause && !L.tot) pausiere();
+      speichern(); zeigeStartbild(); return !!startBild;
     }
     var START_CSS = '' +
       /* Weltraum: Sternenfeld in drei Ebenen + leuchtender Planet am Horizont */
@@ -1526,13 +1534,14 @@
         try { if (ac) ac.close(); } catch (e) {}
         if (wurzel.parentNode) wurzel.parentNode.removeChild(wurzel);
       },
+      zumStart: zumStart,
       /** Zurück-Taste: erst Fenster bzw. Werft schließen – danach darf die Seite gehen (die Runde ist gespeichert). */
       back: function () {
         if (startBild) return false;   /* Startbildschirm: die Seite darf gehen */
         if (ovArt) { schliesseOv(); return true; }
         if (werftOffen()) { schliesseWerft(); return true; }
         if (L && L.laeuft && !L.pause && !L.tot) pausiere();
-        return false;
+        return zumStart();
       },
       _test: {
         S: function () { return S; },

@@ -1543,7 +1543,7 @@
     });
     logo.appendChild(h('div', { class: 'sf-logo-text' }, 'STAPEL-FIEBER'));
     var kopf = h('div', { class: 'sf-kopfzeile' },
-      A.opts.heim ? T.knopf('←', 'Alle Spiele', function () { A.opts.heim(); }, 'sf-k-dunkel') : h('span'),
+      A.mitStart ? T.knopf('🏠', 'Start', function () { if (!A.zumStart() && A.opts.heim) A.opts.heim(); }, 'sf-k-dunkel') : A.opts.heim ? T.knopf('←', 'Alle Spiele', function () { A.opts.heim(); }, 'sf-k-dunkel') : h('span'),
       T.knopf('⚙', 'Einstellungen', function () { T.zeigeEinstellungen(A); }, 'sf-k-dunkel'));
     var weiter = null;
     if (d.lauf && d.lauf.S && !d.lauf.S.ende) {
@@ -1895,15 +1895,16 @@
       document.addEventListener('keydown', taste);
 
       var api = {
+        zumStart: zumStart,
         back: function () {
           if (startBild) return false;   // Startbildschirm: die Seite darf gehen
           if (wurzel.querySelector('.sf-blatt-hinter')) { A.blattZu(); return true; }
           if (A.ort === 'spiel') {
             if (!wurzel.querySelector('.sf-ueber') && A.spiel && A.spiel.zurueck()) return true;
-            A.startseite(); return true;
+            if (!zumStart()) A.startseite(); return true;
           }
           if (A.ort === 'unter') { A.zurueckSeite(); return true; }
-          return false;
+          return zumStart();
         },
         stand: function () { return d.kurz || kurzText(d); },
         weiter: function () {
@@ -1950,6 +1951,14 @@
           beimZu: function () { startBild = null; }
         });
       }
+      /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+      function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+      function zumStart() {
+        if (startBild || !startDa()) return false;
+        A.blattZu(); A.ueberZu();
+        if (A.ort !== 'start') A.startseite();   /* das Spiel bleibt gespeichert – „Weiterspielen“ holt es zurück */
+        A.speichere(); zeigeStartbild(); return !!startBild;
+      }
       var START_CSS = '' +
         /* grüner Filz mit Holzrand */
         '.sb-stapel.sb-voll .sb-grund{background:radial-gradient(120% 80% at 50% 38%,#279660 0%,#17683f 48%,#0b3a24 100%);box-shadow:inset 0 0 0 9px #6b3a1c,inset 0 0 0 12px #3d1f0c,inset 0 0 40px 16px rgba(0,0,0,.45)}' +
@@ -1976,6 +1985,7 @@
         '.sb-quer.sb-stapel .sb-figur svg{width:80px;height:75px}' +
         '.sb-quer.sb-stapel .sb-maskott{width:84px;height:78px}';
 
+      A.mitStart = startDa(); A.zumStart = zumStart;
       A.startseite();
       zeigeStartbild();
       return api;

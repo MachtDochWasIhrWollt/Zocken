@@ -987,7 +987,7 @@
         '<div class="fb-zeile"><span>🔊 Töne</span><span class="fb-chips" style="margin:0"><button type="button" class="fb-chip' + (S.einst.ton ? ' fb-an' : '') + '" data-a="ton" data-v="1">An</button><button type="button" class="fb-chip' + (!S.einst.ton ? ' fb-an' : '') + '" data-a="ton" data-v="0">Aus</button></span></div>' +
         '<div class="fb-zeile"><span>👉 Hilfe zeigt passende Paare</span><span class="fb-chips" style="margin:0"><button type="button" class="fb-chip' + (S.einst.hilfe ? ' fb-an' : '') + '" data-a="hilfeAn" data-v="1">An</button><button type="button" class="fb-chip' + (!S.einst.hilfe ? ' fb-an' : '') + '" data-a="hilfeAn" data-v="0">Aus</button></span></div>' +
         '<button type="button" class="fb-zweit" data-a="hilfe">❓ So geht das Spiel</button>' +
-        (opts.heim ? '<button type="button" class="fb-zweit" data-a="heim">🏠 Alle Spiele</button>' : '') +
+        (startDa() ? '<button type="button" class="fb-zweit" data-a="heim">🏠 Startbildschirm</button>' : opts.heim ? '<button type="button" class="fb-zweit" data-a="heim">🏠 Alle Spiele</button>' : '') +
         '<p class="fb-klein" style="margin-top:12px">' + (function () { var o = ortFuer(S.lvl), nx = ORTE.filter(function (x) { return x[0] > S.lvl; })[0]; return 'Du gärtnerst hier: ' + o[1] + ' ' + esc(o[2]) + (nx ? ' · nächster Ort ab Stufe ' + nx[0] + ': ' + nx[1] + ' ???' : '') + '<br>'; })() + 'Album: ' + c.n + ' entdeckt · ✨ ' + c.g + ' golden · 🏆 ' + trophaeen(S) + ' Prachtstücke<br>Zusammengezogen: ' + fmt(S.stat.merges) + ' · Bestellungen: ' + fmt(S.stat.liefer) + ' · Gartentage: ' + S.gartentage + '</p>' +
         '<button type="button" class="fb-gross" data-a="ovzu">✓ Fertig</button>');
     }
@@ -1061,7 +1061,7 @@
         case 'mehr': ton('tipp'); zeigeMehr(); break;
         case 'ovzu': schliesseOv(); if (S.tut === 0 && !S.willkommen) { S.willkommen = true; } zeigeTipp(); speichernBald(); break;
         case 'hilfe': zeigeHilfe(); break;
-        case 'heim': schliesseOv(); speichern(); if (opts.heim) opts.heim(); break;
+        case 'heim': schliesseOv(); speichern(); if (!zumStart() && opts.heim) opts.heim(); break;
         case 'ton': S.einst.ton = vv === '1'; speichernBald(); zeigeMehr(); break;
         case 'hilfeAn': S.einst.hilfe = vv === '1'; speichernBald(); zeigeMehr(); break;
         case 'album': case 'laden': case 'lager': case 'aufgaben':
@@ -1287,6 +1287,13 @@
         beimZu: function () { startBild = null; passe(); ui(); }
       });
     }
+    /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+    function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+    function zumStart() {
+      if (zerstoert || startBild || !startDa()) return false;
+      if (panelArt) schliessePanel();
+      wahl = -1; speichern(); zeigeStartbild(); return !!startBild;
+    }
     var START_CSS = '' +
       /* Blick aus dem Fenster: Himmel, weißer Fensterrahmen mit Sprossen, Gardinen; unten die Holz-Fensterbank */
       '.sb-fenster .sb-grund{background:linear-gradient(#6fc0f2 0%,#a9dcfa 40%,#ffe9bf 78%,#ffd79a 100%)}' +
@@ -1334,12 +1341,13 @@
 
     return {
       destroy: function () { if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); } zerstoert = true; cancelAnimationFrame(raf); speichern(); if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtbar); window.removeEventListener('pagehide', speichern); wurzel.remove(); },
+      zumStart: zumStart,
       back: function () {
         if (startBild) { speichern(); return false; }   /* Startbildschirm: die Seite darf gehen */
         if (ovArt && ovArt !== 'willkommen') { schliesseOv(); return true; }
         if (panelArt) { schliessePanel(); return true; }
         if (wahl >= 0) { wahl = -1; ui(); return true; }
-        speichern(); return false;
+        return zumStart();
       },
       _test: {
         S: function () { return S; }, ui: ui, ziehe: function (i, j) { var r = bewege(S, i, j, R, ev); verarbeite(); return r; },

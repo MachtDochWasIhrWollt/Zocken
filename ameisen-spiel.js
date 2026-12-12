@@ -3385,13 +3385,17 @@
     '.ag-picknick .ag-range::-moz-range-track{background:#f0d9ae;border:2px solid #7a4a2a}' +
     '.ag-picknick .ag-range::-moz-range-thumb{background:#e2483d;border:3px solid #7a2a22}' +
     '.ag-picknick .ag-spl{color:#c23d2c}';
+  /* 12.12.: „🏠 Start“ oben links – Symbol über dem Wort wie „Merken“, „Tempo“ und „Mehr“, damit die Leiste auch bei 360 Punkten passt */
+  var CSS_HEIM = '.ag-heim .ag-hi{font-size:17px;line-height:1}' +
+    '.ag-heim,.ag-picknick .ag-heim{flex:0 0 auto;flex-direction:column;gap:0;min-width:46px;padding:1px 5px 0;font-size:12px;line-height:1.05}' +
+    '@media (max-width:379px){.ag-top,.ag-picknick .ag-top{gap:3px}.ag-heim,.ag-picknick .ag-heim{min-width:42px;padding:1px 3px 0}}';
   /* OPTIK-STUFE3 */ /* schönere Knöpfe, Joker, Plätze, Fenster – aus stufe3/optik/optik.css, per einbauen.py */
   var CSS_OPTIK = '.ag-picknick .ag-top{gap:5px}.ag-picknick .ag-pill{height:44px;margin-bottom:4px;padding:0 8px;gap:5px;border-radius:14px;border:2px solid #7a4a2a;color:#5a3420;background:linear-gradient(rgba(255,255,255,.95),rgba(255,255,255,0) 46%),linear-gradient(#fff6e0,#f1dab0);box-shadow:inset 0 1.5px 0 #fff,inset 0 -3px 0 rgba(176,120,60,.3),0 4px 0 #7a4a2a,0 6px 5px rgba(80,40,10,.3);transition:transform .07s,box-shadow .07s}.ag-picknick .ag-pill:active{transform:translateY(3px);box-shadow:inset 0 1.5px 0 #fff,inset 0 -2px 0 rgba(176,120,60,.3),0 1px 0 #7a4a2a,0 2px 2px rgba(80,40,10,.28)}.ag-picknick .ag-pill svg.ag-ic{width:20px;height:20px;flex:0 0 auto;display:block}.ag-picknick .ag-fav,.ag-picknick .ag-tempo,.ag-picknick .ag-more{flex:0 0 auto;flex-direction:column;gap:0;min-width:58px;padding:1px 7px 0;font-size:12px;line-height:1.15;overflow:visible}.ag-picknick .ag-lvl{padding:0 6px 0 10px;gap:2px;color:#fff;border-color:#8f2a22;text-shadow:0 1.5px 0 rgba(110,25,18,.65);background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,0) 46%),linear-gradient(#f4634f,#d3382e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.65),inset 0 -3px 0 rgba(120,20,15,.32),0 4px 0 #8f2a22,0 6px 5px rgba(80,40,10,.32)}.ag-picknick .ag-lvl:active{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.65),inset 0 -2px 0 rgba(120,20,15,.32),0 1px 0 #8f2a22,0 2px 2px rgba(80,40,10,.3)}.ag-picknick .ag-lvl svg.ag-ic{width:16px;height:16px}.ag-picknick .ag-fav.ag-on{background:linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,0) 46%),linear-gradient(#ffe9e6,#ffcfc8)}.ag-picknick .ag-ih{stroke:rgba(255,255,255,.85)}.ag-picknick .ag-hard{border:2px solid #7a4a2a;background:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,0) 50%),linear-gradient(#ffd95a,#f2b524);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.8),0 3px 0 #7a4a2a,0 5px 5px rgba(80,40,10,.3)}.ag-picknick .ag-slot{border-radius:50%;background:radial-gradient(circle closest-side,#e6d7b9 0,#eee1c6 55%,#d6c29c 60%,#fffdf6 63%,#fffdf6 80%,#bcd3e6 83%,#bcd3e6 88%,#fffdf6 91%,#f1e5cd 100%);box-shadow:inset 0 2px 1px #fff,inset 0 -3px 3px rgba(120,80,40,.28),0 3px 0 #cdb894,0 4px 0 rgba(122,74,42,.55),0 7px 6px rgba(80,40,10,.3)}.ag-picknick .ag-slot::before{content:"";position:absolute;inset:20%;border-radius:50%;box-shadow:inset 0 3px 4px rgba(90,50,20,.3),0 1px 0 rgba(255,255,255,.9);pointer-events:none}.ag-picknick .ag-jokers{margin:6px -8px calc(-6px - env(safe-area-inset-bottom));padding:9px 8px calc(5px + env(safe-area-inset-bottom));border-top:2px solid #5e3519;border-radius:20px 20px 0 0;background:repeating-linear-gradient(180deg,rgba(255,230,190,.13) 0 2px,transparent 2px 6px,rgba(80,40,12,.12) 6px 7px,transparent 7px 11px),linear-gradient(90deg,rgba(0,0,0,.07),rgba(255,255,255,.09) 50%,rgba(0,0,0,.08)),linear-gradient(#cd9058,#a4653a);box-shadow:inset 0 2px 0 rgba(255,226,184,.7),inset 0 5px 6px rgba(255,220,170,.12),0 -4px 10px rgba(80,40,10,.25)}.ag-picknick .ag-jok{gap:7px;min-height:64px}.ag-picknick .ag-jok:active{transform:none}.ag-picknick .ag-jok .ag-jic{width:50px;height:50px;border-radius:50%;border:2.5px solid #5e3519;color:#5a3420;--j1:#fff3d6;--j2:#ffd98a;--j3:#e9a93c;--j4:#b97d22;background:radial-gradient(60% 34% at 50% 100%,rgba(255,255,255,.5) 0,rgba(255,255,255,0) 100%),radial-gradient(circle at 36% 24%,var(--j1) 0,var(--j2) 55%,var(--j3) 100%);box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -4px 5px rgba(80,40,10,.22),0 2.5px 0 var(--j4),0 5px 0 #5e3519,0 9px 7px rgba(40,18,2,.45);transition:transform .07s,box-shadow .07s}.ag-picknick .ag-jic::before{content:"";position:absolute;left:15%;right:15%;top:4%;height:42%;border-radius:50%;background:linear-gradient(rgba(255,255,255,.85),rgba(255,255,255,.06));pointer-events:none}.ag-picknick .ag-jic>svg{position:relative;width:32px;height:32px}.ag-picknick .ag-jok:active .ag-jic{transform:translateY(4px);box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -3px 4px rgba(80,40,10,.22),0 1px 0 #5e3519,0 3px 3px rgba(40,18,2,.4)}.ag-picknick .ag-j-undo .ag-jic{background-color:#ffd95e;--j1:#fff8d0;--j2:#ffdb62;--j3:#f1b22c;--j4:#b9801c}.ag-picknick .ag-j-slot .ag-jic{background-color:#a9e07f;--j1:#ecfbd9;--j2:#aee384;--j3:#6fbc4d;--j4:#44852d}.ag-picknick .ag-j-mix .ag-jic{background-color:#9fd2f5;--j1:#e8f6ff;--j2:#a4d5f6;--j3:#62aae0;--j4:#3572a6}.ag-picknick .ag-j-bomb .ag-jic{background-color:#ffa58c;color:#43302c;--j1:#ffe6dc;--j2:#ffab93;--j3:#ea6c51;--j4:#a83f2a}.ag-picknick .ag-j-ufo .ag-jic{background-color:#cdb4f7;color:#4e3390;--j1:#f3eaff;--j2:#d0b8f8;--j3:#9f7ee1;--j4:#6444a8}.ag-picknick .ag-act .ag-jic{box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -3px 4px rgba(80,40,10,.22),0 0 0 2.5px #fff6e2,0 0 0 5px #e2483d,0 6px 6px 3px rgba(40,18,2,.4)}.ag-picknick .ag-jokers .ag-jl{color:#fff6e2;text-shadow:0 1.5px 0 rgba(60,28,6,.8),0 0 3px rgba(60,28,6,.45);letter-spacing:.1px}.ag-picknick .ag-inf{right:-8px;top:-7px;z-index:2;min-width:25px;height:19px;padding:0 3px;border-radius:10px;display:flex;align-items:center;justify-content:center;border:2px solid #fffaf0;color:#fff;line-height:1;background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,0) 50%),linear-gradient(#f4634f,#cf352b);box-shadow:0 0 0 1.5px #7a2a22,0 2px 0 1.5px #7a2a22,0 4px 3px rgba(40,18,2,.35)}.ag-picknick .ag-jic .ag-inf svg{width:16px;height:9px;display:block}.ag-picknick .ag-pick,.ag-picknick .ag-card{border:3px solid #7a4a2a;background:linear-gradient(#fffdf6,#fbecd0);box-shadow:inset 0 0 0 2px rgba(255,255,255,.8),0 6px 0 #5e3519,0 16px 26px rgba(60,30,10,.4)}.ag-picknick .ag-card{padding:12px 14px 15px}.ag-picknick .ag-card h2{margin:0 0 9px;padding:4px 10px 6px;border-radius:14px;border:2px solid #8f2a22;color:#fff;font-size:22px;text-shadow:0 2px 0 rgba(110,25,18,.6);background:linear-gradient(rgba(255,255,255,.34),rgba(255,255,255,0) 50%),linear-gradient(#f4634f,#d3382e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),0 3px 0 #8f2a22,0 5px 5px rgba(80,40,10,.25)}.ag-picknick .ag-ov.ag-soft .ag-card h2{font-size:20px;margin-bottom:8px}.ag-picknick .ag-card .ag-jl{color:#5a3420}.ag-picknick .ag-card .ag-jok{min-height:74px}.ag-picknick .ag-row{row-gap:10px}.ag-picknick .ag-btn,.ag-picknick .ag-lv{border:2.5px solid #7a4a2a;color:#5a3420;background:linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,0) 48%),linear-gradient(#fff2d6,#f3d7a2);box-shadow:inset 0 1.5px 0 #fff,inset 0 -3px 0 rgba(176,120,60,.3),0 4px 0 #7a4a2a,0 6px 5px rgba(80,40,10,.24);transition:transform .07s,box-shadow .07s}.ag-picknick .ag-btn:active,.ag-picknick .ag-lv:active{transform:translateY(3px);box-shadow:inset 0 1.5px 0 #fff,inset 0 -2px 0 rgba(176,120,60,.3),0 1px 0 #7a4a2a,0 2px 2px rgba(80,40,10,.24)}.ag-picknick .ag-btn svg.ag-ic{width:22px;height:22px;flex:0 0 auto;display:block}.ag-picknick .ag-b1{color:#fff;border-color:#3f7a2a;text-shadow:0 1.5px 0 rgba(30,80,20,.6);background:linear-gradient(rgba(255,255,255,.42),rgba(255,255,255,0) 48%),linear-gradient(#8ad566,#57a639);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -3px 0 rgba(30,90,20,.3),0 5px 0 #3f7a2a,0 8px 7px rgba(40,70,20,.3)}.ag-picknick .ag-b1:active{transform:translateY(4px);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -2px 0 rgba(30,90,20,.3),0 1px 0 #3f7a2a,0 2px 2px rgba(40,70,20,.3)}.ag-picknick .ag-pre.ag-cur,.ag-picknick .ag-lv.ag-cur{color:#fff;border-color:#8f2a22;text-shadow:0 1.5px 0 rgba(110,25,18,.6);background:linear-gradient(rgba(255,255,255,.38),rgba(255,255,255,0) 48%),linear-gradient(#f4634f,#d3382e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(120,20,15,.3),0 4px 0 #8f2a22,0 6px 5px rgba(80,40,10,.28)}.ag-picknick .ag-presets{gap:10px;margin-bottom:12px}.ag-picknick .ag-chips{gap:8px 6px}.ag-picknick .ag-step b{color:#c23d2c;text-shadow:0 2px 0 #fff}.ag-picknick .ag-stars{color:#ffcf3a;-webkit-text-stroke:2px #7a4a2a;text-shadow:0 3px 0 #7a4a2a,0 6px 5px rgba(80,40,10,.3)}.ag-picknick .ag-medal{border:2px solid #c79a1e;background:linear-gradient(#fff6d0,#ffe9a0);box-shadow:inset 0 1.5px 0 #fff,0 3px 0 #c79a1e}.ag-picknick .ag-tip{border:2px solid #d9b65a;background:linear-gradient(#fff8dc,#ffefb8);box-shadow:inset 0 1.5px 0 #fff,0 2px 0 #d9b65a}.ag-picknick .ag-dot{border:2.5px solid #fffaf0;box-shadow:inset 0 2px 1px rgba(255,255,255,.7),inset 0 -4px 5px rgba(0,0,0,.2),0 0 0 2px #7a4a2a,0 4px 0 2px #7a4a2a,0 7px 5px rgba(60,30,10,.35);transition:transform .07s,box-shadow .07s}.ag-picknick .ag-dot:active{transform:translateY(3px);box-shadow:inset 0 2px 1px rgba(255,255,255,.7),inset 0 -4px 5px rgba(0,0,0,.2),0 0 0 2px #7a4a2a,0 1px 0 2px #7a4a2a,0 2px 2px rgba(60,30,10,.35)}.ag-picknick .ag-dots{gap:9px 8px;margin:10px 0 10px}.ag-picknick .ag-range::-webkit-slider-runnable-track{background:linear-gradient(#e2c690,#f3dfb6);border:2px solid #7a4a2a;box-shadow:inset 0 2px 2px rgba(90,50,20,.3)}.ag-picknick .ag-range::-webkit-slider-thumb{border:2.5px solid #8f2a22;background:radial-gradient(circle at 36% 26%,#ffb3a4 0,#f4634f 45%,#cf352b 100%);box-shadow:inset 0 2px 1px rgba(255,255,255,.6),0 3px 0 #8f2a22,0 5px 4px rgba(80,40,10,.3)}.ag-picknick .ag-range::-moz-range-track{background:linear-gradient(#e2c690,#f3dfb6);border:2px solid #7a4a2a}.ag-picknick .ag-range::-moz-range-thumb{border:2.5px solid #8f2a22;background:radial-gradient(circle at 36% 26%,#ffb3a4 0,#f4634f 45%,#cf352b 100%);box-shadow:0 3px 0 #8f2a22}.ag-picknick .ag-hint{border:2.5px solid #7a4a2a;background:linear-gradient(#fffdf6,#fbe9c6);box-shadow:inset 0 1.5px 0 #fff,0 4px 0 #7a4a2a,0 7px 6px rgba(80,40,10,.28)}.ag-picknick .ag-hint::after{bottom:-13px}.ag-picknick .ag-toast{border:2px solid #3d2212;border-radius:16px;color:#fff6e2;text-shadow:0 1px 0 rgba(30,12,2,.6);background:linear-gradient(rgba(255,220,170,.16),rgba(255,220,170,0) 50%),linear-gradient(#70432a,#55301c);box-shadow:inset 0 1.5px 0 rgba(255,220,170,.4),0 4px 0 #3d2212,0 10px 14px rgba(50,25,5,.4)}';
   function addStyle() {
     if (document.getElementById('ag-style')) return;
     var st = document.createElement('style');
     st.id = 'ag-style';
-    st.appendChild(document.createTextNode(CSS + AgStufe2.css + CSS_OPTIK));   /* Stufe 2: Kacheln mit dickerer Kante, Kugeln mit Reflex */
+    st.appendChild(document.createTextNode(CSS + AgStufe2.css + CSS_OPTIK + CSS_HEIM));   /* Stufe 2: Kacheln mit dickerer Kante, Kugeln mit Reflex */
     (document.head || document.documentElement).appendChild(st);
   }
   function start(container, opts) {
@@ -3858,6 +3862,8 @@ function jokHtml(k) { return '<button type="button" class="ag-jok ag-j-' + k + '
 var root = el('div', 'ag ag-' + TH.id);
 root.innerHTML =
   '<div class="ag-top">' +
+    /* 12.12.: sichtbarer Weg zum Startbildschirm („Zurück“ unten ist ein Turbo) */
+    (startDa() ? '<button type="button" class="ag-pill ag-heim" data-a="zumstart" title="Zum Startbildschirm – dort weiterspielen oder etwas anderes wählen"><span class="ag-hi">🏠</span>Start</button>' : '') +
     '<button type="button" class="ag-pill ag-lvl" data-a="levels"></button>' +
     '<button type="button" class="ag-pill ag-fav" data-a="fav"></button>' +
     '<span class="ag-sp"></span>' +
@@ -6013,7 +6019,8 @@ function showMehr(keep) {
     '<div class="ag-row" style="margin:0"><button type="button" class="ag-btn ag-b2" data-a="plast"><span>' + ({ v: '🧩 Bild: verbunden', f: '🟦 Bild: flach', p: '🧊 Bild: plastisch' }[S.stil] || '🧩 Bild: verbunden') +
       /* Nachtschicht 08.12.: in einfachen Worten dazu, wie es gerade aussieht */
       '<br><small>(' + ({ v: 'Farben als Fläche', f: 'Klötzchen einzeln', p: 'kleine Würfel' }[S.stil] || 'Farben als Fläche') + ' · tippen = wechseln)</small></span></button></div>' +
-    '<div class="ag-row" style="margin:0"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Level neu starten</button><button type="button" class="ag-btn ag-b2" data-a="close">✕ Schließen</button></div></div>';
+    '<div class="ag-row" style="margin:0"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Level neu starten</button><button type="button" class="ag-btn ag-b2" data-a="close">✕ Schließen</button></div>' +
+    (startDa() ? '<button type="button" class="ag-btn ag-big ag-b1" data-a="zumstart" style="margin-top:10px">🏠 Startbildschirm</button>' : '') + '</div>';
   S.ov = 'mehr'; ovEl.className = 'ag-ov'; ovEl.innerHTML = h; ovEl.hidden = false;
 }
 /* ===== 09.12.: 📷 Eigenes Foto als Puzzle (sein Wunsch „inkl. Fotos aus der eigenen Mediathek“) =====
@@ -6632,6 +6639,7 @@ function act(a, t) {
   if (a === 'vib') { S.vib = !S.vib; store.vib = S.vib ? 1 : 0; save(); showMehr(true); vib(30); return; }
   if (a === 'mehr') { setMode(null); showMehr(false); vib(8); return; }
   if (a === 'hilfe') { showHilfe(); vib(8); return; }
+  if (a === 'zumstart') { if (!zumStart()) hideOv(); vib(8); return; }
   if (a === 'plast') {   /* Bild-Klötzchen: verbunden → flach → plastisch → verbunden … – sofort neu gemalt */
     S.stil = { v: 'f', f: 'p', p: 'v' }[S.stil] || 'v'; S.plast = S.stil === 'p';
     store.stil = S.stil; store.plast = S.plast ? 1 : 0; save();
@@ -7255,7 +7263,7 @@ function zeigeStartbild() {
     figurHtml: AMEISE_SVG,
     unter: 'Die Ameisen futtern das Bild Farbe für Farbe weg – hilf ihnen dabei!',
     pillen: [{ sym: '⛳', wert: 'Level ' + store.max, titel: 'So weit bist du schon gekommen' }],
-    haupt: { text: 'Spielen', unter: 'Level ' + S.level + (nm ? ' · ' + nm : '') },
+    haupt: { text: S.moves > 0 && !S.won ? 'Weiterspielen' : 'Spielen', unter: 'Level ' + S.level + (nm ? ' · ' + nm : '') },
     kacheln: [
       { sym: '🎚️', text: 'Level wählen', unter: 'über 1000 Level', fn: function () { showLevels(false); }, farbe: ['#7ed957', '#3fae2c', '#1f6a14'], titel: 'Ein anderes Level aussuchen' },
       { sym: '📷', text: 'Foto-Puzzle', unter: 'aus eigenem Bild', fn: function () { showFotos(false); }, farbe: ['#ffd166', '#f0a81a', '#8a5a00'], titel: 'Ein Puzzle aus einem eigenen Foto machen' },
@@ -7266,10 +7274,18 @@ function zeigeStartbild() {
       startBild = null; startSperre = false; root.classList.remove('ag-imstart');
       if (dead) return;
       relayout();
-      if (ovEl.hidden) { levelBanner(); showTips(); }   /* Auftakt und „Neu in diesem Level“ erst jetzt, damit man sie auch sieht */
+      if (ovEl.hidden && !S.moves) { levelBanner(); showTips(); }   /* Auftakt und „Neu in diesem Level“ erst jetzt, damit man sie auch sieht */
     }
   });
   startSperre = false;
+}
+/* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+function zumStart() {
+  if (dead || startBild || !startDa()) return false;
+  if (S.mode) setMode(null);
+  if (!ovEl.hidden && S.ov !== 'win') hideOv();
+  startSperre = true; zeigeStartbild(); return !!startBild;
 }
 var START_CSS = '' +
   /* das Spiel dahinter: nur das Bild bleibt sichtbar, alles Bedienbare wartet */
@@ -7319,6 +7335,7 @@ return {
     return S.moves > 0 && !S.won;
   },
   /* Zurück-Taste: schließt das Oberste und meldet true; sonst false */
+  zumStart: zumStart,
   back: function () {
     if (dead) return false;
     if (startBild) return false;   /* Startbildschirm: die Seite darf gehen */
@@ -7327,7 +7344,7 @@ return {
     if (!ovEl.hidden && S.ov === 'foto2' && FZ) { showZuschnitt(); return true; }   /* 09.12. 📷 Schritt zurück */
     if (!ovEl.hidden && S.ov === 'foto1') { fotoZu(); showFotos(false); return true; }
     if (!ovEl.hidden && S.ov !== 'win') { hideOv(); return true; }
-    return false;
+    return zumStart();
   },
   pause: function () { paused = true; stopLoop(); },
   resume: function () { if (dead) return; paused = false; relayout(); }

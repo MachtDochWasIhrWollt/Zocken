@@ -581,7 +581,7 @@
       aufraeumenSpiel();
       B = null; schirm = 'galerie'; wachHalten(false);
       root.innerHTML = ''; ovEl = null; ovArt = '';
-      var bar = el('div', 'pk-bar', (typeof opts.heim === 'function' ? '<button type="button" class="pk-kb" data-a="heim">🏠 Spiele</button>' : '') +
+      var bar = el('div', 'pk-bar', (startDa() ? '<button type="button" class="pk-kb" data-a="heim">🏠 Start</button>' : typeof opts.heim === 'function' ? '<button type="button" class="pk-kb" data-a="heim">🏠 Spiele</button>' : '') +
         '<h1><span>🎨 Pixel-Kleben</span></h1><button type="button" class="pk-kb" data-a="hilfe">❓ Hilfe</button>');
       var gal = el('div', 'pk-gal'), h = '';
       h += '<button type="button" class="pk-foto" data-a="foto"><b>📷</b><span>Bild aus eigenem Foto<small>' +
@@ -1199,7 +1199,7 @@
     function aktion(a, b) {
       var i;
       switch (a) {
-        case 'heim': if (typeof opts.heim === 'function') { if (B) { vorschauMachen(); speichernJetzt(); } opts.heim(); } break;
+        case 'heim': if (!zumStart() && typeof opts.heim === 'function') { if (B) { vorschauMachen(); speichernJetzt(); } opts.heim(); } break;
         case 'hilfe': zeigeHilfe(); break;
         case 'zu': schliesseOv(); break;
         case 'willkommen': store.willkommen = true; save(); schliesseOv(); break;
@@ -1262,7 +1262,7 @@
         else if (B.cnt) h += '<button type="button" class="pk-schalter" data-a="vonvorn"><span>↺ Von vorn beginnen<br><small class="pk-leise">Keine Sorge: Der alte Stand lässt sich zurückholen.</small></span></button>';
       }
       h += '<button type="button" class="pk-schalter" data-a="hilfe"><span>❓ So geht’s</span></button>';
-      if (typeof opts.heim === 'function') h += '<button type="button" class="pk-schalter" data-a="heim"><span>🏠 Alle Spiele</span></button>';
+      if (startDa()) h += '<button type="button" class="pk-schalter" data-a="heim"><span>🏠 Startbildschirm</span></button>'; else if (typeof opts.heim === 'function') h += '<button type="button" class="pk-schalter" data-a="heim"><span>🏠 Alle Spiele</span></button>';
       h += '<button type="button" class="pk-gross" data-a="zu">✓ Fertig</button>';
       zeigeOv('mehr', h);
     }
@@ -1526,6 +1526,17 @@
         beimZu: function () { startBild = null; }
       });
     }
+    /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+    function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+    function zumStart() {
+      if (dead || !startDa()) return false;
+      if (startBild && startBild.el.isConnected) return false;
+      startBild = null;
+      if (ovEl && ovArt === 'warte') return false;
+      if (ovEl) { if (ovArt === 'willkommen') { store.willkommen = true; save(); } schliesseOv(); }
+      if (schirm === 'spiel') zeigeGalerie();   /* speichert das Bild – „Weiterkleben“ holt es zurück */
+      zeigeStartbild(); return !!startBild;
+    }
     var START_CSS = '' +
       /* bunte Mosaik-Fliesen, zur Mitte hin dunkel, damit Schrift und Knöpfe gut lesbar bleiben */
       '.sb-pixel.sb-voll .sb-grund{background:radial-gradient(ellipse 85% 62% at 50% 42%,rgba(22,15,38,.94) 0%,rgba(22,15,38,.82) 55%,rgba(22,15,38,.45) 100%),' +
@@ -1550,8 +1561,8 @@
       if (dead) return false;
       if (startBild) { if (startBild.el.isConnected) return false; startBild = null; }   // Startbildschirm: die Seite darf gehen
       if (ovEl) { if (ovArt === 'warte') return true; if (ovArt === 'willkommen') { store.willkommen = true; save(); } schliesseOv(); return true; }
-      if (schirm === 'spiel') { zeigeGalerie(); return true; }
-      return false;
+      if (schirm === 'spiel') { if (!zumStart()) zeigeGalerie(); return true; }
+      return zumStart();
     }
     function destroy() {
       if (dead) return;
@@ -1566,7 +1577,7 @@
     zeigeStartbild();
 
     return {
-      destroy: destroy, back: back,
+      destroy: destroy, back: back, zumStart: zumStart,
       /* nur für die Testseite */
       _test: {
         zustand: function () { return { schirm: schirm, ov: ovArt, sel: sel, cnt: B ? B.cnt : 0, n: B ? B.n : 0, k: B ? B.pal.length : 0, w: B ? B.w : 0, h: B ? B.h : 0, z: V.z / V.dpr, zMin: V.zMin / V.dpr, cx: V.cx, cy: V.cy, stift: store.opt.stift, liste: store.liste.length }; },

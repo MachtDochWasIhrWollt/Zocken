@@ -1182,7 +1182,7 @@ function start(container, opts) {
   function zeigeMehr() {
     var alt = null; try { alt = localStorage.getItem(KEY + '-alt'); } catch (e) {}
     var h = '<h2>☰ Mehr</h2>';
-    if (opts.heim) h += knopf('heim', '🏠 Zu allen Spielen');
+    if (startDa()) h += knopf('heim', '🏠 Startbildschirm'); else if (opts.heim) h += knopf('heim', '🏠 Zu allen Spielen');
     if (seite === 'spiel') h += knopf('zummenue', '🎪 Zum Rummel (das Spiel bleibt gespeichert)');
     h += knopf('hilfe', '❓ So geht’s') + knopf('zahlen', '📊 Meine Zahlen') + knopf('ton', S.einst.ton ? '🔊 Ton ist an' : '🔇 Ton ist aus') +
       knopf('tempo', S.einst.tempo === 'flott' ? '🐇 Mitspieler ziehen flott' : '🐢 Mitspieler ziehen gemütlich') + knopf('wackeln', S.einst.wackeln ? '📳 Wackeln ist an' : '📴 Wackeln ist aus');
@@ -1248,7 +1248,7 @@ function start(container, opts) {
       case 'weiter': weiterNachGeloest(); break;
       case 'endeRummel': hideOv(); zeigeSeite('menue'); break;
       case 'endeNochmal': hideOv(); zeigeSeite('menue'); zeigeSetup(); break;
-      case 'heim': sichern(); hideOv(); if (opts.heim) opts.heim(); break;
+      case 'heim': sichern(); hideOv(); if (!zumStart() && opts.heim) opts.heim(); break;
       case 'ton': S.einst.ton = !S.einst.ton; sichern(); zeigeMehr(); break;
       case 'tempo': S.einst.tempo = S.einst.tempo === 'flott' ? 'normal' : 'flott'; sichern(); zeigeMehr(); break;
       case 'wackeln': S.einst.wackeln = !S.einst.wackeln; sichern(); zeigeMehr(); break;
@@ -1335,6 +1335,14 @@ function start(container, opts) {
       kacheln: startKacheln(),
       beimZu: function () { startBild = null; root.classList.remove('rr-imstart'); groesse(); if (seite === 'menue') menueZeichnen(); if (!S.gesehen.willkommen && ovEl.hidden) zeigeWillkommen(); }
     });
+  }
+  /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+  function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+  function zumStart() {
+    if (dead || startBild || !startDa()) return false;
+    if (seite === 'spiel') zumMenue();   /* das Rätsel bleibt gemerkt – „Weiterspielen“ holt es zurück */
+    else if (!ovEl.hidden && ovArt !== 'willkommen') hideOv();
+    sichern(); zeigeStartbild(); return !!startBild;
   }
   var START_CSS = '' +
     '.rr-imstart .rr-kopf,.rr-imstart .rr-menuunten,.rr-imstart .rr-toast{display:none!important}' +
@@ -1434,8 +1442,8 @@ function start(container, opts) {
     }
     if (eingabe) { loesenAbbrechen(); return true; }
     if (L && L.phase === 'vokal' && seite === 'spiel') { L.phase = 'zug'; meldung(zugText(L.sp[L.dran])); steuerZeichnen(); return true; }
-    if (seite === 'spiel') { zumMenue(); return true; }
-    return false;
+    if (seite === 'spiel') { if (!zumStart()) zumMenue(); return true; }
+    return zumStart();
   }
   return {
     destroy: function () {
@@ -1444,6 +1452,7 @@ function start(container, opts) {
       if (root.parentNode) root.parentNode.removeChild(root);
     },
     back: back,
+    zumStart: zumStart,
     busy: function () { return false; },   /* Spiele bremsen nie ein Update */
     pause: function () { sichern(); if (raf) { cancelAnimationFrame(raf); raf = 0; } },
     resume: function () { groesse(); if (seite === 'menue') menueZeichnen(); else if (wartet && !eingabe && ovArt !== 'wer') weiterNach(); weiterlaufen(); },

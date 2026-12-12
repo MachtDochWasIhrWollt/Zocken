@@ -1973,7 +1973,7 @@
     function zeigeMehr() {
       var sorte = FREI.filter(function (f) { return f.id === S.sorte; })[0], bg = FREI.filter(function (f) { return f.id === S.bg; })[0];
       var b = fenster('mehr', '<h2>' + MENUE + '</h2>' +
-        (typeof opts.heim === 'function' ? gb('heim', '🏠', 'Alle Spiele', 'Zurück zur Spiele-Auswahl', '›') : '') +
+        (startDa() ? gb('heim', '🏠', 'Startbildschirm', 'Zurück zum Anfang', '›') : typeof opts.heim === 'function' ? gb('heim', '🏠', 'Alle Spiele', 'Zurück zur Spiele-Auswahl', '›') : '') +
         gb('level', '🎚️', 'Level aussuchen', 'Jetzt: Level ' + G.lv, '›') +
         gb('sterne', '⭐', 'Sterne und Stufe', sterneGesamt() + ' Sterne · Stufe ' + stufe(), '›') +
         gb('ton', S.ton ? '🔊' : '🔇', 'Ton', '', schalter(S.ton)) +
@@ -1984,7 +1984,7 @@
         gb('hilfe', '❓', 'So geht’s', '', '›') +
         gb('neu', '🔄', 'Level neu starten', 'Dieses Level noch einmal von vorn'));
       b._klick = function (a, n) {
-        if (a === 'heim') { flush(); sichern(); opts.heim(); }
+        if (a === 'heim') { if (!zumStart()) { flush(); sichern(); if (typeof opts.heim === 'function') opts.heim(); } }
         else if (a === 'level') zeigeLevel();
         else if (a === 'sterne') zeigeSterne();
         else if (a === 'ton') { S.ton = !S.ton; if (S.ton) { audioAn(); setTimeout(klimper, 120); } else if (AC) { try { AC.suspend(); } catch (e) { } } sichern(); zeigeMehr(); }
@@ -2245,6 +2245,16 @@
         beimZu: function () { startBild = null; startFolge(); }
       });
     }
+    /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+    function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
+    function zumStart() {
+      if (tot || startBild || !startDa()) return false;
+      if (DLG && !DLG._fest) zu();   /* feste Fenster (z. B. Willkommen) warten unter dem Startbildschirm */
+      hammerAn = false; rbAn = false;
+      if (V.sel != null) V.sel = null;
+      flush(); if (G && S.df != null) sichern();
+      lage(); male(); zeigeStartbild(); return !!startBild;
+    }
     var START_CSS = '' +
       /* Holzbretter mit warmem Licht */
       '.sb-muenzen.sb-voll .sb-grund{background:radial-gradient(90% 60% at 50% 30%,rgba(255,200,90,.45),rgba(255,200,90,0) 70%),' +
@@ -2295,13 +2305,14 @@
 
     return {
       // Zurück-Taste (z. B. in einer Handy-App): schließt das Oberste und meldet true; sonst false (dann verlässt man das Spiel)
+      zumStart: zumStart,
       back: function () {
         if (tot) return false;
         if (startBild) return false;   // Startbildschirm: die Seite darf gehen
-        if (DLG) { if (DLG._fest) return false; zu(); lage(); return true; }
+        if (DLG) { if (DLG._fest) return zumStart(); zu(); lage(); return true; }
         if (hammerAn || rbAn) { hammerAn = false; rbAn = false; lage(); male(); return true; }
         if (V.sel != null) { flush(); V.sel = null; lage(); male(); return true; }
-        return false;
+        return zumStart();
       },
       destroy: function () {
         if (tot) return;

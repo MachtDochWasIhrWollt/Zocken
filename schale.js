@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '34 (12.12.2026)';
+  var FASSUNG = '35 (12.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -57,6 +57,16 @@
   var ALS_APP = navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   var FREMD = /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);   /* anderer Browser als Safari auf dem iPhone */
 
+  /* 12.12.: „viewport-fit=cover“ (bis unter Kerbe und Strich zeichnen) steht nicht mehr fest in den Seiten –
+     Android-Chrome hat es sich beim Öffnen gemerkt und die Knöpfe erst nach einem App-Wechsel richtig gesetzt.
+     Nur iPhone/iPad schalten es hier ein, dort rechnet die Seite mit den sicheren Rändern (env(safe-area-inset-*)). */
+  if (IPAD || /iPhone|iPod/.test(ua)) {
+    try {
+      var vpA = document.querySelector('meta[name="viewport"]');
+      if (vpA && !/viewport-fit/i.test(vpA.content)) vpA.content += ', viewport-fit=cover';
+    } catch (e) {}
+  }
+
   /* ---------- Android: Knöpfe nie unter der Knopfleiste (12.12.2026) ----------
      In der installierten App zeichnete Chrome die Seite bis unter die Android-Leiste mit ◀ ● ■ –
      die untersten Knöpfe waren dann verdeckt. Darum am Android-Handy ohne „viewport-fit=cover“
@@ -84,6 +94,11 @@
     window.addEventListener('resize', navPruefen);
     window.addEventListener('orientationchange', function () { setTimeout(navPruefen, 300); });
     window.addEventListener('load', navPruefen);
+    /* 12.12.: das App-Fenster bekommt seine endgültige Größe manchmal erst kurz nach dem Start bzw. nach einem App-Wechsel */
+    window.addEventListener('pageshow', navPruefen);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { navPruefen(); setTimeout(navPruefen, 400); } });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', navPruefen);
+    setTimeout(navPruefen, 500); setTimeout(navPruefen, 1500);
   }
 
   /* Speicher möglichst festhalten (Safari und installierte Apps fragen dabei nicht nach) */
