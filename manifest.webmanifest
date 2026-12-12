@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6ead7",
-  "theme_color": "#7a4a2a",
+  "background_color": "#15100c",
+  "theme_color": "#15100c",
   "icons": [
     { "src": "spiele-kiste-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "spiele-kiste-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
