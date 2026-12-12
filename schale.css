@@ -22,7 +22,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* ---------- Spiel-Seiten: Kopfzeile + Spielfläche ---------- */
 body.se-spielseite { height: 100%; overflow: hidden; overscroll-behavior: none; background: #2b2118; }
 html.se-spielseite-html { height: 100%; overflow: hidden; }
-.se-rahmen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: 760px; margin: 0 auto;
+.se-rahmen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; height: var(--se-hoehe, 100dvh); max-width: 760px; margin: 0 auto;
   /* der ganze Rahmen endet über der Android-Knopfleiste bzw. dem iPhone-Strich – auch Startbildschirm und Spielfläche */
   box-sizing: border-box; padding-bottom: calc(env(safe-area-inset-bottom) + var(--se-nav, 0px)); }
 /* Spiele mit eigenem Zahnrad-Menü brauchen keine Kopfzeile – mehr Platz fürs Spielfeld */

@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '36 (12.12.2026)';
+  var FASSUNG = '37 (12.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -83,6 +83,7 @@
     try {
       var vv = window.visualViewport, buch = JSON.parse(localStorage.getItem('se-mess') || '[]');
       buch.push([new Date().toTimeString().slice(0, 8), Math.round(performance.now()) + 'ms', anlass, breit + 'x' + hoch,
+        'fenster ' + window.innerHeight, 'box ' + document.documentElement.clientHeight,
         'schirm ' + screen.width + 'x' + screen.height, 'frei ' + screen.availHeight, 'vv ' + (vv ? Math.round(vv.height) : '-'),
         'oben ' + sicherRand('top'), 'unten ' + unten, 'nav ' + nav, 'dpr ' + window.devicePixelRatio,
         location.pathname.split('/').pop() || 'start'].join(' | '));
@@ -111,31 +112,46 @@
     if (document.body) zeigeMess(); else document.addEventListener('DOMContentLoaded', zeigeMess);
   }
 
-  /* ---------- Android: Knöpfe nie unter der Knopfleiste (12.12.2026) ----------
-     Notbremse: Reicht die Seite bis an den Bildschirmrand, ohne dass das Gerät einen sicheren Rand meldet,
-     rückt alles Untere um die Höhe der Leiste nach oben (--se-nav). */
-  if (/Android/i.test(ua) && !APFEL) {
-    var navPruefen = function (anlass) {
-      var hoch = window.innerHeight, breit = window.innerWidth, schirm = Math.max(screen.height || 0, screen.width || 0), nav = 0;
-      var unten = sicherRand('bottom');
-      /* hochkant in der App: zwischen Bildschirm und Seite ist kaum Platz (nur die Uhr-Leiste oben) → die Seite steckt unter der Knopfleiste */
+  /* ---------- Höhe der Spielfläche: gemessen statt 100dvh (12.12.2026, Fassung 37) ----------
+     Android-Chrome rechnet beim ersten Öffnen der installierten App 100dvh MIT der Knopfleiste – der Rahmen war dann
+     zu hoch, die Kopfzeile schob alles nach unten und die untersten Knöpfe steckten unter der Leiste, bis man kurz in
+     die App-Übersicht ging. Darum misst die Seite die wirklich sichtbare Höhe (die kleinste von Fenster, sichtbarem
+     Bereich und Seitenbox) und gibt sie dem Rahmen als --se-hoehe – bei jedem Größenwechsel, nach App-Wechseln und
+     mehrmals kurz nach dem Start. */
+  var ANDROID = /Android/i.test(ua) && !APFEL;
+  var sichtHoehe = function () {
+    var h = window.innerHeight || 0, vv = window.visualViewport, de = document.documentElement;
+    if (vv && vv.height > 100 && (!h || vv.height < h)) h = vv.height;
+    if (de && de.clientHeight > 100 && (!h || de.clientHeight < h)) h = de.clientHeight;
+    return Math.round(h);
+  };
+  var hoehePruefen = function (anlass) {
+    var de = document.documentElement, hoch = sichtHoehe(), breit = window.innerWidth, nav = 0, unten = sicherRand('bottom');
+    /* geht beim Tippen die Handy-Tastatur auf, bleibt die Spielfläche so groß (die Tastatur legt sich nur darüber) */
+    var akt = document.activeElement, bisher = parseFloat(de.style.getPropertyValue('--se-hoehe')) || 0;
+    var tippt = akt && (/^(INPUT|TEXTAREA|SELECT)$/.test(akt.tagName) || akt.isContentEditable);
+    if (tippt && bisher && hoch < bisher) hoch = bisher;
+    if (hoch > 100 && bisher !== hoch) de.style.setProperty('--se-hoehe', hoch + 'px');
+    if (ANDROID) {
+      /* Notbremse: hochkant in der App reicht die sichtbare Fläche bis an den Bildschirmrand (nur die Uhr-Leiste oben
+         fehlt), ohne dass das Gerät einen sicheren Rand meldet → alles Untere um die Leiste nach oben rücken (--se-nav) */
+      var schirm = Math.max(screen.height || 0, screen.width || 0);
       if (ALS_APP && hoch > breit && schirm && schirm - hoch < 40 && unten < 1) nav = 48;
-      document.documentElement.style.setProperty('--se-nav', nav + 'px');
-      document.documentElement.classList.toggle('se-navleiste', nav > 0);
-      messBuch(typeof anlass === 'string' ? anlass : (anlass && anlass.type) || 'start', hoch, breit, unten, nav);
-    };
-    navPruefen('start');
-    window.addEventListener('resize', navPruefen);
-    window.addEventListener('orientationchange', function () { setTimeout(function () { navPruefen('drehen'); }, 300); });
-    window.addEventListener('load', navPruefen);
-    /* das App-Fenster bekommt seine endgültige Größe manchmal erst kurz nach dem Start bzw. nach einem App-Wechsel */
-    window.addEventListener('pageshow', navPruefen);
-    document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) { navPruefen('zurueck'); setTimeout(function () { navPruefen('zurueck+400'); }, 400); }
-    });
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { navPruefen('vv'); });
-    setTimeout(function () { navPruefen('t500'); }, 500); setTimeout(function () { navPruefen('t1500'); }, 1500);
-  }
+      de.style.setProperty('--se-nav', nav + 'px');
+      de.classList.toggle('se-navleiste', nav > 0);
+    }
+    messBuch(typeof anlass === 'string' ? anlass : (anlass && anlass.type) || 'start', hoch, breit, unten, nav);
+  };
+  hoehePruefen('start');
+  window.addEventListener('resize', hoehePruefen);
+  window.addEventListener('orientationchange', function () { setTimeout(function () { hoehePruefen('drehen'); }, 300); });
+  window.addEventListener('load', hoehePruefen);
+  window.addEventListener('pageshow', hoehePruefen);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { hoehePruefen('zurueck'); setTimeout(function () { hoehePruefen('zurueck+400'); }, 400); }
+  });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { hoehePruefen('vv'); });
+  [100, 500, 1500, 3000, 6000].forEach(function (ms) { setTimeout(function () { hoehePruefen('t' + ms); }, ms); });
 
   /* Speicher möglichst festhalten (Safari und installierte Apps fragen dabei nicht nach) */
   try { if ((APFEL || ALS_APP) && !/Firefox/.test(ua) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
