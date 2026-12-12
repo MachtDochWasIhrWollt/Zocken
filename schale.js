@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '33 (12.12.2026)';
+  var FASSUNG = '34 (12.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -56,6 +56,35 @@
   var APFEL = IPAD || /iPhone|iPod/.test(ua) || /[?&]apfeltest\b/.test(location.search);   /* ?apfeltest = Hinweis zum Ausprobieren auf jedem Gerät */
   var ALS_APP = navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   var FREMD = /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);   /* anderer Browser als Safari auf dem iPhone */
+
+  /* ---------- Android: Knöpfe nie unter der Knopfleiste (12.12.2026) ----------
+     In der installierten App zeichnete Chrome die Seite bis unter die Android-Leiste mit ◀ ● ■ –
+     die untersten Knöpfe waren dann verdeckt. Darum am Android-Handy ohne „viewport-fit=cover“
+     (dann bleibt die Seite über der Leiste). Reicht sie trotzdem bis an den Bildschirmrand,
+     rückt alles Untere um die Höhe der Leiste nach oben (--se-nav). */
+  if (/Android/i.test(ua) && !APFEL) {
+    try {
+      var vpMeta = document.querySelector('meta[name="viewport"]');
+      if (vpMeta && /viewport-fit\s*=\s*cover/i.test(vpMeta.content)) vpMeta.content = vpMeta.content.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, '');
+    } catch (e) {}
+    var sicherUnten = function () {
+      var p = document.createElement('div');
+      p.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none';
+      (document.body || document.documentElement).appendChild(p);
+      var h = p.offsetHeight; p.parentNode.removeChild(p); return h;
+    };
+    var navPruefen = function () {
+      var hoch = window.innerHeight, breit = window.innerWidth, schirm = Math.max(screen.height || 0, screen.width || 0), nav = 0;
+      /* hochkant in der App: zwischen Bildschirm und Seite ist kaum Platz (nur die Uhr-Leiste oben) → die Seite steckt unter der Knopfleiste */
+      if (ALS_APP && hoch > breit && schirm && schirm - hoch < 40 && sicherUnten() < 1) nav = 48;
+      document.documentElement.style.setProperty('--se-nav', nav + 'px');
+      document.documentElement.classList.toggle('se-navleiste', nav > 0);
+    };
+    navPruefen();
+    window.addEventListener('resize', navPruefen);
+    window.addEventListener('orientationchange', function () { setTimeout(navPruefen, 300); });
+    window.addEventListener('load', navPruefen);
+  }
 
   /* Speicher möglichst festhalten (Safari und installierte Apps fragen dabei nicht nach) */
   try { if ((APFEL || ALS_APP) && !/Firefox/.test(ua) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}

@@ -22,7 +22,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* ---------- Spiel-Seiten: Kopfzeile + Spielfläche ---------- */
 body.se-spielseite { height: 100%; overflow: hidden; overscroll-behavior: none; background: #2b2118; }
 html.se-spielseite-html { height: 100%; overflow: hidden; }
-.se-rahmen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: 760px; margin: 0 auto; }
+.se-rahmen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; height: calc(100dvh - var(--se-nav, 0px)); max-width: 760px; margin: 0 auto; }
 /* Spiele mit eigenem Zahnrad-Menü brauchen keine Kopfzeile – mehr Platz fürs Spielfeld */
 .se-ohne-kopf .se-kopf { display: none; }
 .se-ohne-kopf .se-rahmen { padding-top: env(safe-area-inset-top); box-sizing: border-box; }
@@ -43,7 +43,7 @@ html.se-spielseite-html { height: 100%; overflow: hidden; }
 
 /* ---------- Startseite ---------- */
 body.se-start {
-  min-height: 100vh; padding: calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
+  min-height: 100vh; padding: calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom) + var(--se-nav, 0px));
   background: radial-gradient(circle at 20% 10%, #fffaf0 0, rgba(255,250,240,0) 45%), radial-gradient(circle at 90% 90%, #f0d9b5 0, rgba(240,217,181,0) 50%), #f6ead7;
 }
 .se-inhalt { max-width: 640px; margin: 0 auto; }
@@ -156,10 +156,10 @@ body.se-ordnen .se-ordnen-info, body.se-ordnen .se-leiste-ordnen { display: flex
 body.se-ordnen .se-ordnen-info { display: block; }
 body.se-ordnen .se-leiste-normal, body.se-ordnen .se-regal, body.se-ordnen .se-weiter, body.se-ordnen .se-neu-band { display: none; }
 body.se-ordnen .se-karte > .se-kachel .se-text i { opacity: .35; }
-body.se-start.se-ordnen { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+body.se-start.se-ordnen { padding-bottom: calc(100px + env(safe-area-inset-bottom) + var(--se-nav, 0px)); }
 .se-anfang { display: block; margin: 24px auto 0; }
 .se-fertigbar {
-  display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9000; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9000; padding: 10px 14px calc(10px + env(safe-area-inset-bottom) + var(--se-nav, 0px));
   background: rgba(246,234,215,.96); box-shadow: 0 -4px 16px rgba(60,30,10,.2);
 }
 .se-fertigbar .se-knopf { display: block; width: 100%; max-width: 640px; margin: 0 auto; min-height: 56px; font-size: 20px; }
@@ -169,7 +169,7 @@ body.se-ordnen .se-fertigbar { display: block; }
 .se-blatt-hg { position: fixed; inset: 0; z-index: 10001; display: flex; align-items: flex-end; justify-content: center; background: rgba(30,18,8,.55); animation: seBlende .15s ease-out; }
 .se-blatt {
   width: 100%; max-width: 640px; max-height: 88vh; max-height: 88dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: #fffaf0;
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom) + var(--se-nav, 0px)); border-radius: 26px 26px 0 0; background: #fffaf0;
   box-shadow: 0 -10px 30px rgba(0,0,0,.35); animation: seHoch .2s ease-out;
 }
 .se-blatt h3 { margin: 0 4px 8px; font-size: 23px; line-height: 1.2; color: #5a3420; }
@@ -189,13 +189,13 @@ body.se-ordnen .se-fertigbar { display: block; }
 
 /* Kurze Meldung unten (oft mit „↩ Rückgängig“) */
 .se-toast {
-  position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 10002; max-width: 616px; margin: 0 auto;
+  position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom) + var(--se-nav, 0px)); z-index: 10002; max-width: 616px; margin: 0 auto;
   display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 16px; background: #3b2414; color: #fff4e0;
   font-size: 17px; font-weight: 700; line-height: 1.35; box-shadow: 0 8px 24px rgba(0,0,0,.35); animation: seHoch .2s ease-out;
 }
 .se-toast span { flex: 1 1 auto; }
 .se-toast button { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: #ffd27a; color: #3b2414; font-size: 17px; font-weight: 900; }
-body.se-ordnen .se-toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
+body.se-ordnen .se-toast { bottom: calc(92px + env(safe-area-inset-bottom) + var(--se-nav, 0px)); }
 @keyframes seHoch { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
 @keyframes seBlende { from { opacity: 0; } to { opacity: 1; } }
 /* ---------- iPhone/iPad im Browser: leuchtender Hinweis „aufs Home-Bildschirm legen“ (schale.js) ---------- */
@@ -233,7 +233,7 @@ body.se-ordnen .se-toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 .se-rahmen > .se-apfel-leiste { flex: 0 0 auto; width: auto; min-height: 40px; margin: 7px 10px; padding: 4px 12px; font-size: 16px; border-radius: 12px; position: relative; z-index: 4; }
 .se-apfel-blatt {
   position: fixed; inset: 0; z-index: 10000; overflow-y: auto; -webkit-overflow-scrolling: touch; background: rgba(30, 18, 8, .75);
-  padding: calc(14px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+  padding: calc(14px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom) + var(--se-nav, 0px));
 }
 .se-apfel-blatt .se-apfel { max-width: 640px; margin: 0 auto; animation: none; box-shadow: 0 0 0 3px #e08a00, 0 10px 40px rgba(0, 0, 0, .5); }
 
@@ -288,7 +288,7 @@ html[data-farbe="beere"] { --bg:#150c11; --card:#22131b; --card2:#2f1b26; --line
   --head:rgba(21,12,17,.97); --toastBg:#f8e9ef; --toastText:#2a0c18; }
 html.se-dunkel, html.se-dunkel body.se-start { background: var(--bg); }
 html.se-dunkel body.se-start { color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 17px;
-  padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom) + var(--se-nav, 0px)); }
 html.se-dunkel .se-inhalt { max-width: 860px; }
 /* Kopf: schmal und oben festgeklebt, wie in einer App */
 html.se-dunkel .se-gruss { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; text-align: left;
@@ -366,7 +366,7 @@ html.se-dunkel .se-fertigbar .se-knopf { min-height: 50px; font-size: 18px; }
 html.se-dunkel .se-anfang { width: 100%; margin: 22px 0 8px; }
 /* Fenster von unten + Meldungen */
 html.se-dunkel .se-blatt-hg { background: rgba(0,0,0,.55); }
-html.se-dunkel .se-blatt { border-radius: 18px 18px 0 0; background: var(--card); color: var(--text); box-shadow: none; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+html.se-dunkel .se-blatt { border-radius: 18px 18px 0 0; background: var(--card); color: var(--text); box-shadow: none; padding: 16px 16px calc(16px + env(safe-area-inset-bottom) + var(--se-nav, 0px)); }
 html.se-dunkel .se-blatt h3 { font-size: 18px; color: var(--text); }
 html.se-dunkel .se-blatt p { font-size: 16px; font-weight: 400; color: var(--dim); }
 html.se-dunkel .se-wahl { margin-top: 8px; min-height: 0; padding: 15px 16px; border-radius: 12px; font-size: 18px; }
