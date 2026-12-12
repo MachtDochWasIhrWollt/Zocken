@@ -5870,6 +5870,7 @@ function tipBsp(k) {
   return '';
 }
 function showTips() {
+  if (startBild || startSperre) return;   /* 12.12.: solange der Startbildschirm offen ist, kommen die Tipps danach */
   var k, h = '', any = false, order = TIP_ORDER, i;
   for (i = 0; i < order.length; i++) {
     k = order[i];
@@ -7240,6 +7241,50 @@ function stopLoop() { if (running) { window.cancelAnimationFrame(raf); running =
 function relayout() { if (dead) return; posDirty = true; layout(); startLoop(); }
 function onVis() { if (document.hidden) stopLoop(); else relayout(); }
 
+/* ---- Startbildschirm (12.12.2026): gemeinsamer Baukasten im Wiesen-Look; das Spiel liegt bewegt dahinter ---- */
+var startBild = null, startSperre = !!window.SpielStartbild && !(opts && opts.ohneStartbild);
+var AMEISE_SVG = '<svg viewBox="0 0 150 140" aria-hidden="true"><defs><radialGradient id="agBauch" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#b8543a"/><stop offset=".55" stop-color="#7a2a16"/><stop offset="1" stop-color="#3e1208"/></radialGradient></defs><ellipse cx="76" cy="121" rx="58" ry="7" fill="rgba(0,0,0,.22)"/><g fill="none" stroke="#2e0e06" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M70 92l-12 12-4 14"/><path d="M78 95l-2 12 2 11"/><path d="M86 92l12 11 6 14"/><path d="M66 90l-18 8-8 16" opacity=".55"/><path d="M90 90l18 8 10 16" opacity=".55"/></g><ellipse cx="44" cy="84" rx="28" ry="22" fill="url(#agBauch)" stroke="#2e0e06" stroke-width="2.6"/><path d="M34 64q-6 20 2 40M48 62q-6 22 2 44" fill="none" stroke="#2e0e06" stroke-width="1.8" opacity=".35"/><ellipse cx="78" cy="86" rx="13" ry="11" fill="url(#agBauch)" stroke="#2e0e06" stroke-width="2.4"/><g transform="rotate(-8 46 54)"><rect x="30" y="38" width="32" height="32" rx="4" fill="#fff" stroke="#2e0e06" stroke-width="2.6"/><rect x="33" y="41" width="13" height="13" rx="2" fill="#ff5d8f"/><rect x="46" y="41" width="13" height="13" rx="2" fill="#ffd166"/><rect x="33" y="54" width="13" height="13" rx="2" fill="#4cc9f0"/><rect x="46" y="54" width="13" height="13" rx="2" fill="#06d6a0"/><path d="M36 44h6" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/></g><circle cx="106" cy="68" r="23" fill="url(#agBauch)" stroke="#2e0e06" stroke-width="2.6"/><g fill="none" stroke="#2e0e06" stroke-width="3" stroke-linecap="round"><path d="M96 48q-6-8-14-6"/><path d="M116 48q6-8 14-5"/></g><circle cx="81" cy="42" r="3.6" fill="#ff7a1a" stroke="#2e0e06" stroke-width="1.6"/><circle cx="131" cy="43" r="3.6" fill="#ff7a1a" stroke="#2e0e06" stroke-width="1.6"/><circle cx="97" cy="65" r="7.4" fill="#fff" stroke="#2e0e06" stroke-width="2"/><circle cx="115" cy="65" r="7.4" fill="#fff" stroke="#2e0e06" stroke-width="2"/><circle cx="98.5" cy="66" r="3.8" fill="#1a0602"/><circle cx="116.5" cy="66" r="3.8" fill="#1a0602"/><circle cx="99.8" cy="64.4" r="1.3" fill="#fff"/><circle cx="117.8" cy="64.4" r="1.3" fill="#fff"/><path d="M99 79q7 6 14 0" fill="none" stroke="#1a0602" stroke-width="2.6" stroke-linecap="round"/><circle cx="91" cy="77" r="3.4" fill="#ff8a7a" opacity=".5"/><circle cx="121" cy="77" r="3.4" fill="#ff8a7a" opacity=".5"/></svg>';
+function zeigeStartbild() {
+  if (!startSperre || startBild || dead) { startSperre = false; return; }
+  var cur = nearSpeed(S.speed), nm = S.motiv && S.motiv.name ? String(S.motiv.name) : '';
+  root.classList.add('ag-imstart');
+  startBild = window.SpielStartbild.zeige(root, {
+    hintergrund: 'demo', z: 30, klasse: 'sb-ameisen', css: START_CSS,
+    welt: { a: '#3f8f2a', b: '#1f3a12', c: '#c4f07a', h: '#eaffc8', g: ['#ffe680', '#ffae1b'], l: ['#ffb04a', '#ff7a1a', '#b4470a'] },
+    titel: ['Ameisen', 'Puzzle'], titelGroesse: [56, 60],
+    figurHtml: AMEISE_SVG,
+    unter: 'Die Ameisen futtern das Bild Farbe für Farbe weg – hilf ihnen dabei!',
+    pillen: [{ sym: '⛳', wert: 'Level ' + store.max, titel: 'So weit bist du schon gekommen' }],
+    haupt: { text: 'Spielen', unter: 'Level ' + S.level + (nm ? ' · ' + nm : '') },
+    kacheln: [
+      { sym: '🎚️', text: 'Level wählen', unter: 'über 1000 Level', fn: function () { showLevels(false); }, farbe: ['#7ed957', '#3fae2c', '#1f6a14'], titel: 'Ein anderes Level aussuchen' },
+      { sym: '📷', text: 'Foto-Puzzle', unter: 'aus eigenem Bild', fn: function () { showFotos(false); }, farbe: ['#ffd166', '#f0a81a', '#8a5a00'], titel: 'Ein Puzzle aus einem eigenen Foto machen' },
+      { sym: cur.e, text: 'Tempo', unter: cur.n, fn: function () { showTempo(false); }, farbe: ['#9be15d', '#5cb82c', '#2e6a14'], titel: 'Wie flott die Ameisen laufen' },
+      { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { showHilfe(); }, farbe: ['#ffb04a', '#f0801a', '#8a3a00'], titel: 'So spielt man das Ameisen-Puzzle' }
+    ],
+    beimZu: function () {
+      startBild = null; startSperre = false; root.classList.remove('ag-imstart');
+      if (dead) return;
+      relayout();
+      if (ovEl.hidden) { levelBanner(); showTips(); }   /* Auftakt und „Neu in diesem Level“ erst jetzt, damit man sie auch sieht */
+    }
+  });
+  startSperre = false;
+}
+var START_CSS = '' +
+  /* das Spiel dahinter: nur das Bild bleibt sichtbar, alles Bedienbare wartet */
+  '.ag-imstart .ag-top,.ag-imstart .ag-field,.ag-imstart .ag-slots,.ag-imstart .ag-queues,.ag-imstart .ag-jokers,.ag-imstart .ag-lvban,.ag-imstart .ag-ov,.ag-imstart .ag-toast,.ag-imstart .ag-hard{visibility:hidden}' +
+  /* Blatt-Knöpfe mit Blattader */
+  '.sb-ameisen .sb-kachel{border-radius:26px 8px 26px 8px}' +
+  '.sb-ameisen .sb-kachel::before{left:6px;right:6px;border-radius:22px 6px 22px 6px}' +
+  '.sb-ameisen .sb-ks{border-radius:50% 12px 50% 12px}' +
+  '.sb-ameisen .sb-figur svg{width:160px;height:149px}' +
+  '.sb-ameisen .sb-maskott{width:160px;height:150px}' +
+  '.sb-kurz.sb-ameisen .sb-figur svg{width:118px;height:110px}' +
+  '.sb-kurz.sb-ameisen .sb-maskott{width:118px;height:112px}' +
+  '.sb-quer.sb-ameisen .sb-figur svg{width:80px;height:75px}' +
+  '.sb-quer.sb-ameisen .sb-maskott{width:84px;height:78px}';
+
 /* ---- Start ---- */
 var ro = null;
 if (window.ResizeObserver) { ro = new window.ResizeObserver(relayout); ro.observe(root); }
@@ -7247,10 +7292,12 @@ else window.addEventListener('resize', relayout);
 document.addEventListener('visibilitychange', onVis);
 startLevel(store.level || 1);
 startLoop();
+zeigeStartbild();
 return {
   destroy: function () {
     var i;
     if (dead) return;
+    if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
     dead = true; stopLoop(); window.cancelAnimationFrame(raf);
     for (i = 0; i < timers.length; i++) clearTimeout(timers[i]);
     timers.length = 0; clearTimeout(toastT);
@@ -7274,6 +7321,7 @@ return {
   /* Zurück-Taste: schließt das Oberste und meldet true; sonst false */
   back: function () {
     if (dead) return false;
+    if (startBild) return false;   /* Startbildschirm: die Seite darf gehen */
     if (S.mode) { setMode(null); return true; }
     if (!ovEl.hidden && S.ov === 'hilfe') { showMehr(false); return true; }   /* aus „So geht's“ zurück zu „Mehr“ */
     if (!ovEl.hidden && S.ov === 'foto2' && FZ) { showZuschnitt(); return true; }   /* 09.12. 📷 Schritt zurück */

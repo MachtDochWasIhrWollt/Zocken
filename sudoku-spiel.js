@@ -2105,7 +2105,77 @@ window.SudokuSpiel = {
 
     S.spiel = T.Spiel(S);
 
+    // ── Startbildschirm (12.12.2026): gemeinsamer Baukasten im Rechenpapier-Look
+    var startBild = null;
+    var BLOCK_SVG = '<svg viewBox="0 0 150 140" aria-hidden="true"><g transform="rotate(-5 75 62)"><rect x="27" y="17" width="96" height="94" rx="13" fill="#1d2f66"/><rect x="30" y="14" width="90" height="90" rx="11" fill="#fff" stroke="#1d2f66" stroke-width="3"/><path d="M60 16v86M90 16v86M32 44h86M32 74h86" stroke="#9fb6e6" stroke-width="2"/><text x="75" y="42" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#2a5bd7">3</text><text x="46" y="71" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#2a5bd7">7</text><text x="104" y="71" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#2a5bd7">1</text><text x="46" y="100" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#1d2f66">9</text><text x="104" y="100" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#1d2f66">4</text><circle cx="46" cy="32" r="7.5" fill="#fff" stroke="#1d2f66" stroke-width="2.2"/><circle cx="47.5" cy="33" r="3.6" fill="#1d2f66"/><circle cx="48.6" cy="31.6" r="1.2" fill="#fff"/><circle cx="104" cy="32" r="7.5" fill="#fff" stroke="#1d2f66" stroke-width="2.2"/><circle cx="105.5" cy="33" r="3.6" fill="#1d2f66"/><circle cx="106.6" cy="31.6" r="1.2" fill="#fff"/><circle cx="66" cy="62" r="4" fill="#ff9db0" opacity=".75"/><circle cx="84" cy="62" r="4" fill="#ff9db0" opacity=".75"/><path d="M66 54q9 9 18 0" fill="#e2475d" stroke="#1d2f66" stroke-width="2.4" stroke-linejoin="round"/></g><g transform="translate(14 116)"><rect x="12" y="0" width="94" height="13" rx="2" fill="#ffc83a" stroke="#6b4a06" stroke-width="2"/><path d="M12 4.3h94M12 8.7h94" stroke="#e8a414" stroke-width="1.4"/><rect x="0" y="0" width="14" height="13" rx="3" fill="#ff8fa3" stroke="#6b4a06" stroke-width="2"/><rect x="10" y="-1" width="6" height="15" fill="#c9ced8" stroke="#6b4a06" stroke-width="1.6"/><path d="M106 0l16 6.5-16 6.5z" fill="#f3d6a8" stroke="#6b4a06" stroke-width="2" stroke-linejoin="round"/><path d="M117 4.4l5 2.1-5 2.1z" fill="#2b2b2b"/></g></svg>';
+    function zeigeStartbild() {
+      if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+      var d = S.daten, L = d.lauf, tag = T.heute(), geschafft = d.tage[tag], tagSt = T.stufe(T.tagesStufe(tag));
+      var wahl = { n: d.wahl.n || 9, stufe: d.wahl.stufe || 'leicht' }, serie = S.serie();
+      var pillen = [];
+      if (serie) pillen.push({ sym: '🔥', wert: serie + (serie === 1 ? ' Tag' : ' Tage'), titel: 'So viele Tage hintereinander hast du das Sudoku des Tages gelöst' });
+      pillen.push({ sym: '✅', wert: String(d.zahlen.spiele || 0), titel: 'Gelöste Rätsel' });
+      var haupt;
+      if (L) {
+        var vorg = 0, voll = 0, w = L.w || L.r;
+        for (var i = 0; i < L.r.length; i++) { if (L.r.charAt(i) !== '0') vorg++; if (w.charAt(i) !== '0') voll++; }
+        var anteil = Math.max(0, Math.round(100 * (voll - vorg) / Math.max(1, L.r.length - vorg)));
+        haupt = { text: 'Weiterspielen', unter: T.titelVon(L) + ' · ' + anteil + ' % geschafft', fn: function () { S.spiel.starte(L); } };
+      } else if (!geschafft) {
+        haupt = { text: 'Sudoku des Tages', unter: tagSt.emoji + ' ' + tagSt.name + ' · jeden Tag ein neues', fn: function () { S.tagSpielen(tag); } };
+      } else {
+        haupt = { text: 'Neues Rätsel', unter: wahl.n + '×' + wahl.n + ' · ' + T.stufe(wahl.stufe).emoji + ' ' + T.stufe(wahl.stufe).name, fn: function () { S.spiel.neu(wahl.n, wahl.stufe, 'frei'); } };
+      }
+      var kacheln = [];
+      if (L && !geschafft) kacheln.push({ sym: '📅', text: 'Des Tages', unter: tagSt.emoji + ' ' + tagSt.name, fn: function () { S.tagSpielen(tag); }, farbe: ['#ffe97a', '#ffe97a', '#8a6a00'], titel: 'Das Sudoku des Tages – für alle das gleiche' });
+      else kacheln.push({ sym: '🗓️', text: 'Kalender', unter: geschafft ? 'heute geschafft ⭐' : 'alle Tage', fn: function () { T.zeigeKalender(S); }, farbe: ['#ffe97a', '#ffe97a', '#8a6a00'], titel: 'Frühere Tages-Rätsel nachholen' });
+      kacheln.push({ sym: '✳️', text: 'Neues Rätsel', unter: 'Größe & Stufe', fn: function () { var b = [].filter.call(wurzel.querySelectorAll('.sd-karte h2'), function (x) { return /Neues Rätsel/.test(x.textContent); })[0]; if (b) b.scrollIntoView({ block: 'start' }); }, farbe: ['#ffb8c8', '#ffb8c8', '#a0213e'], titel: 'Größe und Schwierigkeit selbst aussuchen' });
+      kacheln.push({ sym: '🎨', text: 'Farben', unter: 'oder eigenes Foto', fn: function () { T.zeigeFarben(S); }, farbe: ['#b2e2ff', '#b2e2ff', '#1d5a8f'], titel: 'Farbwelt oder eigenes Bild aussuchen' });
+      kacheln.push({ sym: '📖', text: 'So geht\'s', unter: 'die Regeln', fn: function () { T.zeigeRegeln(S); }, farbe: ['#c4f0a8', '#c4f0a8', '#2f6b14'], titel: 'So spielt man Sudoku' });
+      startBild = window.SpielStartbild.zeige(wurzel, {
+        hintergrund: 'voll', z: 30, klasse: 'sb-sudoku', css: START_CSS,
+        welt: { a: '#f6f1e3', b: '#1d2f66', c: '#cfe0ff', h: '#d7e4ff', g: ['#ffffff', '#d7e4ff'], l: ['#6fb3ff', '#2a6fe0', '#173f8f'] },
+        titel: ['Sudoku'], titelGroesse: [76],
+        figurHtml: BLOCK_SVG,
+        unter: 'Jede Zahl nur einmal – in jeder Reihe, Spalte und jedem Kasten.',
+        pillen: pillen,
+        heim: opts.heim ? function () { S.speichere(); opts.heim(); } : null,
+        haupt: haupt, kacheln: kacheln,
+        beimZu: function () { startBild = null; }
+      });
+    }
+    var START_CSS = '' +
+      /* Rechenpapier mit rotem Rand */
+      '.sb-sudoku.sb-voll .sb-grund{background:linear-gradient(90deg,rgba(0,0,0,0) 30px,rgba(226,71,93,.55) 30px,rgba(226,71,93,.55) 32px,rgba(0,0,0,0) 32px),' +
+        'linear-gradient(rgba(70,110,200,.16) 1px,rgba(0,0,0,0) 1px) 0 0/22px 22px,linear-gradient(90deg,rgba(70,110,200,.16) 1px,rgba(0,0,0,0) 1px) 0 0/22px 22px,' +
+        'radial-gradient(130% 80% at 50% 30%,#fffdf6 0%,#f6f0df 70%,#e9e0c8 100%)}' +
+      '.sb-sudoku.sb-voll .sb-grund::after{content:none}' +
+      '.sb-sudoku .sb-strahl{background:repeating-conic-gradient(rgba(60,110,220,.1) 0deg 9deg,rgba(60,110,220,0) 9deg 22.5deg)}' +
+      '.sb-sudoku .sb-maskott::before{background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.9),rgba(200,220,255,.5) 45%,rgba(200,220,255,0) 70%)}' +
+      '.sb-sudoku .sb-logo{transform:rotate(-2deg)}' +
+      '.sb-sudoku .sb-zl .sb-f{background-image:linear-gradient(#ffffff 35%,#d7e4ff)}' +
+      '.sb-sudoku .sb-unter{color:#24345f;background:rgba(255,255,255,.78);border:1.5px dashed #9fb6e6;box-shadow:0 2px 6px rgba(29,47,102,.12)}' +
+      '.sb-sudoku .sb-heim,.sb-sudoku .sb-pille{background:#1d2f66;border-color:#1d2f66;color:#fff}' +
+      /* Klebezettel mit Klebestreifen */
+      '.sb-sudoku .sb-kachel{background:linear-gradient(170deg,var(--k1) 0%,var(--k1) 82%,rgba(0,0,0,.06) 100%);border-radius:3px;color:var(--k3);box-shadow:2px 5px 10px rgba(60,50,20,.25),0 1px 0 rgba(0,0,0,.08);padding-top:12px}' +
+      '.sb-sudoku .sb-kachel:active{box-shadow:1px 2px 4px rgba(60,50,20,.25)}' +
+      '.sb-sudoku .sb-kachel::before{left:50%;right:auto;top:-5px;width:58px;height:15px;margin-left:-29px;border-radius:2px;background:rgba(255,255,255,.55);box-shadow:0 1px 2px rgba(0,0,0,.08);transform:rotate(-3deg)}' +
+      '.sb-sudoku .sb-kachel:nth-child(1){transform:rotate(-1.6deg)}' +
+      '.sb-sudoku .sb-kachel:nth-child(2){transform:rotate(1.3deg)}' +
+      '.sb-sudoku .sb-kachel:nth-child(3){transform:rotate(.9deg)}' +
+      '.sb-sudoku .sb-kachel:nth-child(4){transform:rotate(-1.1deg)}' +
+      '.sb-sudoku .sb-ks{background:rgba(255,255,255,.6);border-radius:50%}' +
+      '.sb-sudoku .sb-kt b{color:var(--k3);text-shadow:none}' +
+      '.sb-sudoku .sb-kt small{color:#4a4436;text-shadow:none;opacity:1}' +
+      '.sb-sudoku .sb-figur svg{width:160px;height:149px}' +
+      '.sb-sudoku .sb-maskott{width:160px;height:150px}' +
+      '.sb-kurz.sb-sudoku .sb-figur svg{width:118px;height:110px}' +
+      '.sb-kurz.sb-sudoku .sb-maskott{width:118px;height:112px}' +
+      '.sb-quer.sb-sudoku .sb-figur svg{width:80px;height:75px}' +
+      '.sb-quer.sb-sudoku .sb-maskott{width:84px;height:78px}';
+
     function back() {
+      if (startBild) return false;   // Startbildschirm: die Seite darf gehen
       var tz = wurzel.querySelector('.sd-toast');
       if (S.blattEl) { S.blattZu(); return true; }
       if (S.zurueckFn && S.zurueckFn()) return true;
@@ -2134,12 +2204,13 @@ window.SudokuSpiel = {
 
     T.Startseite(S);
     groesse();
+    zeigeStartbild();
 
     return {
       back: back,
       stand: function () { return kurzText(); },
       weiter: function () { groesse(); },
-      stop: function () { wegSpeichern(); if (S.spiel) S.spiel.stopp(); }
+      stop: function () { if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); } wegSpeichern(); if (S.spiel) S.spiel.stopp(); }
     };
   }
 };

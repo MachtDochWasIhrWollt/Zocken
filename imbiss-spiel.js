@@ -350,6 +350,9 @@ var CSS = '' +
   '@keyframes imTipp{50%{transform:translateY(-8px)}}' +
   '.im-feld .im-toast{position:absolute;left:50%;top:10px;transform:translate(-50%,-30px);opacity:0;max-width:92%;background:rgba(74,47,28,.93);color:#fff;font-weight:800;font-size:15px;line-height:1.3;padding:8px 14px;border-radius:14px;text-align:center;transition:transform .25s,opacity .25s;pointer-events:none;z-index:3}' +
   '.im-feld .im-toast.im-an{transform:translate(-50%,0);opacity:1}' +
+  '.im-imstart .im-kopf,.im-imstart .im-seite,.im-imstart .im-toast{display:none!important}' +
+  '.im-imstart .im-feld{flex:none;height:64%;min-width:0}' +
+  '.im-imstart.im-quer .im-feld{flex:1 1 0;height:auto}' +
   '.im-ov{position:absolute;inset:0;z-index:20;background:rgba(62,40,22,.55);overflow-y:auto;padding:14px 10px 40px;-webkit-overflow-scrolling:touch}' +
   '.im-karte{max-width:520px;margin:0 auto;background:#fffaf0;border-radius:22px;border:3px solid #b78d5e;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:16px 16px 18px;animation:imRein .3s}' +
   '@keyframes imRein{from{transform:translateY(20px) scale(.96);opacity:0}}' +
@@ -1069,10 +1072,11 @@ function start(container, opts) {
   var ovWartet = false;
   function hideOv() {
     ovEl.hidden = true; ovEl.innerHTML = ''; ovArt = '';
+    if (startBild) { startBild.setze({ pillen: startPillen(), kacheln: startKacheln() }); return; }
     var n = warteschlange.shift();
     if (n) { ovWartet = true; setTimeout(function () { ovWartet = false; if (dead) return; if (ovEl.hidden) n(); else warteschlange.unshift(n); }, 250); }
   }
-  function spaeter(f) { if (ovEl.hidden && !ovWartet) f(); else warteschlange.push(f); }
+  function spaeter(f) { if (ovEl.hidden && !ovWartet && !startBild) f(); else warteschlange.push(f); }
   function zeigeWillkommen() {
     zeigeOv('willkommen', '<div class="im-gross-sym">🍟</div><h2>Willkommen auf der Imbiss-Meile!</h2>' +
       '<p class="im-leg">Hier gehört dir eine kleine Pommesbude. <b>Gäste kommen von selbst</b>, dein Team kocht und kassiert.</p>' +
@@ -1228,6 +1232,90 @@ function start(container, opts) {
     }
   });
 
+  /* ================= Startbildschirm (12.12.2026) =================
+     Gemeinsamer Baukasten (SpielStartbild) im Imbiss-Look: rot-weiße Markise, Pommes rot-weiß als Maskottchen,
+     Knöpfe wie kleine Kreidetafeln; dahinter brutzelt deine Bude weiter. */
+  var startBild = null;
+  var POMMES_SVG = '<svg viewBox="0 0 140 124" aria-hidden="true">' +
+    '<defs><pattern id="imbStreif" width="16" height="10" patternUnits="userSpaceOnUse"><rect width="16" height="10" fill="#fff"/><rect width="8" height="10" fill="#e0342b"/></pattern></defs>' +
+    '<g fill="#ffcf3a" stroke="#9a5a08" stroke-width="2.4">' +
+      '<rect x="36" y="28" width="10" height="44" rx="3" transform="rotate(-15 41 50)"/>' +
+      '<rect x="48" y="16" width="10" height="54" rx="3" transform="rotate(-7 53 43)"/>' +
+      '<rect x="60" y="9" width="10" height="60" rx="3" transform="rotate(1 65 39)"/>' +
+      '<rect x="72" y="13" width="10" height="56" rx="3" transform="rotate(8 77 41)"/>' +
+      '<rect x="84" y="22" width="10" height="48" rx="3" transform="rotate(16 89 46)"/>' +
+    '</g>' +
+    '<g stroke="#fff6c8" stroke-width="2" stroke-linecap="round" opacity=".8"><path d="M43 34v8M55 22v8M66 16v8M78 20v8"/></g>' +
+    '<path d="M103 26 97 62" stroke="#4a1a10" stroke-width="8" stroke-linecap="round"/><path d="M103 26 97 62" stroke="#ff5a4a" stroke-width="4" stroke-linecap="round"/>' +
+    '<path d="M38 60c1-8 13-11 19-5 5-4 15-2 15 5 0 6-8 8-17 8s-18-2-17-8z" fill="#e0342b" stroke="#4a1a10" stroke-width="2.4"/>' +
+    '<ellipse cx="48" cy="58" rx="4" ry="2" fill="#fff" opacity=".7"/>' +
+    '<path d="M70 61c1-7 12-9 17-3 5-2 12 1 11 7-1 5-8 6-14 6s-15-3-14-10z" fill="#fffbea" stroke="#4a1a10" stroke-width="2.4"/>' +
+    '<path d="M20 66h100l-10 42c-.6 2.5-2.8 4-5.4 4H35.4c-2.6 0-4.8-1.5-5.4-4z" fill="url(#imbStreif)" stroke="#4a1a10" stroke-width="3" stroke-linejoin="round"/>' +
+    '<rect x="15" y="61" width="110" height="10" rx="5" fill="#fff" stroke="#4a1a10" stroke-width="3"/>' +
+    '<ellipse cx="70" cy="90" rx="23" ry="14" fill="#fff" stroke="#4a1a10" stroke-width="2.6"/>' +
+    '<ellipse cx="61" cy="87" rx="3.2" ry="4.2" fill="#2a160c"/><ellipse cx="79" cy="87" rx="3.2" ry="4.2" fill="#2a160c"/>' +
+    '<circle cx="62.2" cy="85.6" r="1.2" fill="#fff"/><circle cx="80.2" cy="85.6" r="1.2" fill="#fff"/>' +
+    '<ellipse cx="54" cy="94" rx="4" ry="2.4" fill="#ff8b8b" opacity=".75"/><ellipse cx="86" cy="94" rx="4" ry="2.4" fill="#ff8b8b" opacity=".75"/>' +
+    '<path d="M64 94c3 4 9 4 12 0" fill="none" stroke="#2a160c" stroke-width="2.4" stroke-linecap="round"/>' +
+    '</svg>';
+  function startPillen() {
+    return [{ sym: '💰', wert: fmtGeld(S.geld), titel: 'Dein Geld' }, { sym: '⭐', wert: String(S.sterne), titel: 'Deine Sterne' }];
+  }
+  function startKacheln() {
+    var at = adventsTag(), gf = geschenkFaellig();
+    return [
+      { sym: at ? '🎄' : '🎁', text: at ? 'Advent' : 'Geschenk', unter: gf ? 'wartet auf dich!' : 'morgen wieder', punkt: gf, bleiben: true,
+        fn: function () { zeigeGeschenk(); }, farbe: ['#ff7b8c', '#e0405a', '#a82640'], titel: at ? 'Adventskalender: jeden Tag ein Türchen' : 'Jeden Tag ein Geschenk' },
+      { sym: '⭐', text: 'Sterne', unter: S.sterne + ' ⭐ · zum Laden', fn: function () { zeigeTab('s'); }, farbe: ['#ffd65c', '#f4a21f', '#b56c10'], titel: 'Dauerhafte Verbesserungen für Sterne' },
+      { sym: '📊', text: 'Deine Zahlen', unter: 'was du geschafft hast', bleiben: true, fn: function () { zeigeZahlen(); }, farbe: ['#7cc4ff', '#3a8ee0', '#1f5ea8'], titel: 'Statistik' },
+      { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', bleiben: true, fn: function () { zeigeHilfe(); }, farbe: ['#8fe08a', '#45b04a', '#2a7a2e'], titel: 'Spielregeln' }
+    ];
+  }
+  function zeigeStartbild() {
+    if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+    root.classList.add('im-imstart'); groesseAnpassen();
+    var B = budeInfo(S.bude);
+    startBild = window.SpielStartbild.zeige(root, {
+      hintergrund: 'demo', z: 15, klasse: 'sb-imbiss', css: START_CSS,
+      welt: { a: '#d9372b', b: '#4a1a10', c: '#ffcf5a', h: '#ffe7b8', g: ['#ffe680', '#ffb01b'], l: ['#ffd84d', '#f2a81d', '#b5730c'] },
+      titel: ['Imbiss', 'Meile'], titelGroesse: [56, 72],
+      figurHtml: POMMES_SVG,
+      unter: 'Deine eigene Imbissbude – Gäste kommen von selbst, du machst sie berühmt!',
+      pillen: startPillen(),
+      heim: opts.heim ? function () { sichern(); opts.heim(); } : null,
+      haupt: { text: 'Spielen', unter: B.sym + ' „' + B.name + '“ · ' + stadt(S.bude) },
+      kacheln: startKacheln(),
+      beimZu: startEnde
+    });
+  }
+  function startEnde() {
+    if (!startBild) return;
+    startBild = null; root.classList.remove('im-imstart'); groesseAnpassen();
+    kopfAktualisieren(); aktualisiereListe();
+    if (ovEl.hidden) { var n = warteschlange.shift(); if (n) n(); }
+  }
+  var START_CSS = '' +
+    /* rot-weiße Markise oben, mit Bögen */
+    '.sb-imbiss .sb-grund::before{content:"";position:absolute;left:0;right:0;top:0;height:50px;background:repeating-linear-gradient(90deg,#e0342b 0 30px,#fff8ee 30px 60px);' +
+      '-webkit-mask:radial-gradient(circle 15px at 15px 34px,#000 97%,transparent) 0 0/30px 50px repeat-x,linear-gradient(#000,#000) 0 0/100% 34px no-repeat;' +
+      'mask:radial-gradient(circle 15px at 15px 34px,#000 97%,transparent) 0 0/30px 50px repeat-x,linear-gradient(#000,#000) 0 0/100% 34px no-repeat}' +
+    '.sb-imbiss .sb-oben{padding-top:calc(6px + env(safe-area-inset-top))}' +
+    '.sb-imbiss .sb-heim,.sb-imbiss .sb-pille{background:rgba(74,26,16,.82);border-color:rgba(255,231,184,.5)}' +
+    /* Knöpfe wie kleine Kreidetafeln im Holzrahmen */
+    '.sb-imbiss .sb-kacheln{gap:14px;padding:0 4px}' +
+    '.sb-imbiss .sb-kachel{background:radial-gradient(120% 90% at 30% 20%,rgba(255,255,255,.08),rgba(255,255,255,0) 60%),#2d3b34;border-radius:8px;' +
+      'box-shadow:0 0 0 4px #b67c42,0 0 0 5.5px #6e4420,0 7px 0 4px #6e4420,0 12px 18px rgba(0,0,0,.35);color:#fff}' +
+    '.sb-imbiss .sb-kachel:active{transform:translateY(3px);box-shadow:0 0 0 4px #b67c42,0 0 0 5.5px #6e4420,0 3px 0 4px #6e4420}' +
+    '.sb-imbiss .sb-kachel::before{content:none}' +
+    '.sb-imbiss .sb-ks{border-radius:50%;background:radial-gradient(circle at 40% 35%,var(--k1),var(--k2));box-shadow:inset 0 -3px 0 rgba(0,0,0,.2)}' +
+    '.sb-imbiss .sb-kt b{text-shadow:0 0 1px rgba(255,255,255,.7);letter-spacing:.04em}' +
+    '.sb-imbiss .sb-kt small{color:#ffe9a8;text-shadow:none;opacity:1}' +
+    '.sb-imbiss .sb-los{color:#5a2a08;text-shadow:0 1px 0 rgba(255,255,255,.45)}' +
+    '.sb-imbiss .sb-los b svg path{fill:#5a2a08}' +
+    '.sb-imbiss .sb-figur svg{width:138px;height:122px}' +
+    '.sb-kurz.sb-imbiss .sb-figur svg{width:104px;height:92px}' +
+    '.sb-quer.sb-imbiss .sb-figur svg{width:84px;height:74px}';
+
   /* ================= Größe ================= */
   var quer = false;
   function groesseAnpassen() {
@@ -1239,7 +1327,8 @@ function start(container, opts) {
     var kurz = quer ? RH < 430 : RH < 740;
     root.classList.toggle('im-kurz', kurz);
     root.classList.toggle('im-eng', quer && RH < 430);
-    if (!quer) feld.style.height = Math.round(Math.min(RW * 0.66, RH * (kurz ? 0.36 : 0.42))) + 'px'; else feld.style.height = '';
+    if (!quer && !root.classList.contains('im-imstart')) feld.style.height = Math.round(Math.min(RW * 0.66, RH * (kurz ? 0.36 : 0.42))) + 'px'; else feld.style.height = '';
+    if (root.classList.contains('im-imstart')) feld.style.height = '';
     W = feld.clientWidth; H = feld.clientHeight; if (!W || !H) return;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = bgC.width = fgC.width = Math.round(W * dpr); cv.height = bgC.height = fgC.height = Math.round(H * dpr);
@@ -1269,7 +1358,7 @@ function start(container, opts) {
     var fak = turboAn() ? 2 : 1;
     try { schritt(dt * fak); S.spielzeit += dt; zeichne(); } catch (e) { try { console.error(e); } catch (e2) {} }
     uiT += dt; sichernT += dt; himmelT += dt;
-    if (uiT > 0.25) { uiT = 0; kopfAktualisieren(); aktualisiereListe(); aufgabenPruefen(); turboNachladen(); }
+    if (uiT > 0.25) { uiT = 0; kopfAktualisieren(); aktualisiereListe(); aufgabenPruefen(); turboNachladen(); if (startBild) startBild.setze({ pillen: startPillen() }); }
     if (sichernT > 5) { sichernT = 0; sichern(); }
     if (himmelT > 60) { himmelT = 0; bgNeu = true; }
     if (sichtbar) raf = requestAnimationFrame(schleife);
@@ -1301,7 +1390,8 @@ function start(container, opts) {
   /* ---- Start ---- */
   teamAnpassen(); groesseAnpassen();
   zeigeTab(S.tab || 'g'); aufgabenZeigen(); kopfAktualisieren();
-  if (ersterStart) { S.t = Date.now(); zeigeWillkommen(); if (geschenkFaellig()) { S.geschenk.gezeigt = heute(); spaeter(zeigeGeschenk); } }
+  zeigeStartbild();
+  if (ersterStart) { S.t = Date.now(); spaeter(zeigeWillkommen); if (geschenkFaellig()) { S.geschenk.gezeigt = heute(); spaeter(zeigeGeschenk); } }
   else nachPause();
   if (budeFertig(S)) spaeter(zeigeBudeFertig);
   sichern();
@@ -1314,7 +1404,7 @@ function start(container, opts) {
   }
   return {
     destroy: function () {
-      sichern(); dead = true; if (raf) cancelAnimationFrame(raf); halteStop();
+      sichern(); dead = true; if (raf) cancelAnimationFrame(raf); halteStop(); if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
       if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtWechsel); window.removeEventListener('pagehide', beimVerlassen);
       if (root.parentNode) root.parentNode.removeChild(root);
     },

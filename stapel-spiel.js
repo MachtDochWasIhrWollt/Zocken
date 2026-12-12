@@ -1896,6 +1896,7 @@
 
       var api = {
         back: function () {
+          if (startBild) return false;   // Startbildschirm: die Seite darf gehen
           if (wurzel.querySelector('.sf-blatt-hinter')) { A.blattZu(); return true; }
           if (A.ort === 'spiel') {
             if (!wurzel.querySelector('.sf-ueber') && A.spiel && A.spiel.zurueck()) return true;
@@ -1910,6 +1911,7 @@
           else groesse();
         },
         stop: function () {
+          if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
           A.speichere();
           if (A.spiel) A.spiel.stop();
           if (ro) ro.disconnect();
@@ -1918,7 +1920,64 @@
           window.removeEventListener('pagehide', A.speichere);
         }
       };
+      // ── Startbildschirm (12.12.2026): gemeinsamer Baukasten im Spieltisch-Look
+      var startBild = null;
+      var FAECHER_SVG = '<svg viewBox="0 0 150 140" aria-hidden="true"><defs><linearGradient id="sfSternK" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffd24a"/><stop offset="1" stop-color="#f0a21b"/></linearGradient></defs><g transform="rotate(-34 75 130)"><rect x="49" y="30" width="52" height="76" rx="8" fill="#fffdf6" stroke="#14241b" stroke-width="2.4"/><rect x="54" y="35" width="42" height="66" rx="5" fill="none" stroke="#2f6fd6" stroke-width="2.2"/><text x="75" y="80" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="31" fill="#2f6fd6">3</text><text x="58.5" y="48" font-family="SpielSchrift,Arial Black,sans-serif" font-size="10.5" fill="#2f6fd6">3</text></g><g transform="rotate(-17 75 130)"><rect x="49" y="30" width="52" height="76" rx="8" fill="#fffdf6" stroke="#14241b" stroke-width="2.4"/><rect x="54" y="35" width="42" height="66" rx="5" fill="none" stroke="#2a9a5a" stroke-width="2.2"/><text x="75" y="80" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="31" fill="#2a9a5a">7</text><text x="58.5" y="48" font-family="SpielSchrift,Arial Black,sans-serif" font-size="10.5" fill="#2a9a5a">7</text></g><g transform="rotate(17 75 130)"><rect x="49" y="30" width="52" height="76" rx="8" fill="#fffdf6" stroke="#14241b" stroke-width="2.4"/><rect x="54" y="35" width="42" height="66" rx="5" fill="none" stroke="#d8343f" stroke-width="2.2"/><text x="75" y="80" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="31" fill="#d8343f">9</text><text x="58.5" y="48" font-family="SpielSchrift,Arial Black,sans-serif" font-size="10.5" fill="#d8343f">9</text></g><g transform="rotate(34 75 130)"><rect x="49" y="30" width="52" height="76" rx="8" fill="#fffdf6" stroke="#14241b" stroke-width="2.4"/><rect x="54" y="35" width="42" height="66" rx="5" fill="none" stroke="#2f6fd6" stroke-width="2.2"/><text x="75" y="80" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="31" fill="#2f6fd6">12</text><text x="58.5" y="48" font-family="SpielSchrift,Arial Black,sans-serif" font-size="10.5" fill="#2f6fd6">12</text></g><g transform="translate(0 -6)"><rect x="47" y="30" width="56" height="80" rx="9" fill="url(#sfSternK)" stroke="#14241b" stroke-width="2.6"/><rect x="52" y="35" width="46" height="70" rx="6" fill="none" stroke="#fff6cf" stroke-width="2"/><path d="M75 44l6.2 12.6 13.9 2-10 9.8 2.4 13.8L75 75.7l-12.4 6.5 2.4-13.8-10-9.8 13.9-2z" fill="#fff" stroke="#b06a06" stroke-width="2.2" stroke-linejoin="round"/><circle cx="70.5" cy="63" r="2.3" fill="#14241b"/><circle cx="79.5" cy="63" r="2.3" fill="#14241b"/><path d="M70.5 69q4.5 4 9 0" fill="none" stroke="#14241b" stroke-width="2" stroke-linecap="round"/><circle cx="67" cy="68" r="2" fill="#ff8a7a" opacity=".7"/><circle cx="83" cy="68" r="2" fill="#ff8a7a" opacity=".7"/><text x="75" y="100" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="11" fill="#8a4a00">FIEBER</text></g></svg>';
+      function zeigeStartbild() {
+        if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+        var ar = d.arcade, jetzt = ar.jetzt || 1, L = K.level(jetzt, ar.versuche[jetzt] || 0), Ad = K.ARTEN[L.art];
+        var sterne = 0; for (var n in ar.sterne) sterne += ar.sterne[n];
+        var laeuft = d.lauf && d.lauf.S && !d.lauf.S.ende;
+        var pillen = [{ sym: '⭐', wert: T.zahl(sterne), titel: 'Gesammelte Sterne auf der Arcade-Reise' }];
+        if (d.statistik.siege) pillen.push({ sym: '🏆', wert: T.zahl(d.statistik.siege), titel: 'Gewonnene Spiele' });
+        startBild = window.SpielStartbild.zeige(wurzel, {
+          hintergrund: 'voll', z: 30, klasse: 'sb-stapel', css: START_CSS,
+          welt: { a: '#1d7a4f', b: '#0a2a1b', c: '#58c98a', h: '#fff0b8', g: ['#ffe680', '#ffae1b'], l: ['#ffe27a', '#f5b31b', '#a8690a'] },
+          titel: ['Stapel', 'Fieber'], titelGroesse: [56, 66],
+          figurHtml: FAECHER_SVG,
+          deko: ['♠️', '♥️', '♣️', '♦️'], dekoZahl: 8,
+          unter: 'Leg deinen Vorrat schneller ab als die anderen – von 1 bis 12!',
+          pillen: pillen,
+          heim: opts.heim ? function () { A.speichere(); opts.heim(); } : null,
+          haupt: laeuft ? { text: 'Weiterspielen', unter: T.levelTitel(d.lauf) + ' · noch ' + d.lauf.S.sp[0].vorrat.length + ' Karten', fn: function () { A.weiterspielen(); } }
+                        : { text: 'Spielen', unter: 'Arcade · Level ' + jetzt + ': ' + Ad.emo + ' ' + Ad.name, fn: function () { A.neuArcade(jetzt); } },
+          kacheln: [
+            { sym: '🗺️', text: 'Arcade-Reise', unter: 'alle Level & Bosse', fn: function () { T.zeigeWeg(A); }, farbe: ['#2f6fd6', '#2f6fd6', '#1c4796'], titel: 'Alle Level der Arcade-Reise' },
+            { sym: '⚔️', text: 'Freies Spiel', unter: 'Gegner aussuchen', fn: function () { var b = [].filter.call(wurzel.querySelectorAll('.sf-karte-box h2'), function (x) { return /Freies Spiel/.test(x.textContent); })[0]; if (b) b.scrollIntoView({ block: 'start' }); }, farbe: ['#d8343f', '#d8343f', '#8f1a24'], titel: 'Gegen ausgesuchte Figuren spielen' },
+            { sym: '🏅', text: 'Abzeichen', unter: Object.keys(d.abz).length + ' von ' + T.ABZEICHEN.length, fn: function () { T.zeigeAbzeichen(A); }, farbe: ['#2a9a5a', '#2a9a5a', '#17643a'], titel: 'Deine Abzeichen' },
+            { sym: '📖', text: 'So geht\'s', unter: 'die Regeln', fn: function () { T.zeigeRegeln(A); }, farbe: ['#b06a06', '#e09a14', '#8a4a00'], titel: 'So spielt man Stapel-Fieber' }
+          ],
+          beimZu: function () { startBild = null; }
+        });
+      }
+      var START_CSS = '' +
+        /* grüner Filz mit Holzrand */
+        '.sb-stapel.sb-voll .sb-grund{background:radial-gradient(120% 80% at 50% 38%,#279660 0%,#17683f 48%,#0b3a24 100%);box-shadow:inset 0 0 0 9px #6b3a1c,inset 0 0 0 12px #3d1f0c,inset 0 0 40px 16px rgba(0,0,0,.45)}' +
+        '.sb-stapel.sb-voll .sb-grund::after{background:repeating-radial-gradient(circle at 30% 20%,rgba(255,255,255,.025) 0 1px,rgba(0,0,0,0) 1px 3px),repeating-radial-gradient(circle at 70% 80%,rgba(0,0,0,.04) 0 1px,rgba(0,0,0,0) 1px 4px)}' +
+        '.sb-stapel .sb-deko i{opacity:.16;filter:grayscale(1) brightness(2)}' +
+        /* Titel: weiß wie eine Karte, zweite Zeile golden */
+        '.sb-stapel .sb-zl .sb-r{color:#0a2a1b;-webkit-text-stroke-color:#0a2a1b}' +
+        /* Knöpfe als Spielkarten */
+        '.sb-stapel .sb-kachel{background:#fffdf6;color:var(--k3);box-shadow:inset 0 0 0 2.5px var(--k1),inset 0 0 0 5px #fffdf6,inset 0 0 0 6.5px rgba(0,0,0,.08),0 4px 0 rgba(0,0,0,.25),0 8px 14px rgba(0,0,0,.3);border-radius:12px}' +
+        '.sb-stapel .sb-kachel:active{box-shadow:inset 0 0 0 2.5px var(--k1),0 1px 0 rgba(0,0,0,.25)}' +
+        '.sb-stapel .sb-kachel::before{content:none}' +
+        '.sb-stapel .sb-ks{background:var(--k1);border-radius:50%;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}' +
+        '.sb-stapel .sb-kt b{color:var(--k3);text-shadow:none}' +
+        '.sb-stapel .sb-kt small{color:#5a5040;text-shadow:none;opacity:1}' +
+        '.sb-stapel .sb-kachel:nth-child(odd){transform:rotate(-1.2deg)}' +
+        '.sb-stapel .sb-kachel:nth-child(even){transform:rotate(1.2deg)}' +
+        '.sb-stapel .sb-los{color:#3a2400;text-shadow:0 1px 0 rgba(255,255,255,.5)}' +
+        '.sb-stapel .sb-los b svg path{fill:#3a2400}' +
+        '.sb-stapel .sb-los small{text-shadow:none}' +
+        '.sb-stapel .sb-figur svg{width:160px;height:149px}' +
+        '.sb-stapel .sb-maskott{width:160px;height:150px}' +
+        '.sb-kurz.sb-stapel .sb-figur svg{width:118px;height:110px}' +
+        '.sb-kurz.sb-stapel .sb-maskott{width:118px;height:112px}' +
+        '.sb-quer.sb-stapel .sb-figur svg{width:80px;height:75px}' +
+        '.sb-quer.sb-stapel .sb-maskott{width:84px;height:78px}';
+
       A.startseite();
+      zeigeStartbild();
       return api;
     }
   };

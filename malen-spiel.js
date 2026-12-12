@@ -1774,8 +1774,63 @@ function start(container, opts) {
     }, 'image/jpeg', 0.92);
   }
 
+  /* ================= Startbildschirm (12.12.2026): gemeinsamer Baukasten im Maler-Look ================= */
+  var startBild = null;
+  var PALETTE_SVG = '<svg viewBox="0 0 150 140" aria-hidden="true"><defs><linearGradient id="mzHolz" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2c98a"/><stop offset="1" stop-color="#cf9550"/></linearGradient></defs><path d="M75 10C38 10 12 32 12 62c0 26 20 44 46 46 12 1 16-6 14-14-2-9 4-15 13-14 9 1 18 6 30 2 14-5 23-17 23-32C138 28 110 10 75 10z" fill="url(#mzHolz)" stroke="#4a2a10" stroke-width="3"/><ellipse cx="84" cy="92" rx="9" ry="6.5" fill="#fff6e8" stroke="#4a2a10" stroke-width="2.4"/><circle cx="46" cy="40" r="11" fill="#ff5d5d" stroke="#4a2a10" stroke-width="2"/><circle cx="42" cy="36" r="3.4" fill="#fff" opacity=".6"/><text x="48" y="46" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="11" fill="#fff" stroke="#4a2a10" stroke-width=".6">1</text><circle cx="76" cy="30" r="11" fill="#ffc83a" stroke="#4a2a10" stroke-width="2"/><circle cx="72" cy="26" r="3.4" fill="#fff" opacity=".6"/><text x="78" y="36" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="11" fill="#fff" stroke="#4a2a10" stroke-width=".6">2</text><circle cx="106" cy="40" r="11" fill="#3ac06a" stroke="#4a2a10" stroke-width="2"/><circle cx="102" cy="36" r="3.4" fill="#fff" opacity=".6"/><text x="108" y="46" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="11" fill="#fff" stroke="#4a2a10" stroke-width=".6">3</text><circle cx="116" cy="70" r="11" fill="#3a8cff" stroke="#4a2a10" stroke-width="2"/><circle cx="112" cy="66" r="3.4" fill="#fff" opacity=".6"/><text x="118" y="76" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="11" fill="#fff" stroke="#4a2a10" stroke-width=".6">4</text><circle cx="40" cy="72" r="11" fill="#b86aff" stroke="#4a2a10" stroke-width="2"/><circle cx="36" cy="68" r="3.4" fill="#fff" opacity=".6"/><text x="42" y="78" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="11" fill="#fff" stroke="#4a2a10" stroke-width=".6">5</text><circle cx="70" cy="62" r="3.6" fill="#3a1f08"/><circle cx="90" cy="62" r="3.6" fill="#3a1f08"/><circle cx="71.2" cy="60.8" r="1.2" fill="#fff"/><circle cx="91.2" cy="60.8" r="1.2" fill="#fff"/><path d="M71 71q9 8 18 0" fill="none" stroke="#3a1f08" stroke-width="2.6" stroke-linecap="round"/><circle cx="64" cy="70" r="3.6" fill="#ff8a7a" opacity=".55"/><circle cx="96" cy="70" r="3.6" fill="#ff8a7a" opacity=".55"/><g transform="translate(22 120)"><rect x="0" y="2" width="70" height="8" rx="4" fill="#d8343f" stroke="#4a1010" stroke-width="2"/><rect x="70" y="1" width="14" height="10" fill="#c9ced8" stroke="#3a3a3a" stroke-width="1.8"/><path d="M84 1c10 0 20 3 24 5-4 2-14 5-24 5z" fill="#3a8cff" stroke="#14306a" stroke-width="1.8" stroke-linejoin="round"/></g></svg>';
+  function zeigeStartbild(letztes) {
+    if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+    var fertig = store.werke.filter(function (w) { return w.fertig; }).length;
+    var kacheln = [
+      { sym: '🖼️', text: 'Neues Bild', unter: 'viele Motive', fn: function () { if (!store.sorte || store.sorte === 'foto' || store.sorte === 'werke') store.sorte = SORTEN[0].id; zeigeBilder(); }, farbe: ['#ff5d5d', '#ff5d5d', '#9a1a1a'], titel: 'Ein neues Bild zum Ausmalen aussuchen' },
+      { sym: '📷', text: 'Eigenes Foto', unter: 'wird zum Malbild', fn: function () { store.sorte = 'foto'; zeigeBilder(); }, farbe: ['#ffc83a', '#ffc83a', '#8a5a00'], titel: 'Aus einem eigenen Foto ein Bild zum Ausmalen machen' },
+      { sym: '🏅', text: 'Meine Werke', unter: fertig ? fertig + ' fertig' : 'alle deine Bilder', fn: function () { store.sorte = 'werke'; zeigeBilder(); }, farbe: ['#3ac06a', '#3ac06a', '#16602e'], titel: 'Deine angefangenen und fertigen Bilder' },
+      { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { zeigeHilfe(); }, farbe: ['#3a8cff', '#3a8cff', '#14306a'], titel: 'So funktioniert Malen nach Zahlen' }
+    ];
+    startBild = window.SpielStartbild.zeige(root, {
+      hintergrund: 'voll', z: 30, klasse: 'sb-malen', css: START_CSS,
+      welt: { a: '#fbf6ee', b: '#3a1f08', c: '#ffe2b8', h: '#ffe8c8', g: ['#ffd84a', '#ff8a2b'], l: ['#ff8ac8', '#e8379a', '#9a1660'] },
+      titel: ['Malen', 'nach Zahlen'], titelGroesse: [64, 44],
+      figurHtml: PALETTE_SVG,
+      unter: 'Jede Zahl ist eine Farbe – tippen, und das Bild wird bunt.',
+      pillen: fertig ? [{ sym: '🏅', wert: String(fertig), titel: 'Fertig gemalte Bilder' }] : [],
+      heim: typeof opts.heim === 'function' ? function () { if (G) sichernJetzt(); opts.heim(); } : null,
+      haupt: letztes ? { text: 'Weitermalen', unter: bildName(letztes.spec) + ' · ' + (letztes.pct || 0) + ' % gemalt' }
+                     : { text: 'Bild aussuchen', unter: 'Mandalas, Landschaften, Tiere & mehr' },
+      kacheln: kacheln,
+      beimZu: function () { startBild = null; if (!dead && !G && ovEl.hidden) zeigeBilder(); }
+    });
+  }
+  var START_CSS = '' +
+    /* Leinwand mit Farbklecksen in den Ecken */
+    '.sb-malen.sb-voll .sb-grund{background:radial-gradient(circle at 6% 8%,#ff5d5d 0 34px,rgba(255,93,93,0) 35px),radial-gradient(circle at 12% 15%,#ff5d5d 0 12px,rgba(255,93,93,0) 13px),' +
+      'radial-gradient(circle at 96% 20%,#3a8cff 0 40px,rgba(58,140,255,0) 41px),radial-gradient(circle at 88% 27%,#3a8cff 0 10px,rgba(58,140,255,0) 11px),' +
+      'radial-gradient(circle at 3% 62%,#ffc83a 0 30px,rgba(255,200,58,0) 31px),radial-gradient(circle at 98% 70%,#3ac06a 0 28px,rgba(58,192,106,0) 29px),' +
+      'radial-gradient(circle at 92% 64%,#3ac06a 0 9px,rgba(58,192,106,0) 10px),radial-gradient(circle at 8% 96%,#b86aff 0 36px,rgba(184,106,255,0) 37px),' +
+      'repeating-linear-gradient(0deg,rgba(120,90,50,.05) 0 1px,rgba(0,0,0,0) 1px 4px),repeating-linear-gradient(90deg,rgba(120,90,50,.05) 0 1px,rgba(0,0,0,0) 1px 4px),' +
+      'radial-gradient(120% 80% at 50% 35%,#fffdf8 0%,#f6efe2 70%,#e9dcc4 100%)}' +
+    '.sb-malen.sb-voll .sb-grund::after{content:none}' +
+    '.sb-malen .sb-strahl{background:repeating-conic-gradient(rgba(255,170,60,.16) 0deg 9deg,rgba(255,170,60,0) 9deg 22.5deg)}' +
+    '.sb-malen .sb-maskott::before{background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.95),rgba(255,226,184,.5) 45%,rgba(255,226,184,0) 70%)}' +
+    '.sb-malen .sb-zl .sb-f{background-image:linear-gradient(#ffffff 30%,#ffe8c8)}' +
+    '.sb-malen .sb-unter{color:#4a2a10;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(74,42,16,.12)}' +
+    '.sb-malen .sb-heim,.sb-malen .sb-pille{background:#3a1f08;border-color:#3a1f08}' +
+    /* Farbtopf-Knöpfe: weiß mit Farbe, die oben herunterläuft */
+    '.sb-malen .sb-kachel{background:#fffdf8;color:var(--k3);border-radius:14px;padding-top:16px;box-shadow:inset 0 0 0 2.5px var(--k1),0 4px 0 rgba(74,42,16,.25),0 8px 14px rgba(74,42,16,.2)}' +
+    '.sb-malen .sb-kachel:active{box-shadow:inset 0 0 0 2.5px var(--k1),0 1px 0 rgba(74,42,16,.25)}' +
+    '.sb-malen .sb-kachel::before{left:0;right:0;top:0;height:22px;border-radius:12px 12px 0 0;background:radial-gradient(circle at 18% 100%,var(--k1) 0 6px,rgba(0,0,0,0) 6.5px),radial-gradient(circle at 52% 100%,var(--k1) 0 8px,rgba(0,0,0,0) 8.5px),radial-gradient(circle at 80% 100%,var(--k1) 0 5px,rgba(0,0,0,0) 5.5px),linear-gradient(var(--k1),var(--k1)) 0 0/100% 12px no-repeat}' +
+    '.sb-malen .sb-ks{background:var(--k1);border-radius:50%;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}' +
+    '.sb-malen .sb-kt b{color:var(--k3);text-shadow:none}' +
+    '.sb-malen .sb-kt small{color:#6b5030;text-shadow:none;opacity:1}' +
+    '.sb-malen .sb-figur svg{width:160px;height:149px}' +
+    '.sb-malen .sb-maskott{width:160px;height:150px}' +
+    '.sb-kurz.sb-malen .sb-figur svg{width:118px;height:110px}' +
+    '.sb-kurz.sb-malen .sb-maskott{width:118px;height:112px}' +
+    '.sb-quer.sb-malen .sb-figur svg{width:80px;height:75px}' +
+    '.sb-quer.sb-malen .sb-maskott{width:84px;height:78px}';
+
   /* ================= Zurück-Taste (Handy) und Größe ================= */
   function back() {
+    if (startBild) return false;   // Startbildschirm: die Seite darf gehen
     if (zeitraffer) { zeitrafferEnde(); return true; }
     if (ovEl.hidden) return false;
     if (ovArt === 'laden') return true;
@@ -1795,12 +1850,16 @@ function start(container, opts) {
   /* ---- Start: das zuletzt gemalte Bild öffnen, sonst die Bilderauswahl ---- */
   groesseAnpassen(); neuZeichnen();
   var letztes = store.aktuell && werkVon(store.aktuell);
-  if (letztes && !letztes.fertig) bildLaden(letztes); else zeigeBilder();
+  /* mit Startbildschirm wird die Bilder-Auswahl erst danach aufgebaut – so ruckelt nichts beim Erscheinen */
+  var mitStart = !!window.SpielStartbild && !opts.ohneStartbild;
+  if (letztes && !letztes.fertig) bildLaden(letztes); else if (!mitStart) zeigeBilder();
+  zeigeStartbild(letztes && !letztes.fertig ? letztes : null);
   setTimeout(aufraeumen, 1500);
 
   return {
     destroy: function () {
       if (G) sichernJetzt();
+      if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
       dead = true; wachBleiben(false); if (raf) cancelAnimationFrame(raf);
       if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtbar);
       if (root.parentNode) root.parentNode.removeChild(root);

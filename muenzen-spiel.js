@@ -2208,6 +2208,65 @@
     if (window.ResizeObserver) { RO = new ResizeObserver(function () { groesse(); los(); }); RO.observe(root); }
     window.addEventListener('resize', groesse);
 
+    /* ---------- Startbildschirm (12.12.2026): gemeinsamer Baukasten im Schatzkammer-Look ---------- */
+    var startBild = null, gestartet = false;
+    var TURM_SVG = '<svg viewBox="0 0 150 140" aria-hidden="true"><defs><radialGradient id="mtGold" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#fff6c4"/><stop offset=".45" stop-color="#ffd54a"/><stop offset="1" stop-color="#e8a312"/></radialGradient></defs><ellipse cx="75" cy="121" rx="44" ry="11" fill="#b8740c" stroke="#4a2a04" stroke-width="2.4"/><rect x="31" y="112" width="88" height="9" fill="#d8920f"/><path d="M31 112v9M119 112v9" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="112" rx="44" ry="11" fill="url(#mtGold)" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="112" rx="36" ry="7" fill="none" stroke="#fff1b0" stroke-width="1.6" opacity=".8"/><ellipse cx="75" cy="105" rx="42" ry="11" fill="#b8740c" stroke="#4a2a04" stroke-width="2.4"/><rect x="33" y="96" width="84" height="9" fill="#d8920f"/><path d="M33 96v9M117 96v9" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="96" rx="42" ry="11" fill="url(#mtGold)" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="96" rx="34" ry="7" fill="none" stroke="#fff1b0" stroke-width="1.6" opacity=".8"/><ellipse cx="75" cy="89" rx="40" ry="11" fill="#b8740c" stroke="#4a2a04" stroke-width="2.4"/><rect x="35" y="80" width="80" height="9" fill="#d8920f"/><path d="M35 80v9M115 80v9" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="80" rx="40" ry="11" fill="url(#mtGold)" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="80" rx="32" ry="7" fill="none" stroke="#fff1b0" stroke-width="1.6" opacity=".8"/><g transform="translate(0 2)"><circle cx="75" cy="42" r="34" fill="#c47f0c" stroke="#4a2a04" stroke-width="2.6"/><circle cx="72" cy="40" r="32" fill="url(#mtGold)" stroke="#4a2a04" stroke-width="2.6"/><circle cx="72" cy="40" r="25" fill="none" stroke="#fff1b0" stroke-width="2" opacity=".85"/><circle cx="63" cy="36" r="3.6" fill="#3a1f02"/><circle cx="81" cy="36" r="3.6" fill="#3a1f02"/><circle cx="64.3" cy="34.7" r="1.2" fill="#fff"/><circle cx="82.3" cy="34.7" r="1.2" fill="#fff"/><path d="M63 46q9 8 18 0" fill="none" stroke="#3a1f02" stroke-width="2.6" stroke-linecap="round"/><circle cx="57" cy="45" r="3.4" fill="#ff8a5a" opacity=".55"/><circle cx="87" cy="45" r="3.4" fill="#ff8a5a" opacity=".55"/><path d="M52 22q8-8 16-9" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".75"/></g><path d="M122 30l2.6 6.2 6.4 2.6-6.4 2.6-2.6 6.2-2.6-6.2-6.4-2.6 6.4-2.6z" fill="#fff6c4"/><path d="M24 70l1.8 4.2 4.2 1.8-4.2 1.8-1.8 4.2-1.8-4.2-4.2-1.8 4.2-1.8z" fill="#fff6c4"/></svg>';
+    function startFolge() {
+      if (gestartet || tot) return; gestartet = true;
+      var offen = !!DLG;   /* hat man auf dem Startbildschirm schon ein Fenster gewählt, kommt kein Hinweis darüber */
+      if (S.df == null) { if (!offen) zeigeWillkommen(); }
+      else if (G.won) { if (!G.gez) siegBuchen(); if (!offen) zeigeSieg(); }
+      else if (frei(G) === 0) { if (!offen) zeigeFest(); }
+      else if (!offen) {
+        if (!G.zg && !G.gb) hinweis('Level ' + G.lv + ': Bastle eine Münze mit der Zahl ' + G.zi + '.', 3800);
+        else hinweis('Schön, dass du wieder da bist! Es geht genau da weiter.', 3200);
+        zeigeNeu(neuImLevel());
+      }
+    }
+    function zeigeStartbild() {
+      if (!window.SpielStartbild || opts.ohneStartbild || startBild) { startFolge(); return; }
+      var neuling = S.df == null, n = sterneGesamt();
+      startBild = window.SpielStartbild.zeige(root, {
+        hintergrund: 'voll', z: 30, klasse: 'sb-muenzen', css: START_CSS,
+        welt: { a: '#7a4214', b: '#2e1503', c: '#ffcf5a', h: '#ffe7a0', g: ['#fff3b0', '#ffbf1b'], l: ['#8ef06a', '#3aae2c', '#21721a'] },
+        titel: ['Münz', 'Türmchen'], titelGroesse: [60, 60],
+        figurHtml: TURM_SVG,
+        deko: ['🪙', '✨'], dekoZahl: 10,
+        unter: '10 gleiche verschmelzen – bau die große Ziel-Münze!',
+        pillen: neuling ? [] : [{ sym: '⭐', wert: String(n), titel: 'Deine Sterne' }, { sym: '🎚️', wert: 'Level ' + G.lv, titel: 'Dein Level' }],
+        heim: typeof opts.heim === 'function' ? function () { flush(); if (G && S.df != null) sichern(); opts.heim(); } : null,
+        haupt: { text: 'Spielen', unter: neuling ? 'Los geht\'s mit Level 1' : 'Level ' + G.lv + ' · Ziel: Münze ' + G.zi },
+        kacheln: neuling ? [] : [
+          { sym: '🎚️', text: 'Level', unter: 'aussuchen', fn: function () { zeigeLevel(); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'Ein geschafftes Level noch einmal spielen' },
+          { sym: '⭐', text: 'Sterne', unter: n + ' · Stufe ' + stufe(), fn: function () { zeigeSterne(); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'Deine Sterne und was du damit freischaltest' },
+          { sym: '🎨', text: 'Münzen', unter: 'Sorte & Hintergrund', fn: function () { zeigeAuswahl('sorte'); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'Münz-Sorte aussuchen' },
+          { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { zeigeHilfe(); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'So spielt man Münz-Türmchen' }
+        ],
+        beimZu: function () { startBild = null; startFolge(); }
+      });
+    }
+    var START_CSS = '' +
+      /* Holzbretter mit warmem Licht */
+      '.sb-muenzen.sb-voll .sb-grund{background:radial-gradient(90% 60% at 50% 30%,rgba(255,200,90,.45),rgba(255,200,90,0) 70%),' +
+        'repeating-linear-gradient(90deg,rgba(0,0,0,.22) 0 2px,rgba(0,0,0,0) 2px 68px),repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 14px,rgba(0,0,0,.04) 14px 31px),' +
+        'linear-gradient(#8a4c1c,#5e3010 60%,#3a1c08)}' +
+      '.sb-muenzen.sb-voll .sb-grund::after{content:none}' +
+      '.sb-muenzen .sb-deko i{opacity:.5}' +
+      '.sb-muenzen .sb-strahl{background:repeating-conic-gradient(rgba(255,220,120,.22) 0deg 9deg,rgba(255,220,120,0) 9deg 22.5deg)}' +
+      /* goldene Plaketten mit Nieten */
+      '.sb-muenzen .sb-kachel{background:linear-gradient(#ffe99a,#f6c443 55%,#e0a020);color:#4a2a04;box-shadow:inset 0 0 0 2px #fff3c0,inset 0 0 0 4px #b07a14,0 4px 0 #6b3c06,0 8px 14px rgba(0,0,0,.35);border-radius:14px}' +
+      '.sb-muenzen .sb-kachel:active{box-shadow:inset 0 0 0 2px #fff3c0,inset 0 0 0 4px #b07a14,0 1px 0 #6b3c06}' +
+      '.sb-muenzen .sb-kachel::after{content:"";position:absolute;inset:7px;pointer-events:none;background:radial-gradient(circle at 0 0,#8a5a10 2px,rgba(0,0,0,0) 2.6px),radial-gradient(circle at 100% 0,#8a5a10 2px,rgba(0,0,0,0) 2.6px),radial-gradient(circle at 0 100%,#8a5a10 2px,rgba(0,0,0,0) 2.6px),radial-gradient(circle at 100% 100%,#8a5a10 2px,rgba(0,0,0,0) 2.6px)}' +
+      '.sb-muenzen .sb-ks{background:radial-gradient(circle at 40% 35%,#fff6c4,#ffd54a 50%,#d8920f);border-radius:50%;box-shadow:0 0 0 2px #8a5a10,inset 0 -2px 0 rgba(0,0,0,.15)}' +
+      '.sb-muenzen .sb-kt b{color:#4a2a04;text-shadow:0 1px 0 rgba(255,255,255,.5)}' +
+      '.sb-muenzen .sb-kt small{color:#6b4210;text-shadow:none;opacity:1}' +
+      '.sb-muenzen .sb-figur svg{width:160px;height:149px}' +
+      '.sb-muenzen .sb-maskott{width:160px;height:150px}' +
+      '.sb-kurz.sb-muenzen .sb-figur svg{width:118px;height:110px}' +
+      '.sb-kurz.sb-muenzen .sb-maskott{width:118px;height:112px}' +
+      '.sb-quer.sb-muenzen .sb-figur svg{width:80px;height:75px}' +
+      '.sb-quer.sb-muenzen .sb-maskott{width:84px;height:78px}';
+
     /* ---------- Los geht’s ---------- */
     if (S.g && S.df != null) {
       G = ergaenze(S.g); hist = S.h || [];
@@ -2217,14 +2276,7 @@
       sync();
     }
     groesse(); hud(); lage();
-    if (S.df == null) zeigeWillkommen();
-    else if (G.won) { if (!G.gez) siegBuchen(); zeigeSieg(); }
-    else if (frei(G) === 0) zeigeFest();
-    else {
-      if (!G.zg && !G.gb) hinweis('Level ' + G.lv + ': Bastle eine Münze mit der Zahl ' + G.zi + '.', 3800);
-      else hinweis('Schön, dass du wieder da bist! Es geht genau da weiter.', 3200);
-      zeigeNeu(neuImLevel());
-    }
+    zeigeStartbild();   /* danach (beim Schließen) geht es wie gewohnt weiter: Begrüßung, Sieg, „Alles voll“ oder Hinweis */
 
     /* ---------- Auto-Spieler und Test-Helfer ---------- */
     var autoId = 0, autoZiel = -1;
@@ -2245,6 +2297,7 @@
       // Zurück-Taste (z. B. in einer Handy-App): schließt das Oberste und meldet true; sonst false (dann verlässt man das Spiel)
       back: function () {
         if (tot) return false;
+        if (startBild) return false;   // Startbildschirm: die Seite darf gehen
         if (DLG) { if (DLG._fest) return false; zu(); lage(); return true; }
         if (hammerAn || rbAn) { hammerAn = false; rbAn = false; lage(); male(); return true; }
         if (V.sel != null) { flush(); V.sel = null; lage(); male(); return true; }
@@ -2253,6 +2306,7 @@
       destroy: function () {
         if (tot) return;
         if (G && S.df != null) sichern();
+        if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
         tot = true;
         clearInterval(autoId); clearTimeout(hintTimer);
         if (raf) cancelAnimationFrame(raf);

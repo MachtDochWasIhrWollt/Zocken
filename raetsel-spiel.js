@@ -525,7 +525,7 @@ function start(container, opts) {
 
   /* ---- Fenster, Meldungen ---- */
   var ovArt = '', toastT = 0;
-  function zeigeOv(art, html) { var gleich = !ovEl.hidden && ovArt === art; ovArt = art; ovEl.innerHTML = '<div class="rr-box' + (gleich ? ' rr-still' : '') + '">' + html + '</div>'; ovEl.hidden = false; }
+  function zeigeOv(art, html) { if (startBild && art !== 'willkommen') { var sb0 = startBild; startBild = null; sb0.zu(true); } var gleich = !ovEl.hidden && ovArt === art; ovArt = art; ovEl.innerHTML = '<div class="rr-box' + (gleich ? ' rr-still' : '') + '">' + html + '</div>'; ovEl.hidden = false; }
   function hideOv() { ovEl.hidden = true; ovEl.innerHTML = ''; ovArt = ''; }
   function toast(t) { toastEl.textContent = t; toastEl.classList.add('rr-zeig'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('rr-zeig'); }, 2600); }
   function meldung(t) { meldEl.textContent = t; }
@@ -1289,6 +1289,76 @@ function start(container, opts) {
   radCanvas.addEventListener('click', function () { if (L && !L.fertig && L.phase === 'zug' && L.sp[L.dran].cpu == null && !eingabe) aktDrehen(); });
   rCanvas.addEventListener('click', function () { if (ovEl.hidden) zeigeLaden(); });
 
+  /* ---- Startbildschirm (12.12.2026): gemeinsamer Baukasten im Rummel-Look ---- */
+  var startBild = null;
+  function radSvg() {
+    var F = ['#ff4d6d', '#ffd23f', '#3cc0ff', '#7ad65a', '#b66bff', '#ff9a3d'], h = '', i, cx = 70, cy = 62, r = 50;
+    for (i = 0; i < 12; i++) {
+      var a0 = (i / 12) * Math.PI * 2 - Math.PI / 2, a1 = ((i + 1) / 12) * Math.PI * 2 - Math.PI / 2;
+      h += '<path d="M' + cx + ' ' + cy + 'L' + (cx + r * Math.cos(a0)).toFixed(1) + ' ' + (cy + r * Math.sin(a0)).toFixed(1) + 'A' + r + ' ' + r + ' 0 0 1 ' + (cx + r * Math.cos(a1)).toFixed(1) + ' ' + (cy + r * Math.sin(a1)).toFixed(1) + 'Z" fill="' + F[i % 6] + '" stroke="#5a1f3a" stroke-width="1.6"/>';
+    }
+    var b = '';
+    for (i = 0; i < 16; i++) { var a = (i / 16) * Math.PI * 2; b += '<circle cx="' + (cx + 55 * Math.cos(a)).toFixed(1) + '" cy="' + (cy + 55 * Math.sin(a)).toFixed(1) + '" r="2.8" fill="#fff6b0"/>'; }
+    return '<svg viewBox="0 0 140 142" aria-hidden="true">' +
+      '<path d="M70 66 46 134M70 66l24 68" stroke="#5a1f3a" stroke-width="10" stroke-linecap="round"/><path d="M70 66 46 134M70 66l24 68" stroke="#c0703a" stroke-width="5" stroke-linecap="round"/>' +
+      '<rect x="34" y="130" width="72" height="10" rx="5" fill="#c0703a" stroke="#5a1f3a" stroke-width="3"/>' +
+      '<circle cx="70" cy="62" r="56" fill="#ffcf4a" stroke="#5a1f3a" stroke-width="3"/>' + h + b +
+      '<circle cx="70" cy="62" r="11" fill="#ffcf4a" stroke="#5a1f3a" stroke-width="3"/><circle cx="70" cy="62" r="4" fill="#fff6b0"/>' +
+      '<path d="M70 18 61 2h18z" fill="#ff3b3b" stroke="#5a1f3a" stroke-width="3" stroke-linejoin="round"/>' +
+      '</svg>';
+  }
+  function startKacheln() {
+    if (!S.gesehen.willkommen) return [];
+    var P = platzInfo(S.platz);
+    return [
+      { sym: '🎪', text: 'Rummel', unter: S.gekauft.length + ' von 10 gebaut', fn: function () { aktion('laden'); }, farbe: ['#ffd65c', '#f4a21f', '#b56c10'], titel: 'Deinen Rummelplatz ausbauen' },
+      L ? { sym: '🆕', text: 'Neues Spiel', unter: 'mit anderen Leuten', fn: function () { aktion('neu'); }, farbe: ['#7cd4ff', '#2f8fe0', '#1a5aa0'], titel: 'Ein neues Spiel anfangen' }
+        : { sym: '📊', text: 'Zahlen', unter: fmt(S.zahlen.siege) + ' gewonnen', fn: function () { aktion('zahlen'); }, farbe: ['#7cd4ff', '#2f8fe0', '#1a5aa0'], titel: 'Deine Zahlen' },
+      { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { aktion('hilfe'); }, farbe: ['#8fe08a', '#45b04a', '#2a7a2e'], titel: 'Spielregeln' },
+      { sym: '⚙️', text: 'Einstellen', unter: 'Ton, Tempo', fn: function () { aktion('mehr'); }, farbe: ['#e0a8ff', '#a45ae0', '#6a32a8'], titel: 'Ton, Tempo und mehr' }
+    ];
+  }
+  function zeigeStartbild() {
+    if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+    root.classList.add('rr-imstart'); groesse();
+    var P = platzInfo(S.platz);
+    startBild = window.SpielStartbild.zeige(root, {
+      hintergrund: 'demo', z: 30, klasse: 'sb-raetsel', css: START_CSS,
+      welt: { a: '#7a2ea0', b: '#2a0f45', c: '#ff8bf0', h: '#ffd23f', g: ['#ffe680', '#ffa41b'], l: ['#ff6b8a', '#e0244f', '#9a1035'] },
+      titel: ['Rätselrad'], titelGroesse: [54],
+      figurHtml: radSvg(),
+      unter: 'Rad drehen, Buchstaben raten, Rätsel lösen – und deinen eigenen Rummel bauen!',
+      pillen: [{ sym: '🪙', wert: fmt(S.taler), titel: 'Deine Taler' }],
+      heim: opts.heim ? function () { sichern(); opts.heim(); } : null,
+      haupt: { text: L ? 'Weiterspielen' : 'Spielen', unter: L ? 'Rätsel ' + (L.nr + 1) + ' von ' + L.laenge : P.sym + ' ' + platzName(S.platz) + ' · ' + S.gekauft.length + ' von 10 gebaut',
+        fn: function () { if (!S.gesehen.willkommen) return; aktion('spielen'); } },
+      kacheln: startKacheln(),
+      beimZu: function () { startBild = null; root.classList.remove('rr-imstart'); groesse(); if (seite === 'menue') menueZeichnen(); if (!S.gesehen.willkommen && ovEl.hidden) zeigeWillkommen(); }
+    });
+  }
+  var START_CSS = '' +
+    '.rr-imstart .rr-kopf,.rr-imstart .rr-menuunten,.rr-imstart .rr-toast{display:none!important}' +
+    /* Leuchtschild mit Lämpchen-Rand um den Schriftzug */
+    '.sb-raetsel .sb-logo{padding:12px 24px 16px;border-radius:24px;background:radial-gradient(120% 120% at 50% 0%,#a2337f,#5a1450);box-shadow:0 0 0 5px #ffcf4a,0 0 0 8px #5a1f3a,0 9px 0 8px #3a0f30,0 16px 30px rgba(0,0,0,.45);' +
+      'outline:5px dotted #fff6b0;outline-offset:-10px;animation:sbLogo .7s cubic-bezier(.2,1.5,.4,1) .12s both,sbLampen 1.1s steps(2) 1s 14}' +
+    '@keyframes sbLampen{50%{outline-color:#ffcf4a}}' +
+    '.sb-raetsel .sb-unter{margin-top:22px}' +
+    /* Jahrmarkt-Schilder: Goldrahmen, Lämpchen in den Ecken */
+    '.sb-raetsel .sb-kachel{background:radial-gradient(circle at 9px 9px,#fff6b0 2.6px,rgba(0,0,0,0) 3.4px),radial-gradient(circle at calc(100% - 9px) 9px,#fff6b0 2.6px,rgba(0,0,0,0) 3.4px),' +
+      'radial-gradient(circle at 9px calc(100% - 9px),#fff6b0 2.6px,rgba(0,0,0,0) 3.4px),radial-gradient(circle at calc(100% - 9px) calc(100% - 9px),#fff6b0 2.6px,rgba(0,0,0,0) 3.4px),linear-gradient(var(--k1),var(--k2));' +
+      'box-shadow:0 0 0 3px #ffcf4a,0 0 0 5px #5a1f3a,0 6px 0 5px #3a0f30,0 10px 16px rgba(0,0,0,.35);border-radius:14px;padding-left:16px}' +
+    '.sb-raetsel .sb-kacheln{gap:16px;padding:4px 6px 2px}' +
+    '.sb-raetsel .sb-kachel:active{transform:translateY(3px);box-shadow:0 0 0 3px #ffcf4a,0 0 0 5px #5a1f3a,0 2px 0 5px #3a0f30}' +
+    '.sb-raetsel .sb-ks{background:rgba(255,255,255,.3);border-radius:50%}' +
+    '.sb-raetsel .sb-heim,.sb-raetsel .sb-pille{background:rgba(42,15,69,.75);border-color:rgba(255,207,74,.55)}' +
+    '.sb-raetsel .sb-figur svg{width:140px;height:142px}' +
+    '.sb-raetsel .sb-maskott{height:146px}' +
+    '.sb-kurz.sb-raetsel .sb-figur svg{width:100px;height:102px}' +
+    '.sb-kurz.sb-raetsel .sb-maskott{height:106px}' +
+    '.sb-quer.sb-raetsel .sb-figur svg{width:72px;height:74px}' +
+    '.sb-quer.sb-raetsel .sb-maskott{height:78px}' +
+    '.sb-quer.sb-raetsel .sb-logo{padding:8px 16px 11px}';
+
   /* ---- Größe ---- */
   function groesse() {
     var W = root.clientWidth, H = root.clientHeight;
@@ -1347,11 +1417,13 @@ function start(container, opts) {
 
   /* ---- Start ---- */
   zeigeSeite('menue');
-  if (ersterStart) zeigeWillkommen();
+  zeigeStartbild();
+  if (ersterStart && !startBild) zeigeWillkommen();
   sichern();
   weiterlaufen();
 
   function back() {
+    if (startBild) return false;   /* Startbildschirm: die Seite darf gehen */
     if (!ovEl.hidden) {
       if (ovArt === 'geloest') { weiterNachGeloest(); return true; }
       if (ovArt === 'ende') { hideOv(); zeigeSeite('menue'); return true; }
@@ -1367,7 +1439,7 @@ function start(container, opts) {
   }
   return {
     destroy: function () {
-      sichern(); dead = true; stopp(); if (raf) cancelAnimationFrame(raf);
+      sichern(); dead = true; stopp(); if (raf) cancelAnimationFrame(raf); if (startBild) { var sb1 = startBild; startBild = null; sb1.zu(true); }
       if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtWechsel); window.removeEventListener('pagehide', beimVerlassen);
       if (root.parentNode) root.parentNode.removeChild(root);
     },

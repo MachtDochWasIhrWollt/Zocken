@@ -1704,7 +1704,7 @@ function start(container, opts) {
 
   /* ---- Fenster, Meldungen ---- */
   var ovArt = '', toastT = 0;
-  function zeigeOv(art, html) { ovArt = art; ovEl.innerHTML = '<div class="bb-box">' + html + '</div>'; ovEl.hidden = false; }
+  function zeigeOv(art, html) { if (startBild && art !== 'willkommen') { var sb0 = startBild; startBild = null; sb0.zu(true); } ovArt = art; ovEl.innerHTML = '<div class="bb-box">' + html + '</div>'; ovEl.hidden = false; }
   function hideOv() { ovEl.hidden = true; ovEl.innerHTML = ''; ovArt = ''; }
   function toast(t) { toastEl.textContent = t; toastEl.classList.add('bb-zeig'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('bb-zeig'); }, 2200); }
 
@@ -2676,6 +2676,7 @@ function start(container, opts) {
     P.sc0 = quer ? Math.min(W * 0.36, H * 0.7) : W * 0.46;
     if (seite === 'menue' && quer) { P.cx = W * 0.3; P.sc0 = Math.min(W * 0.25, H * 0.6); }
     if (seite === 'menue' && !quer) { P.gy = Math.round(H * 0.5); P.hy = Math.round(H * 0.2); P.sc0 = W * 0.36; }
+    if (seite === 'menue' && !quer && root.classList.contains('bb-imstart')) { P.gy = Math.round(H * 0.7); P.hy = Math.round(H * 0.4); P.sc0 = W * 0.42; }   /* Startbildschirm: Truppe zwischen Schriftzug und Knöpfen */
   }
 
   /* ---- Steuerung: links/rechts wischen (oder Pfeiltasten) ---- */
@@ -2980,13 +2981,83 @@ function start(container, opts) {
   var ro = null;
   if (window.ResizeObserver) { ro = new ResizeObserver(function () { groesse(); }); ro.observe(root); } else window.addEventListener('resize', groesse);
 
+  /* ---- Startbildschirm (12.12.2026): gemeinsamer Baukasten im Feuerwerks-Look ---- */
+  var startBild = null;
+  var BOELLER_SVG = '<svg viewBox="0 0 120 142" aria-hidden="true">' +
+    '<path d="M60 36c1-12 10-14 14-22" fill="none" stroke="#3a0f0f" stroke-width="7" stroke-linecap="round"/><path d="M60 36c1-12 10-14 14-22" fill="none" stroke="#a87a4a" stroke-width="3.5" stroke-linecap="round"/>' +
+    '<g transform="translate(76 11)"><circle r="13" fill="#ffd23f" opacity=".35"/><path d="M0-12 3-3 12 0 3 3 0 12-3 3-12 0-3-3z" fill="#fff6b0" stroke="#ff8a1f" stroke-width="1.6" stroke-linejoin="round"/></g>' +
+    '<g fill="#ffd23f"><circle cx="93" cy="8" r="2"/><circle cx="90" cy="24" r="1.6"/><circle cx="62" cy="6" r="1.6"/></g>' +
+    '<rect x="32" y="38" width="56" height="94" rx="12" fill="#e0342b" stroke="#3a0f0f" stroke-width="3"/>' +
+    '<rect x="40" y="46" width="8" height="74" rx="4" fill="#ff7a6a" opacity=".8"/>' +
+    '<rect x="29" y="50" width="62" height="11" rx="4" fill="#ffcf3a" stroke="#3a0f0f" stroke-width="3"/>' +
+    '<rect x="29" y="110" width="62" height="11" rx="4" fill="#ffcf3a" stroke="#3a0f0f" stroke-width="3"/>' +
+    '<ellipse cx="60" cy="39" rx="28" ry="7" fill="#b52520" stroke="#3a0f0f" stroke-width="3"/>' +
+    '<ellipse cx="49" cy="82" rx="7" ry="8.5" fill="#fff" stroke="#3a0f0f" stroke-width="2.4"/><ellipse cx="71" cy="82" rx="7" ry="8.5" fill="#fff" stroke="#3a0f0f" stroke-width="2.4"/>' +
+    '<circle cx="51" cy="84" r="3.6" fill="#1a0a0a"/><circle cx="69" cy="84" r="3.6" fill="#1a0a0a"/><circle cx="52.2" cy="82.6" r="1.2" fill="#fff"/><circle cx="70.2" cy="82.6" r="1.2" fill="#fff"/>' +
+    '<path d="M40 70l15 5M80 70l-15 5" stroke="#3a0f0f" stroke-width="3.4" stroke-linecap="round"/>' +
+    '<path d="M50 96c5 6 15 6 20 0" fill="#7a1010" stroke="#3a0f0f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '</svg>';
+  function startKacheln() {
+    if (!S.gesehen.willkommen) return [];
+    return [
+      { sym: '♾️', text: 'Endlos-Lauf', unter: S.rekord ? 'Rekord ' + fmt(S.rekord) + ' m' : 'so weit du kommst', fn: function () { lauf('endlos', 0); }, farbe: ['#c9a8ff', '#8a5ae0', '#5a32a8'], titel: 'Lauf so weit du kannst' },
+      { sym: '🏅', text: 'Fähigkeiten', unter: 'was deine Truppe kann', fn: function () { zeigeFaehig(); }, farbe: ['#ffe27a', '#f5b52e', '#b37810'], titel: 'Was deine Brigade kann' },
+      { sym: '🗺️', text: 'Level wählen', unter: 'nochmal spielen', fn: function () { zeigeWahl(); }, farbe: ['#7cd4ff', '#2f8fe0', '#1a5aa0'], titel: 'Ein Level aussuchen' },
+      { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { zeigeHilfe(); }, farbe: ['#8fe08a', '#45b04a', '#2a7a2e'], titel: 'Spielregeln' }
+    ];
+  }
+  function zeigeStartbild() {
+    if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+    root.classList.add('bb-imstart'); groesse();
+    var info = levelInfo(S.level);
+    startBild = window.SpielStartbild.zeige(root, {
+      hintergrund: 'demo', z: 30, klasse: 'sb-boeller', css: START_CSS,
+      welt: { a: '#7a4ad6', b: '#120a2a', c: '#ff9a3d', h: '#ffc27a', g: ['#fff27a', '#ff6a1f'], l: ['#ffd23f', '#ff8a1f', '#c0450c'] },
+      titel: ['Böller', 'Brigade'], titelGroesse: [52, 66],
+      figurHtml: BOELLER_SVG,
+      unter: 'Die Grummel wollen das Fest verderben – vertreib sie mit allem, was knallt!',
+      pillen: [{ sym: '⭐', wert: 'Rang ' + S.rang, titel: 'Dein Rang' }, { sym: '🗺️', wert: 'Level ' + S.level, titel: 'Dein Level' }],
+      heim: opts.heim ? function () { sichern(); opts.heim(); } : null,
+      haupt: { text: 'Spielen', unter: 'Level ' + S.level + ' · ' + welterName(info) + ' · ' + info.mod.s + ' ' + info.mod.n,
+        fn: function () { if (!S.gesehen.willkommen) return; lauf('level', S.level); } },
+      kacheln: startKacheln(),
+      beimZu: function () { startBild = null; root.classList.remove('bb-imstart'); groesse(); if (seite === 'menue') menueZeichnen(); if (!S.gesehen.willkommen && ovEl.hidden) zeigeWillkommen(); }
+    });
+  }
+  var START_CSS = '' +
+    '.bb-imstart .bb-menue,.bb-imstart .bb-kopf{visibility:hidden}' +
+    /* Comic-Knallstern hinter dem Schriftzug */
+    '.sb-boeller .sb-logo{position:relative;z-index:0;padding:22px 30px 26px}' +
+    '.sb-boeller .sb-logo::before{content:"";position:absolute;z-index:-1;inset:-6px -16px;background:radial-gradient(circle,#fff27a 0%,#ffcf3a 40%,#ff8a1f 75%);clip-path:polygon(50.0% 0.0%,55.4% 12.4%,64.1% 2.0%,65.8% 15.4%,77.0% 7.9%,74.9% 21.3%,87.8% 17.3%,82.0% 29.5%,95.5% 29.2%,86.5% 39.3%,99.5% 42.9%,88.0% 50.0%,99.5% 57.1%,86.5% 60.7%,95.5% 70.8%,82.0% 70.5%,87.8% 82.7%,74.9% 78.7%,77.0% 92.1%,65.8% 84.6%,64.1% 98.0%,55.4% 87.6%,50.0% 100.0%,44.6% 87.6%,35.9% 98.0%,34.2% 84.6%,23.0% 92.1%,25.1% 78.7%,12.2% 82.7%,18.0% 70.5%,4.5% 70.8%,13.5% 60.7%,0.5% 57.1%,12.0% 50.0%,0.5% 42.9%,13.5% 39.3%,4.5% 29.2%,18.0% 29.5%,12.2% 17.3%,25.1% 21.3%,23.0% 7.9%,34.2% 15.4%,35.9% 2.0%,44.6% 12.4%);filter:drop-shadow(0 4px 0 #8a2a0a)}' +
+    '.sb-boeller .sb-logo::after{content:"";position:absolute;z-index:-2;inset:-12px -22px;background:#3a0f0f;clip-path:polygon(50.0% 0.0%,55.4% 12.4%,64.1% 2.0%,65.8% 15.4%,77.0% 7.9%,74.9% 21.3%,87.8% 17.3%,82.0% 29.5%,95.5% 29.2%,86.5% 39.3%,99.5% 42.9%,88.0% 50.0%,99.5% 57.1%,86.5% 60.7%,95.5% 70.8%,82.0% 70.5%,87.8% 82.7%,74.9% 78.7%,77.0% 92.1%,65.8% 84.6%,64.1% 98.0%,55.4% 87.6%,50.0% 100.0%,44.6% 87.6%,35.9% 98.0%,34.2% 84.6%,23.0% 92.1%,25.1% 78.7%,12.2% 82.7%,18.0% 70.5%,4.5% 70.8%,13.5% 60.7%,0.5% 57.1%,12.0% 50.0%,0.5% 42.9%,13.5% 39.3%,4.5% 29.2%,18.0% 29.5%,12.2% 17.3%,25.1% 21.3%,23.0% 7.9%,34.2% 15.4%,35.9% 2.0%,44.6% 12.4%)}' +
+    '.sb-quer.sb-boeller .sb-logo{padding:12px 20px 15px}' +
+    '.sb-boeller .sb-unter{margin-top:20px}' +
+    /* Kisten mit Warnstreifen */
+    '.sb-boeller .sb-kachel{background:repeating-linear-gradient(45deg,#ffcf3a 0 7px,#1c1010 7px 14px) 0 0/13px 100% no-repeat,linear-gradient(#3a1f5e,#24123c);' +
+      'box-shadow:inset 0 0 0 2px rgba(255,207,58,.6),0 4px 0 #120a20,0 9px 14px rgba(0,0,0,.4);border-radius:10px;padding-left:20px}' +
+    '.sb-boeller .sb-kachel:active{transform:translateY(3px);box-shadow:inset 0 0 0 2px rgba(255,207,58,.8),0 1px 0 #120a20}' +
+    '.sb-boeller .sb-kachel::before{content:none}' +
+    '.sb-boeller .sb-ks{background:radial-gradient(circle at 40% 35%,var(--k1),var(--k2));border-radius:50%;box-shadow:0 0 12px rgba(var(--scr),.5)}' +
+    '.sb-boeller .sb-kt small{color:#ffd9a8}' +
+    '.sb-boeller .sb-los{color:#4a1a04;text-shadow:0 1px 0 rgba(255,255,255,.4)}' +
+    '.sb-boeller .sb-los b svg path{fill:#4a1a04}' +
+    '.sb-boeller .sb-heim,.sb-boeller .sb-pille{background:rgba(18,10,42,.75);border-color:rgba(255,154,61,.5)}' +
+    '.sb-boeller .sb-figur svg{width:110px;height:130px}' +
+    '.sb-boeller .sb-maskott{height:134px}' +
+    '.sb-kurz.sb-boeller .sb-figur svg{width:82px;height:97px}' +
+    '.sb-kurz.sb-boeller .sb-maskott{height:100px}' +
+    '.sb-quer.sb-boeller .sb-figur svg{width:58px;height:69px}' +
+    '.sb-quer.sb-boeller .sb-maskott{height:72px}';
+
   /* ---- Start ---- */
   zeigeSeite('menue');
-  if (ersterStart) zeigeWillkommen();
+  zeigeStartbild();
+  if (ersterStart && !startBild) zeigeWillkommen();
   sichern();
   weiterlaufen();
 
   function back() {
+    if (startBild) return false;   /* Startbildschirm: die Seite darf gehen */
     if (!ovEl.hidden) {
       if (ovArt === 'pause') { weiter(); return true; }
       if (ovArt === 'sieg' || ovArt === 'ende') { zumMenue(); return true; }
@@ -2998,7 +3069,7 @@ function start(container, opts) {
   }
   return {
     destroy: function () {
-      beimVerlassen(); dead = true; if (raf) cancelAnimationFrame(raf);
+      beimVerlassen(); dead = true; if (raf) cancelAnimationFrame(raf); if (startBild) { var sb1 = startBild; startBild = null; sb1.zu(true); }
       if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtWechsel); window.removeEventListener('pagehide', beimVerlassen);
       window.removeEventListener('keydown', tasteRunter); window.removeEventListener('keyup', tasteHoch);
       if (root.parentNode) root.parentNode.removeChild(root);

@@ -1241,6 +1241,84 @@
     document.addEventListener('visibilitychange', sichtbar);
     window.addEventListener('pagehide', speichern);
 
+    // ── Startbildschirm (12.12.2026): gemeinsamer Baukasten im Fensterbank-Look ──
+    var startBild = null;
+    var BLUME_SVG = '<svg viewBox="0 0 120 146" aria-hidden="true">' +
+      '<path d="M60 70c-2 18 2 30 0 44" fill="none" stroke="#2f8f3a" stroke-width="7" stroke-linecap="round"/>' +
+      '<path d="M59 96c-14-2-26-10-30-22 13-1 25 6 30 22z" fill="#5cc77f" stroke="#1f6b30" stroke-width="2.6" stroke-linejoin="round"/>' +
+      '<path d="M61 88c12-3 22-12 25-23-12 0-22 8-25 23z" fill="#6fd68a" stroke="#1f6b30" stroke-width="2.6" stroke-linejoin="round"/>' +
+      '<g fill="#ffd23f" stroke="#b5730c" stroke-width="2.4">' +
+        [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(function (w) { return '<ellipse cx="60" cy="22" rx="8.5" ry="15" transform="rotate(' + w + ' 60 46)"/>'; }).join('') +
+      '</g>' +
+      '<circle cx="60" cy="46" r="17" fill="#8a4b1e" stroke="#4a2410" stroke-width="2.6"/>' +
+      '<g fill="#6b3512" opacity=".6"><circle cx="52" cy="38" r="1.6"/><circle cx="68" cy="38" r="1.6"/><circle cx="60" cy="34" r="1.6"/></g>' +
+      '<ellipse cx="54" cy="45" rx="2.8" ry="3.6" fill="#1d0e05"/><ellipse cx="66" cy="45" rx="2.8" ry="3.6" fill="#1d0e05"/>' +
+      '<circle cx="55" cy="43.6" r="1" fill="#fff"/><circle cx="67" cy="43.6" r="1" fill="#fff"/>' +
+      '<ellipse cx="49" cy="51" rx="3.4" ry="2" fill="#ff8b6b" opacity=".8"/><ellipse cx="71" cy="51" rx="3.4" ry="2" fill="#ff8b6b" opacity=".8"/>' +
+      '<path d="M55 52c3 3.6 7 3.6 10 0" fill="none" stroke="#1d0e05" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<path d="M30 112h60l-7 28c-.5 2-2.2 3.4-4.3 3.4H41.3c-2.1 0-3.8-1.4-4.3-3.4z" fill="#d9774a" stroke="#6b2f17" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M36 124h48" stroke="#c2623a" stroke-width="3" stroke-linecap="round"/>' +
+      '<rect x="25" y="104" width="70" height="13" rx="4.5" fill="#ec9466" stroke="#6b2f17" stroke-width="3"/>' +
+      '<path d="M30 107h58" stroke="#ffc09a" stroke-width="2" stroke-linecap="round"/>' +
+      '</svg>';
+    function startKacheln() {
+      if (!S.willkommen) return [];
+      var c = albumZahl(S);
+      return [
+        { sym: '📖', text: 'Album', unter: c.n + ' entdeckt', fn: function () { oeffnePanel('album'); }, farbe: ['#ffe3ec', '#e8608a', '#a83a5c'], titel: 'Alle Pflanzen, die du schon gezogen hast' },
+        { sym: '🧰', text: 'Gärtnerei', unter: 'bessere Samen', fn: function () { oeffnePanel('laden'); }, farbe: ['#e3f1ff', '#4a8ee0', '#2a5ea8'], titel: 'Samentüten verbessern' },
+        { sym: '📋', text: 'Aufgaben', unter: 'für heute', fn: function () { oeffnePanel('aufgaben'); }, farbe: ['#fff4d6', '#f0a51f', '#b5730c'], titel: 'Tagesaufgaben' },
+        { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { zeigeHilfe(); }, farbe: ['#e6f8df', '#45b04a', '#2a7a2e'], titel: 'Spielregeln' }
+      ];
+    }
+    function zeigeStartbild() {
+      if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+      var o = ortFuer(S.lvl);
+      startBild = window.SpielStartbild.zeige(wurzel, {
+        hintergrund: 'voll', z: 30, klasse: 'sb-fenster', css: START_CSS,
+        welt: { a: '#5cc77f', b: '#1f5a2c', c: '#fff3b0', h: '#c8f7a8', g: ['#ffe680', '#ffa41b'], l: ['#ffcf5a', '#f59a1f', '#b5600c'] },
+        titel: ['Fensterbank'], titelGroesse: [58],
+        figurHtml: BLUME_SVG, deko: ['🦋', '☁️', '🐝', '☁️', '🌸', '🦋'], dekoZahl: 6,
+        unter: hundName ? 'Zieh Pflanzen groß – ' + hundName + ' 🐕 buddelt dir Überraschungen aus!' : 'Zieh zwei gleiche Pflanzen zusammen – was wohl am Ende wächst?',
+        pillen: [{ sym: '☀️', wert: fmt(S.muenzen), titel: 'Sonnentaler' }, { sym: '⭐', wert: 'Stufe ' + S.lvl, titel: 'Deine Gärtner-Stufe' }],
+        heim: opts.heim ? function () { speichern(); opts.heim(); } : null,
+        haupt: { text: 'Spielen', unter: o[1] + ' ' + o[2] + ' · Gärtner-Stufe ' + S.lvl },
+        kacheln: startKacheln(),
+        beimZu: function () { startBild = null; passe(); ui(); }
+      });
+    }
+    var START_CSS = '' +
+      /* Blick aus dem Fenster: Himmel, weißer Fensterrahmen mit Sprossen, Gardinen; unten die Holz-Fensterbank */
+      '.sb-fenster .sb-grund{background:linear-gradient(#6fc0f2 0%,#a9dcfa 40%,#ffe9bf 78%,#ffd79a 100%)}' +
+      '.sb-fenster .sb-grund::after{background:linear-gradient(#fffdf8,#ece3d2) 50% 0/14px 100% no-repeat,linear-gradient(#fffdf8,#ece3d2) 0 34%/100% 14px no-repeat;box-shadow:inset 0 0 0 12px #fffdf8,inset 0 0 0 14px #d8cdb8,inset 6px 6px 18px 14px rgba(0,0,0,.08)}' +
+      '.sb-fenster .sb-deko::before,.sb-fenster .sb-deko::after{content:"";position:absolute;top:0;width:19%;height:70%;' +
+        'background:linear-gradient(90deg,rgba(214,64,74,.5) 50%,rgba(214,64,74,0) 0) 0 0/18px 18px,linear-gradient(rgba(214,64,74,.5) 50%,rgba(214,64,74,0) 0) 0 0/18px 18px,#fff7f2;' +
+        'filter:drop-shadow(0 4px 6px rgba(0,0,0,.2))}' +
+      '.sb-fenster .sb-deko::before{left:0;clip-path:polygon(0 0,100% 0,96% 12%,48% 52%,72% 100%,0 100%)}' +
+      '.sb-fenster .sb-deko::after{right:0;clip-path:polygon(0 0,100% 0,100% 100%,28% 100%,52% 52%,4% 12%)}' +
+      '.sb-quer.sb-fenster .sb-deko::before,.sb-quer.sb-fenster .sb-deko::after{width:11%}' +
+      '.sb-fenster .sb-deko i{opacity:.75}' +
+      '.sb-fenster .sb-unten{z-index:1}' +
+      '.sb-fenster .sb-unten::before{content:"";position:absolute;z-index:-1;left:-100vw;right:-100vw;top:-24px;bottom:-200px;background:linear-gradient(#e0a466 0,#c98b4f 12px,#9a6432 16px,#7a4a22 22px,rgba(0,0,0,.18) 22px,rgba(0,0,0,0) 34px),#f4e6cc;box-shadow:0 -3px 0 #f0c08a}' +
+      '.sb-quer.sb-fenster .sb-unten::before{display:none}' +
+      '.sb-fenster .sb-heim,.sb-fenster .sb-pille{background:rgba(255,255,255,.82);color:#2b4a24;border-color:rgba(31,90,44,.25)}' +
+      '.sb-fenster .sb-pille b{color:#d27a00;text-shadow:none}' +
+      '.sb-fenster .sb-unter{background:rgba(255,255,255,.78);color:#2b4a24}' +
+      /* Samentüten: Papier, gezackter Rand oben in der Sortenfarbe */
+      '.sb-fenster .sb-kachel{background:linear-gradient(135deg,var(--k2) 25%,rgba(0,0,0,0) 25%) -7px 0/14px 14px repeat-x,linear-gradient(225deg,var(--k2) 25%,rgba(0,0,0,0) 25%) -7px 0/14px 14px repeat-x,linear-gradient(var(--k2) 0 7px,var(--k1) 7px);' +
+        'color:#3a2a18;border-radius:6px 6px 12px 12px;box-shadow:0 4px 0 rgba(90,60,30,.35),0 8px 14px rgba(0,0,0,.2);padding-top:12px}' +
+      '.sb-fenster .sb-kachel:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(90,60,30,.35)}' +
+      '.sb-fenster .sb-kachel::before{content:none}' +
+      '.sb-fenster .sb-ks{background:#fff;border:2px solid var(--k2);border-radius:50%}' +
+      '.sb-fenster .sb-kt b{color:var(--k3);text-shadow:none}' +
+      '.sb-fenster .sb-kt small{color:#6b5a44;text-shadow:none}' +
+      '.sb-fenster .sb-figur svg{width:120px;height:146px}' +
+      '.sb-fenster .sb-maskott{height:150px}' +
+      '.sb-kurz.sb-fenster .sb-figur svg{width:92px;height:112px}' +
+      '.sb-kurz.sb-fenster .sb-maskott{height:116px}' +
+      '.sb-quer.sb-fenster .sb-figur svg{width:66px;height:80px}' +
+      '.sb-quer.sb-fenster .sb-maskott{height:86px}';
+
     // ── Los geht's ──
     sichereBestellungen(S, R, jetzt()); sichereTag(S, jetzt());
     passe(); renderHimmel();
@@ -1251,11 +1329,13 @@
     if (festEv.length && S.willkommen) setTimeout(function () { if (!ovArt) zeigeFest(festEv[0].f); }, 500);
     else if (festEv.length) S.eventDa[festEv[0].f] = null;   // nach dem Willkommen nochmal ankündigen
     speichern();
+    zeigeStartbild();
     raf = requestAnimationFrame(frame);
 
     return {
-      destroy: function () { zerstoert = true; cancelAnimationFrame(raf); speichern(); if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtbar); window.removeEventListener('pagehide', speichern); wurzel.remove(); },
+      destroy: function () { if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); } zerstoert = true; cancelAnimationFrame(raf); speichern(); if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtbar); window.removeEventListener('pagehide', speichern); wurzel.remove(); },
       back: function () {
+        if (startBild) { speichern(); return false; }   /* Startbildschirm: die Seite darf gehen */
         if (ovArt && ovArt !== 'willkommen') { schliesseOv(); return true; }
         if (panelArt) { schliessePanel(); return true; }
         if (wahl >= 0) { wahl = -1; ui(); return true; }

@@ -491,6 +491,8 @@ var CSS = '' +
   '.fh-kurz .fh-kopf .fh-k{min-height:36px}' +
   '.fh-kurz .fh-turbo{width:54px;height:54px;font-size:21px}' +
   '.fh-kurz .fh-zk{width:38px;height:38px;font-size:22px}' +
+  '.fh-imstart .fh-seite,.fh-imstart .fh-oben,.fh-imstart .fh-zoom,.fh-imstart .fh-turbo,.fh-imstart .fh-wisch,.fh-imstart .fh-toast{display:none!important}' +
+  '.fh-imstart .fh-feld{flex:1 1 0;min-height:0}' +
   '.fh-winzig .fh-kauf{width:84px}' +
   '.fh-winzig .fh-sym{width:32px;height:32px;font-size:19px}' +
   '.fh-winzig .fh-info b{font-size:13.5px}' +
@@ -2474,10 +2476,11 @@ function start(container, opts) {
   }
   function hideOv() {
     ovEl.hidden = true; ovEl.innerHTML = ''; ovArt = '';
+    if (startBild) { startBild.setze({ pillen: startPillen(), kacheln: startKacheln() }); return; }
     var n = warteschlange.shift();
     if (n) { ovWartet = true; setTimeout(function () { ovWartet = false; if (dead) return; if (ovEl.hidden) n(); else warteschlange.unshift(n); }, 250); }
   }
-  function spaeter(f) { if (ovEl.hidden && !ovWartet) f(); else warteschlange.push(f); }
+  function spaeter(f) { if (ovEl.hidden && !ovWartet && !startBild) f(); else warteschlange.push(f); }
   function zeigeWillkommen() {
     zeigeOv('willkommen', '<div class="fh-gross-sym">✈️</div><h2>Willkommen am Flugplatz!</h2>' +
       '<p class="fh-leg">Dir gehört ein kleiner Flugplatz auf der Wiese. <b>Fluggäste kommen von selbst</b>, checken ein und steigen in deinen Propellerflieger.</p>' +
@@ -2663,6 +2666,84 @@ function start(container, opts) {
   });
   ovEl.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList.contains('fh-eingabe')) linieUebernehmen(); });
 
+  /* ================= Startbildschirm (12.12.2026) =================
+     Gemeinsamer Baukasten (SpielStartbild), Flughafen-Look: dein Flieger in deiner Fluglinien-Farbe,
+     Kacheln wie Bordkarten, dahinter läuft dein Flughafen weiter. */
+  var startBild = null, startCam = null;
+  function flugzeugSvg(farbe) {
+    var f = /^#[0-9a-f]{3,6}$/i.test(farbe || '') ? farbe : '#e0453a', o = '#16264a';
+    var fenster = ''; for (var x = 46; x <= 100; x += 10) fenster += '<rect x="' + x + '" y="54" width="6.5" height="8" rx="3.2" fill="#8cc4f5" stroke="' + o + '" stroke-width="1.6"/>';
+    return '<svg viewBox="0 0 140 120" aria-hidden="true"><g transform="rotate(-14 70 62)">' +
+      '<path d="M8 48h-6M4 58h-4M10 68h-7" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/>' +
+      '<path d="M66 50 84 20h13L90 50z" fill="#c9d5e8" stroke="' + o + '" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M22 50 13 19c-.6-2.2.8-3.6 3-3.6h11L44 50z" fill="' + f + '" stroke="' + o + '" stroke-width="3" stroke-linejoin="round"/>' +
+      '<rect x="14" y="46" width="114" height="30" rx="15" fill="#fff" stroke="' + o + '" stroke-width="3"/>' +
+      '<path d="M22 67h96c-2 4-5.5 6.5-10 6.5H32c-4.5 0-8-2.5-10-6.5z" fill="#dfe7f3"/>' +
+      '<rect x="28" y="64" width="92" height="4.5" rx="2.2" fill="' + f + '"/>' + fenster +
+      '<path d="M112 51c7 .8 11.5 4.2 13.5 10H112z" fill="#2c4f86" stroke="' + o + '" stroke-width="2.4" stroke-linejoin="round"/>' +
+      '<path d="M18 60 5 65.5c-1.4.6-1 2.6.6 2.6H30z" fill="#c9d5e8" stroke="' + o + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+      '<path d="M60 70 84 104h14L88 70z" fill="#eef3fa" stroke="' + o + '" stroke-width="3" stroke-linejoin="round"/>' +
+      '<rect x="78" y="84" width="18" height="10" rx="5" fill="#a9bad3" stroke="' + o + '" stroke-width="2.6"/>' +
+      '</g></svg>';
+  }
+  function startPillen() {
+    return [{ sym: '💰', wert: fmtGeld(S.geld), titel: 'Dein Geld' }, { sym: '⭐', wert: String(S.sterne), titel: 'Deine Sterne' }];
+  }
+  function startKacheln() {
+    var at = adventsTag(), gf = geschenkFaellig();
+    return [
+      { sym: at ? '🎄' : '🎁', text: at ? 'Advent' : 'Geschenk', unter: gf ? 'wartet auf dich!' : 'morgen wieder', punkt: gf, bleiben: true,
+        fn: function () { zeigeGeschenk(); }, farbe: ['#ff7b8c', '#e0405a', '#a82640'], titel: at ? 'Adventskalender: jeden Tag ein Türchen' : 'Jeden Tag ein Geschenk' },
+      { sym: '⭐', text: 'Sterne', unter: S.sterne + ' ⭐ · zum Laden',
+        fn: function () { zeigeTab('s'); }, farbe: ['#ffd65c', '#f4a21f', '#b56c10'], titel: 'Dauerhafte Verbesserungen für Sterne' },
+      { sym: '🎨', text: 'Fluglinie', unter: S.linie.name, bleiben: true, fn: function () { zeigeLinie(); }, farbe: ['#b48cff', '#8455e0', '#5a32a8'], titel: 'Name und Farbe deiner Flieger' },
+      { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', bleiben: true, fn: function () { zeigeHilfe(); }, farbe: ['#5fd8c8', '#22a594', '#137366'], titel: 'Spielregeln' }
+    ];
+  }
+  function zeigeStartbild() {
+    if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+    startCam = { x: cam.x, y: cam.y, z: cam.z };
+    root.classList.add('fh-imstart'); groesseAnpassen();
+    cam.z = Math.max(zoomMin(), Math.min(cam.z, 0.9)); camAufStart();
+    var F2 = fh(S);
+    startBild = window.SpielStartbild.zeige(root, {
+      hintergrund: 'demo', z: 15, klasse: 'sb-flug', css: START_CSS,
+      welt: { a: '#2a7de1', b: '#0b2a63', c: '#7fd6ff', h: '#d6edff', g: ['#ffe680', '#ffa41b'], l: ['#9bf06a', '#3fae2c', '#257218'] },
+      titel: ['Flughafen', 'Fieber'], titelGroesse: [46, 68],
+      figurHtml: flugzeugSvg(S.linie.farbe),
+      unter: 'Bau deinen eigenen Flughafen – vom Wiesen-Flugplatz bis zum Weltflughafen!',
+      pillen: startPillen(),
+      heim: opts.heim ? function () { sichern(); opts.heim(); } : null,
+      haupt: { text: 'Spielen', unter: F2.sym + ' ' + F2.kurz + ' · ' + anzahlGebaut(S) + ' von ' + F2.st.length + ' Stationen gebaut' },
+      kacheln: startKacheln(),
+      beimZu: startEnde
+    });
+  }
+  function startEnde() {
+    if (!startBild) return;
+    startBild = null; root.classList.remove('fh-imstart'); groesseAnpassen();
+    if (startCam) { cam.z = Math.max(zoomMin(), Math.min(ZOOM_MAX, startCam.z)); cam.x = startCam.x; cam.y = startCam.y; cam.zx = cam.zy = null; camBegrenzen(); S.zoom = cam.z; }
+    kopfAktualisieren(); aktualisiereListe();
+    if (!wischGesehen) { wischEl.hidden = false; setTimeout(function () { if (!dead) wischEl.hidden = true; }, 9000); }
+    /* jetzt die wartenden Fenster zeigen (Willkommen zurück, Geschenk …) */
+    if (ovEl.hidden) { var n = warteschlange.shift(); if (n) n(); }
+  }
+  var START_CSS = '' +
+    /* Kacheln wie Bordkarten: farbiger Abriss links, gestrichelte Lochung, Strichcode rechts */
+    '.sb-flug .sb-kachel{background:repeating-linear-gradient(90deg,#1f2c4f 0 2px,transparent 2px 4px,#1f2c4f 4px 5px,transparent 5px 8px) right 9px center/10px 50% no-repeat,#fff;color:#1f2c4f;box-shadow:inset 0 -4px 0 #c9d5e6;border-radius:13px;padding:0 24px 4px 0;align-items:stretch;gap:0;' +
+      '-webkit-mask:radial-gradient(circle 7px at 46px 0,transparent 96%,#000) top/100% 51% no-repeat,radial-gradient(circle 7px at 46px 100%,transparent 96%,#000) bottom/100% 51% no-repeat;' +
+      'mask:radial-gradient(circle 7px at 46px 0,transparent 96%,#000) top/100% 51% no-repeat,radial-gradient(circle 7px at 46px 100%,transparent 96%,#000) bottom/100% 51% no-repeat}' +
+    '.sb-flug .sb-kachel:active{transform:translateY(2px);box-shadow:inset 0 -2px 0 #c9d5e6}' +
+    '.sb-flug .sb-kachel::before{content:none}' +
+    '.sb-flug .sb-ks{width:46px;height:auto;border-radius:0;background:linear-gradient(var(--k1),var(--k2));border-right:2.5px dashed rgba(255,255,255,.75);font-size:24px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}' +
+    '.sb-flug .sb-kt{justify-content:center;padding:6px 2px 2px 10px}' +
+    '.sb-flug .sb-kt b{text-shadow:none;color:#1d3f8f;font-size:16.5px;white-space:nowrap}' +
+    '.sb-flug .sb-kt small{text-shadow:none;color:#5a6b8c;line-height:1.15}' +
+    '.sb-flug .sb-kachel.sb-punkt::after{top:6px;right:6px}' +
+    '.sb-flug .sb-figur svg{width:132px;height:114px}' +
+    '.sb-kurz.sb-flug .sb-figur svg{width:100px;height:86px}' +
+    '.sb-quer.sb-flug .sb-figur svg{width:86px;height:74px}';
+
   /* ================= Größe ================= */
   var quer = false;
   function groesseAnpassen() {
@@ -2675,12 +2756,14 @@ function start(container, opts) {
     var kurz = quer ? RH < 430 : RH < 740;
     root.classList.toggle('fh-kurz', kurz);
     root.classList.toggle('fh-klein', !!S.klein);
-    if (!quer && S.klein) feld.style.height = '';
+    var imStart = root.classList.contains('fh-imstart');
+    if (!quer && (S.klein || imStart)) feld.style.height = '';
     else if (!quer) feld.style.height = Math.round(Math.max(230, Math.min(RW * 1.1, RH * (kurz ? 0.4 : 0.46)))) + 'px'; else feld.style.height = '';
     W = feld.clientWidth; H = feld.clientHeight; if (!W || !H) return;
     var ob = root.querySelector('.fh-oben');
     OBEN = ob ? Math.round(ob.getBoundingClientRect().bottom - feld.getBoundingClientRect().top) - 8 : 46;
-    UNTEN = quer ? 0 : 18;
+    UNTEN = quer || imStart ? 0 : 18;
+    if (imStart) OBEN = 0;
     root.style.setProperty('--fh-oben', OBEN + 'px');
     dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -2712,7 +2795,7 @@ function start(container, opts) {
       schritt(dt * fak); S.spielzeit += dt; zeichne(); planAktualisieren();
     } catch (e) { try { console.error(e); } catch (e2) {} }
     uiT += dt; sichernT += dt;
-    if (uiT > 0.25) { uiT = 0; kopfAktualisieren(); aktualisiereListe(); turboNachladen(); S.cam2 = { x: cam.x, y: cam.y }; }
+    if (uiT > 0.25) { uiT = 0; kopfAktualisieren(); aktualisiereListe(); turboNachladen(); S.cam2 = { x: cam.x, y: cam.y }; if (startBild) startBild.setze({ pillen: startPillen() }); }
     if (sichernT > 5) { sichernT = 0; sichern(); }
     if (sichtbar) raf = requestAnimationFrame(schleife);
   }
@@ -2742,8 +2825,9 @@ function start(container, opts) {
   /* ---- Start ---- */
   layout(); groesseAnpassen(); szeneStart();
   zeigeTab(S.tab || 'b'); aufgabenZeigen(); kopfAktualisieren();
-  if (!wischGesehen) { wischEl.hidden = false; setTimeout(function () { if (!dead) wischEl.hidden = true; }, 9000); }
-  if (ersterStart) { S.t = Date.now(); zeigeWillkommen(); if (geschenkFaellig()) { S.geschenk.gezeigt = heute(); spaeter(zeigeGeschenk); } }
+  zeigeStartbild();
+  if (!wischGesehen && !startBild) { wischEl.hidden = false; setTimeout(function () { if (!dead) wischEl.hidden = true; }, 9000); }
+  if (ersterStart) { S.t = Date.now(); spaeter(zeigeWillkommen); if (geschenkFaellig()) { S.geschenk.gezeigt = heute(); spaeter(zeigeGeschenk); } }
   else nachPause();
   if (komplett(S)) spaeter(zeigeKomplett);
   sichern();
@@ -2757,7 +2841,7 @@ function start(container, opts) {
   }
   return {
     destroy: function () {
-      sichern(); dead = true; if (raf) cancelAnimationFrame(raf); halteStop();
+      sichern(); dead = true; if (raf) cancelAnimationFrame(raf); halteStop(); if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
       if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtWechsel); window.removeEventListener('pagehide', beimVerlassen);
       if (root.parentNode) root.parentNode.removeChild(root);
     },

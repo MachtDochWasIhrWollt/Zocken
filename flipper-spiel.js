@@ -3077,7 +3077,9 @@
     var TL = { ArrowLeft: 'l', ShiftLeft: 'l', KeyA: 'l', KeyY: 'l', KeyZ: 'l', ArrowRight: 'r', ShiftRight: 'r', KeyL: 'r', KeyM: 'r' };
     var unten = {};
     function tasteRunter(e) {
-      if (!wurzel.isConnected || !sitz || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+      if (!wurzel.isConnected || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;
+      if (startBild) { if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); var lk = startBild.el.querySelector('.sb-los'); if (lk) lk.click(); } return; }
+      if (!sitz) return;
       if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) { if (sitz.zustand === 'pause') weiter(); else pause(); } e.preventDefault(); return; }
       if (ovArt) { if ((e.code === 'Enter' || e.code === 'Space') && ovArt === 'start' && !e.repeat) { e.preventDefault(); los(); } return; }
       if (e.repeat) { if (TL[e.code] || e.code === 'Space') e.preventDefault(); return; }
@@ -3125,15 +3127,81 @@
       else if (!sitz) dmd.zeichne(now / 1000, function (d) { d.text('FLIPPER-HALLE', 64, 11, 13); d.text('SUCH DIR EINEN TISCH AUS', 64, 25, 9); });
     }
 
+    // ───────── Startbildschirm (12.12.2026): gemeinsamer Baukasten im Neon-Spielhallen-Look ─────────
+    var startBild = null;
+    var KUGEL_SVG = '<svg viewBox="0 0 140 132" aria-hidden="true"><defs><radialGradient id="flKugelGlanz" cx=".36" cy=".3" r=".78">' +
+      '<stop offset="0" stop-color="#fff"/><stop offset=".16" stop-color="#eef2f8"/><stop offset=".5" stop-color="#9aa6ba"/><stop offset=".82" stop-color="#465066"/><stop offset="1" stop-color="#1c2230"/></radialGradient></defs>' +
+      '<path d="M10 14C30 22 42 30 52 42" stroke="#ff7a1a" stroke-width="14" stroke-linecap="round" opacity=".3"/><path d="M14 16C32 24 42 32 50 42" stroke="#ffd0a0" stroke-width="4" stroke-linecap="round" opacity=".7"/>' +
+      '<circle cx="76" cy="58" r="35" fill="url(#flKugelGlanz)" stroke="#0c0f18" stroke-width="2.4"/>' +
+      '<ellipse cx="63" cy="43" rx="11" ry="7.5" fill="#fff" opacity=".92" transform="rotate(-28 63 43)"/>' +
+      '<path d="M98 72a26 26 0 0 1-17 13" fill="none" stroke="#ff3dbb" stroke-width="3.4" stroke-linecap="round" opacity=".85"/>' +
+      '<path d="M54 76a26 26 0 0 0 10 8" fill="none" stroke="#5ae0ff" stroke-width="3" stroke-linecap="round" opacity=".8"/>' +
+      '<g stroke="#0c0f18" stroke-width="2.6" stroke-linejoin="round"><path d="M14 104c-4-6 2-12 8-9l38 20c4 3 2 9-3 8z" fill="#e0342b"/><path d="M126 104c4-6-2-12-8-9L80 115c-4 3-2 9 3 8z" fill="#e0342b"/></g>' +
+      '<path d="M22 99 54 116M118 99 86 116" stroke="#ff8a7a" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<circle cx="19" cy="100" r="4" fill="#fff" stroke="#0c0f18" stroke-width="2"/><circle cx="121" cy="100" r="4" fill="#fff" stroke="#0c0f18" stroke-width="2"/>' +
+      '</svg>';
+    function startRekord() { if (!sitz) return null; var b = (S.hs[sitz.T.id] || [])[0]; return b ? b.p : null; }
+    function zeigeStartbild() {
+      if (!window.SpielStartbild || opts.ohneStartbild || startBild || !FH.tische.length) return;
+      var demo = !!sitz, T = sitz && sitz.T, rek = startRekord();
+      if (demo) zuOv();   /* der Vorführ-Automat spielt dahinter, das Start-Fenster kommt erst bei Bedarf */
+      wurzel.classList.add('fl-imstart');
+      startBild = window.SpielStartbild.zeige(wurzel, {
+        hintergrund: demo ? 'demo' : 'voll', z: 30, klasse: 'sb-flipper', css: START_CSS,
+        welt: { a: '#5a1a7a', b: '#0b0612', c: '#ff7a1a', h: '#ffe0c0', g: ['#fff', '#ffd0f0'], l: ['#ffb04a', '#ff6a1a', '#b83a0a'] },
+        titel: ['Flipper', 'Halle'], titelGroesse: [54, 64],
+        figurHtml: KUGEL_SVG,
+        unter: '10 eigene Tische mit Rampen, Multiball und großem Finale!',
+        pillen: rek != null ? [{ sym: '🏆', wert: fmt(rek), titel: 'Dein Rekord auf diesem Tisch' }] : [],
+        heim: opts.heim ? function () { speichern(); opts.heim(); } : null,
+        haupt: demo ? { text: 'Spielen', unter: T.emoji + ' ' + T.name + (rek != null ? ' · 🏆 ' + fmt(rek) : ' · noch kein Rekord'), fn: function () { los(); } }
+                    : { text: 'Tisch aussuchen', unter: FH.tische.length + ' Tische warten auf dich' },
+        kacheln: demo ? [
+          { sym: '🎰', text: 'Anderer Tisch', unter: FH.tische.length + ' Tische', fn: function () { zeigeHalle(); }, farbe: ['#5ae0ff', '#1ab0ff', '#0a5a8a'], titel: 'Einen anderen Flipper-Tisch aussuchen' },
+          { sym: '❓', text: 'So geht\'s', unter: 'Regeln & Tipps', fn: function () { regelPanel('start'); }, farbe: ['#ff7ad8', '#ff3dbb', '#8a0a5a'], titel: 'Regeln dieses Tisches' },
+          { sym: '🕹️', text: 'Steuerung', unter: 'so bedienst du den Flipper', fn: function () { steuerPanel(false); }, farbe: ['#9cff7a', '#3fe04a', '#1a7a20'], titel: 'Wie man die Flipper bedient' }
+        ] : [],
+        beimZu: function () { startBild = null; wurzel.classList.remove('fl-imstart'); passe(); if (sitz && !ovArt && sitz.zustand !== 'spiel' && sitz.zustand !== 'bonus') startPanel(); }
+      });
+    }
+    var START_CSS = '' +
+      '.fl-imstart .fl-kopf{visibility:hidden}' +
+      /* Neon-Spielhalle: lila Leuchten oben, Retro-Gitterboden unten */
+      '.sb-flipper.sb-voll .sb-grund{background:radial-gradient(120% 70% at 50% 25%,#3a1450 0%,#12061e 60%,#060409 100%)}' +
+      '.sb-flipper.sb-voll .sb-grund::after{top:60%;bottom:-20%;left:-60%;right:-60%;background:linear-gradient(rgba(255,61,187,.6) 2px,rgba(0,0,0,0) 2px) 0 0/100% 34px,linear-gradient(90deg,rgba(255,122,26,.55) 2px,rgba(0,0,0,0) 2px) 50% 0/46px 100%;' +
+        'transform:perspective(240px) rotateX(58deg);transform-origin:50% 0;-webkit-mask:linear-gradient(rgba(0,0,0,0),#000 45%);mask:linear-gradient(rgba(0,0,0,0),#000 45%)}' +
+      /* Neon-Schriftzug */
+      '.sb-flipper .sb-zl .sb-r{color:#1a0610;-webkit-text-stroke:.09em #ff7a1a;text-shadow:0 0 .12em #ff7a1a,0 0 .35em #ff4a00,0 0 .8em rgba(255,74,0,.55)}' +
+      '.sb-flipper .sb-zl.sb-z2 .sb-r{-webkit-text-stroke-color:#ff3dbb;text-shadow:0 0 .12em #ff3dbb,0 0 .35em #ff00a0,0 0 .8em rgba(255,0,160,.55)}' +
+      '.sb-flipper .sb-zl .sb-f{background-image:linear-gradient(#fff 45%,#ffe0c0)}' +
+      '.sb-flipper .sb-zl.sb-z2{animation:sbNeon 3.2s linear 1.2s 5}' +
+      '@keyframes sbNeon{0%,90%,100%{opacity:1}91%{opacity:.35}92%{opacity:1}95%{opacity:.55}96%{opacity:1}}' +
+      /* Neon-Knöpfe: dunkles Glas, leuchtender Rand in der eigenen Farbe */
+      '.sb-flipper .sb-kachel{background:rgba(16,6,26,.8);border-radius:14px;box-shadow:inset 0 0 0 2px var(--k1),0 0 14px var(--k2),inset 0 0 16px rgba(255,255,255,.04)}' +
+      '.sb-flipper .sb-kachel:active{transform:scale(.97);box-shadow:inset 0 0 0 2px #fff,0 0 22px var(--k2)}' +
+      '.sb-flipper .sb-kachel::before{content:none}' +
+      '.sb-flipper .sb-ks{background:none;border-radius:50%;box-shadow:inset 0 0 0 2px var(--k1),0 0 10px var(--k2)}' +
+      '.sb-flipper .sb-kt b{color:var(--k1);text-shadow:0 0 9px var(--k2)}' +
+      '.sb-flipper .sb-kt small{color:#e0d0f0;text-shadow:none}' +
+      '.sb-flipper .sb-heim,.sb-flipper .sb-pille{background:rgba(12,4,20,.75);border-color:rgba(255,122,26,.6);box-shadow:0 0 10px rgba(255,122,26,.3)}' +
+      '.sb-flipper .sb-figur svg{width:150px;height:141px}' +
+      '.sb-flipper .sb-maskott{width:150px;height:144px}' +
+      '.sb-kurz.sb-flipper .sb-figur svg{width:110px;height:104px}' +
+      '.sb-kurz.sb-flipper .sb-maskott{width:110px;height:106px}' +
+      '.sb-quer.sb-flipper .sb-figur svg{width:76px;height:72px}' +
+      '.sb-quer.sb-flipper .sb-maskott{width:80px;height:74px}';
+
     // Start: letzter Tisch (oder die Halle, wenn es mehrere gibt und noch keiner gewählt wurde)
     if (!FH.tische.length) { wurzel.appendChild(txt('p', 'fl-unter', 'Keine Tische gefunden.')); }
     else if (S.tisch && FH.tische.some(function (t) { return t.id === S.tisch; })) oeffne(S.tisch);
     else if (FH.tische.length > 1) { passe(); zeigeHalle(); }
     else oeffne(FH.tische[0].id);
     requestAnimationFrame(function () { passe(); });
+    zeigeStartbild();
     raf = requestAnimationFrame(frame);
 
     function back() {
+      if (startBild) return false;   // Startbildschirm: die Seite darf gehen
       if (ovArt === 'pause') { weiter(); return true; }
       if (ovArt === 'regeln' || ovArt === 'steuer') { zurueckPanel(); return true; }
       if (sitz && (sitz.zustand === 'spiel' || sitz.zustand === 'bonus')) { pause(); return true; }
@@ -3143,6 +3211,7 @@
     }
     function destroy() {
       tot = true; cancelAnimationFrame(raf);
+      if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
       if (sitz) sitz.weg();
       ton.musikStop(); ton.still();
       window.removeEventListener('resize', beiGroesse);

@@ -1495,9 +1495,60 @@
       aufbauen(rec, meta); zeigeSpiel(); vorschauMachen(); save();
     }
 
+    /* =========================== Startbildschirm (12.12.2026): gemeinsamer Baukasten im Mosaik-Look =========================== */
+    var startBild = null;
+    var HERZ_SVG = '<svg viewBox="0 0 150 140" aria-hidden="true"><circle cx="14" cy="96" r="6" fill="#4cc9f0" stroke="#1a2a3a" stroke-width="1.4"/><circle cx="12" cy="94" r="1.8" fill="#fff" opacity=".75"/><circle cx="136" cy="92" r="6" fill="#ffd166" stroke="#1a2a3a" stroke-width="1.4"/><circle cx="134" cy="90" r="1.8" fill="#fff" opacity=".75"/><circle cx="128" cy="108" r="6" fill="#06d6a0" stroke="#1a2a3a" stroke-width="1.4"/><circle cx="126" cy="106" r="1.8" fill="#fff" opacity=".75"/><circle cx="22" cy="112" r="6" fill="#b388ff" stroke="#1a2a3a" stroke-width="1.4"/><circle cx="20" cy="110" r="1.8" fill="#fff" opacity=".75"/><circle cx="51" cy="20" r="7.6" fill="#ff7aa8" stroke="#5a0a22" stroke-width="1.6"/><circle cx="48" cy="17" r="2.3" fill="#fff" opacity=".75"/><circle cx="67" cy="20" r="7.6" fill="#ff7aa8" stroke="#5a0a22" stroke-width="1.6"/><circle cx="64" cy="17" r="2.3" fill="#fff" opacity=".75"/><circle cx="99" cy="20" r="7.6" fill="#ff7aa8" stroke="#5a0a22" stroke-width="1.6"/><circle cx="96" cy="17" r="2.3" fill="#fff" opacity=".75"/><circle cx="115" cy="20" r="7.6" fill="#ff7aa8" stroke="#5a0a22" stroke-width="1.6"/><circle cx="112" cy="17" r="2.3" fill="#fff" opacity=".75"/><circle cx="35" cy="36" r="7.6" fill="#ff5d8f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="32" cy="33" r="2.3" fill="#fff" opacity=".75"/><circle cx="51" cy="36" r="7.6" fill="#ff5d8f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="48" cy="33" r="2.3" fill="#fff" opacity=".75"/><circle cx="67" cy="36" r="7.6" fill="#ff5d8f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="64" cy="33" r="2.3" fill="#fff" opacity=".75"/><circle cx="83" cy="36" r="7.6" fill="#ff5d8f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="80" cy="33" r="2.3" fill="#fff" opacity=".75"/><circle cx="99" cy="36" r="7.6" fill="#ff5d8f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="96" cy="33" r="2.3" fill="#fff" opacity=".75"/><circle cx="115" cy="36" r="7.6" fill="#ff5d8f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="112" cy="33" r="2.3" fill="#fff" opacity=".75"/><circle cx="131" cy="36" r="7.6" fill="#ff5d8f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="128" cy="33" r="2.3" fill="#fff" opacity=".75"/><circle cx="35" cy="52" r="7.6" fill="#f2416f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="32" cy="49" r="2.3" fill="#fff" opacity=".75"/><circle cx="51" cy="52" r="7.6" fill="#f2416f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="48" cy="49" r="2.3" fill="#fff" opacity=".75"/><circle cx="67" cy="52" r="7.6" fill="#f2416f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="64" cy="49" r="2.3" fill="#fff" opacity=".75"/><circle cx="83" cy="52" r="7.6" fill="#f2416f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="80" cy="49" r="2.3" fill="#fff" opacity=".75"/><circle cx="99" cy="52" r="7.6" fill="#f2416f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="96" cy="49" r="2.3" fill="#fff" opacity=".75"/><circle cx="115" cy="52" r="7.6" fill="#f2416f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="112" cy="49" r="2.3" fill="#fff" opacity=".75"/><circle cx="131" cy="52" r="7.6" fill="#f2416f" stroke="#5a0a22" stroke-width="1.6"/><circle cx="128" cy="49" r="2.3" fill="#fff" opacity=".75"/><circle cx="51" cy="68" r="7.6" fill="#e02a5a" stroke="#5a0a22" stroke-width="1.6"/><circle cx="48" cy="65" r="2.3" fill="#fff" opacity=".75"/><circle cx="67" cy="68" r="7.6" fill="#e02a5a" stroke="#5a0a22" stroke-width="1.6"/><circle cx="64" cy="65" r="2.3" fill="#fff" opacity=".75"/><circle cx="83" cy="68" r="7.6" fill="#e02a5a" stroke="#5a0a22" stroke-width="1.6"/><circle cx="80" cy="65" r="2.3" fill="#fff" opacity=".75"/><circle cx="99" cy="68" r="7.6" fill="#e02a5a" stroke="#5a0a22" stroke-width="1.6"/><circle cx="96" cy="65" r="2.3" fill="#fff" opacity=".75"/><circle cx="115" cy="68" r="7.6" fill="#e02a5a" stroke="#5a0a22" stroke-width="1.6"/><circle cx="112" cy="65" r="2.3" fill="#fff" opacity=".75"/><circle cx="67" cy="84" r="7.6" fill="#c91c4a" stroke="#5a0a22" stroke-width="1.6"/><circle cx="64" cy="81" r="2.3" fill="#fff" opacity=".75"/><circle cx="83" cy="84" r="7.6" fill="#c91c4a" stroke="#5a0a22" stroke-width="1.6"/><circle cx="80" cy="81" r="2.3" fill="#fff" opacity=".75"/><circle cx="99" cy="84" r="7.6" fill="#c91c4a" stroke="#5a0a22" stroke-width="1.6"/><circle cx="96" cy="81" r="2.3" fill="#fff" opacity=".75"/><circle cx="83" cy="100" r="7.6" fill="#b0123c" stroke="#5a0a22" stroke-width="1.6"/><circle cx="80" cy="97" r="2.3" fill="#fff" opacity=".75"/><circle cx="59" cy="52" r="5.6" fill="#fff" stroke="#3a0616" stroke-width="1.8"/><circle cx="60" cy="53" r="2.8" fill="#3a0616"/><circle cx="91" cy="52" r="5.6" fill="#fff" stroke="#3a0616" stroke-width="1.8"/><circle cx="92" cy="53" r="2.8" fill="#3a0616"/><path d="M66 66q9 9 18 0" fill="none" stroke="#3a0616" stroke-width="3" stroke-linecap="round"/><g transform="translate(30 120)"><rect x="0" y="0" width="74" height="11" rx="5.5" fill="#7c5cff" stroke="#2a1a6a" stroke-width="2"/><rect x="10" y="2" width="30" height="3" rx="1.5" fill="#fff" opacity=".45"/><path d="M74 1.5l14 4-14 4z" fill="#c9c2e8" stroke="#2a1a6a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="90" cy="5.5" r="4.4" fill="#ffd166" stroke="#1a2a3a" stroke-width="1.4"/></g></svg>';
+    function galerieZu(text) {   /* nach dem Schließen zu einem Abschnitt der Bilder-Übersicht rollen */
+      var z = [].filter.call(root.querySelectorAll('.pk-gal h2'), function (x) { return x.textContent.indexOf(text) >= 0; })[0];
+      if (z) z.scrollIntoView({ block: 'start' });
+    }
+    function zeigeStartbild() {
+      if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+      var offen = store.liste.filter(function (m) { return !m.fertig; }).sort(nachZeit), fertig = store.liste.filter(function (m) { return m.fertig; });
+      var m0 = offen[0], p0 = m0 && m0.n ? Math.min(99, Math.floor(m0.cnt * 100 / m0.n)) : 0;
+      var kacheln = [
+        { sym: '🖼️', text: 'Neues Bild', unter: ALLE.length + ' Motive', fn: function () { galerieZu('Neue Bilder'); }, farbe: ['#4cc9f0', '#2a9fd0', '#14628a'], titel: 'Ein neues Bild zum Kleben aussuchen' },
+        { sym: '📷', text: 'Eigenes Foto', unter: 'wird zum Mosaik', fn: function () { fotoWaehlen(); }, farbe: ['#ffd166', '#f0a81a', '#8a5a00'], titel: 'Aus einem eigenen Foto ein Bild zum Kleben machen' }
+      ];
+      if (fertig.length) kacheln.push({ sym: '🏆', text: 'Meine Werke', unter: fertig.length + (fertig.length === 1 ? ' fertiges Bild' : ' fertige Bilder'), fn: function () { galerieZu('Meine Werke'); }, farbe: ['#06d6a0', '#14a878', '#0a6a4a'], titel: 'Deine fertigen Bilder' });
+      kacheln.push({ sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { zeigeHilfe(); }, farbe: ['#b388ff', '#8a5cf0', '#4a2a9a'], titel: 'So funktioniert Pixel-Kleben' });
+      startBild = window.SpielStartbild.zeige(root, {
+        hintergrund: 'voll', z: 30, klasse: 'sb-pixel', css: START_CSS,
+        welt: { a: '#2a2040', b: '#160f26', c: '#ff7aa8', h: '#ffd6e6', g: ['#fff3b0', '#ffb84a'], l: ['#ff8ab8', '#f2416f', '#9a1440'] },
+        titel: ['Pixel', 'Kleben'], titelGroesse: [62, 62],
+        figurHtml: HERZ_SVG,
+        unter: 'Steinchen für Steinchen entsteht ein Kunstwerk – ganz in Ruhe.',
+        pillen: fertig.length ? [{ sym: '🏆', wert: String(fertig.length), titel: 'Fertige Bilder' }] : [],
+        heim: typeof opts.heim === 'function' ? function () { opts.heim(); } : null,
+        haupt: m0 ? { text: 'Weiterkleben', unter: m0.name + ' · ' + p0 + ' % geschafft', fn: function () { oeffneBild(m0.id); } }
+                  : { text: 'Bild aussuchen', unter: 'Gemälde, Tiere & mehr', fn: function () { galerieZu('Neue Bilder'); } },
+        kacheln: kacheln,
+        beimZu: function () { startBild = null; }
+      });
+    }
+    var START_CSS = '' +
+      /* bunte Mosaik-Fliesen, zur Mitte hin dunkel, damit Schrift und Knöpfe gut lesbar bleiben */
+      '.sb-pixel.sb-voll .sb-grund{background:radial-gradient(ellipse 85% 62% at 50% 42%,rgba(22,15,38,.94) 0%,rgba(22,15,38,.82) 55%,rgba(22,15,38,.45) 100%),' +
+        'conic-gradient(from 90deg,#ff7aa8 25%,#ffd166 0 50%,#06d6a0 0 75%,#4cc9f0 0) 0 0/44px 44px,' +
+        'conic-gradient(from 0deg,#b388ff 25%,#ff9f43 0 50%,#4cc9f0 0 75%,#ff5d8f 0) 11px 11px/66px 66px,#2a2040}' +
+      '.sb-pixel.sb-voll .sb-grund::after{background:linear-gradient(rgba(10,6,20,.55) 2px,rgba(0,0,0,0) 2px) 0 0/22px 22px,linear-gradient(90deg,rgba(10,6,20,.55) 2px,rgba(0,0,0,0) 2px) 0 0/22px 22px}' +
+      '.sb-pixel .sb-zl .sb-f{background-image:linear-gradient(#ffffff 30%,#ffd6e6)}' +
+      /* Mosaik-Knöpfe: kräftige Farbe, abgeschrägte Kante wie ein Glasstein */
+      '.sb-pixel .sb-kachel{border-radius:8px;box-shadow:inset 3px 3px 0 rgba(255,255,255,.4),inset -3px -3px 0 rgba(0,0,0,.25),0 4px 0 var(--k3),0 8px 14px rgba(0,0,0,.35)}' +
+      '.sb-pixel .sb-kachel:active{box-shadow:inset 3px 3px 0 rgba(255,255,255,.4),inset -3px -3px 0 rgba(0,0,0,.25),0 1px 0 var(--k3)}' +
+      '.sb-pixel .sb-kachel::before{left:0;right:0;top:0;bottom:0;height:auto;border-radius:8px;background:radial-gradient(circle,rgba(255,255,255,.22) 1.6px,rgba(0,0,0,0) 2.2px) 0 0/10px 10px}' +
+      '.sb-pixel .sb-ks{border-radius:8px;background:rgba(255,255,255,.28);box-shadow:inset 2px 2px 0 rgba(255,255,255,.35),inset -2px -2px 0 rgba(0,0,0,.15)}' +
+      '.sb-pixel .sb-figur svg{width:160px;height:149px}' +
+      '.sb-pixel .sb-maskott{width:160px;height:150px}' +
+      '.sb-kurz.sb-pixel .sb-figur svg{width:118px;height:110px}' +
+      '.sb-kurz.sb-pixel .sb-maskott{width:118px;height:112px}' +
+      '.sb-quer.sb-pixel .sb-figur svg{width:80px;height:75px}' +
+      '.sb-quer.sb-pixel .sb-maskott{width:84px;height:78px}';
+
     /* =========================== Start, Zurück-Taste, Aufräumen =========================== */
     function back() {
       if (dead) return false;
+      if (startBild) { if (startBild.el.isConnected) return false; startBild = null; }   // Startbildschirm: die Seite darf gehen
       if (ovEl) { if (ovArt === 'warte') return true; if (ovArt === 'willkommen') { store.willkommen = true; save(); } schliesseOv(); return true; }
       if (schirm === 'spiel') { zeigeGalerie(); return true; }
       return false;
@@ -1505,12 +1556,14 @@
     function destroy() {
       if (dead) return;
       if (B) { vorschauMachen(); speichernJetzt(); }
+      if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
       dead = true; wachHalten(false); aufraeumenSpiel(); clearTimeout(toastT);
       document.removeEventListener('visibilitychange', sichtbar); window.removeEventListener('pagehide', speichernJetzt); window.removeEventListener('resize', groesseSpaeter);
       if (root.parentNode) root.parentNode.removeChild(root);
       try { if (AC) AC.close(); } catch (e) {}
     }
     zeigeGalerie();
+    zeigeStartbild();
 
     return {
       destroy: destroy, back: back,

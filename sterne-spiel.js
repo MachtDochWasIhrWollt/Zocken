@@ -1429,16 +1429,93 @@
       uiT -= dt; if (uiT <= 0) { uiT = 0.15; ui(); }
     }
 
+    // ── Startbildschirm (12.12.2026): gemeinsamer Baukasten im Weltraum-Look ──
+    var startBild = null;
+    var STATION_SVG = '<svg viewBox="0 0 150 124" aria-hidden="true">' +
+      '<path d="M75 8v18" stroke="#9fb4e8" stroke-width="3"/><circle cx="75" cy="7" r="4.5" fill="#ff5a6a" stroke="#0b1a44" stroke-width="2"/>' +
+      '<ellipse cx="75" cy="66" rx="58" ry="15" fill="none" stroke="#ffcf4a" stroke-width="5" transform="rotate(-12 75 66)" opacity=".9"/>' +
+      '<g stroke="#0b1a44" stroke-width="2.6" stroke-linejoin="round">' +
+        '<path d="M30 62h18M102 62h18" stroke-width="5"/>' +
+        '<rect x="4" y="44" width="28" height="36" rx="3" fill="#2f6fe0"/><rect x="118" y="44" width="28" height="36" rx="3" fill="#2f6fe0"/>' +
+      '</g>' +
+      '<g stroke="#8fc0ff" stroke-width="1.4" opacity=".9"><path d="M18 46v32M4 56h28M4 68h28M132 46v32M118 56h28M118 68h28"/></g>' +
+      '<rect x="69" y="22" width="12" height="18" rx="3" fill="#c9d6f2" stroke="#0b1a44" stroke-width="2.6"/>' +
+      '<circle cx="75" cy="20" r="4" fill="#7ff3ff"/><circle cx="75" cy="20" r="8" fill="#7ff3ff" opacity=".25"/>' +
+      '<circle cx="75" cy="62" r="27" fill="#e4ecff" stroke="#0b1a44" stroke-width="3"/>' +
+      '<path d="M50 70a27 27 0 0 0 50 0z" fill="#b9c8ea"/>' +
+      '<circle cx="75" cy="59" r="12" fill="#4fd2ff" stroke="#0b1a44" stroke-width="2.6"/>' +
+      '<path d="M68 54a8 8 0 0 1 8-4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<defs><clipPath id="stRingVorn"><rect x="-20" y="66" width="190" height="70" transform="rotate(-12 75 66)"/></clipPath></defs>' +
+      '<ellipse cx="75" cy="66" rx="58" ry="15" fill="none" stroke="#ffcf4a" stroke-width="5" transform="rotate(-12 75 66)" clip-path="url(#stRingVorn)"/>' +
+      '<circle cx="58" cy="79" r="2.4" fill="#ff5a6a"/><circle cx="92" cy="79" r="2.4" fill="#5aff9a"/>' +
+      '</svg>';
+    function startKacheln() {
+      if (!S.willkommen) return [];
+      return [
+        { sym: '🛠️', text: 'Werft', unter: '💎 ' + fmt(S.kristalle) + ' Kristalle', fn: function () { zeigeWerft(); }, farbe: ['#5fd0ff', '#2b7fe0', '#174a9a'], titel: 'Mit Kristallen für immer stärker werden' },
+        { sym: '📜', text: 'Aufträge', unter: 'extra Kristalle', fn: function () { tab = 'q'; baueKarten(); }, farbe: ['#ffd65c', '#f4a21f', '#b56c10'], titel: 'Nebenaufgaben mit Belohnung' },
+        { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { zeigeHilfe(); }, farbe: ['#8fe08a', '#45b04a', '#2a7a2e'], titel: 'Spielregeln und Gegner' },
+        { sym: '⚙️', text: 'Einstellen', unter: 'Tempo, Töne, Tipps', fn: function () { zeigeMehr(); }, farbe: ['#c9a8ff', '#8a5ae0', '#5a32a8'], titel: 'Tempo, Töne und mehr' }
+      ];
+    }
+    function startLos() {
+      if (!S.willkommen) return;                       /* das Willkommen liegt schon darunter */
+      if (L && !L.tot) { if (L.fortsetzen || L.pause) weiter(); }   /* „Bereit?“ bleibt stehen: erst einkaufen */
+      else neueRunde(1);
+    }
+    function zeigeStartbild() {
+      if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
+      var laeuft = L && !L.tot;
+      startBild = window.SpielStartbild.zeige(wurzel, {
+        hintergrund: 'voll', z: 30, klasse: 'sb-sterne', css: START_CSS,
+        welt: { a: '#2a3fa8', b: '#070b1d', c: '#4ad6ff', h: '#a9dcff', g: ['#9ff3ff', '#4aa8ff'], l: ['#6ef09a', '#22a35a', '#11683a'] },
+        titel: ['Sternenwache'], titelGroesse: [56],
+        figurHtml: STATION_SVG, deko: ['🪐', '☄️', '✨', '🛰️'], dekoZahl: 6,
+        unter: 'Halte deine Raumstation – Welle um Welle, so lange es geht!',
+        pillen: [{ sym: '💎', wert: fmt(S.kristalle), titel: 'Kristalle für die Werft' }, { sym: '🏆', wert: S.rekord ? 'Welle ' + S.rekord : '–', titel: 'Dein Rekord' }],
+        heim: opts.heim ? function () { speichern(); opts.heim(); } : null,
+        haupt: { text: laeuft && L.fortsetzen ? 'Weiterspielen' : 'Spielen', unter: laeuft ? 'Deine Runde wartet – Welle ' + L.welle : (S.rekord ? 'Dein Rekord: Welle ' + S.rekord : 'Halte die Station, so lange es geht!'), fn: startLos },
+        kacheln: startKacheln(),
+        beimZu: function () { startBild = null; groesse(); ui(); }
+      });
+    }
+    var START_CSS = '' +
+      /* Weltraum: Sternenfeld in drei Ebenen + leuchtender Planet am Horizont */
+      '.sb-sterne .sb-grund{background:radial-gradient(120% 70% at 50% 28%,#1f2f78 0%,#0b1033 55%,#03050f 100%)}' +
+      '.sb-sterne .sb-grund::after{background:radial-gradient(1.6px 1.6px at 23px 41px,#fff,rgba(255,255,255,0)),radial-gradient(1.2px 1.2px at 97px 13px,#cfe8ff,rgba(255,255,255,0)),radial-gradient(1px 1px at 151px 88px,#fff,rgba(255,255,255,0)),radial-gradient(1.4px 1.4px at 61px 127px,#ffe9b0,rgba(255,255,255,0)),radial-gradient(1px 1px at 129px 152px,#fff,rgba(255,255,255,0)) 0 0/170px 170px,' +
+        'radial-gradient(2px 2px at 40px 70px,#fff,rgba(255,255,255,0)),radial-gradient(1.6px 1.6px at 190px 30px,#bfe4ff,rgba(255,255,255,0)),radial-gradient(1.8px 1.8px at 120px 200px,#fff,rgba(255,255,255,0)) 0 0/260px 260px;animation:sbFunkel 3.2s ease-in-out 8 alternate}' +
+      '@keyframes sbFunkel{to{opacity:.55}}' +
+      '.sb-sterne .sb-deko::before{content:"";position:absolute;left:-35%;width:170%;aspect-ratio:1;top:71%;border-radius:50%;background:radial-gradient(circle at 50% 0%,#7b6cff 0%,#3a2a9a 18%,#170f4a 40%,#090620 70%);box-shadow:0 -8px 50px rgba(130,140,255,.55),inset 0 6px 14px rgba(200,190,255,.6)}' +
+      '.sb-quer.sb-sterne .sb-deko::before{top:70%;left:-10%;width:120%}' +
+      /* Hologramm-Knöpfe: Glas, leuchtender Rand, abgeschrägte Ecken, feine Zeilen */
+      '.sb-sterne .sb-kachel{background:linear-gradient(135deg,rgba(70,130,255,.34),rgba(20,30,90,.62));border-radius:0;box-shadow:inset 0 0 0 1.5px rgba(120,220,255,.8),inset 0 0 18px rgba(80,190,255,.25);' +
+        'clip-path:polygon(13px 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%,0 13px);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}' +
+      '.sb-sterne .sb-kachel:active{transform:scale(.97);box-shadow:inset 0 0 0 1.5px #bff3ff,inset 0 0 24px rgba(80,190,255,.5)}' +
+      '.sb-sterne .sb-kachel::before{left:0;right:0;top:0;bottom:0;height:auto;border-radius:0;background:repeating-linear-gradient(rgba(255,255,255,.05) 0 1px,rgba(255,255,255,0) 1px 4px)}' +
+      '.sb-sterne .sb-ks{background:radial-gradient(circle,rgba(var(--scr),.25),rgba(var(--scr),0) 70%);border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(120,220,255,.55)}' +
+      '.sb-sterne .sb-kt b{color:#e6f8ff;text-shadow:0 0 8px rgba(110,215,255,.85)}' +
+      '.sb-sterne .sb-kt small{color:#9fdcff;text-shadow:none}' +
+      '.sb-sterne .sb-heim,.sb-sterne .sb-pille{background:rgba(10,20,60,.6);border-color:rgba(120,220,255,.5)}' +
+      '.sb-sterne .sb-pille b{color:#bff3ff}' +
+      '.sb-sterne .sb-logo{transform:none;animation:sbLogo .7s cubic-bezier(.2,1.5,.4,1) .12s both}' +
+      '.sb-sterne .sb-zl .sb-r{text-shadow:0 .08em 0 var(--sb),0 0 .35em rgba(74,214,255,.75)}' +
+      '.sb-sterne .sb-figur svg{width:172px;height:142px}' +
+      '.sb-sterne .sb-maskott{width:160px;height:150px}' +
+      '.sb-kurz.sb-sterne .sb-figur svg{width:112px;height:92px}' +
+      '.sb-quer.sb-sterne .sb-figur svg{width:90px;height:74px}';
+
     // ── Los geht's ──
     groesse();
     if (S.lauf) { L = ausDaten(S, S.lauf); L.fortsetzen = true; L.laeuft = false; L.wBonus = wochenende() ? 1.5 : 1; }
     baueKarten(); ui(); zeigeMitte();
     if (!S.willkommen) zeigeWillkommen();
+    zeigeStartbild();
     raf = requestAnimationFrame(frame);
 
     return {
       destroy: function () {
         if (dead) return;
+        if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
         if (L && L.tot && !L.abgerechnet) laufEnde(S, L);
         speichern();
         dead = true; cancelAnimationFrame(raf);
@@ -1451,6 +1528,7 @@
       },
       /** Zurück-Taste: erst Fenster bzw. Werft schließen – danach darf die Seite gehen (die Runde ist gespeichert). */
       back: function () {
+        if (startBild) return false;   /* Startbildschirm: die Seite darf gehen */
         if (ovArt) { schliesseOv(); return true; }
         if (werftOffen()) { schliesseWerft(); return true; }
         if (L && L.laeuft && !L.pause && !L.tot) pausiere();
