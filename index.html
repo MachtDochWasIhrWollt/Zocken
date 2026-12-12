@@ -25,7 +25,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=26">
+<link rel="stylesheet" href="schale.css?v=27">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -145,7 +145,7 @@
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=26"></script>
+<script src="schale.js?v=27"></script>
 <script>
 (function () {
   'use strict';
@@ -381,6 +381,19 @@
     var einKnopf = knopf('se-knopf', '⚙ Einrichten', ordnenAn);
     rk.appendChild(sortKnopf); rk.appendChild(einKnopf);
     regalEl.appendChild(chips); regalEl.appendChild(rk);
+    /* Dunkler Look (Wunsch 12.12.2026: „nimmt viel zu viel Platz, muss am Rand gut erreichbar sein“): statt Sorten-Knöpfen
+       und großen Knöpfen zwei kleine Knöpfe rechts im festen Kopf – „🔍 Filter“ (Sorte + Reihenfolge in einem Blatt) und „⚙ Einrichten“. */
+    function dunkel() { return document.documentElement.classList.contains('se-dunkel'); }
+    var kopfKn = el('div', 'se-kopfknoepfe');
+    function kopfKnopf(zeichen, wort, fn) {
+      var b = knopf('se-kopfknopf', '', fn);
+      b.innerHTML = '<span aria-hidden="true">' + zeichen + '</span><small>' + wort + '</small>';
+      kopfKn.appendChild(b); return b;
+    }
+    var filterKnopf = kopfKnopf('🔍', 'Filter', filterBlatt);
+    kopfKnopf('⚙', 'Einrichten', ordnenAn).setAttribute('aria-label', 'Einrichten: Spiele verschieben, ausblenden, Farben');
+    var kopfEl = document.querySelector('.se-gruss'), halloEl = document.getElementById('se-hallo');
+    if (kopfEl) kopfEl.insertBefore(kopfKn, halloEl && halloEl.parentNode === kopfEl ? halloEl : null);
     var info = el('div', 'se-ordnen-info');
     info.appendChild(el('b', '', '⚙ Deine Seite einrichten'));
     info.appendChild(document.createTextNode('Mit ⬆ und ⬇ verschiebst du ein Spiel, mit 🙈 blendest du es aus – zurück holst du es über die Blase. Das alles gilt nur auf diesem Gerät.'));
@@ -392,6 +405,8 @@
     var blase = knopf('se-blase', '', wegBlatt), blase2 = knopf('se-blase', '', wegBlatt);
     function abschnitt() { var b = { el: el('section', 'se-abschnitt'), h: el('h2'), p: el('p', 'se-hinweis'), liste: el('div', 'se-kacheln') }; b.el.appendChild(b.h); b.el.appendChild(b.p); b.el.appendChild(b.liste); return b; }
     var B = { neu: abschnitt(), lieb: abschnitt(), alle: abschnitt() };
+    var filterAus = knopf('se-knopf se-filteraus', '✕ Filter aus – alle Spiele zeigen', function () { sorte = 'alle'; render(); });
+    B.alle.el.insertBefore(filterAus, B.alle.liste);
     var anfang = knopf('se-knopf se-anfang', '↺ Alles auf Anfang …', anfangBlatt);
     var ablage = el('div'); ablage.hidden = true;
     var fertig = el('div', 'se-fertigbar');
@@ -427,7 +442,7 @@
       B.lieb.p.textContent = ord ? 'Lieblinge stehen immer ganz oben.' : '';
       if (gefiltert) {
         B.alle.h.textContent = SORTE[sorte][1] + ' ' + SORTE[sorte][2];
-        B.alle.p.textContent = rest.length + (rest.length === 1 ? ' Spiel' : ' Spiele') + ' – oben auf „Alle“ tippen, dann siehst du wieder alle.';
+        B.alle.p.textContent = rest.length + (rest.length === 1 ? ' Spiel' : ' Spiele') + (dunkel() ? '' : ' – oben auf „Alle“ tippen, dann siehst du wieder alle.');
       } else if (!sichtbar.length) {
         B.alle.h.textContent = '🙈 Alle Spiele sind ausgeblendet';
         B.alle.p.textContent = 'Tipp auf die Blase, dann holst du sie zurück.';
@@ -444,6 +459,9 @@
         sp.karte.classList.toggle('se-ist-neu', !ord && istNeu(id));
       });
       [lieb, rest].forEach(function (l) { l.forEach(function (id, n) { SP[id].hoch.disabled = n === 0; SP[id].runter.disabled = n === l.length - 1; }); });
+      filterAus.hidden = !gefiltert;
+      filterKnopf.classList.toggle('aktiv', gefiltert);
+      filterKnopf.setAttribute('aria-label', gefiltert ? 'Filter: nur ' + SORTE[sorte][2] + ' – antippen zum Ändern' : 'Filter: Sorte und Reihenfolge wählen');
       chips.textContent = '';
       chip('alle', 'Alle', sichtbar.length);
       SORTEN.forEach(function (s) { var n = sichtbar.filter(function (id) { return SP[id].sorten.indexOf(s[0]) >= 0; }).length; if (n) chip(s[0], s[1] + ' ' + s[2], n); });
@@ -568,6 +586,29 @@
           var klein = o[0] === 'eigen' && !S.reihe.length ? 'Noch nicht eingerichtet – unter „⚙ Einrichten“ verschiebst du die Spiele selbst' : o[2];
           var w = wahl(b, o[1] + (S.sort === o[0] ? '  ✔' : ''), klein, function () { zu(function () { S.sort = o[0]; speichere(); render(); }); });
           if (S.sort === o[0]) w.classList.add('an');
+        });
+      });
+    }
+    function filterBlatt() {   /* dunkler Look: Sorte + Reihenfolge in einem Blatt, je zwei Knöpfe nebeneinander */
+      var sichtbar = IDS.filter(function (id) { return !istWeg(id); });
+      oeffneBlatt('🔍 Welche Spiele willst du sehen?', function (b) {
+        b.appendChild(el('h4', 'se-blatt-zwischen', 'Sorte'));
+        var g1 = el('div', 'se-wahlraster'); b.appendChild(g1);
+        function sorteWahl(key, text, n) {
+          var an = sorte === key, w = knopf('se-wahl' + (an ? ' an' : ''), text + (an ? '  ✔' : ''), function () { zu(function () { sorte = key; render(); window.scrollTo(0, 0); }); });
+          w.setAttribute('aria-pressed', an ? 'true' : 'false');
+          w.appendChild(el('small', '', n + (n === 1 ? ' Spiel' : ' Spiele')));
+          g1.appendChild(w);
+        }
+        sorteWahl('alle', '🎮 Alle', sichtbar.length);
+        SORTEN.forEach(function (s) { var n = sichtbar.filter(function (id) { return SP[id].sorten.indexOf(s[0]) >= 0; }).length; if (n) sorteWahl(s[0], s[1] + ' ' + s[2], n); });
+        b.appendChild(el('h4', 'se-blatt-zwischen', 'Reihenfolge'));
+        var g2 = el('div', 'se-wahlraster'); b.appendChild(g2);
+        ORDNUNGEN.forEach(function (o) {
+          var an = S.sort === o[0], w = knopf('se-wahl' + (an ? ' an' : ''), o[1] + (an ? '  ✔' : ''), function () { zu(function () { S.sort = o[0]; speichere(); render(); window.scrollTo(0, 0); }); });
+          w.setAttribute('aria-pressed', an ? 'true' : 'false');
+          if (o[0] === 'eigen' && !S.reihe.length) w.appendChild(el('small', '', 'Erst unter „⚙ Einrichten“ legen'));
+          g2.appendChild(w);
         });
       });
     }
