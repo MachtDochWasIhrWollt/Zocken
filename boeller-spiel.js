@@ -2938,9 +2938,18 @@ function start(container, opts) {
     vignette();
     if (imSpiel) hudZeichnen(G);
   }
+  /* Akku-Schonung (12.12.2026): volle 60 Bilder pro Sekunde nur, solange wirklich gelaufen und geballert wird;
+     in Menüs, Fenstern, Pausen und beim Sieg reichen 30. So bleibt das Handy kühl. */
+  var akkuT = 0;
+  function akkuRuhe(now) {
+    var fps = seite === 'spiel' && G && !G.pause && G.phase === 'lauf' ? 60 : 30;
+    if (akkuT && now - akkuT < 1000 / fps - 4) return true;
+    akkuT = now; return false;
+  }
   function schleife(now) {
     raf = 0; if (dead) return;
     if (!root.isConnected) { warWeg = true; if (G && G.phase === 'lauf') G.pause = true; return; }   /* anderer Bereich in einer App: ruhen, bis resume() kommt */
+    if (akkuRuhe(now)) { if (sichtbar) raf = requestAnimationFrame(schleife); return; }
     var dt = letzt ? Math.min(0.05, (now - letzt) / 1000) : 0.016; letzt = now; zeit += dt;
     try {
       if (seite === 'spiel' && G) {

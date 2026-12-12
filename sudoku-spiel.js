@@ -489,7 +489,7 @@ var CSS = [
 '.sd-wurzel{position:relative;width:100%;height:100%;overflow:hidden;color:var(--sd-text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation;background:#cfd9ea;font-size:17px}',
 '.sd-wurzel *{box-sizing:border-box}',
 '.sd-hg{position:absolute;inset:-2px;background:var(--sd-hg);background-size:cover;background-position:center;z-index:0}',
-'.sd-hg.sd-fliess,.sd-fliess .sd-brett,.sd-fliess .sd-logo{animation:sd-farbe 75s linear infinite}',
+'.sd-hg.sd-fliess,.sd-fliess .sd-brett,.sd-fliess .sd-logo{animation:sd-farbe 75s steps(150) infinite}',
 '@keyframes sd-farbe{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}',
 '.sd-schleier{position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--sd-schleier,none)}',
 '.sd-seite{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;overflow:hidden}',

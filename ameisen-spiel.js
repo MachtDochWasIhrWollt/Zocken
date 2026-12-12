@@ -7212,9 +7212,20 @@ function draw() {
 }
 /* ---- Schleife: läuft nur, wenn das Spiel sichtbar und eingehängt ist ---- */
 function attached() { return !!(document.documentElement && document.documentElement.contains(root)); }
+/* Akku-Schonung (12.12.2026): ruhig 30 Bilder pro Sekunde; flüssige 60 nur, solange der Finger auf dem Spiel ist
+   (Ziehen, Verschieben, Zoomen). Man sieht keinen Unterschied, aber das Handy hat nur die halbe Arbeit und bleibt kühl. */
+var akkuT = 0, akkuFinger = -1e9;
+function akkuTipp() { akkuFinger = window.performance.now(); }
+['pointerdown', 'pointermove', 'wheel'].forEach(function (n) { root.addEventListener(n, akkuTipp, { capture: true, passive: true }); });
+function akkuRuhe(ts) {
+  var fps = ts - akkuFinger < 1500 ? 60 : 30;
+  if (akkuT && ts - akkuT < 1000 / fps - 4) return true;
+  akkuT = ts; return false;
+}
 function frame(ts) {
   if (dead || paused || document.hidden || !attached()) { running = false; return; }
   raf = window.requestAnimationFrame(frame);
+  if (akkuRuhe(ts)) return;
   var dt = Math.min(0.05, (ts - last) / 1000); last = ts;
   if (!(dt > 0)) return;
   if (!S.s) { layout(); if (!S.s) return; }

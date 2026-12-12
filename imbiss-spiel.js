@@ -1251,9 +1251,20 @@ function start(container, opts) {
 
   /* ================= Hauptschleife ================= */
   var raf = 0, letzt = 0, uiT = 0, sichernT = 0, himmelT = 0, sichtbar = document.visibilityState !== 'hidden';
+  /* Akku-Schonung (12.12.2026): ruhig 30 Bilder pro Sekunde; flüssige 60 nur, solange der Finger auf dem Spiel ist.
+     Man sieht keinen Unterschied, aber das Handy hat nur die halbe Arbeit und bleibt kühl. */
+  var akkuT = 0, akkuFinger = -1e9;
+  function akkuTipp() { akkuFinger = performance.now(); }
+  ['pointerdown', 'pointermove', 'wheel'].forEach(function (n) { root.addEventListener(n, akkuTipp, { capture: true, passive: true }); });
+  function akkuRuhe(now) {
+    var fps = now - akkuFinger < 1500 ? 60 : 30;
+    if (akkuT && now - akkuT < 1000 / fps - 4) return true;
+    akkuT = now; return false;
+  }
   function schleife(now) {
     raf = 0; if (dead) return;
     if (!root.isConnected) { sichern(); return; }   /* Spiel gerade nicht zu sehen (z. B. anderer Bereich in einer App): ruhen, bis resume() kommt */
+    if (akkuRuhe(now)) { if (sichtbar) raf = requestAnimationFrame(schleife); return; }
     var dt = letzt ? Math.min(0.1, (now - letzt) / 1000) : 0.016; letzt = now;
     var fak = turboAn() ? 2 : 1;
     try { schritt(dt * fak); S.spielzeit += dt; zeichne(); } catch (e) { try { console.error(e); } catch (e2) {} }

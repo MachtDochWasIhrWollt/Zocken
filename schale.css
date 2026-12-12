@@ -205,7 +205,7 @@ body.se-ordnen .se-toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 }
 .se-apfel {
   margin: 0 0 24px; padding: 16px; border-radius: 22px; background: #fff8e1; color: #4a2c17; border: 3px solid #f0a000;
-  text-align: left; animation: seLeuchten 1.6s ease-in-out infinite;
+  text-align: left; animation: seLeuchten 1.6s ease-in-out 6;
 }
 .se-apfel-kopf { font-size: 23px; font-weight: 900; line-height: 1.25; color: #a44a00; }
 .se-apfel-warum { margin: 8px 0 12px; font-size: 18px; font-weight: 700; line-height: 1.4; }
@@ -226,7 +226,7 @@ body.se-ordnen .se-toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 .se-apfel .se-knopf { display: block; width: 100%; margin-top: 14px; min-height: 54px; font-size: 19px; }
 .se-apfel-leiste {
   display: block; width: 100%; min-height: 56px; margin: 0 0 20px; padding: 8px 14px; border: 3px solid #e08a00; border-radius: 16px;
-  background: linear-gradient(#ffd85a, #f6a609); color: #4a2400; font-size: 19px; font-weight: 900; animation: seLeuchten 1.6s ease-in-out infinite;
+  background: linear-gradient(#ffd85a, #f6a609); color: #4a2400; font-size: 19px; font-weight: 900; animation: seLeuchten 1.6s ease-in-out 6;
 }
 .se-apfel-leiste[hidden], .se-apfel[hidden] { display: none; }
 /* in den Spielen: schmale leuchtende Leiste über dem Spielfeld */

@@ -1316,9 +1316,20 @@ function start(container, opts) {
 
   /* ---- Schleife ---- */
   var raf = 0, letzt = 0, sichtbar = document.visibilityState !== 'hidden';
+  /* Akku-Schonung (12.12.2026): dreht sich das Rad, 60 Bilder pro Sekunde; steht es, blinken nur die Lämpchen – dafür reichen 10;
+     auf dem Rummelplatz 30. Gleich nach dem Antippen immer flüssig. So bleibt das Handy kühl. */
+  var akkuT = 0, akkuFinger = -1e9;
+  function akkuTipp() { akkuFinger = performance.now(); }
+  ['pointerdown', 'pointermove'].forEach(function (n) { root.addEventListener(n, akkuTipp, { capture: true, passive: true }); });
+  function akkuRuhe(now) {
+    var fps = rad.dreht || now - akkuFinger < 800 ? 60 : seite === 'spiel' && !(rad.blink > 0) ? 10 : 30;
+    if (akkuT && now - akkuT < 1000 / fps - 4) return true;
+    akkuT = now; return false;
+  }
   function schleife(now) {
     raf = 0; if (dead) return;
     if (!root.isConnected) { sichern(); return; }   /* gerade nicht zu sehen (z. B. anderer Bereich in einer App): ruhen, bis resume() kommt */
+    if (akkuRuhe(now)) { if (sichtbar) raf = requestAnimationFrame(schleife); return; }
     var dt = letzt ? Math.min(0.05, (now - letzt) / 1000) : 0.016; letzt = now; zeit += dt;
     try {
       radSchritt(dt); if (rad.blink > 0) rad.blink -= dt;

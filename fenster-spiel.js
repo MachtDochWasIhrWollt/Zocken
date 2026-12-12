@@ -496,7 +496,7 @@
     '.fb-best{display:flex;gap:6px;padding:6px 8px;flex:0 0 auto}',
     '.fb-o{position:relative;flex:1 1 0;min-width:0;border-radius:14px;border:2px solid #e3cfb4;background:#fffaf2;padding:5px 4px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:96px}',
     '.fb-o.fb-fest{background:#fff1ee;border-color:#f0b3a8}',
-    '.fb-o.fb-bereit{border-color:#3fb06a;background:#eaffef;box-shadow:0 0 0 3px rgba(63,176,106,.25);animation:fb-puls 1.4s ease-in-out infinite}',
+    '.fb-o.fb-bereit{border-color:#3fb06a;background:#eaffef;box-shadow:0 0 0 3px rgba(63,176,106,.25);animation:fb-puls 1.4s ease-in-out 5}',
     '@keyframes fb-puls{50%{box-shadow:0 0 0 6px rgba(63,176,106,.12)}}',
     '.fb-oku{display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.fb-oku .fb-me{font-size:18px}',
@@ -1192,13 +1192,16 @@
     function stopHinweis() { if (hinweis) { zellen[hinweis[0]].classList.remove('fb-wackel'); zellen[hinweis[1]].classList.remove('fb-wackel'); hinweis = null; } }
 
     // ── Zeit ──
-    var letztT = 0, raf = 0, sekT = 0, warWeg = false, autoT = 0;
+    var letztT = 0, raf = 0, sekT = 0, warWeg = false, autoT = 0, akkuT = 0;
     function frame(ms) {
       raf = requestAnimationFrame(frame);
       // Steckt das Spiel gerade nicht in der Seite (z. B. anderer Bereich in einer App), ruht es – beim Zurückkommen gibt es den Ertrag der Zwischenzeit
       if (!wurzel.isConnected) { if (!warWeg) { warWeg = true; speichern(); } letztT = 0; return; }
       if (warWeg) { warWeg = false; sichtbar(); passe(); }
       if (document.hidden) { letztT = 0; return; }
+      // Akku-Schonung (12.12.2026): hier laufen nur Uhren (alle Viertelsekunde) – 10 Weckrufe pro Sekunde reichen dafür völlig
+      if (akkuT && ms - akkuT < 96) return;
+      akkuT = ms;
       var dt = letztT ? Math.min(1, (ms - letztT) / 1000) : 0; letztT = ms;
       if (!dt) return;
       autoT += dt; if (autoT > 30) { autoT = 0; speichern(); }

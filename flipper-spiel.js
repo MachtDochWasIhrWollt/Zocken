@@ -3102,6 +3102,13 @@
 
     // ───────── Bild-Schleife ─────────
     var letzt = performance.now(), warWeg = false, raf = 0;
+    // Akku-Schonung (12.12.2026): volle 60 Bilder pro Sekunde nur, solange gespielt wird; Halle, Vorführung und Pause laufen mit 30.
+    var akkuT = 0;
+    function akkuRuhe(now) {
+      var fps = sitz && (sitz.zustand === 'spiel' || sitz.zustand === 'bonus') ? 60 : 30;
+      if (akkuT && now - akkuT < 1000 / fps - 4) return true;
+      akkuT = now; return false;
+    }
     function frame(now) {
       if (tot) return;
       raf = requestAnimationFrame(frame);
@@ -3111,6 +3118,7 @@
       }
       if (warWeg) { warWeg = false; passe(); if (sitz && sitz.zustand !== 'pause') ton.mpause = false; }
       if (document.hidden) { letzt = now; return; }
+      if (akkuRuhe(now)) return;
       var dt = Math.min(0.05, Math.max(0, (now - letzt) / 1000));
       letzt = now;
       if (sitz && sitz.bw) { sitz.frame(dt, now / 1000); seitenFuellen(now / 1000); }

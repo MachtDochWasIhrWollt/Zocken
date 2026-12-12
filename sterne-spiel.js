@@ -1402,10 +1402,18 @@
     }
 
     // ── Hauptschleife ──
+    // Akku-Schonung (12.12.2026): volle 60 Bilder pro Sekunde nur, solange eine Runde wirklich läuft; davor, danach und in der Pause reichen 30.
+    var akkuT = 0;
+    function akkuRuhe(t) {
+      var fps = L && L.laeuft && !L.pause && !L.tot ? 60 : 30;
+      if (akkuT && t - akkuT < 1000 / fps - 4) return true;
+      akkuT = t; return false;
+    }
     function frame(t) {
       if (dead) return;
       raf = requestAnimationFrame(frame);
       if (!wurzel.isConnected) { if (L && L.laeuft && !L.pause && !L.tot) pausiere(); last = 0; return; }
+      if (akkuRuhe(t)) return;
       if (!cw) groesse();
       var dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
       last = t; uhr += dt;
