@@ -25,7 +25,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=39">
+<link rel="stylesheet" href="schale.css?v=40">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -147,12 +147,19 @@
       </span>
       <span class="se-text"><b>Loch Nimmersatt</b><span>Du bist ein Loch und frisst alles: erst Äpfel, dann Autos, am Ende ganze Häuser! 14 Welten vom Dorf bis ins Weltall – mit Riesen, Duell und Sticker-Album.</span><i>▶ Spielen</i><small class="se-stand" data-stand="loch"></small></span>
     </button>
+
+    <button type="button" class="se-kachel" data-ziel="kugel.html" data-seit="2026-12-12" data-sorten="action aufbauen" aria-label="Kugel-Sturm spielen">
+      <span class="se-bild" aria-hidden="true">
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="ksbH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2470"></stop><stop offset="1" stop-color="#170b30"></stop></linearGradient><linearGradient id="ksbG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe680"></stop><stop offset="1" stop-color="#e08a12"></stop></linearGradient><radialGradient id="ksbK" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".35" stop-color="#bfe8ff"></stop><stop offset="1" stop-color="#4a7bd8"></stop></radialGradient></defs> <rect width="100" height="100" fill="url(#ksbH)"></rect> <g stroke="#0e0620" stroke-opacity=".35" stroke-width="1"> <rect x="9" y="10" width="18" height="16" rx="3.5" fill="#ff4f7b"></rect><rect x="29" y="10" width="18" height="16" rx="3.5" fill="#ff9a3d"></rect><rect x="53" y="10" width="18" height="16" rx="3.5" fill="#8a5cff"></rect><rect x="73" y="10" width="18" height="16" rx="3.5" fill="#ff4f7b"></rect> <rect x="19" y="28" width="18" height="16" rx="3.5" fill="#8a5cff"></rect><rect x="63" y="28" width="18" height="16" rx="3.5" fill="#ffc83d"></rect></g> <g fill="#ffffff" font-family="Arial Rounded MT Bold,Arial,sans-serif" font-weight="700" font-size="8.5" text-anchor="middle"><text x="18" y="21">12</text><text x="38" y="21">7</text><text x="62" y="21">25</text><text x="82" y="21">9</text><text x="28" y="39">18</text><text x="72" y="39">4</text></g> <path d="M50 80 L44 47 M50 80 L58 52 M50 80 L35 58" stroke="#ffe9a8" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="2 3" fill="none"></path> <circle cx="44" cy="47" r="3.4" fill="url(#ksbK)"></circle><circle cx="58" cy="52" r="3.4" fill="url(#ksbK)"></circle><circle cx="35" cy="58" r="3.4" fill="url(#ksbK)"></circle> <ellipse cx="50" cy="88" rx="22" ry="7" fill="#000" opacity=".35"></ellipse> <circle cx="50" cy="84" r="14" fill="#2b1a55" stroke="url(#ksbG)" stroke-width="3"></circle> <g transform="rotate(-14 50 84)"><rect x="45.5" y="62" width="9" height="20" rx="3" fill="url(#ksbG)" stroke="#8a5a10" stroke-width="1"></rect><rect x="44" y="61" width="12" height="4.5" rx="2" fill="#fff0b8" stroke="#8a5a10" stroke-width="1"></rect></g> <circle cx="50" cy="84" r="6.5" fill="#5a3ad0"></circle><circle cx="48" cy="82" r="2" fill="#c9b8ff"></circle> <path d="M86 50l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#fff6b0"></path><path d="M12 62l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff6b0"></path></svg>
+      </span>
+      <span class="se-text"><b>Kugel-Sturm</b><span>Ziel, schieß und lass die Kugeln abprallen: Steine zerbröseln, Münzen klimpern! Grab dich Schacht für Schacht in die Tiefe, besieg die Endgegner und bau dein Dorf aus.</span><i>▶ Spielen</i><small class="se-stand" data-stand="kugel"></small></span>
+    </button>
   </div>
 
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=39"></script>
+<script src="schale.js?v=40"></script>
 <script>
 (function () {
   'use strict';
@@ -225,6 +232,12 @@
     if (art === 'loch') {   // Loch Nimmersatt: Level und Taler (erst, wenn schon eine Runde gespielt wurde)
       d = lies('spiele-ecke-loch');
       if (d && d.kurz && d.stat && d.stat.spiele > 0) st[i].textContent = d.kurz;
+      continue;
+    }
+    if (art === 'kugel') {   // Kugel-Sturm: laufender Lauf oder wie tief man schon gegraben hat
+      d = lies('spiele-ecke-kugel');
+      if (d && d.lauf && d.lauf.welle) st[i].textContent = '⛏️ Lauf läuft: Welle ' + Math.min(15, d.lauf.welle) + ' von 15';
+      else if (d && d.offen > 1) st[i].textContent = '⛏️ ' + (d.offen - 1) + (d.offen === 2 ? ' Schacht' : ' Schächte') + ' geschafft';
       continue;
     }
     if (art === 'imbiss') {   // Imbiss-Meile: welche Bude, wie viel in der Kasse

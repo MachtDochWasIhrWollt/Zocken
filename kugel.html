@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#170b30">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Kugel-Sturm – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=40">
+<style>
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
+  #spiel.ks-hg { background: radial-gradient(130% 90% at 50% 0%, #4a2a9c 0%, #241050 55%, #0d0818 100%); }
+  .ks-balken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(255, 255, 255, .16); overflow: hidden; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); }
+  .ks-balken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #ffe680, #ff8a1b); transition: width .2s; }
+  .ks-lade-klein { font-size: 15px; font-weight: 600; opacity: .8; max-width: 320px; }
+  .ks-lade-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #1b1340; background: #ffd23f; border: 0; border-radius: 14px; padding: 12px 22px; box-shadow: 0 4px 0 #b8860b; cursor: pointer; }
+</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Kugel-Sturm nutzt die ganze Breite (der 3D-Schacht füllt den ganzen Bildschirm) -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">🔮 Kugel-Sturm</div>
+  </div>
+  <div class="se-spiel ks-hg" id="spiel"><div class="se-laden" id="laden"><b>🔮</b><span id="laden-text">Die Kanone wird geladen …</span><div class="ks-balken"><i id="laden-balken"></i></div><span class="ks-lade-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 2 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
+</div>
+<script src="schale.js?v=40"></script>
+<script src="startbild.js?v=40"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* von den großen Bibliotheken braucht Kugel-Sturm nur das 3D-Bild (dieselbe Datei wie Loch Nimmersatt – liegt sie schon da, geht es sofort) */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < BIB.length; i++) gesamt += BIB[i].g;
+
+  function fehler(was) {
+    laden.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '😕'; laden.appendChild(b);
+    var t = document.createElement('span'); t.textContent = was; laden.appendChild(t);
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'ks-lade-knopf'; k.textContent = '🔄 Nochmal versuchen';
+    k.onclick = function () { location.reload(); }; laden.appendChild(k);
+  }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'Die 3D-Welt kommt … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { nein(new Error(src)); };
+      document.body.appendChild(s);
+    });
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + V;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.KugelSturm) return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.');
+      laden.parentNode.removeChild(laden); platz.classList.remove('ks-hg');
+      spiel = window.KugelSturm.start(platz, {
+        heim: function () { location.href = './'; },
+        /* nach jedem Lauf kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.'); }
+    /* Zurück-Taste am Handy: erst Fenster/Pause – erst auf dem Startbildschirm des Spiels die Seite verlassen */
+    try {
+      history.pushState({ kugel: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ kugel: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  Promise.all(BIB.map(hole)).then(function () {
+    text.textContent = 'Der Schacht wird gegraben …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
+    return kette.then(function () { return skript('kugel-spiel.js?v=40'); });
+  }).then(los, function () {
+    fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – die 3D-Welt muss einmal geladen werden.'
+                                      : 'Die 3D-Welt ließ sich nicht laden. Bitte nochmal versuchen.');
+  });
+})();
+</script>
+</body>
+</html>

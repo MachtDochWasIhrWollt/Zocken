@@ -45,6 +45,8 @@ var CSS = '' +
   '.sb .sb-heim:active{transform:translateY(2px)}' +
   '.sb-pille{padding:0 12px 0 9px}' +
   '.sb-pille i{font-style:normal;font-size:18px;font-family:' + EMO + '}' +
+  '.sb-pille i .sb-bild{width:24px;height:24px;display:block;margin:0 -2px}' +
+  '.sb-ks .sb-bild{width:118%;height:118%;display:block;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}' +
   '.sb-pille b{font-family:' + TITEL + ';font-weight:400;font-size:18px;letter-spacing:.3px;color:#ffe27f;text-shadow:0 2px 0 rgba(0,0,0,.35)}' +
   /* Mitte: Maskottchen + Logo-Schriftzug */
   '.sb-mitte{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 14px 8px}' +
@@ -120,6 +122,11 @@ function rgb(h) {
   var n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(',');
 }
 function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+/* Symbol einer Kachel/Pille: eigenes Bild (bild: Adresse eines Bildes), sonst das Emoji (sym) */
+function symbolHtml(x) {
+  if (x.bild && /^(data:image\/|[\w.\/-]+\.(png|webp|svg)$)/.test(x.bild)) return '<img class="sb-bild" src="' + esc(x.bild) + '" alt="">';
+  return esc(x.sym);
+}
 var PFEIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5c0-1.2 1.3-1.9 2.3-1.3l11 7.5c.9.6.9 2 0 2.6l-11 7.5C8.3 21.4 7 20.7 7 19.5z" fill="#fff"/></svg>';
 
 /* Farbwelten-Vorgaben: a = Hauptfarbe, b = dunkel, c = hell/Leuchten, h = Schrift-Verlauf unten, g = zweite Titelzeile, l = Spielen-Knopf */
@@ -172,7 +179,7 @@ function zeige(wurzel, cfg) {
 
   function malePillen() {
     root.querySelector('.sb-pillen').innerHTML = (cfg.pillen || []).map(function (p) {
-      return '<span class="sb-pille" title="' + esc(p.titel || '') + '"><i>' + esc(p.sym) + '</i><b>' + esc(p.wert) + '</b></span>';
+      return '<span class="sb-pille" title="' + esc(p.titel || '') + '"><i>' + symbolHtml(p) + '</i><b>' + esc(p.wert) + '</b></span>';
     }).join('');
     engPruefen();
   }
@@ -190,7 +197,7 @@ function zeige(wurzel, cfg) {
     root.querySelector('.sb-kacheln').innerHTML = (cfg.kacheln || []).map(function (kc, i) {
       var f = kc.farbe || ['#ff9a3d', '#f0612a', '#b63d14'];
       return '<button type="button" class="sb-kachel' + (kc.punkt ? ' sb-punkt' : '') + '" data-sb="k' + i + '" style="--k1:' + f[0] + ';--k2:' + f[1] + ';--k3:' + f[2] + ';animation-delay:' + (mitAnim ? (0.34 + i * 0.07).toFixed(2) + 's' : '0s;animation:none') + '"' + (kc.titel ? ' title="' + esc(kc.titel) + '"' : '') + '>' +
-        '<span class="sb-ks">' + esc(kc.sym) + '</span><span class="sb-kt"><b>' + esc(kc.text) + '</b><small>' + esc(kc.unter || '') + '</small></span></button>';
+        '<span class="sb-ks">' + symbolHtml(kc) + '</span><span class="sb-kt"><b>' + esc(kc.text) + '</b><small>' + esc(kc.unter || '') + '</small></span></button>';
     }).join('');
   }
   malePillen(); maleLos(); maleKacheln(true);
