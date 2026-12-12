@@ -1,8 +1,8 @@
 /* Spiele-Ecke – Service Worker: legt alle Dateien auf dem Gerät ab, damit die Spiele auch ohne Internet gehen.
    Eine neue Fassung wartet, bis auf der Seite der Knopf „🔄 Neue Version da – jetzt aktualisieren“ gedrückt wird
-   (Nachricht 'jetzt') – sie wird nie von selbst eingespielt. Fassung: 38 */
+   (Nachricht 'jetzt') – sie wird nie von selbst eingespielt. Fassung: 39 */
 'use strict';
-var CACHE = 'spiele-ecke-38';
+var CACHE = 'spiele-ecke-39';
 var DATEIEN = ["./", "ameisen-spiel.js", "ameisen.html", "boeller-spiel.js", "boeller.html", "fenster-spiel.js", "fenster.html", "flipper-spiel.js", "flipper.html", "flughafen-spiel.js", "flughafen.html", "imbiss-spiel.js", "imbiss.html", "index.html", "loch-spiel.js", "loch.html", "malen-spiel.js", "malen.html", "manifest.webmanifest", "muenzen-spiel.js", "muenzen.html", "pixel-gemaelde.js", "pixel-spiel.js", "pixel.html", "raetsel-spiel.js", "raetsel.html", "schale.css", "schale.js", "spiele-kiste-180.png", "spiele-kiste-192.png", "spiele-kiste-512.png", "spiele-kiste-maskable-512.png", "stapel-spiel.js", "stapel.html", "startbild.js", "sterne-spiel.js", "sterne.html", "sudoku-spiel.js", "sudoku.html"];
 /* Große Bibliotheken (3D + Physik fürs Loch, zusammen gut 6 MB): werden NICHT mit jeder Fassung neu geladen,
    sondern erst, wenn jemand das Spiel öffnet – und bleiben dann in einer eigenen Ablage, solange sie sich nicht ändern. */

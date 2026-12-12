@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=38">
+<link rel="stylesheet" href="schale.css?v=39">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 6 MB) – danach liegt sie auf dem Gerät */
   #spiel.ln-hg { background: radial-gradient(130% 90% at 50% 0%, #3b2a8c 0%, #1d1352 55%, #0f0a2e 100%); }
@@ -30,7 +30,7 @@
   </div>
   <div class="se-spiel ln-hg" id="spiel"><div class="se-laden" id="laden"><b>🕳️</b><span id="laden-text">Das Loch wird gebuddelt …</span><div class="ln-balken"><i id="laden-balken"></i></div><span class="ln-lade-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 6 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
 </div>
-<script src="schale.js?v=38"></script>
+<script src="schale.js?v=39"></script>
 <script>
 (function () {
   'use strict';
@@ -100,7 +100,7 @@
     text.textContent = 'Die Welt wird aufgebaut …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
-    return kette.then(function () { return skript('loch-spiel.js?v=38'); });
+    return kette.then(function () { return skript('loch-spiel.js?v=39'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – die 3D-Welt muss einmal geladen werden.'
                                       : 'Die 3D-Welt ließ sich nicht laden. Bitte nochmal versuchen.');
