@@ -3,7 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#7a4a2a">
+<meta name="theme-color" content="#15100c">
+<script>
+/* Farbwelt so früh wie möglich setzen – sonst blitzt kurz die falsche Farbe auf. Vorgabe (Wunsch 12.12.2026): dunkel wie eine
+   Spiele-App, „Holz & Gold“. Unter „🎨 Farben“ wählbar, „☀️ Hell“ = der helle Look von vorher. Gilt nur auf diesem Gerät. */
+(function () {
+  var f = 'holz', d = document.documentElement, hg = { holz: '#15100c', nacht: '#0f1115', silber: '#0d0d0e', wald: '#0e1411', beere: '#150c11', hell: '#7a4a2a' };
+  try { f = localStorage.getItem('spiele-ecke-farbe') || 'holz'; } catch (e) {}
+  if (!hg[f]) f = 'holz';
+  d.setAttribute('data-farbe', f);
+  if (f !== 'hell') d.className += ' se-dunkel';
+  var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', hg[f]);
+})();
+</script>
 <meta name="description" content="Spiele ohne Werbung – einfach antippen und losspielen.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -13,7 +25,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="schale.css?v=25">
+<link rel="stylesheet" href="schale.css?v=26">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -40,386 +52,91 @@
   <div class="se-kacheln">
     <button type="button" class="se-kachel" data-ziel="muenzen.html" data-seit="2026-12-09" data-sorten="knobeln gemuetlich" aria-label="Münz-Türmchen spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <radialGradient id="mgH" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#fff3d1"/><stop offset="1" stop-color="#f2c98a"/></radialGradient>
-            <linearGradient id="mgM" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b9781c"/><stop offset=".35" stop-color="#ffe08a"/><stop offset=".6" stop-color="#f2b53a"/><stop offset="1" stop-color="#a86a14"/></linearGradient>
-            <linearGradient id="mgO" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset="1" stop-color="#f0b13a"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#mgH)"/>
-          <ellipse cx="50" cy="84" rx="30" ry="7" fill="#8a5a2a" opacity=".25"/>
-          <g>
-            <rect x="22" y="66" width="56" height="12" fill="url(#mgM)"/><ellipse cx="50" cy="78" rx="28" ry="7" fill="#a86a14"/><ellipse cx="50" cy="66" rx="28" ry="7" fill="url(#mgO)" stroke="#b07a20" stroke-width="1.2"/>
-            <rect x="24" y="52" width="56" height="12" fill="url(#mgM)"/><ellipse cx="52" cy="64" rx="28" ry="7" fill="#a86a14"/><ellipse cx="52" cy="52" rx="28" ry="7" fill="url(#mgO)" stroke="#b07a20" stroke-width="1.2"/>
-            <rect x="20" y="38" width="56" height="12" fill="url(#mgM)"/><ellipse cx="48" cy="50" rx="28" ry="7" fill="#a86a14"/><ellipse cx="48" cy="38" rx="28" ry="7" fill="url(#mgO)" stroke="#b07a20" stroke-width="1.2"/>
-            <text x="48" y="42.5" font-size="12" font-weight="900" text-anchor="middle" fill="#8a5a14" font-family="Arial, sans-serif">5</text>
-          </g>
-          <g fill="#fffbe6"><path d="M80 18l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M20 20l1.4 3.4 3.4 1.4-3.4 1.4L20 29.6l-1.4-3.4-3.4-1.4 3.4-1.4z" opacity=".8"/></g>
-        </svg>
+        <svg viewBox="0 0 64 64" aria-hidden="true"> <defs><linearGradient id="mtHolz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d89a5a"></stop><stop offset="1" stop-color="#8a5226"></stop></linearGradient> <linearGradient id="mtRand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6e4a0e"></stop><stop offset=".25" stop-color="#fff6c8"></stop><stop offset=".6" stop-color="#c2902c"></stop><stop offset="1" stop-color="#6e4a0e"></stop></linearGradient> <linearGradient id="mtMulde" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2408"></stop><stop offset="1" stop-color="#c2902c"></stop></linearGradient> <radialGradient id="mtGold" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#fff2a0"></stop><stop offset=".55" stop-color="#f0b930"></stop><stop offset="1" stop-color="#a86f08"></stop></radialGradient> <radialGradient id="mtSilber" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".55" stop-color="#c9d1da"></stop><stop offset="1" stop-color="#7c8794"></stop></radialGradient></defs> <rect width="64" height="64" fill="url(#mtHolz)"></rect> <rect x="15" y="6" width="34" height="54" rx="17" fill="url(#mtRand)"></rect> <rect x="18.5" y="9" width="27" height="48" rx="13.5" fill="url(#mtMulde)"></rect> <g stroke="#4a3a20" stroke-width="1"> <ellipse cx="32" cy="27" rx="12" ry="9.5" fill="url(#mtSilber)"></ellipse> <ellipse cx="32" cy="34" rx="12" ry="9.5" fill="url(#mtSilber)"></ellipse> <ellipse cx="32" cy="42" rx="13" ry="10.5" fill="url(#mtGold)"></ellipse></g> <text x="32" y="47" text-anchor="middle" font-size="13" font-weight="800" font-family="system-ui,sans-serif" fill="#4a2c04">3</text> <text x="32" y="31" text-anchor="middle" font-size="6.5" font-weight="800" font-family="system-ui,sans-serif" fill="#2b2f36">2</text> <path d="M17 53q15 7 30 0v4H17z" fill="#f0cf70"></path></svg>
       </span>
       <span class="se-text"><b>Münz-Türmchen</b><span>Münzen sortieren – 10 gleiche werden zu einer größeren.</span><i>▶ Spielen</i><small class="se-stand" data-stand="muenzen"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="ameisen.html" data-seit="2026-12-09" data-sorten="knobeln gemuetlich" aria-label="Ameisen-Puzzle spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <radialGradient id="agH" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#e9f7d4"/><stop offset="1" stop-color="#a9d98a"/></radialGradient>
-            <radialGradient id="agK" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#8a5a3a"/><stop offset=".55" stop-color="#3d2214"/><stop offset="1" stop-color="#1e0f07"/></radialGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#agH)"/>
-          <g transform="translate(14 14)">
-            <rect x="0" y="0" width="9" height="9" rx="1.5" fill="#e8574a"/><rect x="10" y="0" width="9" height="9" rx="1.5" fill="#e8574a"/><rect x="0" y="10" width="9" height="9" rx="1.5" fill="#f2b53a"/><rect x="10" y="10" width="9" height="9" rx="1.5" fill="#4e9ee0"/><rect x="20" y="0" width="9" height="9" rx="1.5" fill="#4e9ee0"/>
-          </g>
-          <ellipse cx="56" cy="80" rx="28" ry="6" fill="#4a7a2a" opacity=".25"/>
-          <g stroke="#2a160a" stroke-width="3" stroke-linecap="round" fill="none">
-            <path d="M52 62 L40 56 L34 62"/><path d="M54 64 L46 74 L40 76"/><path d="M60 62 L62 74 L58 80"/>
-            <path d="M58 58 L68 50 L74 54"/><path d="M62 60 L74 64 L80 72"/><path d="M50 60 L44 48 L38 46"/>
-            <path d="M38 44 Q30 34 24 34"/><path d="M40 42 Q38 30 32 26"/>
-          </g>
-          <ellipse cx="74" cy="66" rx="15" ry="11" fill="url(#agK)"/>
-          <ellipse cx="56" cy="59" rx="8" ry="6.5" fill="url(#agK)"/>
-          <circle cx="42" cy="48" r="9" fill="url(#agK)"/>
-          <ellipse cx="70" cy="61" rx="5" ry="2.5" fill="#fff" opacity=".35"/><circle cx="39" cy="45" r="2.4" fill="#fff" opacity=".45"/>
-          <rect x="26" y="52" width="9" height="9" rx="1.5" fill="#e8574a" stroke="#9a2a20" stroke-width="1" transform="rotate(-12 30 56)"/>
-        </svg>
+        <svg viewBox="0 0 64 64" aria-hidden="true"> <defs><pattern id="agDecke" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#fff4e2"></rect> <rect width="8" height="8" fill="#e8705c"></rect><rect x="8" y="8" width="8" height="8" fill="#e8705c"></rect></pattern></defs> <rect width="64" height="64" fill="url(#agDecke)"></rect> <rect x="11" y="9" width="42" height="33" rx="5" fill="#fffaf0" stroke="#7a4a2a" stroke-width="2.4"></rect><rect x="14.6" y="12.4" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="19.8" y="12.4" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="25" y="12.4" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="30.200000000000003" y="12.4" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="35.4" y="12.4" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="40.6" y="12.4" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="45.800000000000004" y="12.4" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="14.6" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="19.8" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="25" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="30.200000000000003" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="35.4" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="40.6" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="45.800000000000004" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="14.6" y="22.8" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="19.8" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="25" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="30.200000000000003" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="35.4" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="40.6" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="45.800000000000004" y="22.8" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="14.6" y="28" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="19.8" y="28" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="25" y="28" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="30.200000000000003" y="28" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="35.4" y="28" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="40.6" y="28" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="45.800000000000004" y="28" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="14.6" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="19.8" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="25" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="30.200000000000003" y="33.2" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="35.4" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="40.6" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="45.800000000000004" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect> <g fill="#3b2415" stroke="#3b2415" stroke-linecap="round" stroke-width="1.6"> <path d="M27 50l-4-4M27 52l-5 1M27 54l-4 4M34 50l-2-5M35 54l1 5M40 50l3-4M41 54l4 3" fill="none"></path> <ellipse cx="22" cy="52" rx="3.6" ry="3.2"></ellipse><ellipse cx="30.5" cy="52" rx="3.4" ry="2.7"></ellipse><ellipse cx="41" cy="52" rx="6" ry="4.4"></ellipse> <path d="M20 49.5l-3-4.5M22 49l-1-5" fill="none" stroke-width="1.3"></path></g></svg>
       </span>
       <span class="se-text"><b>Ameisen-Puzzle</b><span>Ameisen futtern ein buntes Pixelbild auf – Farbe für Farbe.</span><i>▶ Spielen</i><small class="se-stand" data-stand="ameisen"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="pixel.html" data-seit="2026-12-09" data-sorten="basteln gemuetlich" aria-label="Pixel-Kleben spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <radialGradient id="pgH" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#fff4e4"/><stop offset="1" stop-color="#f1d2b0"/></radialGradient>
-            <linearGradient id="pgG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#pgH)"/>
-          <g transform="translate(14 14)">
-            <rect x="0" y="0" width="72" height="72" rx="4" fill="#5a3a22"/>
-            <g>
-              <rect x="2" y="2" width="16" height="16" rx="3.5" fill="#e8574a"/><rect x="20" y="2" width="16" height="16" rx="3.5" fill="#e8574a"/><rect x="38" y="2" width="16" height="16" rx="3.5" fill="#f2b53a"/><rect x="56" y="2" width="14" height="16" rx="3.5" fill="#f2b53a"/>
-              <rect x="2" y="20" width="16" height="16" rx="3.5" fill="#e8574a"/><rect x="20" y="20" width="16" height="16" rx="3.5" fill="#4e9ee0"/><rect x="38" y="20" width="16" height="16" rx="3.5" fill="#4e9ee0"/><rect x="56" y="20" width="14" height="16" rx="3.5" fill="#f2b53a"/>
-              <rect x="2" y="38" width="16" height="16" rx="3.5" fill="#5aa04a"/><rect x="20" y="38" width="16" height="16" rx="3.5" fill="#4e9ee0"/>
-              <rect x="2" y="56" width="16" height="14" rx="3.5" fill="#5aa04a"/>
-            </g>
-            <g fill="url(#pgG)">
-              <rect x="2" y="2" width="16" height="16" rx="3.5"/><rect x="20" y="2" width="16" height="16" rx="3.5"/><rect x="38" y="2" width="16" height="16" rx="3.5"/><rect x="56" y="2" width="14" height="16" rx="3.5"/>
-              <rect x="2" y="20" width="16" height="16" rx="3.5"/><rect x="20" y="20" width="16" height="16" rx="3.5"/><rect x="38" y="20" width="16" height="16" rx="3.5"/><rect x="56" y="20" width="14" height="16" rx="3.5"/>
-              <rect x="2" y="38" width="16" height="16" rx="3.5"/><rect x="20" y="38" width="16" height="16" rx="3.5"/><rect x="2" y="56" width="16" height="14" rx="3.5"/>
-            </g>
-            <g fill="#fbeee0" font-family="Arial, sans-serif" font-weight="700" font-size="10" text-anchor="middle">
-              <rect x="38" y="38" width="16" height="16" fill="#f7e2cc"/><text x="46" y="49.5" fill="#8a6440">3</text>
-              <rect x="56" y="38" width="14" height="16" fill="#f7e2cc"/><text x="63" y="49.5" fill="#8a6440">2</text>
-              <rect x="20" y="56" width="16" height="14" fill="#f7e2cc"/><text x="28" y="66.5" fill="#8a6440">4</text>
-              <rect x="38" y="56" width="16" height="14" fill="#f7e2cc"/><text x="46" y="66.5" fill="#8a6440">3</text>
-              <rect x="56" y="56" width="14" height="14" fill="#f7e2cc"/><text x="63" y="66.5" fill="#8a6440">3</text>
-            </g>
-          </g>
-          <g transform="rotate(40 74 70)">
-            <rect x="70" y="40" width="9" height="40" rx="3" fill="#3a4a6a"/><rect x="70" y="40" width="3" height="40" rx="1.5" fill="#fff" opacity=".3"/>
-            <path d="M70 80 L79 80 L74.5 92 Z" fill="#d9c6ae"/><path d="M73 88 L76 88 L74.5 92 Z" fill="#2a2a2a"/>
-          </g>
-          <g fill="#fff"><path d="M86 12l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z"/></g>
-        </svg>
+        <svg viewBox="0 0 64 64" aria-hidden="true"> <rect width="64" height="64" fill="#f4dcc0"></rect><rect x="6" y="6" width="52" height="52" rx="4" fill="#5a3a22"></rect> <rect x="8" y="8" width="11" height="11" rx="2.5" fill="#e8574a"></rect><rect x="9.5" y="9.5" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="20.2" y="8" width="11" height="11" rx="2.5" fill="#e8574a"></rect><rect x="21.7" y="9.5" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="32.4" y="8" width="11" height="11" rx="2.5" fill="#f2b53a"></rect><rect x="33.9" y="9.5" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="44.599999999999994" y="8" width="11" height="11" rx="2.5" fill="#f2b53a"></rect><rect x="46.099999999999994" y="9.5" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="8" y="20.2" width="11" height="11" rx="2.5" fill="#e8574a"></rect><rect x="9.5" y="21.7" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="20.2" y="20.2" width="11" height="11" rx="2.5" fill="#4e9ee0"></rect><rect x="21.7" y="21.7" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="32.4" y="20.2" width="11" height="11" rx="2.5" fill="#4e9ee0"></rect><rect x="33.9" y="21.7" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="44.599999999999994" y="20.2" width="11" height="11" rx="2.5" fill="#f2b53a"></rect><rect x="46.099999999999994" y="21.7" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="8" y="32.4" width="11" height="11" rx="2.5" fill="#5aa04a"></rect><rect x="9.5" y="33.9" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="20.2" y="32.4" width="11" height="11" rx="2.5" fill="#4e9ee0"></rect><rect x="21.7" y="33.9" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="8" y="44.599999999999994" width="11" height="11" rx="2.5" fill="#5aa04a"></rect><rect x="9.5" y="46.099999999999994" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect> <rect x="32.4" y="32.4" width="11" height="11" fill="#f7e2cc"></rect><text x="37.9" y="41.2" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">3</text><rect x="44.599999999999994" y="32.4" width="11" height="11" fill="#f7e2cc"></rect><text x="50.099999999999994" y="41.2" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">2</text><rect x="20.2" y="44.599999999999994" width="11" height="11" fill="#f7e2cc"></rect><text x="25.7" y="53.39999999999999" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">4</text><rect x="32.4" y="44.599999999999994" width="11" height="11" fill="#f7e2cc"></rect><text x="37.9" y="53.39999999999999" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">3</text><rect x="44.599999999999994" y="44.599999999999994" width="11" height="11" fill="#f7e2cc"></rect><text x="50.099999999999994" y="53.39999999999999" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">3</text> </svg>
       </span>
       <span class="se-text"><b>Pixel-Kleben</b><span>Bunte Steinchen nach Nummern kleben – auch aus deinen eigenen Fotos.</span><i>▶ Spielen</i><small class="se-stand" data-stand="pixel"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="malen.html" data-seit="2026-12-09" data-sorten="basteln gemuetlich" aria-label="Malen nach Zahlen spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <radialGradient id="mnH" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#fff6e6"/><stop offset="1" stop-color="#f0d6b4"/></radialGradient>
-            <clipPath id="mnC"><rect x="15" y="17" width="66" height="58" rx="2"/></clipPath>
-          </defs>
-          <rect width="100" height="100" fill="url(#mnH)"/>
-          <g transform="rotate(-4 48 46)">
-            <rect x="15" y="18" width="70" height="62" rx="3" fill="#5a3a22" opacity=".18"/>
-            <rect x="13" y="15" width="70" height="62" rx="3" fill="#fffdf8" stroke="#b78d5e" stroke-width="1.5"/>
-            <g clip-path="url(#mnC)" stroke="#6b5a48" stroke-width=".9" stroke-linejoin="round">
-              <path d="M15 17H52V50L15 54Z" fill="#9fd0f0"/>
-              <path d="M52 17H81V46L52 50Z" fill="#fffdf8"/>
-              <circle cx="31" cy="32" r="8" fill="#ffd23f"/>
-              <path d="M15 56Q35 41 60 57V75H15Z" fill="#7cbf4a"/>
-              <path d="M46 61Q64 39 81 51V75H46Z" fill="#fffdf8"/>
-              <path d="M15 67Q48 59 81 69V75H15Z" fill="#fffdf8"/>
-            </g>
-            <g font-family="Arial, sans-serif" font-weight="700" font-size="9" text-anchor="middle" fill="#8a6440">
-              <text x="68" y="33">3</text><text x="68" y="62">2</text><text x="36" y="73.5">4</text>
-            </g>
-          </g>
-          <g transform="translate(76 78) rotate(-40)">
-            <rect x="-3.5" y="0" width="7" height="30" rx="3" fill="#c8553d"/><rect x="-3.5" y="0" width="2.5" height="30" rx="1.2" fill="#fff" opacity=".3"/>
-            <rect x="-4" y="-6" width="8" height="7" rx="1" fill="#c9ced6"/>
-            <path d="M-4 -6Q-4 -15 0 -21Q4 -15 4 -6Z" fill="#4a90d9"/>
-          </g>
-          <g fill="#fff"><path d="M86 12l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z"/></g>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><clipPath id="mzlC"><rect x="15" y="17" width="66" height="58" rx="2"></rect></clipPath></defs> <rect width="100" height="100" fill="#f4dcc0"></rect> <g transform="rotate(-4 48 46)"> <rect x="15" y="18" width="70" height="62" rx="3" fill="#5a3a22" opacity=".18"></rect> <rect x="13" y="15" width="70" height="62" rx="3" fill="#fffdf8" stroke="#b78d5e" stroke-width="1.5"></rect> <g clip-path="url(#mzlC)" stroke="#6b5a48" stroke-width=".9" stroke-linejoin="round"> <path d="M15 17H52V50L15 54Z" fill="#9fd0f0"></path><path d="M52 17H81V46L52 50Z" fill="#fffdf8"></path> <circle cx="31" cy="32" r="8" fill="#ffd23f"></circle><path d="M15 56Q35 41 60 57V75H15Z" fill="#7cbf4a"></path> <path d="M46 61Q64 39 81 51V75H46Z" fill="#fffdf8"></path><path d="M15 67Q48 59 81 69V75H15Z" fill="#fffdf8"></path></g> <g font-family="system-ui,sans-serif" font-weight="800" font-size="9" text-anchor="middle" fill="#8a6440"> <text x="68" y="33">3</text><text x="68" y="62">2</text><text x="36" y="73.5">4</text></g></g> <g transform="translate(76 78) rotate(-40)"> <rect x="-3.5" y="0" width="7" height="30" rx="3" fill="#c8553d"></rect><rect x="-4" y="-6" width="8" height="7" rx="1" fill="#c9ced6"></rect> <path d="M-4 -6Q-4 -15 0 -21Q4 -15 4 -6Z" fill="#4a90d9"></path></g></svg>
       </span>
       <span class="se-text"><b>Malen nach Zahlen</b><span>Große Bilder Feld für Feld ausmalen – auch aus deinen eigenen Fotos.</span><i>▶ Spielen</i><small class="se-stand" data-stand="malen"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="sterne.html" data-seit="2026-12-09" data-sorten="action aufbauen" aria-label="Sternenwache spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <radialGradient id="swH" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#1b2a6b"/><stop offset="1" stop-color="#070b1d"/></radialGradient>
-            <radialGradient id="swG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#5ff2ff" stop-opacity=".45"/><stop offset="1" stop-color="#5ff2ff" stop-opacity="0"/></radialGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#swH)"/>
-          <g fill="#fff"><circle cx="12" cy="14" r="1"/><circle cx="84" cy="10" r="1.2"/><circle cx="90" cy="46" r=".9"/><circle cx="8" cy="62" r="1.1"/><circle cx="30" cy="90" r=".9"/><circle cx="74" cy="88" r="1"/><circle cx="56" cy="8" r=".8"/></g>
-          <circle cx="50" cy="52" r="30" fill="none" stroke="#3a4a9a" stroke-width=".8" stroke-dasharray="3 3"/>
-          <circle cx="50" cy="52" r="20" fill="url(#swG)"/>
-          <circle cx="50" cy="52" r="13" fill="none" stroke="#5ff2ff" stroke-width="2.2"/>
-          <path d="M50 41 L60 59 L40 59 Z" fill="none" stroke="#5ff2ff" stroke-width="3" stroke-linejoin="round"/>
-          <path d="M50 47 L55 56 L45 56 Z" fill="none" stroke="#c8fbff" stroke-width="1.6" stroke-linejoin="round"/>
-          <path d="M50 39 L50 22" stroke="#ffe27a" stroke-width="2.4" stroke-linecap="round"/>
-          <circle cx="50" cy="18" r="2.6" fill="#ffe27a"/>
-          <rect x="44" y="6" width="12" height="12" rx="1.5" fill="none" stroke="#ff5c8a" stroke-width="2.4" transform="rotate(20 50 12)" opacity=".9"/>
-          <rect x="78" y="62" width="10" height="10" rx="1.5" fill="none" stroke="#ff5c8a" stroke-width="2.2" transform="rotate(-15 83 67)"/>
-          <path d="M14 76 L24 80 L14 84 Z" fill="none" stroke="#ffd34d" stroke-width="2.2" stroke-linejoin="round"/>
-          <path d="M18 30 l6.5 -3.5 6.5 3.5 -2.5 7 h-8 z" fill="none" stroke="#ff8c42" stroke-width="2.2" stroke-linejoin="round"/>
-          <g fill="#ffe27a"><path d="M86 22l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z"/></g>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><radialGradient id="swlH" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#1b2a6b"></stop><stop offset="1" stop-color="#070b1d"></stop></radialGradient> <radialGradient id="swlG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#5ff2ff" stop-opacity=".45"></stop><stop offset="1" stop-color="#5ff2ff" stop-opacity="0"></stop></radialGradient></defs> <rect width="100" height="100" fill="url(#swlH)"></rect> <g fill="#fff"><circle cx="12" cy="14" r="1"></circle><circle cx="84" cy="10" r="1.2"></circle><circle cx="90" cy="46" r=".9"></circle><circle cx="8" cy="62" r="1.1"></circle><circle cx="30" cy="90" r=".9"></circle><circle cx="74" cy="88" r="1"></circle></g> <circle cx="50" cy="52" r="30" fill="none" stroke="#3a4a9a" stroke-width=".8" stroke-dasharray="3 3"></circle> <circle cx="50" cy="52" r="20" fill="url(#swlG)"></circle><circle cx="50" cy="52" r="13" fill="none" stroke="#5ff2ff" stroke-width="2.2"></circle> <path d="M50 41 L60 59 L40 59 Z" fill="none" stroke="#5ff2ff" stroke-width="3" stroke-linejoin="round"></path> <path d="M50 39 L50 22" stroke="#ffe27a" stroke-width="2.4" stroke-linecap="round"></path><circle cx="50" cy="18" r="2.6" fill="#ffe27a"></circle> <rect x="44" y="6" width="12" height="12" rx="1.5" fill="none" stroke="#ff5c8a" stroke-width="2.4" transform="rotate(20 50 12)"></rect> <rect x="78" y="62" width="10" height="10" rx="1.5" fill="none" stroke="#ff5c8a" stroke-width="2.2" transform="rotate(-15 83 67)"></rect> <path d="M14 76 L24 80 L14 84 Z" fill="none" stroke="#ffd34d" stroke-width="2.2" stroke-linejoin="round"></path> <path d="M18 30 l6.5 -3.5 6.5 3.5 -2.5 7 h-8 z" fill="none" stroke="#ff8c42" stroke-width="2.2" stroke-linejoin="round"></path></svg>
       </span>
       <span class="se-text"><b>Sternenwache</b><span>Deine Raumstation wehrt Angreifer ab – du rüstest sie klug auf und wirst immer stärker.</span><i>▶ Spielen</i><small class="se-stand" data-stand="sterne"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="imbiss.html" data-seit="2026-12-09" data-sorten="aufbauen gemuetlich" aria-label="Imbiss-Meile spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <linearGradient id="imH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc98a"/><stop offset="1" stop-color="#ffecc9"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#imH)"/>
-          <rect y="86" width="100" height="14" fill="#d8d1c5"/>
-          <rect x="14" y="38" width="72" height="50" fill="#fbe7c2"/>
-          <rect x="10" y="28" width="6" height="60" fill="#7a4426"/><rect x="84" y="28" width="6" height="60" fill="#7a4426"/>
-          <rect x="7" y="23" width="86" height="7" rx="2" fill="#3b2a1e"/>
-          <g fill="#d9372b"><rect x="8" y="29" width="12" height="11"/><circle cx="14" cy="40" r="6"/><rect x="32" y="29" width="12" height="11"/><circle cx="38" cy="40" r="6"/><rect x="56" y="29" width="12" height="11"/><circle cx="62" cy="40" r="6"/><rect x="80" y="29" width="12" height="11"/><circle cx="86" cy="40" r="6"/></g>
-          <g fill="#fff4e6"><rect x="20" y="29" width="12" height="11"/><circle cx="26" cy="40" r="6"/><rect x="44" y="29" width="12" height="11"/><circle cx="50" cy="40" r="6"/><rect x="68" y="29" width="12" height="11"/><circle cx="74" cy="40" r="6"/></g>
-          <rect x="29" y="7" width="42" height="15" rx="3.5" fill="#7a4426" stroke="#f6c445" stroke-width="1.6"/>
-          <path d="M36 14.5h28" stroke="#ffe9b0" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 3"/>
-          <g><circle cx="20" cy="49" r="1.8" fill="#ff5a5a"/><circle cx="32" cy="50" r="1.8" fill="#ffd84a"/><circle cx="44" cy="49" r="1.8" fill="#5ad1ff"/><circle cx="56" cy="50" r="1.8" fill="#7dff7a"/><circle cx="68" cy="49" r="1.8" fill="#ff8ef0"/><circle cx="80" cy="50" r="1.8" fill="#ff5a5a"/></g>
-          <g fill="#ffcf3d" stroke="#d9a21c" stroke-width=".6"><rect x="42.5" y="49" width="3.2" height="16" rx="1" transform="rotate(-10 44 57)"/><rect x="46.5" y="47" width="3.2" height="17" rx="1"/><rect x="50.5" y="48" width="3.2" height="17" rx="1" transform="rotate(6 52 56)"/><rect x="54.5" y="50" width="3.2" height="15" rx="1" transform="rotate(14 56 57)"/></g>
-          <path d="M41 58 h18 l-2.5 12 h-13 z" fill="#e0453a"/>
-          <rect x="12" y="70" width="76" height="18" fill="#c0392b"/>
-          <rect x="18" y="74" width="28" height="10" rx="2" fill="#dc5446"/><rect x="54" y="74" width="28" height="10" rx="2" fill="#dc5446"/>
-          <rect x="9" y="67" width="82" height="4.5" rx="2" fill="#efe6d8"/>
-          <circle cx="83" cy="12" r="6.5" fill="#f6c445" stroke="#c98a12" stroke-width="1.4"/>
-          <path d="M85.2 9.6a3.3 3.3 0 1 0 0 4.8M79.6 11.3h4.2M79.6 13h4.2" fill="none" stroke="#8a5a08" stroke-width="1.2" stroke-linecap="round"/>
-          <g fill="#ffe27a"><path d="M14 10l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z"/></g>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="imlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc98a"></stop><stop offset="1" stop-color="#ffecc9"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#imlH)"></rect><rect y="86" width="100" height="14" fill="#d8d1c5"></rect> <rect x="14" y="38" width="72" height="50" fill="#fbe7c2"></rect> <rect x="10" y="28" width="6" height="60" fill="#7a4426"></rect><rect x="84" y="28" width="6" height="60" fill="#7a4426"></rect> <rect x="7" y="23" width="86" height="7" rx="2" fill="#3b2a1e"></rect> <g fill="#d9372b"><rect x="8" y="29" width="12" height="11"></rect><circle cx="14" cy="40" r="6"></circle><rect x="32" y="29" width="12" height="11"></rect><circle cx="38" cy="40" r="6"></circle><rect x="56" y="29" width="12" height="11"></rect><circle cx="62" cy="40" r="6"></circle><rect x="80" y="29" width="12" height="11"></rect><circle cx="86" cy="40" r="6"></circle></g> <g fill="#fff4e6"><rect x="20" y="29" width="12" height="11"></rect><circle cx="26" cy="40" r="6"></circle><rect x="44" y="29" width="12" height="11"></rect><circle cx="50" cy="40" r="6"></circle><rect x="68" y="29" width="12" height="11"></rect><circle cx="74" cy="40" r="6"></circle></g> <rect x="29" y="7" width="42" height="15" rx="3.5" fill="#7a4426" stroke="#f6c445" stroke-width="1.6"></rect> <path d="M36 14.5h28" stroke="#ffe9b0" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 3"></path> <g><circle cx="20" cy="49" r="1.8" fill="#ff5a5a"></circle><circle cx="32" cy="50" r="1.8" fill="#ffd84a"></circle><circle cx="44" cy="49" r="1.8" fill="#5ad1ff"></circle><circle cx="56" cy="50" r="1.8" fill="#7dff7a"></circle><circle cx="68" cy="49" r="1.8" fill="#ff8ef0"></circle><circle cx="80" cy="50" r="1.8" fill="#ff5a5a"></circle></g> <g fill="#ffcf3d" stroke="#d9a21c" stroke-width=".6"><rect x="42.5" y="49" width="3.2" height="16" rx="1" transform="rotate(-10 44 57)"></rect><rect x="46.5" y="47" width="3.2" height="17" rx="1"></rect><rect x="50.5" y="48" width="3.2" height="17" rx="1" transform="rotate(6 52 56)"></rect><rect x="54.5" y="50" width="3.2" height="15" rx="1" transform="rotate(14 56 57)"></rect></g> <path d="M41 58 h18 l-2.5 12 h-13 z" fill="#e0453a"></path> <rect x="12" y="70" width="76" height="18" fill="#c0392b"></rect> <rect x="18" y="74" width="28" height="10" rx="2" fill="#dc5446"></rect><rect x="54" y="74" width="28" height="10" rx="2" fill="#dc5446"></rect> <rect x="9" y="67" width="82" height="4.5" rx="2" fill="#efe6d8"></rect> <circle cx="83" cy="12" r="6.5" fill="#f6c445" stroke="#c98a12" stroke-width="1.4"></circle> <path d="M85.2 9.6a3.3 3.3 0 1 0 0 4.8M79.6 11.3h4.2M79.6 13h4.2" fill="none" stroke="#8a5a08" stroke-width="1.2" stroke-linecap="round"></path></svg>
       </span>
       <span class="se-text"><b>Imbiss-Meile</b><span>Deine eigene Imbissbude: Gäste kommen von selbst, du baust aus – Bude für Bude.</span><i>▶ Spielen</i><small class="se-stand" data-stand="imbiss"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="fenster.html" data-seit="2026-12-09" data-sorten="aufbauen gemuetlich" aria-label="Fensterbank spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <linearGradient id="fbH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fbdf0"/><stop offset="1" stop-color="#ffe6bf"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="#f7efe2"/>
-          <rect x="12" y="6" width="76" height="66" rx="4" fill="#fffdf8" stroke="#e8d8c0" stroke-width="1.2"/>
-          <rect x="17" y="11" width="66" height="56" fill="url(#fbH)"/>
-          <circle cx="70" cy="23" r="6.5" fill="#ffd75a"/>
-          <path d="M24 26q4-4 8 0q4-3 7 1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
-          <rect x="48.5" y="11" width="3" height="56" fill="#fffdf8"/>
-          <rect x="17" y="33" width="66" height="3" fill="#fffdf8"/>
-          <path d="M23 66v-18M23 54q-6-2-7-7q6 0 7 5" fill="none" stroke="#4f8a38" stroke-width="2"/>
-          <path d="M17.5 42q5.5-9 11 0l-1.2 6.5h-8.6z" fill="#e0453a"/>
-          <path d="M23 42.5v6" stroke="#b8302a" stroke-width="1"/>
-          <g fill="#6fb04a"><ellipse cx="44" cy="52" rx="4.5" ry="8" transform="rotate(-28 44 52)"/><ellipse cx="56" cy="52" rx="4.5" ry="8" transform="rotate(28 56 52)"/><ellipse cx="50" cy="47" rx="4.5" ry="9.5"/></g>
-          <path d="M77 66v-20" stroke="#4f8a38" stroke-width="2"/>
-          <g fill="#ffcf3d"><circle cx="77" cy="38" r="3.4"/><circle cx="82.5" cy="41" r="3.4"/><circle cx="82.5" cy="47" r="3.4"/><circle cx="77" cy="50" r="3.4"/><circle cx="71.5" cy="47" r="3.4"/><circle cx="71.5" cy="41" r="3.4"/></g>
-          <circle cx="77" cy="44" r="3.6" fill="#8a5a1c"/>
-          <path d="M14 60h18l-2.5 12h-13z" fill="#ec8fa3"/><rect x="13" y="59" width="20" height="3" rx="1" fill="#b8516a"/>
-          <path d="M41 60h18l-2.5 12h-13z" fill="#8cc06f"/><rect x="40" y="59" width="20" height="3" rx="1" fill="#4f8a38"/>
-          <path d="M68 60h18l-2.5 12h-13z" fill="#f4a64e"/><rect x="67" y="59" width="20" height="3" rx="1" fill="#c06f1c"/>
-          <rect x="5" y="71" width="90" height="7" rx="2" fill="#c08a55"/><rect x="5" y="76" width="90" height="3" rx="1" fill="#9a6634"/>
-          <g transform="translate(14 88)"><circle r="7.5" fill="#4a3524"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">2</text></g>
-          <path d="M24 88h7" stroke="#c08a55" stroke-width="2.4" stroke-linecap="round"/><path d="M28 85l3.5 3-3.5 3" fill="none" stroke="#c08a55" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <g transform="translate(42 88)"><circle r="7.5" fill="#4a3524"/><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">3</text></g>
-          <g fill="#f0a020"><path d="M88 84l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z"/></g>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="fblH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fbdf0"></stop><stop offset="1" stop-color="#ffe6bf"></stop></linearGradient></defs> <rect width="100" height="100" fill="#f7efe2"></rect> <rect x="12" y="6" width="76" height="66" rx="4" fill="#fffdf8" stroke="#e8d8c0" stroke-width="1.2"></rect> <rect x="17" y="11" width="66" height="56" fill="url(#fblH)"></rect> <circle cx="70" cy="23" r="6.5" fill="#ffd75a"></circle> <path d="M24 26q4-4 8 0q4-3 7 1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"></path> <rect x="48.5" y="11" width="3" height="56" fill="#fffdf8"></rect><rect x="17" y="33" width="66" height="3" fill="#fffdf8"></rect> <path d="M23 66v-18M23 54q-6-2-7-7q6 0 7 5" fill="none" stroke="#4f8a38" stroke-width="2"></path> <path d="M17.5 42q5.5-9 11 0l-1.2 6.5h-8.6z" fill="#e0453a"></path><path d="M23 42.5v6" stroke="#b8302a" stroke-width="1"></path> <g fill="#6fb04a"><ellipse cx="44" cy="52" rx="4.5" ry="8" transform="rotate(-28 44 52)"></ellipse><ellipse cx="56" cy="52" rx="4.5" ry="8" transform="rotate(28 56 52)"></ellipse><ellipse cx="50" cy="47" rx="4.5" ry="9.5"></ellipse></g> <path d="M77 66v-20" stroke="#4f8a38" stroke-width="2"></path> <g fill="#ffcf3d"><circle cx="77" cy="38" r="3.4"></circle><circle cx="82.5" cy="41" r="3.4"></circle><circle cx="82.5" cy="47" r="3.4"></circle><circle cx="77" cy="50" r="3.4"></circle><circle cx="71.5" cy="47" r="3.4"></circle><circle cx="71.5" cy="41" r="3.4"></circle></g> <circle cx="77" cy="44" r="3.6" fill="#8a5a1c"></circle> <path d="M14 60h18l-2.5 12h-13z" fill="#ec8fa3"></path><rect x="13" y="59" width="20" height="3" rx="1" fill="#b8516a"></rect> <path d="M41 60h18l-2.5 12h-13z" fill="#8cc06f"></path><rect x="40" y="59" width="20" height="3" rx="1" fill="#4f8a38"></rect> <path d="M68 60h18l-2.5 12h-13z" fill="#f4a64e"></path><rect x="67" y="59" width="20" height="3" rx="1" fill="#c06f1c"></rect> <rect x="5" y="71" width="90" height="7" rx="2" fill="#c08a55"></rect><rect x="5" y="76" width="90" height="3" rx="1" fill="#9a6634"></rect> <g transform="translate(14 88)"><circle r="7.5" fill="#4a3524"></circle><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">2</text></g> <path d="M24 88h7" stroke="#c08a55" stroke-width="2.4" stroke-linecap="round"></path><path d="M28 85l3.5 3-3.5 3" fill="none" stroke="#c08a55" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path> <g transform="translate(42 88)"><circle r="7.5" fill="#4a3524"></circle><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">3</text></g> <path d="M88 84l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z" fill="#f0a020"></path></svg>
       </span>
       <span class="se-text"><b>Fensterbank</b><span>Zieh zwei gleiche Pflanzen zusammen – was wohl daraus wächst? Über 100 Pflanzen zum Entdecken.</span><i>▶ Spielen</i><small class="se-stand" data-stand="fenster"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="raetsel.html" data-seit="2026-12-09" data-sorten="knobeln" aria-label="Rätselrad spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <linearGradient id="rrH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34215c"/><stop offset="1" stop-color="#6a3a80"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#rrH)"/>
-          <g fill="#fff"><circle cx="9" cy="40" r=".9"/><circle cx="90" cy="44" r="1.1"/><circle cx="14" cy="78" r=".8"/><circle cx="87" cy="84" r=".9"/></g>
-          <rect x="7" y="5" width="86" height="25" rx="4" fill="#7a4a26" stroke="#ffd46b" stroke-width="1.3"/>
-          <g fill="#fff3d6"><rect x="11" y="9" width="11.5" height="17" rx="2"/><rect x="24.5" y="9" width="11.5" height="17" rx="2"/><rect x="38" y="9" width="11.5" height="17" rx="2"/><rect x="51.5" y="9" width="11.5" height="17" rx="2"/><rect x="65" y="9" width="11.5" height="17" rx="2"/><rect x="78.5" y="9" width="11.5" height="17" rx="2"/></g>
-          <g font-family="system-ui,sans-serif" font-size="12" font-weight="900" fill="#3b2410" text-anchor="middle"><text x="16.75" y="22">R</text><text x="43.75" y="22">T</text><text x="70.75" y="22">E</text><text x="84.25" y="22">L</text></g>
-          <circle cx="50" cy="67" r="31" fill="#7a4a26"/>
-          <g>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#e8453c"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#f6b93b" transform="rotate(30 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#3c8ce7" transform="rotate(60 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#2fb36d" transform="rotate(90 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#262130" transform="rotate(120 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#d94f9e" transform="rotate(150 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#8a5ad6" transform="rotate(180 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#18a7b5" transform="rotate(210 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#f07d2e" transform="rotate(240 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#2fb36d" transform="rotate(270 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#e8453c" transform="rotate(300 50 67)"/>
-            <path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#3c8ce7" transform="rotate(330 50 67)"/>
-          </g>
-          <g fill="#ffe27a"><circle cx="50" cy="37.5" r="1.3"/><circle cx="64.8" cy="41.5" r="1.3"/><circle cx="75.5" cy="52.2" r="1.3"/><circle cx="79.5" cy="67" r="1.3"/><circle cx="75.5" cy="81.8" r="1.3"/><circle cx="64.8" cy="92.5" r="1.3"/><circle cx="50" cy="96.5" r="1.3"/><circle cx="35.2" cy="92.5" r="1.3"/><circle cx="24.5" cy="81.8" r="1.3"/><circle cx="20.5" cy="67" r="1.3"/><circle cx="24.5" cy="52.2" r="1.3"/><circle cx="35.2" cy="41.5" r="1.3"/></g>
-          <circle cx="50" cy="67" r="7" fill="#ffc93c"/><circle cx="50" cy="67" r="4.6" fill="#fff3d6"/>
-          <path d="M44.5 31.5h11L50 42z" fill="#e8453c" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/>
-          <g fill="#ffe27a"><path d="M88 34l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z"/></g>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="rrlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34215c"></stop><stop offset="1" stop-color="#6a3a80"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#rrlH)"></rect> <rect x="7" y="5" width="86" height="25" rx="4" fill="#7a4a26" stroke="#ffd46b" stroke-width="1.3"></rect> <g fill="#fff3d6"><rect x="11" y="9" width="11.5" height="17" rx="2"></rect><rect x="24.5" y="9" width="11.5" height="17" rx="2"></rect><rect x="38" y="9" width="11.5" height="17" rx="2"></rect><rect x="51.5" y="9" width="11.5" height="17" rx="2"></rect><rect x="65" y="9" width="11.5" height="17" rx="2"></rect><rect x="78.5" y="9" width="11.5" height="17" rx="2"></rect></g> <g font-family="system-ui,sans-serif" font-size="12" font-weight="900" fill="#3b2410" text-anchor="middle"><text x="16.75" y="22">R</text><text x="43.75" y="22">T</text><text x="70.75" y="22">E</text><text x="84.25" y="22">L</text></g> <circle cx="50" cy="67" r="31" fill="#7a4a26"></circle><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#e8453c" transform="rotate(0 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#f6b93b" transform="rotate(30 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#3c8ce7" transform="rotate(60 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#2fb36d" transform="rotate(90 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#262130" transform="rotate(120 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#d94f9e" transform="rotate(150 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#8a5ad6" transform="rotate(180 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#18a7b5" transform="rotate(210 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#f07d2e" transform="rotate(240 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#2fb36d" transform="rotate(270 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#e8453c" transform="rotate(300 50 67)"></path><path d="M50 67V39A28 28 0 0 1 64 42.75Z" fill="#3c8ce7" transform="rotate(330 50 67)"></path><g fill="#ffe27a"><circle cx="50.0" cy="37.5" r="1.3"></circle><circle cx="64.8" cy="41.5" r="1.3"></circle><circle cx="75.5" cy="52.3" r="1.3"></circle><circle cx="79.5" cy="67.0" r="1.3"></circle><circle cx="75.5" cy="81.8" r="1.3"></circle><circle cx="64.8" cy="92.5" r="1.3"></circle><circle cx="50.0" cy="96.5" r="1.3"></circle><circle cx="35.3" cy="92.5" r="1.3"></circle><circle cx="24.5" cy="81.8" r="1.3"></circle><circle cx="20.5" cy="67.0" r="1.3"></circle><circle cx="24.5" cy="52.3" r="1.3"></circle><circle cx="35.2" cy="41.5" r="1.3"></circle></g> <circle cx="50" cy="67" r="7" fill="#ffc93c"></circle><circle cx="50" cy="67" r="4.6" fill="#fff3d6"></circle> <path d="M44.5 31.5h11L50 42z" fill="#e8453c" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"></path></svg>
       </span>
       <span class="se-text"><b>Rätselrad</b><span>Dreh am Rad, rate Buchstaben und löse Sprichwörter – mit den Talern baust du dir einen Rummelplatz.</span><i>▶ Spielen</i><small class="se-stand" data-stand="raetsel"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="flipper.html" data-seit="2026-12-10" data-sorten="action" aria-label="Flipper-Halle spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <linearGradient id="flpH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1450"/><stop offset=".6" stop-color="#1d1a3c"/><stop offset="1" stop-color="#12261c"/></linearGradient>
-            <radialGradient id="flpK" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#b3bac6"/><stop offset="1" stop-color="#3a3f48"/></radialGradient>
-          </defs>
-          <rect width="100" height="100" fill="#0c0712"/>
-          <path d="M24 92 L30 22 Q50 2 70 22 L76 92 Z" fill="url(#flpH)" stroke="#5c3d75" stroke-width="3" stroke-linejoin="round"/>
-          <circle cx="40" cy="24" r="6" fill="#fff3c4"/>
-          <path d="M36 70 Q34 40 44 32 Q52 30 52 40" fill="none" stroke="#57e389" stroke-width="4.5" stroke-linecap="round" opacity=".75"/>
-          <circle cx="58" cy="34" r="7" fill="#ff7b1c"/><path d="M55 33l1.5-2.5 1.5 2.5zM59 33l1.5-2.5 1.5 2.5zM55 36.5h6l-1 1.6h-4z" fill="#3a1500"/>
-          <circle cx="63" cy="46" r="5.5" fill="#ff7b1c"/>
-          <path d="M45 58l5 -6 5 6" fill="#ffd23a" opacity=".9"/>
-          <circle cx="53" cy="66" r="4.2" fill="url(#flpK)"/>
-          <path d="M35 80 L47 85" stroke="#efe9dc" stroke-width="5" stroke-linecap="round"/><path d="M65 80 L53 85" stroke="#efe9dc" stroke-width="5" stroke-linecap="round"/>
-          <circle cx="35" cy="80" r="2" fill="#7a2bd6"/><circle cx="65" cy="80" r="2" fill="#7a2bd6"/>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="fllH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1450"></stop><stop offset=".6" stop-color="#1d1a3c"></stop><stop offset="1" stop-color="#12261c"></stop></linearGradient> <radialGradient id="fllK" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#fff"></stop><stop offset=".45" stop-color="#b3bac6"></stop><stop offset="1" stop-color="#3a3f48"></stop></radialGradient></defs> <rect width="100" height="100" fill="#0c0712"></rect> <path d="M24 92 L30 22 Q50 2 70 22 L76 92 Z" fill="url(#fllH)" stroke="#5c3d75" stroke-width="3" stroke-linejoin="round"></path> <circle cx="40" cy="24" r="6" fill="#fff3c4"></circle> <path d="M36 70 Q34 40 44 32 Q52 30 52 40" fill="none" stroke="#57e389" stroke-width="4.5" stroke-linecap="round" opacity=".75"></path> <circle cx="58" cy="34" r="7" fill="#ff7b1c"></circle><path d="M55 33l1.5-2.5 1.5 2.5zM59 33l1.5-2.5 1.5 2.5zM55 36.5h6l-1 1.6h-4z" fill="#3a1500"></path> <circle cx="63" cy="46" r="5.5" fill="#ff7b1c"></circle> <path d="M45 58l5 -6 5 6" fill="#ffd23a" opacity=".9"></path> <circle cx="53" cy="66" r="4.2" fill="url(#fllK)"></circle> <path d="M35 80 L47 85" stroke="#efe9dc" stroke-width="5" stroke-linecap="round"></path><path d="M65 80 L53 85" stroke="#efe9dc" stroke-width="5" stroke-linecap="round"></path> <circle cx="35" cy="80" r="2" fill="#7a2bd6"></circle><circle cx="65" cy="80" r="2" fill="#7a2bd6"></circle></svg>
       </span>
       <span class="se-text"><b>Flipper-Halle</b><span>Echter Flipper zum Antippen: 10 Tische von der Spukvilla bis zur Tiefsee – mit Rampen, Multiball und Aufzug aufs Oberdeck.</span><i>▶ Spielen</i><small class="se-stand" data-stand="flipper"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="boeller.html" data-seit="2026-12-10" data-sorten="action" aria-label="Böller-Brigade spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <linearGradient id="bbH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120a2a"/><stop offset=".55" stop-color="#3a1f63"/><stop offset="1" stop-color="#a0457e"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#bbH)"/>
-          <g stroke-linecap="round" stroke-width="2.4">
-            <g stroke="#ffd23f"><path d="M30 22v-8M30 30v8M22 26h-8M38 26h8M24 20l-5-5M36 20l5-5M24 32l-5 5M36 32l5 5"/></g>
-            <g stroke="#4dc3ff"><path d="M70 16v-7M70 24v7M63 20h-7M77 20h7M65 15l-4-4M75 15l4-4M65 25l-4 4M75 25l4 4"/></g>
-            <g stroke="#ff5fa2" stroke-width="2"><path d="M54 40v-5M54 46v5M48 43h-5M60 43h5"/></g>
-          </g>
-          <circle cx="30" cy="26" r="3" fill="#fff6c4"/><circle cx="70" cy="20" r="2.6" fill="#e8f7ff"/><circle cx="54" cy="43" r="2" fill="#ffe1ef"/>
-          <path d="M22 100 L42 58 H58 L78 100 Z" fill="#5d4a72"/>
-          <path d="M50 62v6M50 74v7M50 87v9" stroke="#efe3ff" stroke-width="2" stroke-linecap="round"/>
-          <path d="M44 66 L47 52" stroke="#ffd23f" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
-          <path d="M56 68 L54 54" stroke="#4dc3ff" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
-          <circle cx="47" cy="51" r="2" fill="#fff"/><circle cx="54" cy="53" r="2" fill="#fff"/>
-          <g>
-            <circle cx="40" cy="82" r="5" fill="#ffc93c"/><rect x="36" y="85" width="8" height="8" rx="2" fill="#2e6fd6"/>
-            <circle cx="50" cy="80" r="5" fill="#ffc93c"/><rect x="46" y="83" width="8" height="8" rx="2" fill="#2e6fd6"/>
-            <circle cx="60" cy="82" r="5" fill="#ffc93c"/><rect x="56" y="85" width="8" height="8" rx="2" fill="#2e6fd6"/>
-          </g>
-          <g transform="translate(70 58)"><ellipse cx="0" cy="0" rx="6.5" ry="6" fill="#7b5ea8"/><circle cx="-2.4" cy="-1" r="1.8" fill="#fff"/><circle cx="2.4" cy="-1" r="1.8" fill="#fff"/><circle cx="-2.2" cy="-.8" r=".9" fill="#1a0f2a"/><circle cx="2.6" cy="-.8" r=".9" fill="#1a0f2a"/><path d="M-4.5 -3.8l3 1.2M4.5 -3.8l-3 1.2" stroke="#1a0f2a" stroke-width="1" stroke-linecap="round"/></g>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="bblH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120a2a"></stop><stop offset=".55" stop-color="#3a1f63"></stop><stop offset="1" stop-color="#a0457e"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#bblH)"></rect> <g stroke-linecap="round" stroke-width="2.4"> <g stroke="#ffd23f"><path d="M30 22v-8M30 30v8M22 26h-8M38 26h8M24 20l-5-5M36 20l5-5M24 32l-5 5M36 32l5 5"></path></g> <g stroke="#4dc3ff"><path d="M70 16v-7M70 24v7M63 20h-7M77 20h7M65 15l-4-4M75 15l4-4M65 25l-4 4M75 25l4 4"></path></g> <g stroke="#ff5fa2" stroke-width="2"><path d="M54 40v-5M54 46v5M48 43h-5M60 43h5"></path></g> </g> <circle cx="30" cy="26" r="3" fill="#fff6c4"></circle><circle cx="70" cy="20" r="2.6" fill="#e8f7ff"></circle><circle cx="54" cy="43" r="2" fill="#ffe1ef"></circle> <path d="M22 100 L42 58 H58 L78 100 Z" fill="#5d4a72"></path> <path d="M50 62v6M50 74v7M50 87v9" stroke="#efe3ff" stroke-width="2" stroke-linecap="round"></path> <path d="M44 66 L47 52" stroke="#ffd23f" stroke-width="2.2" stroke-linecap="round" opacity=".9"></path> <path d="M56 68 L54 54" stroke="#4dc3ff" stroke-width="2.2" stroke-linecap="round" opacity=".9"></path> <circle cx="47" cy="51" r="2" fill="#fff"></circle><circle cx="54" cy="53" r="2" fill="#fff"></circle> <circle cx="40" cy="82" r="5" fill="#ffc93c"></circle><rect x="36" y="85" width="8" height="8" rx="2" fill="#2e6fd6"></rect> <circle cx="50" cy="80" r="5" fill="#ffc93c"></circle><rect x="46" y="83" width="8" height="8" rx="2" fill="#2e6fd6"></rect> <circle cx="60" cy="82" r="5" fill="#ffc93c"></circle><rect x="56" y="85" width="8" height="8" rx="2" fill="#2e6fd6"></rect> <g transform="translate(70 58)"><ellipse cx="0" cy="0" rx="6.5" ry="6" fill="#7b5ea8"></ellipse><circle cx="-2.4" cy="-1" r="1.8" fill="#fff"></circle><circle cx="2.4" cy="-1" r="1.8" fill="#fff"></circle><circle cx="-2.2" cy="-.8" r=".9" fill="#1a0f2a"></circle><circle cx="2.6" cy="-.8" r=".9" fill="#1a0f2a"></circle><path d="M-4.5 -3.8l3 1.2M4.5 -3.8l-3 1.2" stroke="#1a0f2a" stroke-width="1" stroke-linecap="round"></path></g></svg>
       </span>
       <span class="se-text"><b>Böller-Brigade</b><span>Einfach ballern: Deine Truppe schießt von selbst auf Grummel-Horden und Endgegner – von der Pistole bis zum Mörser, du wischst nur links und rechts. Endlos viele Level.</span><i>▶ Spielen</i><small class="se-stand" data-stand="boeller"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="sudoku.html" data-seit="2026-12-10" data-sorten="knobeln gemuetlich" aria-label="Sudoku spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <linearGradient id="sdkH" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a6fc4"/><stop offset="1" stop-color="#1f2a55"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#sdkH)"/>
-          <rect x="13" y="18" width="74" height="74" rx="9" fill="#141c40"/>
-          <rect x="13" y="13" width="74" height="74" rx="9" fill="#2d4373"/>
-          <g fill="#c3cde0"><rect x="17" y="18" width="20" height="20" rx="3"/><rect x="40" y="18" width="20" height="20" rx="3"/><rect x="63" y="18" width="20" height="20" rx="3"/><rect x="17" y="41" width="20" height="20" rx="3"/><rect x="40" y="41" width="20" height="20" rx="3"/><rect x="63" y="41" width="20" height="20" rx="3"/><rect x="17" y="64" width="20" height="20" rx="3"/><rect x="40" y="64" width="20" height="20" rx="3"/><rect x="63" y="64" width="20" height="20" rx="3"/></g>
-          <g fill="#fff"><rect x="17" y="16" width="20" height="20" rx="3"/><rect x="40" y="16" width="20" height="20" rx="3"/><rect x="63" y="16" width="20" height="20" rx="3"/><rect x="17" y="39" width="20" height="20" rx="3"/><rect x="63" y="39" width="20" height="20" rx="3"/><rect x="40" y="62" width="20" height="20" rx="3"/><rect x="63" y="62" width="20" height="20" rx="3"/></g>
-          <rect x="40" y="39" width="20" height="20" rx="3" fill="#ffe48a"/><rect x="17" y="62" width="20" height="20" rx="3" fill="#cddfff"/>
-          <g font-family="system-ui,sans-serif" font-size="15" font-weight="900" text-anchor="middle">
-            <text x="27" y="32" fill="#8f9bb3">5</text><text x="27" y="31" fill="#2a3f66">5</text>
-            <text x="73" y="32" fill="#1b4a99">3</text><text x="73" y="31" fill="#2f72e0">3</text>
-            <text x="50" y="55" fill="#8f9bb3">9</text><text x="50" y="54" fill="#2a3f66">9</text>
-            <text x="27" y="78" fill="#1b4a99">7</text><text x="27" y="77" fill="#2f72e0">7</text>
-            <text x="73" y="78" fill="#8f9bb3">1</text><text x="73" y="77" fill="#2a3f66">1</text>
-          </g>
-          <g fill="#7f8fb0" font-family="system-ui,sans-serif" font-size="5.5" font-weight="700"><text x="64.5" y="44">2</text><text x="76" y="44">4</text><text x="64.5" y="56">8</text></g>
-          <path d="M88 6l1.6 3.8 3.8 1.6-3.8 1.6-1.6 3.8-1.6-3.8-3.8-1.6 3.8-1.6z" fill="#ffd34d"/>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="sdlH" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a6fc4"></stop><stop offset="1" stop-color="#1f2a55"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#sdlH)"></rect> <rect x="13" y="18" width="74" height="74" rx="9" fill="#141c40"></rect><rect x="13" y="13" width="74" height="74" rx="9" fill="#2d4373"></rect> <g fill="#c3cde0"><rect x="17" y="18" width="20" height="20" rx="3"></rect><rect x="40" y="18" width="20" height="20" rx="3"></rect><rect x="63" y="18" width="20" height="20" rx="3"></rect><rect x="17" y="41" width="20" height="20" rx="3"></rect><rect x="40" y="41" width="20" height="20" rx="3"></rect><rect x="63" y="41" width="20" height="20" rx="3"></rect><rect x="17" y="64" width="20" height="20" rx="3"></rect><rect x="40" y="64" width="20" height="20" rx="3"></rect><rect x="63" y="64" width="20" height="20" rx="3"></rect></g> <g fill="#fff"><rect x="17" y="16" width="20" height="20" rx="3"></rect><rect x="40" y="16" width="20" height="20" rx="3"></rect><rect x="63" y="16" width="20" height="20" rx="3"></rect><rect x="17" y="39" width="20" height="20" rx="3"></rect><rect x="63" y="39" width="20" height="20" rx="3"></rect><rect x="40" y="62" width="20" height="20" rx="3"></rect><rect x="63" y="62" width="20" height="20" rx="3"></rect></g> <rect x="40" y="39" width="20" height="20" rx="3" fill="#ffe48a"></rect><rect x="17" y="62" width="20" height="20" rx="3" fill="#cddfff"></rect> <g font-family="system-ui,sans-serif" font-size="15" font-weight="900" text-anchor="middle"> <text x="27" y="32" fill="#8f9bb3">5</text><text x="27" y="31" fill="#2a3f66">5</text> <text x="73" y="32" fill="#1b4a99">3</text><text x="73" y="31" fill="#2f72e0">3</text> <text x="50" y="55" fill="#8f9bb3">9</text><text x="50" y="54" fill="#2a3f66">9</text> <text x="27" y="78" fill="#1b4a99">7</text><text x="27" y="77" fill="#2f72e0">7</text> <text x="73" y="78" fill="#8f9bb3">1</text><text x="73" y="77" fill="#2a3f66">1</text></g> <g fill="#7f8fb0" font-family="system-ui,sans-serif" font-size="5.5" font-weight="700"><text x="64.5" y="44">2</text><text x="76" y="44">4</text><text x="64.5" y="56">8</text></g> <path d="M88 6l1.6 3.8 3.8 1.6-3.8 1.6-1.6 3.8-1.6-3.8-3.8-1.6 3.8-1.6z" fill="#ffd34d"></path></svg>
       </span>
       <span class="se-text"><b>Sudoku</b><span>Klassisch 9×9 oder riesig bis 25×25 – jeden Tag ein neues Sudoku, Tipps mit Erklärung und schöne Farben, auch mit eigenem Foto.</span><i>▶ Spielen</i><small class="se-stand" data-stand="sudoku"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="stapel.html" data-seit="2026-12-10" data-sorten="knobeln gemuetlich" aria-label="Stapel-Fieber spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <radialGradient id="stfH" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#2f8a63"/><stop offset="1" stop-color="#0c3326"/></radialGradient>
-            <linearGradient id="stfS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f7a"/><stop offset="1" stop-color="#151848"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#stfH)"/>
-          <g font-family="system-ui,sans-serif" font-weight="900" text-anchor="middle">
-            <g transform="rotate(-34 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"/><text x="43" y="43" font-size="11" fill="#7c4ddf">3</text></g>
-            <g transform="rotate(-17 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"/><text x="43" y="43" font-size="11" fill="#13968a">6</text></g>
-            <g transform="rotate(34 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"/><text x="56" y="43" font-size="11" fill="#df3f66">12</text></g>
-            <g transform="rotate(17 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"/><text x="57" y="43" font-size="11" fill="#d9861c">9</text></g>
-            <rect x="36" y="28" width="28" height="40" rx="4" fill="url(#stfS)" stroke="#f5c542" stroke-width="1.6"/>
-            <path d="M50 37l3.2 6.6 7.2 1-5.2 5 1.3 7.2-6.5-3.4-6.5 3.4 1.3-7.2-5.2-5 7.2-1z" fill="#ffd34d"/>
-          </g>
-          <path d="M14 14l1.6 3.8 3.8 1.6-3.8 1.6-1.6 3.8-1.6-3.8-3.8-1.6 3.8-1.6z" fill="#ffd34d"/>
-          <path d="M84 10l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#ff8fb1"/>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><radialGradient id="sflH" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#2f8a63"></stop><stop offset="1" stop-color="#0c3326"></stop></radialGradient> <linearGradient id="sflS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f7a"></stop><stop offset="1" stop-color="#151848"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#sflH)"></rect> <g font-family="system-ui,sans-serif" font-weight="900" text-anchor="middle"> <g transform="rotate(-34 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"></rect><text x="43" y="43" font-size="11" fill="#7c4ddf">3</text></g> <g transform="rotate(-17 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"></rect><text x="43" y="43" font-size="11" fill="#13968a">6</text></g> <g transform="rotate(34 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"></rect><text x="56" y="43" font-size="11" fill="#df3f66">12</text></g> <g transform="rotate(17 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"></rect><text x="57" y="43" font-size="11" fill="#d9861c">9</text></g> <rect x="36" y="28" width="28" height="40" rx="4" fill="url(#sflS)" stroke="#f5c542" stroke-width="1.6"></rect> <path d="M50 37l3.2 6.6 7.2 1-5.2 5 1.3 7.2-6.5-3.4-6.5 3.4 1.3-7.2-5.2-5 7.2-1z" fill="#ffd34d"></path></g> <path d="M14 14l1.6 3.8 3.8 1.6-3.8 1.6-1.6 3.8-1.6-3.8-3.8-1.6 3.8-1.6z" fill="#ffd34d"></path> <path d="M84 10l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#ff8fb1"></path></svg>
       </span>
       <span class="se-text"><b>Stapel-Fieber</b><span>Kartenspiel gegen Oma Hilde, Fuchs Fiete &amp; Co.: Türme von 1 bis 12 bauen, wer zuerst seinen Stapel los ist, gewinnt. Mit endloser Arcade-Reise und Bossen.</span><i>▶ Spielen</i><small class="se-stand" data-stand="stapel"></small></span>
     </button>
 
     <button type="button" class="se-kachel" data-ziel="flughafen.html" data-seit="2026-12-11" data-sorten="aufbauen gemuetlich" aria-label="Flughafen-Fieber spielen">
       <span class="se-bild" aria-hidden="true">
-        <svg viewBox="0 0 100 100">
-          <defs>
-            <linearGradient id="fhfH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe6a3"/><stop offset="1" stop-color="#97d17b"/></linearGradient>
-          </defs>
-          <rect width="100" height="100" fill="url(#fhfH)"/>
-          <rect y="7" width="100" height="26" fill="#5d6577"/>
-          <path d="M3 20h94" stroke="#fff" stroke-width="1.6" stroke-dasharray="6 5"/>
-          <rect y="33" width="100" height="15" fill="#d3d9e2"/>
-          <g stroke="#a9b5c8" stroke-width=".7">
-            <path d="M54 18 L44 3.5 L38.5 3.5 L42.5 18 Z" fill="#f4f7fb"/>
-            <path d="M54 23 L44 37.5 L38.5 37.5 L42.5 23 Z" fill="#f4f7fb"/>
-            <path d="M33 18.5 L27 11 L23.5 11 L27 18.5 Z" fill="#f4f7fb"/>
-            <path d="M33 22.5 L27 30 L23.5 30 L27 22.5 Z" fill="#f4f7fb"/>
-            <rect x="24" y="17.3" width="54" height="6.4" rx="3.2" fill="#ffffff"/>
-          </g>
-          <rect x="24" y="17.3" width="9" height="6.4" rx="3.2" fill="#ff7a59"/>
-          <rect x="71.5" y="18.6" width="3.4" height="3.8" rx="1.6" fill="#4c6fa8"/>
-          <rect x="4" y="48" width="92" height="48" rx="2" fill="#f7f3ec" stroke="#7d8aa0" stroke-width="1.6"/>
-          <path d="M5 48.6h90" stroke="#9fd9f6" stroke-width="1.4"/>
-          <g fill="#58637a"><rect x="10" y="53" width="9" height="3.2" rx="1"/><rect x="24" y="53" width="9" height="3.2" rx="1"/><rect x="38" y="53" width="9" height="3.2" rx="1"/></g>
-          <g stroke="#3462ce" stroke-width="1.1" fill="none"><path d="M9 67h44M9 77h44M9 87h44"/></g>
-          <g fill="#3a4456"><circle cx="9" cy="67" r="1.2"/><circle cx="31" cy="67" r="1.2"/><circle cx="53" cy="67" r="1.2"/><circle cx="9" cy="77" r="1.2"/><circle cx="31" cy="77" r="1.2"/><circle cx="53" cy="77" r="1.2"/><circle cx="9" cy="87" r="1.2"/><circle cx="31" cy="87" r="1.2"/><circle cx="53" cy="87" r="1.2"/></g>
-          <path d="M58 82 C66 82 70 72 74 66 S80 54 84 50" stroke="#3c5280" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="2 2" fill="none"/>
-          <g stroke-width=".8">
-            <circle cx="15" cy="72" r="3.2" fill="#ff6b6b" stroke="#a33c3c"/><circle cx="24" cy="72" r="3.2" fill="#4dabf7" stroke="#285f8c"/>
-            <circle cx="33" cy="72" r="3.2" fill="#ffd43b" stroke="#9c7f12"/><circle cx="42" cy="72" r="3.2" fill="#69db7c" stroke="#2f7a3b"/>
-            <circle cx="15" cy="82" r="3.2" fill="#da77f2" stroke="#7d3a8e"/><circle cx="24" cy="82" r="3.2" fill="#ff922b" stroke="#a3540f"/>
-            <circle cx="33" cy="82" r="3.2" fill="#38d9a9" stroke="#1a7a5c"/><circle cx="47" cy="82" r="3.2" fill="#4dabf7" stroke="#285f8c"/>
-            <circle cx="77" cy="61" r="2.7" fill="#ff6b6b" stroke="#a33c3c"/><circle cx="83" cy="52.5" r="2.7" fill="#ffd43b" stroke="#9c7f12"/>
-          </g>
-          <circle cx="24" cy="59.5" r="3.4" fill="#69db7c" stroke="#2f7a3b" stroke-width=".8"/>
-          <circle cx="24" cy="59.5" r="5.6" fill="none" stroke="#fff" stroke-width="3"/>
-          <circle cx="24" cy="59.5" r="5.6" fill="none" stroke="#3fb950" stroke-width="2.1" stroke-dasharray="24 35.2" transform="rotate(-90 24 59.5)" stroke-linecap="round"/>
-          <path d="M88 9l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#ffe27a"/>
-        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="fhlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe6a3"></stop><stop offset="1" stop-color="#97d17b"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#fhlH)"></rect> <rect y="7" width="100" height="26" fill="#5d6577"></rect><path d="M3 20h94" stroke="#fff" stroke-width="1.6" stroke-dasharray="6 5"></path> <rect y="33" width="100" height="15" fill="#d3d9e2"></rect> <g stroke="#a9b5c8" stroke-width=".7"> <path d="M54 18 L44 3.5 L38.5 3.5 L42.5 18 Z" fill="#f4f7fb"></path><path d="M54 23 L44 37.5 L38.5 37.5 L42.5 23 Z" fill="#f4f7fb"></path> <path d="M33 18.5 L27 11 L23.5 11 L27 18.5 Z" fill="#f4f7fb"></path><path d="M33 22.5 L27 30 L23.5 30 L27 22.5 Z" fill="#f4f7fb"></path> <rect x="24" y="17.3" width="54" height="6.4" rx="3.2" fill="#ffffff"></rect></g> <rect x="24" y="17.3" width="9" height="6.4" rx="3.2" fill="#ff7a59"></rect><rect x="71.5" y="18.6" width="3.4" height="3.8" rx="1.6" fill="#4c6fa8"></rect> <rect x="4" y="48" width="92" height="48" rx="2" fill="#f7f3ec" stroke="#7d8aa0" stroke-width="1.6"></rect><path d="M5 48.6h90" stroke="#9fd9f6" stroke-width="1.4"></path> <g fill="#58637a"><rect x="10" y="53" width="9" height="3.2" rx="1"></rect><rect x="24" y="53" width="9" height="3.2" rx="1"></rect><rect x="38" y="53" width="9" height="3.2" rx="1"></rect></g> <path d="M9 67h44M9 77h44M9 87h44" stroke="#3462ce" stroke-width="1.1" fill="none"></path> <g fill="#3a4456"><circle cx="9" cy="67" r="1.2"></circle><circle cx="31" cy="67" r="1.2"></circle><circle cx="53" cy="67" r="1.2"></circle><circle cx="9" cy="77" r="1.2"></circle><circle cx="31" cy="77" r="1.2"></circle><circle cx="53" cy="77" r="1.2"></circle><circle cx="9" cy="87" r="1.2"></circle><circle cx="31" cy="87" r="1.2"></circle><circle cx="53" cy="87" r="1.2"></circle></g> <path d="M58 82 C66 82 70 72 74 66 S80 54 84 50" stroke="#3c5280" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="2 2" fill="none"></path> <g stroke-width=".8"> <circle cx="15" cy="72" r="3.2" fill="#ff6b6b" stroke="#a33c3c"></circle><circle cx="24" cy="72" r="3.2" fill="#4dabf7" stroke="#285f8c"></circle> <circle cx="33" cy="72" r="3.2" fill="#ffd43b" stroke="#9c7f12"></circle><circle cx="42" cy="72" r="3.2" fill="#69db7c" stroke="#2f7a3b"></circle> <circle cx="15" cy="82" r="3.2" fill="#da77f2" stroke="#7d3a8e"></circle><circle cx="24" cy="82" r="3.2" fill="#ff922b" stroke="#a3540f"></circle> <circle cx="33" cy="82" r="3.2" fill="#38d9a9" stroke="#1a7a5c"></circle><circle cx="47" cy="82" r="3.2" fill="#4dabf7" stroke="#285f8c"></circle> <circle cx="77" cy="61" r="2.7" fill="#ff6b6b" stroke="#a33c3c"></circle><circle cx="83" cy="52.5" r="2.7" fill="#ffd43b" stroke="#9c7f12"></circle></g> <circle cx="24" cy="59.5" r="3.4" fill="#69db7c" stroke="#2f7a3b" stroke-width=".8"></circle> <circle cx="24" cy="59.5" r="5.6" fill="none" stroke="#fff" stroke-width="3"></circle> <circle cx="24" cy="59.5" r="5.6" fill="none" stroke="#3fb950" stroke-width="2.1" stroke-dasharray="24 35.2" transform="rotate(-90 24 59.5)" stroke-linecap="round"></circle> <path d="M88 9l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#ffe27a"></path></svg>
       </span>
       <span class="se-text"><b>Flughafen-Fieber</b><span>Dein eigener Flughafen von oben: Gäste checken ein, gehen durch die Kontrolle und steigen in den Flieger – du baust Station für Station aus. 8 Flughäfen vom Wiesen-Flugplatz bis zum Weltflughafen.</span><i>▶ Spielen</i><small class="se-stand" data-stand="flughafen"></small></span>
     </button>
@@ -428,7 +145,7 @@
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=25"></script>
+<script src="schale.js?v=26"></script>
 <script>
 (function () {
   'use strict';
@@ -579,7 +296,7 @@
         seit: k.getAttribute('data-seit') || '', sorten: (k.getAttribute('data-sorten') || '').split(/\s+/).filter(Boolean) };
       karte.setAttribute('data-id', id);
       var leiste = el('div', 'se-leiste se-leiste-normal'), kn = el('span', 'se-leiste-knoepfe');
-      sp.herz = knopf('se-mini se-herz', '♡ Liebling', function () { herz(id); });
+      sp.herz = knopf('se-mini se-herz', '', function () { herz(id); });
       sp.mehr = knopf('se-mini se-mehr', '⋯ Mehr', function () { mehrBlatt(id); });
       sp.mehr.setAttribute('aria-label', 'Mehr zu ' + sp.name);
       kn.appendChild(sp.herz); kn.appendChild(sp.mehr);
@@ -589,7 +306,11 @@
       sp.runter = knopf('se-mini', '⬇ Runter', function () { verschiebe(id, 1); });
       sp.hoch.setAttribute('aria-label', sp.name + ' nach oben schieben');
       sp.runter.setAttribute('aria-label', sp.name + ' nach unten schieben');
-      var weg = knopf('se-mini', '🙈 Ausblenden', function () { ausblenden(id); });
+      var weg = knopf('se-mini', '', function () { ausblenden(id); });
+      /* Zeichen + Wort: im hellen Look nebeneinander, im dunklen untereinander (wie in der App) */
+      [[sp.hoch, '⬆', 'Hoch'], [sp.runter, '⬇', 'Runter'], [weg, '🙈', 'Ausblenden']].forEach(function (x) {
+        x[0].innerHTML = '<span aria-hidden="true">' + x[1] + '</span><small> ' + x[2] + '</small>';
+      });
       weg.setAttribute('aria-label', sp.name + ' ausblenden');
       ord.appendChild(sp.hoch); ord.appendChild(sp.runter); ord.appendChild(weg);
       k.parentNode.insertBefore(karte, k);
@@ -663,6 +384,11 @@
     var info = el('div', 'se-ordnen-info');
     info.appendChild(el('b', '', '⚙ Deine Seite einrichten'));
     info.appendChild(document.createTextNode('Mit ⬆ und ⬇ verschiebst du ein Spiel, mit 🙈 blendest du es aus – zurück holst du es über die Blase. Das alles gilt nur auf diesem Gerät.'));
+    var farbInfo = knopf('se-knopf se-farbknopf', '', farbBlatt);
+    info.appendChild(farbInfo);
+    var farbFuss = knopf('se-knopf se-farbknopf', '', farbBlatt);
+    var fussEl = document.querySelector('.se-fuss');
+    if (fussEl) fussEl.parentNode.insertBefore(farbFuss, fussEl);
     var blase = knopf('se-blase', '', wegBlatt), blase2 = knopf('se-blase', '', wegBlatt);
     function abschnitt() { var b = { el: el('section', 'se-abschnitt'), h: el('h2'), p: el('p', 'se-hinweis'), liste: el('div', 'se-kacheln') }; b.el.appendChild(b.h); b.el.appendChild(b.p); b.el.appendChild(b.liste); return b; }
     var B = { neu: abschnitt(), lieb: abschnitt(), alle: abschnitt() };
@@ -708,11 +434,11 @@
         B.alle.el.hidden = false;
       } else {
         B.alle.h.textContent = (lieb.length || neu.length) ? '🎮 Weitere Spiele' : '🎮 Alle Spiele';
-        B.alle.p.textContent = (!ord && !S.lieb.length) ? 'Tipp: Mit „♡ Liebling“ holst du deine liebsten Spiele ganz nach oben.' : '';
+        B.alle.p.textContent = (!ord && !S.lieb.length) ? 'Tipp: Mit ♡ unter einem Spiel holst du es ganz nach oben zu deinen Lieblingen.' : '';
       }
       IDS.forEach(function (id) {
         var sp = SP[id], l = istLieb(id);
-        sp.herz.textContent = l ? '❤️ Liebling' : '♡ Liebling';
+        sp.herz.innerHTML = (l ? '❤️' : '♡') + '<span class="se-wort"> Liebling</span>';   /* im dunklen Look nur das Herz */
         sp.herz.setAttribute('aria-pressed', l ? 'true' : 'false');
         sp.herz.setAttribute('aria-label', l ? sp.name + ' ist ein Liebling – antippen zum Herausnehmen' : sp.name + ' zu den Lieblingen');
         sp.karte.classList.toggle('se-ist-neu', !ord && istNeu(id));
@@ -722,6 +448,7 @@
       chip('alle', 'Alle', sichtbar.length);
       SORTEN.forEach(function (s) { var n = sichtbar.filter(function (id) { return SP[id].sorten.indexOf(s[0]) >= 0; }).length; if (n) chip(s[0], s[1] + ' ' + s[2], n); });
       sortKnopf.textContent = '↕ Sortieren: ' + ORD[S.sort][3];
+      farbInfo.textContent = farbFuss.textContent = '🎨 Farben: ' + farbName(farbeJetzt());
       var t = weg.length + (weg.length === 1 ? ' Spiel' : ' Spiele') + ' ausgeblendet – 👁 zeigen';
       blase.textContent = blase2.textContent = '🙈 ' + t;
       blase.hidden = blase2.hidden = !weg.length;
@@ -784,7 +511,8 @@
     function ordnenAn() {
       if (ordnet()) return;
       document.body.classList.add('se-ordnen'); sorte = 'alle'; render(); schiebe('ordnen');
-      window.scrollTo(0, Math.max(0, info.getBoundingClientRect().top + window.pageYOffset - 12));
+      var kopf = document.querySelector('.se-gruss'), kh = kopf && getComputedStyle(kopf).position === 'sticky' ? kopf.offsetHeight : 0;   /* nicht unter den festen Kopf */
+      window.scrollTo(0, Math.max(0, info.getBoundingClientRect().top + window.pageYOffset - 12 - kh));
     }
     function ordnenAus() { document.body.classList.remove('se-ordnen'); render(); }
 
@@ -877,6 +605,41 @@
           }, 'gruen');
         }
         bau();
+      });
+    }
+    /* ---------- 🎨 Farben (Wunsch 12.12.2026: so dunkel und übersichtlich wie die Spiele-Seite in der App) ---------- */
+    var FARBEN = [['holz', 'Holz & Gold', 'Warm und dunkel', '#15100c', '#e0b45e'], ['nacht', 'Nachtblau', 'Kühl und ruhig', '#0f1115', '#4cc2ff'],
+      ['silber', 'Graphit', 'Schlicht, fast ohne Farbe', '#0d0d0e', '#d8dde4'], ['wald', 'Wald', 'Dunkelgrün, frisch', '#0e1411', '#a9d68f'],
+      ['beere', 'Beere', 'Dunkles Rot, Rosé', '#150c11', '#f29bb5'], ['hell', '☀️ Hell', 'Wie früher: hell und groß', '#f6ead7', '#7a4a2a']];
+    function farbeJetzt() { var f = document.documentElement.getAttribute('data-farbe'); return FARBEN.some(function (x) { return x[0] === f; }) ? f : 'holz'; }
+    function farbName(f) { for (var i = 0; i < FARBEN.length; i++) if (FARBEN[i][0] === f) return FARBEN[i][1]; return FARBEN[0][1]; }
+    function setzeFarbe(f) {
+      var d = document.documentElement, x = FARBEN.filter(function (y) { return y[0] === f; })[0] || FARBEN[0];
+      d.setAttribute('data-farbe', x[0]);
+      d.classList.toggle('se-dunkel', x[0] !== 'hell');
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', x[0] === 'hell' ? '#7a4a2a' : x[3]);
+      try { localStorage.setItem('spiele-ecke-farbe', x[0]); } catch (e) {}
+      render();
+    }
+    function farbBlatt() {
+      oeffneBlatt('🎨 Wie soll die Spiele-Ecke aussehen?', function (b) {
+        b.appendChild(el('p', '', 'Antippen – es ändert sich sofort. Die Spiele selbst bleiben, wie sie sind.'));
+        var raster = el('div', 'se-farben'), jetzt = farbeJetzt();
+        FARBEN.forEach(function (x) {
+          var k = knopf('se-farbe' + (x[0] === jetzt ? ' an' : ''), '', function () {
+            var vorher = farbeJetzt();
+            zu(function () {
+              setzeFarbe(x[0]);
+              if (x[0] !== vorher) toast('🎨 Farben: ' + x[1], 'Rückgängig', function () { setzeFarbe(vorher); });
+            });
+          });
+          k.setAttribute('aria-pressed', x[0] === jetzt ? 'true' : 'false');
+          var t = el('i'); t.setAttribute('aria-hidden', 'true');
+          t.style.background = 'radial-gradient(circle, ' + x[4] + ' 0 9px, ' + x[3] + ' 10px)';
+          k.appendChild(t); k.appendChild(el('span', '', (x[0] === jetzt ? '✓ ' : '') + x[1])); k.appendChild(el('small', '', x[2]));
+          raster.appendChild(k);
+        });
+        b.appendChild(raster);
       });
     }
     function anfangBlatt() {
