@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '28 (12.12.2026)';
+  var FASSUNG = '29 (12.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -82,7 +82,7 @@
         'Steht es nicht da? Ganz unten auf „Mehr“ tippen.');
       s += schritt('4', 'Tippe oben rechts auf <u>„Hinzufügen“</u>.');
     }
-    s += schritt('✓', 'Fertig! Ab jetzt öffnest du die Spiele immer über das <u>neue Bild mit den zwei Hunden</u> 🐶 auf deinem Handy.', '', 'se-fertig');
+    s += schritt('✓', 'Fertig! Ab jetzt öffnest du die Spiele immer über das <u>neue Bild mit den vier bunten Kästchen</u> (Herz, Würfel, Pfeil, Münze) auf deinem Handy.', '', 'se-fertig');
     return '<div class="se-apfel-kopf">⚠️ Wichtig: Leg die Spiele auf deinen Home-Bildschirm!</div>' +
       '<p class="se-apfel-warum">Sonst kann <b>dein Spielstand verloren gehen</b>. Es dauert nur eine Minute – so geht\'s:</p>' +
       '<ol class="se-schritte">' + s + '</ol>';
