@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '35 (12.12.2026)';
+  var FASSUNG = '36 (12.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -57,9 +57,10 @@
   var ALS_APP = navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
   var FREMD = /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);   /* anderer Browser als Safari auf dem iPhone */
 
-  /* 12.12.: „viewport-fit=cover“ (bis unter Kerbe und Strich zeichnen) steht nicht mehr fest in den Seiten –
-     Android-Chrome hat es sich beim Öffnen gemerkt und die Knöpfe erst nach einem App-Wechsel richtig gesetzt.
-     Nur iPhone/iPad schalten es hier ein, dort rechnet die Seite mit den sicheren Rändern (env(safe-area-inset-*)). */
+  /* 12.12. (Fassung 36): „viewport-fit=cover“ steht wieder fest in jeder Seite. Die Seite zeichnet bis an
+     den Rand und rückt alles Untere selbst um Knopfleiste bzw. Strich nach oben (env(safe-area-inset-bottom) an .se-rahmen).
+     Ohne cover hatte Android-Chrome die Knopfleiste beim ersten Öffnen nicht abgezogen – erst nach einem App-Wechsel.
+     Fehlt cover doch einmal (alte Seite im Zwischenspeicher), schalten iPhone/iPad es hier ein. */
   if (IPAD || /iPhone|iPod/.test(ua)) {
     try {
       var vpA = document.querySelector('meta[name="viewport"]');
@@ -67,38 +68,73 @@
     } catch (e) {}
   }
 
+  /* sicherer Rand (Kerbe, Uhr-Leiste, Knopfleiste) in Pixeln, so wie das Gerät ihn meldet */
+  var sicherRand = function (seite) {
+    var p = document.createElement('div');
+    p.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:env(safe-area-inset-' + seite + ');visibility:hidden;pointer-events:none';
+    (document.body || document.documentElement).appendChild(p);
+    var h = p.offsetHeight; p.parentNode.removeChild(p); return h;
+  };
+
+  /* Messbuch: In der installierten App merkt sich die Seite die Fenstermaße beim Öffnen und nach App-Wechseln –
+     nur auf diesem Gerät, nichts wird verschickt. Ansehen: die Seite mit „#mess“ am Ende öffnen. */
+  var messBuch = function (anlass, hoch, breit, unten, nav) {
+    if (!ALS_APP) return;
+    try {
+      var vv = window.visualViewport, buch = JSON.parse(localStorage.getItem('se-mess') || '[]');
+      buch.push([new Date().toTimeString().slice(0, 8), Math.round(performance.now()) + 'ms', anlass, breit + 'x' + hoch,
+        'schirm ' + screen.width + 'x' + screen.height, 'frei ' + screen.availHeight, 'vv ' + (vv ? Math.round(vv.height) : '-'),
+        'oben ' + sicherRand('top'), 'unten ' + unten, 'nav ' + nav, 'dpr ' + window.devicePixelRatio,
+        location.pathname.split('/').pop() || 'start'].join(' | '));
+      localStorage.setItem('se-mess', JSON.stringify(buch.slice(-80)));
+    } catch (e) {}
+  };
+  if (location.hash === '#mess') {
+    var zeigeMess = function () {
+      var buch = [];
+      try { buch = JSON.parse(localStorage.getItem('se-mess') || '[]'); } catch (e) {}
+      var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;inset:0;z-index:20000;overflow:auto;background:#15100c;color:#fff4e0;' +
+        'padding:calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));font:13px/1.5 monospace';
+      var k = 'min-height:44px;padding:0 16px;border:0;border-radius:12px;font:800 16px system-ui;background:#ffd27a;color:#3b2414';
+      d.innerHTML = '<div style="font:800 19px system-ui;margin-bottom:10px">📏 Messbuch der Spiele-App</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button type="button" data-m="kopie" style="' + k + '">📋 Kopieren</button>' +
+        '<button type="button" data-m="zu" style="' + k + '">✖ Schließen</button></div><pre style="white-space:pre-wrap;margin:0"></pre>';
+      d.querySelector('pre').textContent = buch.length ? buch.join('\n') : 'Noch nichts gemessen – erst die Spiele-App öffnen, dann hier nachsehen.';
+      d.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('button'); if (!b) return;
+        if (b.getAttribute('data-m') === 'zu') { d.parentNode.removeChild(d); history.replaceState(null, '', location.pathname + location.search); }
+        else if (navigator.clipboard) navigator.clipboard.writeText(buch.join('\n')).then(function () { b.textContent = '✅ Kopiert'; }, function () {});
+      });
+      document.body.appendChild(d);
+    };
+    if (document.body) zeigeMess(); else document.addEventListener('DOMContentLoaded', zeigeMess);
+  }
+
   /* ---------- Android: Knöpfe nie unter der Knopfleiste (12.12.2026) ----------
-     In der installierten App zeichnete Chrome die Seite bis unter die Android-Leiste mit ◀ ● ■ –
-     die untersten Knöpfe waren dann verdeckt. Darum am Android-Handy ohne „viewport-fit=cover“
-     (dann bleibt die Seite über der Leiste). Reicht sie trotzdem bis an den Bildschirmrand,
+     Notbremse: Reicht die Seite bis an den Bildschirmrand, ohne dass das Gerät einen sicheren Rand meldet,
      rückt alles Untere um die Höhe der Leiste nach oben (--se-nav). */
   if (/Android/i.test(ua) && !APFEL) {
-    try {
-      var vpMeta = document.querySelector('meta[name="viewport"]');
-      if (vpMeta && /viewport-fit\s*=\s*cover/i.test(vpMeta.content)) vpMeta.content = vpMeta.content.replace(/\s*,?\s*viewport-fit\s*=\s*cover/i, '');
-    } catch (e) {}
-    var sicherUnten = function () {
-      var p = document.createElement('div');
-      p.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom);visibility:hidden;pointer-events:none';
-      (document.body || document.documentElement).appendChild(p);
-      var h = p.offsetHeight; p.parentNode.removeChild(p); return h;
-    };
-    var navPruefen = function () {
+    var navPruefen = function (anlass) {
       var hoch = window.innerHeight, breit = window.innerWidth, schirm = Math.max(screen.height || 0, screen.width || 0), nav = 0;
+      var unten = sicherRand('bottom');
       /* hochkant in der App: zwischen Bildschirm und Seite ist kaum Platz (nur die Uhr-Leiste oben) → die Seite steckt unter der Knopfleiste */
-      if (ALS_APP && hoch > breit && schirm && schirm - hoch < 40 && sicherUnten() < 1) nav = 48;
+      if (ALS_APP && hoch > breit && schirm && schirm - hoch < 40 && unten < 1) nav = 48;
       document.documentElement.style.setProperty('--se-nav', nav + 'px');
       document.documentElement.classList.toggle('se-navleiste', nav > 0);
+      messBuch(typeof anlass === 'string' ? anlass : (anlass && anlass.type) || 'start', hoch, breit, unten, nav);
     };
-    navPruefen();
+    navPruefen('start');
     window.addEventListener('resize', navPruefen);
-    window.addEventListener('orientationchange', function () { setTimeout(navPruefen, 300); });
+    window.addEventListener('orientationchange', function () { setTimeout(function () { navPruefen('drehen'); }, 300); });
     window.addEventListener('load', navPruefen);
-    /* 12.12.: das App-Fenster bekommt seine endgültige Größe manchmal erst kurz nach dem Start bzw. nach einem App-Wechsel */
+    /* das App-Fenster bekommt seine endgültige Größe manchmal erst kurz nach dem Start bzw. nach einem App-Wechsel */
     window.addEventListener('pageshow', navPruefen);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { navPruefen(); setTimeout(navPruefen, 400); } });
-    if (window.visualViewport) window.visualViewport.addEventListener('resize', navPruefen);
-    setTimeout(navPruefen, 500); setTimeout(navPruefen, 1500);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { navPruefen('zurueck'); setTimeout(function () { navPruefen('zurueck+400'); }, 400); }
+    });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { navPruefen('vv'); });
+    setTimeout(function () { navPruefen('t500'); }, 500); setTimeout(function () { navPruefen('t1500'); }, 1500);
   }
 
   /* Speicher möglichst festhalten (Safari und installierte Apps fragen dabei nicht nach) */

@@ -22,7 +22,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* ---------- Spiel-Seiten: Kopfzeile + Spielfläche ---------- */
 body.se-spielseite { height: 100%; overflow: hidden; overscroll-behavior: none; background: #2b2118; }
 html.se-spielseite-html { height: 100%; overflow: hidden; }
-.se-rahmen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; height: calc(100dvh - var(--se-nav, 0px)); max-width: 760px; margin: 0 auto; }
+.se-rahmen { display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-width: 760px; margin: 0 auto;
+  /* der ganze Rahmen endet über der Android-Knopfleiste bzw. dem iPhone-Strich – auch Startbildschirm und Spielfläche */
+  box-sizing: border-box; padding-bottom: calc(env(safe-area-inset-bottom) + var(--se-nav, 0px)); }
 /* Spiele mit eigenem Zahnrad-Menü brauchen keine Kopfzeile – mehr Platz fürs Spielfeld */
 .se-ohne-kopf .se-kopf { display: none; }
 .se-ohne-kopf .se-rahmen { padding-top: env(safe-area-inset-top); box-sizing: border-box; }
@@ -36,7 +38,7 @@ html.se-spielseite-html { height: 100%; overflow: hidden; }
 }
 .se-heim:active { transform: translateY(2px); box-shadow: 0 1px 0 #2c1a0d; }
 .se-titel { flex: 1 1 auto; text-align: center; font-size: 19px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
-.se-spiel { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; padding-bottom: env(safe-area-inset-bottom); }
+.se-spiel { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
 .se-laden { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; color: #fff4e0; font-size: 20px; font-weight: 700; text-align: center; padding: 20px; }
 .se-laden b { font-size: 46px; animation: sePuls 1.2s ease-in-out infinite; }
 @keyframes sePuls { 50% { transform: scale(1.15); } }
