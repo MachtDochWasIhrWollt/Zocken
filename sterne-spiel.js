@@ -1469,7 +1469,7 @@
       startBild = window.SpielStartbild.zeige(wurzel, {
         hintergrund: 'voll', z: 30, klasse: 'sb-sterne', css: START_CSS,
         welt: { a: '#2a3fa8', b: '#070b1d', c: '#4ad6ff', h: '#a9dcff', g: ['#9ff3ff', '#4aa8ff'], l: ['#6ef09a', '#22a35a', '#11683a'] },
-        titel: ['Sternenwache'], titelGroesse: [56],
+        titel: 'Sternenwache|'.split('|').filter(Boolean), titelGroesse: [56],
         figurHtml: STATION_SVG, deko: ['🪐', '☄️', '✨', '🛰️'], dekoZahl: 6,
         unter: 'Halte deine Raumstation – Welle um Welle, so lange es geht!',
         pillen: [{ sym: '💎', wert: fmt(S.kristalle), titel: 'Kristalle für die Werft' }, { sym: '🏆', wert: S.rekord ? 'Welle ' + S.rekord : '–', titel: 'Dein Rekord' }],

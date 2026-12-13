@@ -13,6 +13,10 @@ var SPALTEN = 12, ZEILEN = 4;
 var VOKALE = 'AEIOUÄÖÜ';
 var ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ';
 var VOKALPREIS = 250;
+/* Spanische Fassung: Á, É, Í, Ó, Ú, Ü zählen beim Raten als A, E, I, O, U – auf der Tafel steht der Akzent trotzdem */
+var SPRACHE = String((typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || 'de').slice(0, 2);
+var GRUND = SPRACHE === 'es' ? { 'Á': 'A', 'É': 'E', 'Í': 'I', 'Ó': 'O', 'Ú': 'U', 'Ü': 'U' } : {};
+function grund(c) { return GRUND[c] || c; }
 
 /* ================= Die Rätsel (alle selbst geschrieben) ================= */
 var KATS = [
@@ -145,8 +149,9 @@ function tafelFelder(t) {
   for (var r = 0; r < ZEILEN; r++) {
     var zeile = z[r - oben] || '', links = Math.floor((SPALTEN - zeile.length) / 2);
     for (var s = 0; s < SPALTEN; s++) {
-      var c = (s >= links && s < links + zeile.length) ? zeile[s - links] : '';
-      f.push({ c: c === ' ' ? '' : c, b: istBuchstabe(c) });
+      var c = (s >= links && s < links + zeile.length) ? zeile[s - links] : '', g = grund(c);
+      f.push({ c: c === ' ' ? '' : g, b: istBuchstabe(g) });
+      if (g !== c) f[f.length - 1].z = c;   /* nur Spanisch: Buchstabe mit Akzent zum Anzeigen */
     }
   }
   return f;
@@ -155,7 +160,7 @@ function pruefeAlleRaetsel() {   /* nur für die Testseite: welche Rätsel passe
   var schlecht = [];
   RAETSEL.forEach(function (r) {
     if (!umbrechen(r.t)) schlecht.push(r.t);
-    gross(r.t).split('').forEach(function (c) { if (c !== ' ' && !istBuchstabe(c) && ',.!?-’\''.indexOf(c) < 0) schlecht.push(r.t + ' [' + c + ']'); });
+    gross(r.t).split('').forEach(function (c) { if (c !== ' ' && !istBuchstabe(grund(c)) &&',.!?-’\''.indexOf(c) < 0) schlecht.push(r.t + ' [' + c + ']'); });
   });
   return schlecht;
 }
@@ -571,7 +576,7 @@ function start(container, opts) {
       var cls, inhalt = '', st = '';
       if (!f.c) cls = 'rr-leer';
       else if (!f.b) { cls = 'rr-zeichen'; inhalt = f.c; }
-      else if (istOffen(f.c)) { cls = 'rr-auf'; inhalt = f.c; }
+      else if (istOffen(f.c)) { cls = 'rr-auf'; inhalt = f.z || f.c; }
       else {
         cls = 'rr-zu';
         if (eingabe) { var k = eingabe.slots.indexOf(i); if (k >= 0) { if (eingabe.werte[k]) { inhalt = eingabe.werte[k]; cls += ' rr-ein'; } if (k === eingabe.pos) cls += ' rr-cursor'; } }
@@ -591,7 +596,7 @@ function start(container, opts) {
       if (L !== meinL) { animiert = false; return; }   /* Spiel wurde inzwischen beendet */
       if (k >= idx.length) { animiert = false; if (fertig) fertig(); return; }
       var el = tafelEl.children[idx[k]];
-      if (el) { el.className = 'rr-f rr-auf rr-neu'; el.textContent = c; }
+      if (el) { el.className = 'rr-f rr-auf rr-neu'; el.textContent = felder[idx[k]].z || c; }
       klang.ding(); k++;
       setTimeout(eins, tempo(380));
     })();
@@ -640,7 +645,7 @@ function start(container, opts) {
         '<button type="button" class="rr-k rr-gruen rr-dreh' + (mu ? '' : ' rr-aus') + '" data-a="drehen"><i>🎡</i>' + (mu ? 'Rad drehen' : 'Nur noch Vokale') + '</button>' +
         '<button type="button" class="rr-k rr-blau' + (kv ? '' : ' rr-aus') + '" data-a="vokal"><i>🅰️</i>Vokal kaufen<small>' + VOKALPREIS + ' Taler</small></button>' +
         '<button type="button" class="rr-k rr-gelb" data-a="loesen"><i>💡</i>Lösen<small>Ich weiß es</small></button>' +
-        '<button type="button" class="rr-k' + (p.tipps > 0 ? '' : ' rr-aus') + '" data-a="tipp"><i>🔎</i>Tipp<small>' + (p.tipps > 0 ? 'noch ' + p.tipps + '×' : 'keiner mehr') + '</small></button></div>';
+        '<button type="button" class="rr-k' + (p.tipps > 0 ? '' : ' rr-aus') + '" data-a="tipp"><i>🔎</i>Tipp<small>' + (p.tipps > 0 ? `noch ${p.tipps}×` : 'keiner mehr') + '</small></button></div>';
     }
     else h = '<div class="rr-warten"><small>' + (rad.dreht ? '🎡 Das Rad dreht sich …' : '⏳ Einen Moment …') + '</small></div>';
     steuerEl.innerHTML = h;
@@ -1325,7 +1330,7 @@ function start(container, opts) {
     startBild = window.SpielStartbild.zeige(root, {
       hintergrund: 'demo', z: 30, klasse: 'sb-raetsel', css: START_CSS,
       welt: { a: '#7a2ea0', b: '#2a0f45', c: '#ff8bf0', h: '#ffd23f', g: ['#ffe680', '#ffa41b'], l: ['#ff6b8a', '#e0244f', '#9a1035'] },
-      titel: ['Rätselrad'], titelGroesse: [54],
+      titel: 'Rätselrad|'.split('|').filter(Boolean), titelGroesse: [54],
       figurHtml: radSvg(),
       unter: 'Rad drehen, Buchstaben raten, Rätsel lösen – und deinen eigenen Rummel bauen!',
       pillen: [{ sym: '🪙', wert: fmt(S.taler), titel: 'Deine Taler' }],

@@ -1278,7 +1278,7 @@ function start(container, opts) {
     startBild = window.SpielStartbild.zeige(root, {
       hintergrund: 'demo', z: 15, klasse: 'sb-imbiss', css: START_CSS,
       welt: { a: '#d9372b', b: '#4a1a10', c: '#ffcf5a', h: '#ffe7b8', g: ['#ffe680', '#ffb01b'], l: ['#ffd84d', '#f2a81d', '#b5730c'] },
-      titel: ['Imbiss', 'Meile'], titelGroesse: [56, 72],
+      titel: 'Imbiss|Meile'.split('|'), titelGroesse: [56, 72],
       figurHtml: POMMES_SVG,
       unter: 'Deine eigene Imbissbude – Gäste kommen von selbst, du machst sie berühmt!',
       pillen: startPillen(),

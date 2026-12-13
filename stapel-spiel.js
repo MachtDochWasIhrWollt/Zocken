@@ -1527,7 +1527,7 @@
     var G = K.GEGNER[id];
     var b = h('button', { type: 'button', class: 'sf-figur' + (an ? ' sf-an' : '') + (extra ? ' ' + extra : '') },
       h('span', { class: 'sf-ava', style: { '--gf': G.farbe } }, G.emo),
-      h('div', null, h('b', null, G.name), h('small', null, G.text + ' · ' + { leicht: 'leicht', mittel: 'mittel', schwer: 'stark', profi: 'sehr stark' }[G.ki])),
+      h('div', null, h('b', null, G.name), h('small', null, G.text + ' · ' + { leicht: '★ leicht', mittel: '★★ mittel', schwer: '★★★ stark', profi: '★★★★ sehr stark' }[G.ki])),
       h('span', { class: 'sf-haken' }, an ? '✅' : ''));
     if (klick) b.addEventListener('click', klick);
     return b;
@@ -1934,7 +1934,7 @@
         startBild = window.SpielStartbild.zeige(wurzel, {
           hintergrund: 'voll', z: 30, klasse: 'sb-stapel', css: START_CSS,
           welt: { a: '#1d7a4f', b: '#0a2a1b', c: '#58c98a', h: '#fff0b8', g: ['#ffe680', '#ffae1b'], l: ['#ffe27a', '#f5b31b', '#a8690a'] },
-          titel: ['Stapel', 'Fieber'], titelGroesse: [56, 66],
+          titel: 'Stapel|Fieber'.split('|'), titelGroesse: [56, 66],
           figurHtml: FAECHER_SVG,
           deko: ['♠️', '♥️', '♣️', '♦️'], dekoZahl: 8,
           unter: 'Leg deinen Vorrat schneller ab als die anderen – von 1 bis 12!',
@@ -1944,7 +1944,7 @@
                         : { text: 'Spielen', unter: 'Arcade · Level ' + jetzt + ': ' + Ad.emo + ' ' + Ad.name, fn: function () { A.neuArcade(jetzt); } },
           kacheln: [
             { sym: '🗺️', text: 'Arcade-Reise', unter: 'alle Level & Bosse', fn: function () { T.zeigeWeg(A); }, farbe: ['#2f6fd6', '#2f6fd6', '#1c4796'], titel: 'Alle Level der Arcade-Reise' },
-            { sym: '⚔️', text: 'Freies Spiel', unter: 'Gegner aussuchen', fn: function () { var b = [].filter.call(wurzel.querySelectorAll('.sf-karte-box h2'), function (x) { return /Freies Spiel/.test(x.textContent); })[0]; if (b) b.scrollIntoView({ block: 'start' }); }, farbe: ['#d8343f', '#d8343f', '#8f1a24'], titel: 'Gegen ausgesuchte Figuren spielen' },
+            { sym: '⚔️', text: 'Freies Spiel', unter: 'Gegner aussuchen', fn: function () { var b = [].filter.call(wurzel.querySelectorAll('.sf-karte-box h2'), function (x) { return x.textContent.indexOf('⚔') >= 0; })[0];   /* am Zeichen erkennen – klappt in jeder Sprache */ if (b) b.scrollIntoView({ block: 'start' }); }, farbe: ['#d8343f', '#d8343f', '#8f1a24'], titel: 'Gegen ausgesuchte Figuren spielen' },
             { sym: '🏅', text: 'Abzeichen', unter: Object.keys(d.abz).length + ' von ' + T.ABZEICHEN.length, fn: function () { T.zeigeAbzeichen(A); }, farbe: ['#2a9a5a', '#2a9a5a', '#17643a'], titel: 'Deine Abzeichen' },
             { sym: '📖', text: 'So geht\'s', unter: 'die Regeln', fn: function () { T.zeigeRegeln(A); }, farbe: ['#b06a06', '#e09a14', '#8a4a00'], titel: 'So spielt man Stapel-Fieber' }
           ],

@@ -1566,9 +1566,13 @@
   T.stimme = function () {
     if (this._st) return this._st;
     var ss = window.speechSynthesis; if (!ss) return null;
-    var vs = ss.getVoices() || [], de = vs.filter(function (v) { return /^de/i.test(v.lang); });
+    /* Stimme in der Sprache der Seite (de/en/es), am liebsten eine Männerstimme */
+    var spr = String(document.documentElement.lang || 'de').slice(0, 2).toLowerCase();
+    var vs = ss.getVoices() || [], de = vs.filter(function (v) { return String(v.lang).toLowerCase().indexOf(spr) === 0; });
+    var MANN = /stefan|conrad|killian|florian|ralf|markus|guy|davis|christopher|eric|roger|andrew|brian|tony|alvaro|álvaro|jorge|pablo|raul|raúl|dario|gonzalo|male/i;
     var best = null;
     de.forEach(function (v) { if (!best || /google|natural|neural|online/i.test(v.name)) best = v; });
+    de.forEach(function (v) { if (MANN.test(v.name) && !(best && MANN.test(best.name) && !/natural|neural|online/i.test(v.name))) best = v; });
     this._st = best;
     return best;
   };
@@ -2874,7 +2878,7 @@
         if (k === 'ton' && !S.ein.ton) ton.still();
         if (k === 'ansage' && !S.ein.ansage) ton.still();
       });
-      function setze() { b.querySelector('span').textContent = name + ': ' + (S.ein[k] ? 'an' : 'aus'); b.style.opacity = S.ein[k] ? 1 : 0.6; }
+      function setze() { b.querySelector('span').textContent = name + (S.ein[k] ? ': an' : ': aus'); b.style.opacity = S.ein[k] ? 1 : 0.6; }
       setze();
       return b;
     }
@@ -3149,7 +3153,7 @@
       startBild = window.SpielStartbild.zeige(wurzel, {
         hintergrund: demo ? 'demo' : 'voll', z: 30, klasse: 'sb-flipper', css: START_CSS,
         welt: { a: '#5a1a7a', b: '#0b0612', c: '#ff7a1a', h: '#ffe0c0', g: ['#fff', '#ffd0f0'], l: ['#ffb04a', '#ff6a1a', '#b83a0a'] },
-        titel: ['Flipper', 'Halle'], titelGroesse: [54, 64],
+        titel: 'Flipper|Halle'.split('|'), titelGroesse: [54, 64],
         figurHtml: KUGEL_SVG,
         unter: '10 eigene Tische mit Rampen, Multiball und großem Finale!',
         pillen: rek != null ? [{ sym: '🏆', wert: fmt(rek), titel: 'Dein Rekord auf diesem Tisch' }] : [],

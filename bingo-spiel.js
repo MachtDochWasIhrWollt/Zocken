@@ -1312,14 +1312,17 @@ Ton.prototype.spiel = function (art) {
 };
 
 /* Ansage der Kugel (Sprachausgabe des Geräts) */
-/* Männerstimme bevorzugt (Wunsch): bekannte Namen von Windows, Edge, Apple und Android */
-var MANN = /stefan|conrad|killian|florian|kasper|ralf|markus|yannick|viktor|martin|jonas|thomas|hans|bernd|klaus|christoph|\bmale\b|männlich/i;
-var FRAU = /hedda|katja|amala|elke|gisela|klarissa|louisa|maja|tanja|seraphina|anna|petra|helena|marlene|vicki|female|weiblich/i;
+/* Männerstimme bevorzugt (Wunsch): bekannte Namen von Windows, Edge, Apple und Android – Deutsch, Englisch, Spanisch.
+   Die Sprache kommt von der Seite (<html lang="…">: Spiele-Ecke auf Englisch/Spanisch), sonst Deutsch. */
+var SPR = String((document.documentElement && document.documentElement.lang) || 'de').slice(0, 2).toLowerCase();
+if (!/^(de|en|es)$/.test(SPR)) SPR = 'de';
+var MANN = /stefan|conrad|killian|florian|kasper|ralf|markus|yannick|viktor|martin|jonas|thomas|hans|bernd|klaus|christoph|david|mark\b|guy|ryan|george|james|daniel|alex\b|fred|aaron|arthur|oliver|eric|christopher|andrew|brian|roger|steffan|pablo|jorge|ra[uú]l|[aá]lvaro|diego|carlos|enrique|juan|antonio|gonzalo|jos[eé]|miguel|tom[aá]s|\bmale\b|männlich|masculin/i;
+var FRAU = /hedda|katja|amala|elke|gisela|klarissa|louisa|maja|tanja|seraphina|anna|petra|helena|marlene|vicki|zira|hazel|susan|samantha|karen|moira|tessa|aria|jenny|libby|sonia|laura|elvira|paulina|m[oó]nica|luc[ií]a|dalia|sabina|female|weiblich|femenin/i;
 Ton.prototype.stimme = function () {
   if (this._v) return this._v;
   try {
-    var vs = window.speechSynthesis.getVoices() || [];
-    var de = vs.filter(function (v) { return /^de(-|_|$)/i.test(v.lang); });
+    var vs = window.speechSynthesis.getVoices() || [], sprache = new RegExp('^' + SPR + '(-|_|$)', 'i');
+    var de = vs.filter(function (v) { return sprache.test(v.lang); });
     function name(v) { return (v.name || '') + ' ' + (v.voiceURI || ''); }
     var maenner = de.filter(function (v) { return MANN.test(name(v)) && !FRAU.test(name(v)); });
     /* „Natural“-Stimmen klingen am schönsten, danach die eingebauten */
@@ -1339,7 +1342,7 @@ function stimmeUrl() {
   for (var i = s.length - 1; i >= 0; i--) {
     var src = s[i].getAttribute('src') || ''; if (/bingo-stimme/i.test(src)) continue;
     var m = /^(.*\/)?[^\/?]*bingo[^\/?]*\.js(\?.*)?$/i.exec(src);
-    if (m) return (m[1] || '') + 'bingo-stimme.js';
+    if (m) return (m[1] || '') + 'bingo-stimme' + (SPR === 'de' ? '' : '.' + SPR) + '.js';   /* je Sprache eine eigene Stimme */
   }
   return null;
 }
@@ -1401,7 +1404,7 @@ Ton.prototype.sprich = function (text) {
     var u = new window.SpeechSynthesisUtterance(text);
     var v = this.stimme(); if (v) u.voice = v;
     /* gibt es keine Männerstimme, klingt die vorhandene etwas tiefer */
-    u.lang = 'de-DE'; u.rate = 0.95; u.pitch = this._mann ? 1 : 0.7; u.volume = 1;
+    u.lang = { de: 'de-DE', en: 'en-US', es: 'es-ES' }[SPR]; u.rate = 0.95; u.pitch = this._mann ? 1 : 0.7; u.volume = 1;
     s.speak(u);
   } catch (e) {}
 };
@@ -2056,6 +2059,13 @@ var BG = window.BingoGala = window.BingoGala || {};
 var K = BG.kern, W = BG.welt, St = BG.stil, h = St.h, emo = St.emo, zahl = St.zahl;
 var SF_EMO = { muenze: '🪙', joker: '⚡', geschenk: '🎁', schluessel: '🗝️' };
 
+/* Platzierung je Sprache richtig: „2. Platz“, „2nd place“, „2.º puesto“ */
+function platzText(n) {
+  var l = document.documentElement.lang;
+  if (l === 'en') return n + ((n % 100 > 10 && n % 100 < 14) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th')) + ' place';
+  if (l === 'es') return n + '.º puesto';
+  return n + '. Platz';
+}
 function datum(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function heute() { return datum(new Date()); }
 function gestern() { var d = new Date(); d.setDate(d.getDate() - 1); return datum(d); }
@@ -2347,7 +2357,7 @@ function start(container, opts) {
     startBild = window.SpielStartbild.zeige(root, {
       hintergrund: 'demo', z: 30, klasse: 'sb-bingo', css: START_CSS,
       welt: { a: f.a, b: f.b, c: f.c, h: '#ffe9d0', g: ['#fff27a', '#ffb01f'], l: ['#fff3c4', '#f0a822', '#8a5608'] },
-      titel: ['Bingo', 'Gala'], titelGroesse: [62, 78],
+      titel: 'Bingo|Gala'.split('|'), titelGroesse: [62, 78],
       figurHtml: FIGUR, deko: [],
       unter: S.name ? 'Schön, dass du da bist, ' + S.name + '! Viel Glück heute.' : 'Kugeln ziehen, Zahlen stempeln, BINGO rufen – in zehn festlichen Sälen!',
       pillen: startPillen(),
@@ -2653,7 +2663,7 @@ function start(container, opts) {
   function bandSetzen(el, platz, anim) {
     var alt = el.querySelector('.bg-band'); if (alt) alt.remove();
     el.classList.add('bg-hatbingo'); el.classList.remove('bg-istbereit');
-    var b = h('div', { class: 'bg-band' }, h('b', null, 'BINGO!'), h('small', null, platz + '. Platz'));
+    var b = h('div', { class: 'bg-band' }, h('b', null, 'BINGO!'), h('small', null, platzText(platz)));
     if (!anim) b.style.animation = 'none';
     el.appendChild(b);
   }
@@ -2813,7 +2823,7 @@ function start(container, opts) {
           var el = sp && sp.kEl[e.k];
           if (el) { bandSetzen(el, e.platz, true); var r = relRect(el); jubel.konfetti(r.x, r.y, 70, 1); jubel.funken(r.x, r.y, 30, '#ffe08a'); }
           ton.spiel('bingo'); ton.ansage('Bingo!');
-          grosseAnsage('BINGO!', e.platz === 1 ? '🥇 1. Platz!' : e.platz + '. Platz');
+          grosseAnsage('BINGO!', e.platz === 1 ? '🥇 1. Platz!' : platzText(e.platz));
           malePlaetze(e.platz - 1); brauchtHinweis = true;
           break;
         }
@@ -2961,7 +2971,7 @@ function start(container, opts) {
     ton.still();
     /* zeigen */
     var titel = galaSieg ? 'Gala-Sieg!' : gewonnen ? 'BINGO!' : R.grund === 'aufgegeben' ? 'Runde beendet' : 'Knapp vorbei!';
-    var unter = gewonnen ? (a.plaetze[0] === 1 ? '🥇 Du warst die Schnellste oder der Schnellste – 1. Platz!' : a.plaetze[0] + '. Platz – prima gemacht!')
+    var unter = gewonnen ? (a.plaetze[0] === 1 ? '🥇 Du warst die Schnellste oder der Schnellste – 1. Platz!' : platzText(a.plaetze[0]) + ' – prima gemacht!')
       : R.grund === 'aufgegeben' ? 'Kein Problem – gleich die nächste?' : 'Diesmal waren die anderen schneller. Gleich nochmal?';
     if (gewonnen && a.plaetze[0] === 1) unter = S.name ? '🥇 1. Platz – super gemacht, ' + S.name + '!' : '🥇 1. Platz – du warst am schnellsten!';
     if (a.plaetze.length > 1) unter += ' (' + a.plaetze.length + ' Bingos!)';

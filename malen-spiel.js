@@ -1789,7 +1789,7 @@ function start(container, opts) {
     startBild = window.SpielStartbild.zeige(root, {
       hintergrund: 'voll', z: 30, klasse: 'sb-malen', css: START_CSS,
       welt: { a: '#fbf6ee', b: '#3a1f08', c: '#ffe2b8', h: '#ffe8c8', g: ['#ffd84a', '#ff8a2b'], l: ['#ff8ac8', '#e8379a', '#9a1660'] },
-      titel: ['Malen', 'nach Zahlen'], titelGroesse: [64, 44],
+      titel: 'Malen|nach Zahlen'.split('|'), titelGroesse: [64, 44],
       figurHtml: PALETTE_SVG,
       unter: 'Jede Zahl ist eine Farbe – tippen, und das Bild wird bunt.',
       pillen: fertig ? [{ sym: '🏅', wert: String(fertig), titel: 'Fertig gemalte Bilder' }] : [],

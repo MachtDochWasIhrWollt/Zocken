@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es" class="se-spielseite-html">
+<head>
+<script>(function(){try{var h='es',l=localStorage.getItem('spiele-ecke-sprache');if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2a0a18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Juegos">
+<title>Gala del Bingo – Rincón de Juegos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=43">
+<style>body.se-spielseite { background: #12060c; }</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Bingo-Gala nutzt die ganze Fläche (am PC und Tablet quer: Trommel links, Karten rechts) und hat eigene Knöpfe für „Alle Spiele“.
+     Die Kugel-Ansagen (Männerstimme, bingo-stimme.js) holt das Spiel selbst nach, sobald es läuft. -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='index.es.html'">🏠 Todos los juegos</button>
+    <div class="se-titel">🎱 Gala del Bingo</div>
+  </div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🎱</b>Mezclando las bolas …</div></div>
+</div>
+<script src="schale.es.js?v=43"></script>
+<script src="startbild.es.js?v=43"></script>
+<script src="bingo-spiel.es.js?v=43"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  function fehler() { laden.innerHTML = '<b>😕</b>El juego no pudo iniciarse.<br>Vuelve a abrir la página.'; }
+  try {
+    if (!window.BingoGala || !window.BingoGala.start) return fehler();
+    laden.parentNode.removeChild(laden);
+    spiel = window.BingoGala.start(platz, {
+      heim: function () { location.href = 'index.es.html'; },
+      /* nach jeder Runde kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+    });
+  } catch (e) { return fehler(); }
+  /* Zurück-Taste am Handy: erst ein offenes Fenster bzw. die Runde schließen – erst danach die Seite verlassen */
+  try {
+    history.pushState({ bingo: 1 }, '');
+    window.addEventListener('popstate', function () {
+      var genommen = false;
+      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+      if (genommen) history.pushState({ bingo: 1 }, ''); else history.back();
+    });
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>

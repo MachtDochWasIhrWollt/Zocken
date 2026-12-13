@@ -2129,7 +2129,7 @@ window.SudokuSpiel = {
       var kacheln = [];
       if (L && !geschafft) kacheln.push({ sym: '📅', text: 'Des Tages', unter: tagSt.emoji + ' ' + tagSt.name, fn: function () { S.tagSpielen(tag); }, farbe: ['#ffe97a', '#ffe97a', '#8a6a00'], titel: 'Das Sudoku des Tages – für alle das gleiche' });
       else kacheln.push({ sym: '🗓️', text: 'Kalender', unter: geschafft ? 'heute geschafft ⭐' : 'alle Tage', fn: function () { T.zeigeKalender(S); }, farbe: ['#ffe97a', '#ffe97a', '#8a6a00'], titel: 'Frühere Tages-Rätsel nachholen' });
-      kacheln.push({ sym: '✳️', text: 'Neues Rätsel', unter: 'Größe & Stufe', fn: function () { var b = [].filter.call(wurzel.querySelectorAll('.sd-karte h2'), function (x) { return /Neues Rätsel/.test(x.textContent); })[0]; if (b) b.scrollIntoView({ block: 'start' }); }, farbe: ['#ffb8c8', '#ffb8c8', '#a0213e'], titel: 'Größe und Schwierigkeit selbst aussuchen' });
+      kacheln.push({ sym: '✳️', text: 'Neues Rätsel', unter: 'Größe & Stufe', fn: function () { var b = [].filter.call(wurzel.querySelectorAll('.sd-karte h2'), function (x) { return x.textContent.indexOf('🧩') >= 0; })[0];   /* am Zeichen erkennen – klappt in jeder Sprache */ if (b) b.scrollIntoView({ block: 'start' }); }, farbe: ['#ffb8c8', '#ffb8c8', '#a0213e'], titel: 'Größe und Schwierigkeit selbst aussuchen' });
       kacheln.push({ sym: '🎨', text: 'Farben', unter: 'oder eigenes Foto', fn: function () { T.zeigeFarben(S); }, farbe: ['#b2e2ff', '#b2e2ff', '#1d5a8f'], titel: 'Farbwelt oder eigenes Bild aussuchen' });
       kacheln.push({ sym: '📖', text: 'So geht\'s', unter: 'die Regeln', fn: function () { T.zeigeRegeln(S); }, farbe: ['#c4f0a8', '#c4f0a8', '#2f6b14'], titel: 'So spielt man Sudoku' });
       startBild = window.SpielStartbild.zeige(wurzel, {

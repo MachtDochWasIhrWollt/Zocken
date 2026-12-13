@@ -5964,7 +5964,7 @@ window.Naschwerk = {
       startBild = window.SpielStartbild.zeige(wurzel, {
         hintergrund: 'voll', z: 30, klasse: 'sb-nasch', css: START_CSS,
         welt: { a: '#ff6fb5', b: '#5c1466', c: '#ffd1ec', h: '#ffe9f6', g: ['#fff27a', '#ffb01f'], l: ['#ffe9a0', '#f2b53a', '#9a5a0c'] },
-        titel: ['Nasch', 'werk'], titelGroesse: [64, 74],
+        titel: 'Nasch|werk'.split('|'), titelGroesse: [64, 74],
         figurHtml: B.summsiSvg(112),
         deko: [],
         unter: 'Tausche Naschereien, mach Reihen und hilf Summsi in der Bonbon-Fabrik!',

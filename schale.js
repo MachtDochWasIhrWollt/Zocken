@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '42 (12.12.2026)';
+  var FASSUNG = '43 (13.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -217,5 +217,115 @@
   }
   apfelHinweis();
 
-  window.SpieleEcke = { fassung: FASSUNG, pruefeUpdate: pruefe };
+  /* ---------- Sprache (Wunsch 12.12.2026: Deutsch, Englisch, Spanisch) ----------
+     Jede Seite gibt es dreifach (bingo.html, bingo.en.html, bingo.es.html …) – gebaut von bauen.py mit den Übersetzungen
+     aus quelle\sprachen. Die Wahl steht im Speicher „spiele-ecke-sprache“; jede Seite springt gleich ganz oben im Kopf auf
+     ihre passende Fassung. Wer zum ersten Mal kommt, wählt die Sprache einmal (vorgeschlagen: die des Geräts). Wer schon
+     gespielt hat, bleibt bei Deutsch und findet die Wahl auf der Startseite ganz unten und unter „⚙ Einrichten“. */
+  var SPRACHE_KEY = 'spiele-ecke-sprache';
+  var HIER_SPRACHE = String(document.documentElement.getAttribute('lang') || 'de').slice(0, 2);
+  var SPRACHEN = [['de', 'Deutsch', 'Weiter auf Deutsch'], ['en', 'English', 'Continue in English'], ['es', 'Español', 'Continuar en español']];
+  var SP_DATEIEN = {"en": ["ameisen-spiel.en.js", "bingo-spiel.en.js", "boeller-spiel.en.js", "fenster-spiel.en.js", "flipper-spiel.en.js", "flughafen-spiel.en.js", "imbiss-spiel.en.js", "kugel-spiel.en.js", "loch-spiel.en.js", "malen-spiel.en.js", "muenzen-spiel.en.js", "naschwerk-spiel.en.js", "pixel-gemaelde.en.js", "pixel-spiel.en.js", "raetsel-spiel.en.js", "stapel-spiel.en.js", "sterne-spiel.en.js", "sudoku-spiel.en.js"], "es": ["ameisen-spiel.es.js", "bingo-spiel.es.js", "boeller-spiel.es.js", "fenster-spiel.es.js", "flipper-spiel.es.js", "flughafen-spiel.es.js", "imbiss-spiel.es.js", "kugel-spiel.es.js", "loch-spiel.es.js", "malen-spiel.es.js", "muenzen-spiel.es.js", "naschwerk-spiel.es.js", "pixel-gemaelde.es.js", "pixel-spiel.es.js", "raetsel-spiel.es.js", "stapel-spiel.es.js", "sterne-spiel.es.js", "sudoku-spiel.es.js"]};
+  function seiteIn(l) {
+    var p = location.pathname, ordner = p.slice(0, p.lastIndexOf('/') + 1), f = p.slice(p.lastIndexOf('/') + 1) || ('index' + '.htm' + 'l');
+    var b = f.replace(/\.(en|es)(\.html?)$/, '$2'), z = l === 'de' ? b : b.replace(/(\.html?)$/, '.' + l + '$1');
+    return ordner + z + location.search + location.hash;
+  }
+  function spracheSetzen(l) {
+    try { localStorage.setItem(SPRACHE_KEY, l); } catch (e) {}
+    if (l !== HIER_SPRACHE) location.replace(seiteIn(l));
+  }
+  function geraeteSprache() {
+    var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'de'];
+    for (var i = 0; i < ls.length; i++) { var k = String(ls[i]).slice(0, 2).toLowerCase(); if (k === 'de' || k === 'en' || k === 'es') return k; }
+    return 'en';
+  }
+  function stilSprache() {
+    if (document.getElementById('se-sw-stil')) return;
+    var st = document.createElement('style'); st.id = 'se-sw-stil';
+    st.textContent = '.se-sprachwahl{position:fixed;inset:0;z-index:30000;display:flex;align-items:center;justify-content:center;overflow:auto;' +
+      'padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));' +
+      'background:radial-gradient(120% 90% at 50% 0%,#3a2714 0%,#1a120b 55%,#0b0806 100%);animation:seSwEin .35s ease-out}' +
+      '.se-sprachwahl.se-sw-weg{opacity:0;transition:opacity .2s}' +
+      '@keyframes seSwEin{from{opacity:0}to{opacity:1}}@keyframes seSwHoch{from{transform:translateY(24px) scale(.96);opacity:0}to{transform:none;opacity:1}}' +
+      '.se-sw-karte{position:relative;width:min(420px,100%);margin:auto;padding:28px 20px 22px;border-radius:26px;text-align:center;color:#fff4e0;' +
+      'background:linear-gradient(180deg,rgba(255,236,200,.10),rgba(255,236,200,.03));border:1px solid rgba(224,180,94,.45);' +
+      'box-shadow:0 30px 70px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,240,210,.25);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
+      'animation:seSwHoch .45s cubic-bezier(.2,.9,.3,1.2)}' +
+      '.se-sw-globus{width:76px;height:76px;margin:0 auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:42px;' +
+      'background:radial-gradient(circle at 35% 30%,#fff3cf,#e0b45e 45%,#8a5a1c 100%);box-shadow:0 8px 24px rgba(224,180,94,.35),inset 0 -4px 10px rgba(0,0,0,.25)}' +
+      '.se-sw-titel b{display:block;font-weight:800;font-size:19px;line-height:1.35;color:#ffe3a6}' +
+      '.se-sw-titel b+b{font-size:16px;font-weight:700;color:#e9d3ad;opacity:.85}' +
+      '.se-sw-liste{display:grid;gap:12px;margin-top:20px}' +
+      '.se-sw-knopf{display:flex;align-items:center;gap:14px;min-height:72px;padding:10px 16px;border-radius:18px;border:1.5px solid rgba(224,180,94,.4);' +
+      'background:rgba(255,236,200,.06);color:#fff4e0;text-align:left;cursor:pointer;font:inherit;transition:transform .12s,background .2s}' +
+      '.se-sw-knopf:hover{background:rgba(255,236,200,.13)}.se-sw-knopf:active{transform:scale(.97)}' +
+      '.se-sw-knopf i{flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;' +
+      'font-weight:900;font-size:16px;letter-spacing:.5px;color:#3b2414;background:linear-gradient(180deg,#ffe7ad,#d9a54a);box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}' +
+      '.se-sw-knopf span{flex:1;display:flex;flex-direction:column}.se-sw-knopf b{font-size:21px;font-weight:800}' +
+      '.se-sw-knopf small{font-size:14px;opacity:.75;margin-top:2px}.se-sw-knopf em{font-style:normal;font-size:22px;font-weight:900}' +
+      '.se-sw-vor,.se-sw-vor:hover{background:linear-gradient(180deg,#ffe3a0,#e0aa4c);color:#3b2414;border-color:#fff0c8;box-shadow:0 10px 26px rgba(224,170,76,.35)}' +
+      '.se-sw-vor i{background:#3b2414;color:#ffe3a0}' +
+      '.se-sw-zu{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,236,200,.12);color:#fff4e0;font-size:18px;cursor:pointer}' +
+      '@media (prefers-reduced-motion:reduce){.se-sprachwahl,.se-sw-karte{animation:none}}';
+    document.head.appendChild(st);
+  }
+  function spracheWahl(ersteMal) {
+    if (!document.body || document.querySelector('.se-sprachwahl')) return;
+    stilSprache();
+    var vor = ersteMal ? geraeteSprache() : HIER_SPRACHE;
+    var w = document.createElement('div');
+    w.className = 'se-sprachwahl'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true');
+    w.setAttribute('aria-label', 'Sprache · Language · Idioma');
+    var h = '<div class="se-sw-karte"><div class="se-sw-globus" aria-hidden="true">🌐</div>' +
+      '<div class="se-sw-titel"><b>Sprache wählen</b><b>Choose your language</b><b>Elige tu idioma</b></div><div class="se-sw-liste">';
+    SPRACHEN.forEach(function (s) {
+      h += '<button type="button" class="se-sw-knopf' + (s[0] === vor ? ' se-sw-vor' : '') + '" data-l="' + s[0] + '" lang="' + s[0] + '">' +
+        '<i aria-hidden="true">' + s[0].toUpperCase() + '</i><span><b>' + s[1] + '</b><small>' + s[2] + '</small></span>' +
+        (!ersteMal && s[0] === HIER_SPRACHE ? '<em aria-hidden="true">✓</em>' : '') + '</button>';
+    });
+    h += '</div>' + (ersteMal ? '' : '<button type="button" class="se-sw-zu" data-l="" aria-label="Schließen · Close · Cerrar">✕</button>') + '</div>';
+    w.innerHTML = h;
+    function zu() { if (w.parentNode) w.parentNode.removeChild(w); }
+    w.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button');
+      if (!b) { if (e.target === w && !ersteMal) zu(); return; }
+      var l = b.getAttribute('data-l');
+      if (!l) { zu(); return; }
+      w.classList.add('se-sw-weg');
+      spracheSetzen(l);
+      if (l === HIER_SPRACHE) setTimeout(zu, 200);
+    });
+    document.body.appendChild(w);
+    try { (w.querySelector('.se-sw-vor') || w.querySelector('button')).focus({ preventScroll: true }); } catch (e) {}
+  }
+  /* Zum ersten Mal hier? Dann einmal fragen. Wer schon Spielstände hat, bleibt still bei Deutsch. */
+  (function () {
+    var l = null, alt = false;
+    try { l = localStorage.getItem(SPRACHE_KEY); } catch (e) { return; }
+    if (l) return;
+    try {
+      for (var i = 0; i < localStorage.length; i++) if ((localStorage.key(i) || '').indexOf('spiele-ecke-') === 0) { alt = true; break; }
+    } catch (e) {}
+    if (alt) { try { localStorage.setItem(SPRACHE_KEY, 'de'); } catch (e) {} return; }
+    if (document.body) spracheWahl(true); else document.addEventListener('DOMContentLoaded', function () { spracheWahl(true); });
+  })();
+  /* Englisch/Spanisch: die Spiele dieser Sprache nach dem Öffnen der Startseite still im Hintergrund aufs Gerät holen,
+     damit sie auch ohne Internet gehen (die deutschen liegen schon von Anfang an da) */
+  function vorrat() {
+    if (HIER_SPRACHE === 'de' || !('serviceWorker' in navigator) || !navigator.serviceWorker.controller || !document.querySelector('.se-inhalt')) return;
+    var marke = HIER_SPRACHE + ' ' + FASSUNG, liste = (SP_DATEIEN && SP_DATEIEN[HIER_SPRACHE]) || [], i = 0;
+    try { if (localStorage.getItem('spiele-ecke-vorrat') === marke) return; } catch (e) { return; }
+    (function weiter() {
+      if (i >= liste.length) { try { localStorage.setItem('spiele-ecke-vorrat', marke); } catch (e) {} return; }
+      fetch(liste[i++] + '?v=' + parseInt(FASSUNG, 10)).then(function () { setTimeout(weiter, 250); }, function () {});
+    })();
+  }
+  window.addEventListener('load', function () { setTimeout(vorrat, 4000); });
+
+  window.SpieleEcke = {
+    fassung: FASSUNG, pruefeUpdate: pruefe, sprache: HIER_SPRACHE,
+    spracheWahl: function () { spracheWahl(false); }, spracheSetzen: spracheSetzen,
+    spracheName: function () { for (var i = 0; i < SPRACHEN.length; i++) if (SPRACHEN[i][0] === HIER_SPRACHE) return SPRACHEN[i][1]; return 'Deutsch'; }
+  };
 })();

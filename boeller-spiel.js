@@ -3015,7 +3015,7 @@ function start(container, opts) {
     startBild = window.SpielStartbild.zeige(root, {
       hintergrund: 'demo', z: 30, klasse: 'sb-boeller', css: START_CSS,
       welt: { a: '#7a4ad6', b: '#120a2a', c: '#ff9a3d', h: '#ffc27a', g: ['#fff27a', '#ff6a1f'], l: ['#ffd23f', '#ff8a1f', '#c0450c'] },
-      titel: ['Böller', 'Brigade'], titelGroesse: [52, 66],
+      titel: 'Böller|Brigade'.split('|'), titelGroesse: [52, 66],
       figurHtml: BOELLER_SVG,
       unter: 'Die Grummel wollen das Fest verderben – vertreib sie mit allem, was knallt!',
       pillen: [{ sym: '⭐', wert: 'Rang ' + S.rang, titel: 'Dein Rang' }, { sym: '🗺️', wert: 'Level ' + S.level, titel: 'Dein Level' }],

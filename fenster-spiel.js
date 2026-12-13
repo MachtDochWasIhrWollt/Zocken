@@ -1277,7 +1277,7 @@
       startBild = window.SpielStartbild.zeige(wurzel, {
         hintergrund: 'voll', z: 30, klasse: 'sb-fenster', css: START_CSS,
         welt: { a: '#5cc77f', b: '#1f5a2c', c: '#fff3b0', h: '#c8f7a8', g: ['#ffe680', '#ffa41b'], l: ['#ffcf5a', '#f59a1f', '#b5600c'] },
-        titel: ['Fensterbank'], titelGroesse: [58],
+        titel: 'Fensterbank|'.split('|').filter(Boolean), titelGroesse: [58],
         figurHtml: BLUME_SVG, deko: ['🦋', '☁️', '🐝', '☁️', '🌸', '🦋'], dekoZahl: 6,
         unter: hundName ? 'Zieh Pflanzen groß – ' + hundName + ' 🐕 buddelt dir Überraschungen aus!' : 'Zieh zwei gleiche Pflanzen zusammen – was wohl am Ende wächst?',
         pillen: [{ sym: '☀️', wert: fmt(S.muenzen), titel: 'Sonnentaler' }, { sym: '⭐', wert: 'Stufe ' + S.lvl, titel: 'Deine Gärtner-Stufe' }],

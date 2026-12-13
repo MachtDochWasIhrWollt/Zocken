@@ -79,6 +79,7 @@ var CSS = '' +
   '.sb-los b svg{width:.78em;height:.78em;flex:none;filter:drop-shadow(0 2px 0 rgba(0,0,0,.25))}' +
   '.sb-los small{position:relative;font-size:13.5px;font-weight:800;opacity:.96;text-shadow:0 1px 0 rgba(0,0,0,.3);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
   '.sb-los small:empty{display:none}' +
+  'html:lang(en) .sb-los small,html:lang(es) .sb-los small{white-space:normal;text-align:center;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}' +
   '.sb-kacheln{display:grid;grid-template-columns:1fr 1fr;gap:10px}' +
   '.sb .sb-kachel{position:relative;overflow:hidden;min-height:60px;border-radius:18px;background:linear-gradient(var(--k1),var(--k2));box-shadow:0 4px 0 var(--k3),0 8px 14px rgba(0,0,0,.25),inset 0 1.5px 0 rgba(255,255,255,.45);display:flex;align-items:center;gap:9px;padding:7px 10px;text-align:left;color:#fff;animation:sbPop .45s cubic-bezier(.2,1.5,.4,1) both}' +
   '.sb .sb-kachel:active{transform:translateY(3px);box-shadow:0 1px 0 var(--k3),inset 0 1.5px 0 rgba(255,255,255,.45)}' +

@@ -7259,7 +7259,7 @@ function zeigeStartbild() {
   startBild = window.SpielStartbild.zeige(root, {
     hintergrund: 'demo', z: 30, klasse: 'sb-ameisen', css: START_CSS,
     welt: { a: '#3f8f2a', b: '#1f3a12', c: '#c4f07a', h: '#eaffc8', g: ['#ffe680', '#ffae1b'], l: ['#ffb04a', '#ff7a1a', '#b4470a'] },
-    titel: ['Ameisen', 'Puzzle'], titelGroesse: [56, 60],
+    titel: 'Ameisen|Puzzle'.split('|'), titelGroesse: [56, 60],
     figurHtml: AMEISE_SVG,
     unter: 'Die Ameisen futtern das Bild Farbe für Farbe weg – hilf ihnen dabei!',
     pillen: [{ sym: '⛳', wert: 'Level ' + store.max, titel: 'So weit bist du schon gekommen' }],

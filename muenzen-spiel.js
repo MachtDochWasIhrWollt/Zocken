@@ -5,6 +5,7 @@
    Ohne Bildschirm testen:  MuenzTuermchen._sim(level, schwierigkeit 0..2, seed)  */
 (function () {
   'use strict';
+var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetzt werden kann) */
 
   var KEY = 'spiele-ecke-muenzen';
   var CAP = 10; // Münzen je Schacht
@@ -1234,7 +1235,7 @@
       for (var z = 0; z < 4; z++) { // passt das Schild in die Schale? sonst etwas kleiner
         ctx.font = '800 ' + fs + 'px ' + SCHRIFT;
         ch = fs * 1.75; cw = c.lw * ch / c.lh;
-        tw = ctx.measureText('nur').width; w = tw + cw + fs * 0.95; hh = Math.max(ch, fs * 1.2) + 6;
+        tw = ctx.measureText(NUR_WORT).width; w = tw + cw + fs * 0.95; hh = Math.max(ch, fs * 1.2) + 6;
         if (w <= m.w * 0.94) break;
         fs *= m.w * 0.94 / w;
       }
@@ -1246,7 +1247,7 @@
       ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
       ctx.strokeStyle = '#8a5426'; ctx.lineWidth = 1.5; ctx.stroke();
       ctx.fillStyle = '#4a2c12'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText('nur', x + fs * 0.35, y + hh / 2 + 1);
+      ctx.fillText(NUR_WORT, x + fs * 0.35, y + hh / 2 + 1);
       ctx.drawImage(c, x + fs * 0.6 + tw, y + (hh - ch) / 2, cw, ch);
       ctx.restore();
     }
@@ -2229,7 +2230,7 @@
       startBild = window.SpielStartbild.zeige(root, {
         hintergrund: 'voll', z: 30, klasse: 'sb-muenzen', css: START_CSS,
         welt: { a: '#7a4214', b: '#2e1503', c: '#ffcf5a', h: '#ffe7a0', g: ['#fff3b0', '#ffbf1b'], l: ['#8ef06a', '#3aae2c', '#21721a'] },
-        titel: ['Münz', 'Türmchen'], titelGroesse: [60, 60],
+        titel: 'Münz|Türmchen'.split('|'), titelGroesse: [60, 60],
         figurHtml: TURM_SVG,
         deko: ['🪙', '✨'], dekoZahl: 10,
         unter: '10 gleiche verschmelzen – bau die große Ziel-Münze!',

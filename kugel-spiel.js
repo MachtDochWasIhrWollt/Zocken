@@ -2784,7 +2784,7 @@ function start(container, opts) {
     K.GRUND.forEach(function (t) {
       if (!S.frei[t]) return;
       var d = K.KT[t], l = K.meisterLv(S, t), k = K.meisterKosten(S, t);
-      h += '<div class="ks-z2"><i style="--f:' + hexCss(d.f) + '">' + d.sym + '</i><span><b>' + esc(d.n) + ' <em class="ks-lv">' + (l ? 'Stufe ' + l : 'neu') + '</em></b><small>' + (l ? '+' + Math.round((K.meisterMult(S, t) - 1) * 100) + ' % Schaden' : 'Noch nicht trainiert') + '</small></span>' +
+      h += '<div class="ks-z2"><i style="--f:' + hexCss(d.f) + '">' + d.sym + '</i><span><b>' + esc(d.n) + ' <em class="ks-lv">' + (l ? 'Stufe ' + l : '✨ neu') + '</em></b><small>' + (l ? '+' + Math.round((K.meisterMult(S, t) - 1) * 100) + ' % Schaden' : 'Noch nicht trainiert') + '</small></span>' +
         '<button type="button" data-meister="' + t + '"' + (S.muenzen < k ? ' disabled' : '') + '>⬆ ' + fmt(k) + ' 🪙</button></div>';
     });
     h += '</div><p style="margin-top:12px"><b>Verschmelzungen</b> (zwei Kugeln auf Stufe ' + K.fusionAb(S) + '):</p><div class="ks-liste2">';
@@ -2917,7 +2917,7 @@ function start(container, opts) {
     if (laborNeu()) R.labor.innerHTML += '<span class="ks-punkt"></span>';
     R.dliste.innerHTML = K.DORF.map(function (d) {
       var l = K.lv(S, d.id), voll = l >= d.max, k = voll ? 0 : K.kosten(d, l);
-      return '<div class="ks-dz' + (d.id === best && !voll ? ' ks-best' : '') + (D && D.wahl === d.id ? ' ks-wahl' : '') + '" data-id="' + d.id + '"><i>' + d.sym + '</i><span><b>' + esc(d.n) + ' <em>' + (l ? 'Stufe ' + l : 'neu') + '</em></b><small>' + esc(d.txt) + '</small></span>' +
+      return '<div class="ks-dz' + (d.id === best && !voll ? ' ks-best' : '') + (D && D.wahl === d.id ? ' ks-wahl' : '') + '" data-id="' + d.id + '"><i>' + d.sym + '</i><span><b>' + esc(d.n) + ' <em>' + (l ? 'Stufe ' + l : '✨ neu') + '</em></b><small>' + esc(d.txt) + '</small></span>' +
         (voll ? '<button type="button" disabled>✓ Fertig</button>' : '<button type="button" data-kauf="' + d.id + '"' + (S.muenzen < k ? ' disabled' : '') + '>' + (l ? '⬆' : '🔨') + ' ' + fmt(k) + ' 🪙</button>') + '</div>';
     }).join('');
   }
@@ -3004,7 +3004,7 @@ function start(container, opts) {
     startBild = window.SpielStartbild.zeige(wurzel, {
       hintergrund: 'demo', z: 30, klasse: 'sb-kugel', css: START_CSS,
       welt: { a: '#6a3ad6', b: '#170b30', c: '#ffb84a', h: '#ffe9c8', g: ['#ffe680', '#ff8a1b'], l: ['#9bf06a', '#3fae2c', '#257218'] },
-      titel: ['Kugel-', 'Sturm'], titelGroesse: [44, 66],
+      titel: 'Kugel-|Sturm'.split('|'), titelGroesse: [44, 66],
       figurHtml: KANONE_SVG, deko: ['💎', '🪙', '✨', '🔮'],
       unter: 'Schieß dich durch die Steine – tiefer und tiefer!',
       pillen: [{ sym: '🪙', wert: fmt(S.muenzen), titel: 'Münzen fürs Dorf' }, { sym: '💎', wert: fmt(S.krist), titel: 'Kristalle fürs Labor' }].concat(K.sterneGesamt(S) ? [{ sym: '⭐', wert: String(K.sterneGesamt(S)), titel: 'Gesammelte Sterne' }] : []),

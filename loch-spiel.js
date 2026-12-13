@@ -6564,6 +6564,13 @@ L.AUSBAU = [
   { id: 'glueck', sym: '🍀', name: 'Mehr Überraschungen', text: 'Sterne, Geschenke und Extras kommen öfter.', preise: [30, 70, 130, 220, 350], farbe: ['#ffe680', '#e0a800', '#8a6200'] }
 ];
 function st(D) { return D.stat; }
+/* Platzierung je Sprache richtig: „2. Platz“, „2nd place“, „2.º puesto“ */
+function platzText(n) {
+  var l = document.documentElement.lang;
+  if (l === 'en') return n + ((n % 100 > 10 && n % 100 < 14) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th')) + ' place';
+  if (l === 'es') return n + '.º puesto';
+  return n + '. Platz';
+}
 L.ABZEICHEN = [
   { id: 'erst', sym: '🍒', name: 'Erster Happen', text: 'Level 1 geschafft', ok: function (D) { return D.level > 1; } },
   { id: 'drei', sym: '⭐', name: 'Drei Sterne', text: 'Ein Level mit 3 Sternen', ok: function (D) { return Object.keys(D.sterne).some(function (k) { return D.sterne[k] >= 3; }); } },
@@ -6660,7 +6667,7 @@ L.Seiten = function (S) {
     var oben = h('div', { class: 'ln-oberleiste' },
       S.opts.heim ? L.knopf('🏠', 'Alle Spiele', function () { S.opts.heim(); }, 'ln-klein') : h('span'), talerPille());
     var logo = h('div', { class: 'ln-start-oben' },
-      h('div', { class: 'ln-logo' }, L.maskottchen(), L.titel('Loch', null, 'ln-tt1'), L.titel('Nimmersatt', 'pink', 'ln-tt2')),
+      h('div', { class: 'ln-logo' }, L.maskottchen(), L.titel('Loch|Nimmersatt'.split('|')[0], null, 'ln-tt1'), L.titel('Loch|Nimmersatt'.split('|')[1], 'pink', 'ln-tt2')),
       h('div', { class: 'ln-unterzeile', text: 'Friss alles – vom Kirschkern bis zum Hochhaus!' }));
     var spielen = h('button', { class: 'ln-knopf ln-haupt ln-spielen ln-glanz', type: 'button' },
       h('span', { class: 'ln-sym', text: '▶' }), h('span', { class: 'ln-wort' }, 'Spielen', h('small', { text: 'Level ' + D.level + ' · ' + th.name })), h('span', { class: 'ln-welt', text: th.symbol }));
@@ -6897,7 +6904,7 @@ L.Seiten = function (S) {
     var zahlen = h('div', { class: 'ln-zahlen' },
       h('div', null, h('b', { text: L.zahl(erg.gefressen) }), 'Sachen gefressen'),
       h('div', null, h('b', { text: L.meter(erg.groesse) }), 'großes Loch'),
-      h('div', null, h('b', { text: erg.modus === 'duell' ? erg.platz + '. Platz' : Math.floor(erg.prozent * 100) + ' %' }), erg.modus === 'duell' ? 'von ' + erg.rangliste.length : 'der Welt'),
+      h('div', null, h('b', { text: erg.modus === 'duell' ? platzText(erg.platz) : Math.floor(erg.prozent * 100) + ' %' }), erg.modus === 'duell' ? 'von ' + erg.rangliste.length : 'der Welt'),
       h('div', null, h('b', { text: '+' + belohnung + ' 🪙' }), 'Taler'));
     /* kleine Extras als bunte Plaketten in EINER Zeile statt vieler Textzeilen */
     var extras = [

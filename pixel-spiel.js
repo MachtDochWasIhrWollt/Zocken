@@ -1515,7 +1515,7 @@
       startBild = window.SpielStartbild.zeige(root, {
         hintergrund: 'voll', z: 30, klasse: 'sb-pixel', css: START_CSS,
         welt: { a: '#2a2040', b: '#160f26', c: '#ff7aa8', h: '#ffd6e6', g: ['#fff3b0', '#ffb84a'], l: ['#ff8ab8', '#f2416f', '#9a1440'] },
-        titel: ['Pixel', 'Kleben'], titelGroesse: [62, 62],
+        titel: 'Pixel|Kleben'.split('|'), titelGroesse: [62, 62],
         figurHtml: HERZ_SVG,
         unter: 'Steinchen für Steinchen entsteht ein Kunstwerk – ganz in Ruhe.',
         pillen: fertig.length ? [{ sym: '🏆', wert: String(fertig.length), titel: 'Fertige Bilder' }] : [],

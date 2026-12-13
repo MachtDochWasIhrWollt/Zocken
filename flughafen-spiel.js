@@ -2709,7 +2709,7 @@ function start(container, opts) {
     startBild = window.SpielStartbild.zeige(root, {
       hintergrund: 'demo', z: 15, klasse: 'sb-flug', css: START_CSS,
       welt: { a: '#2a7de1', b: '#0b2a63', c: '#7fd6ff', h: '#d6edff', g: ['#ffe680', '#ffa41b'], l: ['#9bf06a', '#3fae2c', '#257218'] },
-      titel: ['Flughafen', 'Fieber'], titelGroesse: [46, 68],
+      titel: 'Flughafen|Fieber'.split('|'), titelGroesse: [46, 68],
       figurHtml: flugzeugSvg(S.linie.farbe),
       unter: 'Bau deinen eigenen Flughafen – vom Wiesen-Flugplatz bis zum Weltflughafen!',
       pillen: startPillen(),

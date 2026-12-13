@@ -1,16 +1,19 @@
 /* Spiele-Ecke – Service Worker: legt alle Dateien auf dem Gerät ab, damit die Spiele auch ohne Internet gehen.
    Eine neue Fassung wartet, bis auf der Seite der Knopf „🔄 Neue Version da – jetzt aktualisieren“ gedrückt wird
-   (Nachricht 'jetzt') – sie wird nie von selbst eingespielt. Fassung: 42 */
+   (Nachricht 'jetzt') – sie wird nie von selbst eingespielt. Fassung: 43 */
 'use strict';
-var CACHE = 'spiele-ecke-42';
-var DATEIEN = ["./", "ameisen-spiel.js", "ameisen.html", "bingo-spiel.js", "bingo.html", "boeller-spiel.js", "boeller.html", "fenster-spiel.js", "fenster.html", "flipper-spiel.js", "flipper.html", "flughafen-spiel.js", "flughafen.html", "imbiss-spiel.js", "imbiss.html", "index.html", "kugel-spiel.js", "kugel.html", "loch-spiel.js", "loch.html", "malen-spiel.js", "malen.html", "manifest.webmanifest", "muenzen-spiel.js", "muenzen.html", "naschwerk-spiel.js", "naschwerk.html", "pixel-gemaelde.js", "pixel-spiel.js", "pixel.html", "raetsel-spiel.js", "raetsel.html", "schale.css", "schale.js", "spiele-kiste-180.png", "spiele-kiste-192.png", "spiele-kiste-512.png", "spiele-kiste-maskable-512.png", "stapel-spiel.js", "stapel.html", "startbild.js", "sterne-spiel.js", "sterne.html", "sudoku-spiel.js", "sudoku.html"];
+var CACHE = 'spiele-ecke-43';
+var DATEIEN = ["./", "ameisen-spiel.js", "ameisen.en.html", "ameisen.es.html", "ameisen.html", "bingo-spiel.js", "bingo.en.html", "bingo.es.html", "bingo.html", "boeller-spiel.js", "boeller.en.html", "boeller.es.html", "boeller.html", "fenster-spiel.js", "fenster.en.html", "fenster.es.html", "fenster.html", "flipper-spiel.js", "flipper.en.html", "flipper.es.html", "flipper.html", "flughafen-spiel.js", "flughafen.en.html", "flughafen.es.html", "flughafen.html", "imbiss-spiel.js", "imbiss.en.html", "imbiss.es.html", "imbiss.html", "index.en.html", "index.es.html", "index.html", "kugel-spiel.js", "kugel.en.html", "kugel.es.html", "kugel.html", "loch-spiel.js", "loch.en.html", "loch.es.html", "loch.html", "malen-spiel.js", "malen.en.html", "malen.es.html", "malen.html", "manifest.webmanifest", "muenzen-spiel.js", "muenzen.en.html", "muenzen.es.html", "muenzen.html", "naschwerk-spiel.js", "naschwerk.en.html", "naschwerk.es.html", "naschwerk.html", "pixel-gemaelde.js", "pixel-spiel.js", "pixel.en.html", "pixel.es.html", "pixel.html", "raetsel-spiel.js", "raetsel.en.html", "raetsel.es.html", "raetsel.html", "schale.css", "schale.en.js", "schale.es.js", "schale.js", "spiele-kiste-180.png", "spiele-kiste-192.png", "spiele-kiste-512.png", "spiele-kiste-maskable-512.png", "stapel-spiel.js", "stapel.en.html", "stapel.es.html", "stapel.html", "startbild.en.js", "startbild.es.js", "startbild.js", "sterne-spiel.js", "sterne.en.html", "sterne.es.html", "sterne.html", "sudoku-spiel.js", "sudoku.en.html", "sudoku.es.html", "sudoku.html"];
 /* Große Bibliotheken (3D + Physik fürs Loch, zusammen gut 6 MB): werden NICHT mit jeder Fassung neu geladen,
    sondern erst, wenn jemand das Spiel öffnet – und bleiben dann in einer eigenen Ablage, solange sie sich nicht ändern. */
 var BIB = ["loch-three.js", "loch-rapier.js"];
 var BIBCACHE = 'spiele-ecke-bib-0ac317f532';
 /* Kleinere Zusatz-Dateien (z. B. die Ansager-Stimme der Bingo-Gala): ebenso erst bei Bedarf, eigene Ablage */
-var NB = ["bingo-stimme.js"];
-var NBCACHE = 'spiele-ecke-nb-266ad6c004';
+var NB = ["bingo-stimme.js", "bingo-stimme.en.js", "bingo-stimme.es.js"];
+var NBCACHE = 'spiele-ecke-nb-6e2f998c60';
+/* Spiele auf Englisch/Spanisch (*.en.js, *.es.js): gehören zur Fassung, werden aber erst beim ersten Öffnen geholt
+   (die Startseite der Sprache holt sie still im Hintergrund nach) – deutsche Geräte laden sie nie */
+var SP = ["ameisen-spiel.en.js", "ameisen-spiel.es.js", "bingo-spiel.en.js", "bingo-spiel.es.js", "boeller-spiel.en.js", "boeller-spiel.es.js", "fenster-spiel.en.js", "fenster-spiel.es.js", "flipper-spiel.en.js", "flipper-spiel.es.js", "flughafen-spiel.en.js", "flughafen-spiel.es.js", "imbiss-spiel.en.js", "imbiss-spiel.es.js", "kugel-spiel.en.js", "kugel-spiel.es.js", "loch-spiel.en.js", "loch-spiel.es.js", "malen-spiel.en.js", "malen-spiel.es.js", "muenzen-spiel.en.js", "muenzen-spiel.es.js", "naschwerk-spiel.en.js", "naschwerk-spiel.es.js", "pixel-gemaelde.en.js", "pixel-gemaelde.es.js", "pixel-spiel.en.js", "pixel-spiel.es.js", "raetsel-spiel.en.js", "raetsel-spiel.es.js", "stapel-spiel.en.js", "stapel-spiel.es.js", "sterne-spiel.en.js", "sterne-spiel.es.js", "sudoku-spiel.en.js", "sudoku-spiel.es.js"];
 function ablageFuer(u) {
   var n = u.pathname.split('/').pop();
   return BIB.indexOf(n) >= 0 ? BIBCACHE : NB.indexOf(n) >= 0 ? NBCACHE : null;
@@ -59,7 +62,11 @@ self.addEventListener('fetch', function (e) {
   e.respondWith(caches.open(CACHE).then(function (c) {
     return c.match(r, { ignoreSearch: true }).then(function (m) {
       if (m) return m;
-      return fetch(r).catch(function () {
+      var name = u.pathname.split('/').pop();
+      return fetch(r).then(function (antwort) {
+        if (antwort.ok && SP.indexOf(name) >= 0) c.put(name, antwort.clone());
+        return antwort;
+      }, function () {
         /* ohne Internet: Seitenaufrufe landen auf der Startseite */
         if (r.mode === 'navigate') return c.match('./index.html');
         return Response.error();
