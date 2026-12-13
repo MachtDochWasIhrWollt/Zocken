@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '43 (13.12.2026)';
+  var FASSUNG = '44 (13.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -273,7 +273,8 @@
   function spracheWahl(ersteMal) {
     if (!document.body || document.querySelector('.se-sprachwahl')) return;
     stilSprache();
-    var vor = ersteMal ? geraeteSprache() : HIER_SPRACHE;
+    /* erstes Mal: vorgeschlagen ist die Sprache dieser Seite (der Kopf hat schon auf die Handy-Sprache umgeschaltet) */
+    var vor = ersteMal ? (HIER_SPRACHE !== 'de' ? HIER_SPRACHE : geraeteSprache()) : HIER_SPRACHE;
     var w = document.createElement('div');
     w.className = 'se-sprachwahl'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true');
     w.setAttribute('aria-label', 'Sprache · Language · Idioma');
