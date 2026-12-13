@@ -1218,6 +1218,9 @@ window.KK = window.KK || {};
       else if (art === 'holz') { sp.gr.set(0.008, 0.05 + Math.random() * 0.05, 0.012); var dh = 0.16 + Math.random() * 0.08; H.c.setRGB(dh * 1.2, dh * 0.75, dh * 0.4); sp.dauer = 1.6 + Math.random() * 0.8; }   // Holzspäne
       else if (art === 'asche') { var ba2 = 0.012 + Math.random() * 0.022; sp.gr.set(ba2, ba2 * (0.5 + Math.random() * 0.5), ba2 * (0.8 + Math.random() * 0.4)); var gl2 = Math.random() < 0.22; if (gl2) H.c.setRGB(1.0, 0.32 + Math.random() * 0.2, 0.04); else { var da2 = 0.03 + Math.random() * 0.035; H.c.setRGB(da2, da2 * 0.95, da2 * 0.92); } sp.dauer = 1.0 + Math.random() * 0.7; }   // Asche + Basaltbröckchen, ab und zu ein glühendes
       else if (art === 'glut') { var bgl = 0.012 + Math.random() * 0.024; sp.gr.set(bgl, bgl * (0.6 + Math.random() * 0.5), bgl); H.c.setRGB(1.0, 0.28 + Math.random() * 0.32, 0.02 + Math.random() * 0.04); sp.dauer = 0.7 + Math.random() * 0.5; }   // Lavaspritzer: leuchtend orange
+      else if (art === 'strand') { var bs2 = 0.008 + Math.random() * 0.012; sp.gr.set(bs2, bs2 * 0.7, bs2); var ds2 = 0.42 + Math.random() * 0.16; H.c.setRGB(ds2, ds2 * 0.86, ds2 * 0.64); sp.dauer = 0.5 + Math.random() * 0.4; }   // heller Strandsand
+      else if (art === 'gischt') { var bw = 0.01 + Math.random() * 0.018; sp.gr.set(bw, bw, bw); var dw = 0.6 + Math.random() * 0.25; H.c.setRGB(dw * 0.86, dw * 0.96, dw); sp.dauer = 0.45 + Math.random() * 0.35; }   // Schaum und Spritzer: weiß-bläulich, kurz
+      else if (art === 'kokos') { var bko = 0.016 + Math.random() * 0.026; sp.gr.set(bko, bko * 0.45, bko * (0.7 + Math.random() * 0.5)); if (Math.random() < 0.35) H.c.setRGB(0.72, 0.68, 0.6); else { var dko = 0.07 + Math.random() * 0.05; H.c.setRGB(dko * 1.5, dko, dko * 0.55); } sp.dauer = 1.4 + Math.random() * 0.8; }   // Kokos-Schale (braun) und weißes Fruchtfleisch
       else if (art === 'scherbe') { var bk = 0.02 + Math.random() * 0.03; sp.gr.set(bk, 0.006, bk * (0.6 + Math.random() * 0.5)); var dk = 0.3 + Math.random() * 0.12; H.c.setRGB(dk, dk * 0.42, dk * 0.2); sp.dauer = 1.6 + Math.random() * 0.8; }   // Tonscherben: flach, rotbraun
       else { var b = 0.012 + Math.random() * 0.02; sp.gr.set(b, b * (0.6 + Math.random() * 0.5), b * (0.8 + Math.random() * 0.4)); var d = 0.03 + Math.random() * 0.025; H.c.setRGB(d * 1.3, d, d * 0.75); sp.dauer = 0.9 + Math.random() * 0.6; }
       this.splitterMesh.setColorAt(i, H.c);
@@ -1558,7 +1561,13 @@ window.KK = window.KK || {};
     schlammwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'moor', werfer: { weit: 5.3, nah: 2.2 }, korb: 'schlamm' },
     moorkeiler: { leben: 1.3, schaden: 1.18, tempo: 1.2, sicht: 4.8, reich: 0.48, radius: 0.36, pause: 1.45, stoff: 'fell', masse: 1.7, sturm: 3.4, modell: 'keiler', skala: 1.12, farbe: [0.52, 0.56, 0.4] },
     moorkroete: { leben: 0.62, schaden: 0.75, tempo: 1.6, sicht: 5.2, reich: 0.42, radius: 0.24, pause: 1.15, stoff: 'fell', masse: 0.7, rudel: true, modell: 'kroete', skala: 0.42, zielR: 0.2, laut: 'quak' },
-    kroetenkoenig: { leben: 5.6, schaden: 1.2, tempo: 1.0, sicht: 6.8, reich: 0.78, radius: 0.78, pause: 1.7, stoff: 'fell', masse: 7.5, sturm: 3.3, boss: true, modell: 'kroete', skala: 1.15, zielR: 0.6, laut: 'quakTief' }
+    kroetenkoenig: { leben: 5.6, schaden: 1.2, tempo: 1.0, sicht: 6.8, reich: 0.78, radius: 0.78, pause: 1.7, stoff: 'fell', masse: 7.5, sturm: 3.3, boss: true, modell: 'kroete', skala: 1.15, zielR: 0.6, laut: 'quakTief' },
+    // Insel 7: Die Piratenbucht – Piraten-Wichte (Kopftuch, Augenklappe, Ringelhemd, Säbel), Kokos-Werfer, Strandkrabben (stürmen), ein Trupp Rotkrabben, Endgegner Käpt’n Knack (Riesenkrabbe mit Dreispitz)
+    piratenwicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'pirat' },
+    kokoswerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'pirat', werfer: { weit: 5.3, nah: 2.2 }, korb: 'kokos' },
+    strandkrabbe: { leben: 1.3, schaden: 1.2, tempo: 1.25, sicht: 4.8, reich: 0.62, radius: 0.42, pause: 1.4, stoff: 'fell', masse: 1.6, sturm: 3.6, modell: 'krabbe', skala: 0.62, farbe: [0.2, 2.6, 1.4], zielR: 0.34, laut: 'klack' },
+    rotkrabbe: { leben: 0.6, schaden: 0.75, tempo: 1.7, sicht: 5.2, reich: 0.42, radius: 0.25, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'krabbe', skala: 0.36, farbe: [1.3, 1.15, 1.0], zielR: 0.2, laut: 'klack' },
+    kaeptnKnack: { leben: 5.8, schaden: 1.22, tempo: 1.0, sicht: 6.8, reich: 0.95, radius: 0.86, pause: 1.65, stoff: 'fell', masse: 8, sturm: 3.4, boss: true, modell: 'krabbe', skala: 1.25, zielR: 0.62, laut: 'klackTief' }
   };
   KK.GEGNER_ARTEN = ARTEN;
 
@@ -1728,6 +1737,38 @@ window.KK = window.KK || {};
         [-1, 1].forEach(function (s) { var au = new T.Mesh(new T.SphereGeometry(0.013, 10, 8), M.irrAuge); au.position.set(s * 0.034, 0.91, 0.088); au.scale.set(1.2, 0.85, 0.6); wm_.add(au); });
         M.linse = M.linse || new T.MeshStandardMaterial({ color: 0x6a9a2a, roughness: 0.6 });
         [[0.08, 0.5, 0.12], [-0.1, 0.58, 0.11], [0.12, 0.44, -0.05], [-0.04, 0.38, 0.14]].forEach(function (p) { var l_ = new T.Mesh(new T.CircleGeometry(0.012, 6), M.linse); l_.position.set(p[0], p[1], p[2]); l_.lookAt(p[0] * 3, p[1], p[2] * 3); wm_.add(l_); });   // Entengrütze klebt am Stroh
+      } else if (A.hut === 'pirat') {   // Piraten-Wicht: rotes Kopftuch mit weißen Tupfen (Knoten hinten, Zipfel hängen herab), Augenklappe, Ringelhemd blau-weiß; das Stroh ist von Sonne und Salz ausgeblichen
+        var wpi = this.puppe.wackel;
+        wpi.traverse(function (o) {
+          if (!o.isMesh || !o.material || o.material.userData.kkSalz) return;
+          var fm = M['salz_' + o.material.uuid];
+          if (!fm) {
+            var alt = o.material; fm = M['salz_' + alt.uuid] = alt.clone(); fm.userData.kkSalz = true;
+            fm.onBeforeCompile = alt.onBeforeCompile; if (Object.prototype.hasOwnProperty.call(alt, 'customProgramCacheKey')) fm.customProgramCacheKey = alt.customProgramCacheKey;
+            if (fm.color) fm.color.multiply(new T.Color(1.12, 1.05, 0.9));
+          }
+          o.material = fm;
+        });
+        if (!M.tuchPiratG) {
+          var tg = new T.SphereGeometry(0.113, 26, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), tpa = tg.attributes.position, tcol = [];
+          for (var ti = 0; ti < tpa.count; ti++) { var tw = Math.atan2(tpa.getZ(ti), tpa.getX(ti)), ty = tpa.getY(ti), tupf = Math.sin(tw * 9) * Math.sin(ty * 75 + (Math.floor(tw * 9 / Math.PI) % 2) * 1.6) > 0.72; tcol.push(tupf ? 0.82 : 0.5, tupf ? 0.8 : 0.025, tupf ? 0.74 : 0.025); }
+          tg.setAttribute('color', new T.Float32BufferAttribute(tcol, 3)); tg.scale(1, 1.02, 1.02); M.tuchPiratG = tg;
+          var rg = new T.CylinderGeometry(0.152, 0.17, 0.3, 22, 10, true), rpa = rg.attributes.position, rcol = [];
+          for (var ri2 = 0; ri2 < rpa.count; ri2++) { var streifen = Math.floor((rpa.getY(ri2) + 0.15) / 0.3 * 7 + 0.001) % 2 === 0; rcol.push(streifen ? 0.025 : 0.78, streifen ? 0.06 : 0.78, streifen ? 0.26 : 0.72); }
+          rg.setAttribute('color', new T.Float32BufferAttribute(rcol, 3)); M.ringelG = rg;
+          M.tuchPirat = KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), 'stroh', 0.0015, 1.6, 0.4);
+          M.tuchRot = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8c0a0a, roughness: 0.85, side: T.DoubleSide }), 'stroh', 0.0015, 1.6, 0.4);
+          M.klappe = new T.MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.6, side: T.DoubleSide });
+        }
+        var tuchK = new T.Mesh(M.tuchPiratG, M.tuchPirat); tuchK.castShadow = true; hut.add(tuchK);
+        var knoten = new T.Mesh(new T.SphereGeometry(0.03, 10, 8), M.tuchRot); knoten.position.set(0, 0.025, -0.108); hut.add(knoten);
+        [[-0.025, 0.25], [0.03, -0.2]].forEach(function (z_) { var zip = new T.Mesh(new T.ConeGeometry(0.022, 0.13, 6), M.tuchRot); zip.position.set(z_[0], -0.035, -0.12); zip.rotation.set(Math.PI - 0.25, 0, z_[1]); zip.castShadow = true; hut.add(zip); });   // Zipfel hängen nach unten
+        hut.position.y = 0.925; hut.rotation.set(-0.08, 0, 0.12); wpi.add(hut);
+        var hemd = new T.Mesh(M.ringelG, M.tuchPirat); hemd.position.set(0, 0.6, 0.004); hemd.scale.set(1, 1, 0.9); hemd.castShadow = true; wpi.add(hemd);
+        var klappe = new T.Mesh(new T.CircleGeometry(0.024, 14), M.klappe); klappe.position.set(0.035, 0.912, 0.093); klappe.rotation.y = 0.2; wpi.add(klappe);
+        var band = new T.Mesh(new T.TorusGeometry(0.104, 0.004, 4, 28), M.klappe); band.position.set(0, 0.925, 0); band.rotation.set(Math.PI / 2 + 0.28, 0.25, 0); wpi.add(band);
+        M.ohrring = M.ohrring || new T.MeshStandardMaterial({ color: 0xe8b028, metalness: 0.9, roughness: 0.25, emissive: 0x3a2200, emissiveIntensity: 0.4 });
+        var ring_ = new T.Mesh(new T.TorusGeometry(0.016, 0.004, 6, 14), M.ohrring); ring_.position.set(-0.1, 0.87, 0.02); ring_.rotation.y = Math.PI / 2; wpi.add(ring_);   // goldener Ohrring
       } else {
       // ausgefranster Strohhut + rotes Halstuch: lebendige Vogelscheuche statt Übungspuppe
       var krempe = new T.Mesh(new T.CylinderGeometry(0.17, 0.185, 0.018, 28, 1), M.hut); krempe.castShadow = true; hut.add(krempe);
@@ -1745,9 +1786,10 @@ window.KK = window.KK || {};
           : A.korb === 'krug' ? (M.krugK || (M.krugK = new T.MeshStandardMaterial({ color: 0xa8582c, roughness: 0.75 })))
           : A.korb === 'glut' ? (M.glutK || (M.glutK = new T.MeshStandardMaterial({ color: 0x2a0a02, emissive: 0xff5a10, emissiveIntensity: 1.6, roughness: 0.7 })))
           : A.korb === 'schlamm' ? (M.schlammK || (M.schlammK = new T.MeshStandardMaterial({ color: 0x3a2412, roughness: 0.3 })))
+          : A.korb === 'kokos' ? (M.kokosK || (M.kokosK = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 0.95 }), 'fell', 0.003, 1.2, 0.35)))
           : (M.zapfenK || (M.zapfenK = new T.MeshStandardMaterial({ color: 0x6a4222, roughness: 0.85 })));
         for (var ri = 0; ri < 4; ri++) {
-          var ra = ri / 4 * 6.283 + 0.4, rb = new T.Mesh(A.korb === 'ruebe' ? new T.SphereGeometry(0.045, 10, 8) : (A.korb === 'schneeball' || A.korb === 'schlamm' ? new T.IcosahedronGeometry(0.045, 1) : A.korb === 'glut' ? new T.DodecahedronGeometry(0.042, 0) : (A.korb === 'krug' ? new T.CylinderGeometry(0.026, 0.04, 0.1, 9) : new T.ConeGeometry(0.035, 0.09, 8))), inhaltM);
+          var ra = ri / 4 * 6.283 + 0.4, rb = new T.Mesh(A.korb === 'ruebe' || A.korb === 'kokos' ? new T.SphereGeometry(A.korb === 'kokos' ? 0.05 : 0.045, 10, 8) : (A.korb === 'schneeball' || A.korb === 'schlamm' ? new T.IcosahedronGeometry(0.045, 1) : A.korb === 'glut' ? new T.DodecahedronGeometry(0.042, 0) : (A.korb === 'krug' ? new T.CylinderGeometry(0.026, 0.04, 0.1, 9) : new T.ConeGeometry(0.035, 0.09, 8))), inhaltM);
           rb.position.set(Math.cos(ra) * 0.05, 0.12, Math.sin(ra) * 0.05); rb.rotation.set(Math.sin(ra) * 0.4, 0, Math.cos(ra) * 0.4); korb.add(rb);
           if (A.korb === 'ruebe') { var blatt = new T.Mesh(new T.ConeGeometry(0.014, 0.08, 5), M.tuchGruen || (M.tuchGruen = new T.MeshStandardMaterial({ color: 0x3e5a22, roughness: 0.85 }))); blatt.position.set(rb.position.x, 0.19, rb.position.z); korb.add(blatt); }
         }
@@ -1756,16 +1798,29 @@ window.KK = window.KK || {};
       // rostige Mistgabel in der hängenden Hand: damit piekst er (zeigt nach vorn und leicht nach unten, nie nach oben)
       if (!A.flieht && !A.werfer) {
       var gabel = new T.Group(); gabel.position.set(-0.18, 0.46, 0.03); gabel.rotation.x = 0.12;
+      if (A.hut === 'pirat') {   // Piraten: Säbel statt Mistgabel – Griff in der Hand, Messing-Korb, Klinge nach vorn und leicht nach unten gebogen
+        M.saebel = M.saebel || new T.MeshStandardMaterial({ color: 0xb4b8be, metalness: 0.9, roughness: 0.3 });
+        M.messing = M.messing || new T.MeshStandardMaterial({ color: 0xc8963a, metalness: 0.85, roughness: 0.35 });
+        if (!M.klingeG) {
+          var kgeo = new T.BoxGeometry(0.03, 0.005, 0.4, 1, 1, 10), kpa2 = kgeo.attributes.position; kgeo.translate(0, 0, 0.2);
+          for (var kv = 0; kv < kpa2.count; kv++) { var kz2 = kpa2.getZ(kv) / 0.4; kpa2.setX(kv, kpa2.getX(kv) * (1 - 0.55 * kz2 * kz2) + 0.012 * kz2 * kz2); kpa2.setY(kv, kpa2.getY(kv) - 0.06 * kz2 * kz2); }
+          kgeo.computeVertexNormals(); M.klingeG = kgeo;
+        }
+        var griff = new T.Mesh(new T.CylinderGeometry(0.013, 0.013, 0.11, 8), this.puppe.wackel.children[0].material); griff.rotation.x = Math.PI / 2; griff.castShadow = true; gabel.add(griff);
+        var korbS = new T.Mesh(new T.SphereGeometry(0.036, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.messing); korbS.rotation.x = Math.PI / 2; korbS.position.z = 0.055; gabel.add(korbS);
+        var klinge = new T.Mesh(M.klingeG, M.saebel); klinge.position.z = 0.06; klinge.castShadow = true; gabel.add(klinge);
+      } else {
       var stiel = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.62, 8), this.puppe.wackel.children[0].material); stiel.rotation.x = Math.PI / 2; stiel.position.z = 0.12; stiel.castShadow = true; gabel.add(stiel);
       [-0.03, 0, 0.03].forEach(function (dx) { var z_ = new T.Mesh(new T.ConeGeometry(0.006, 0.15, 6), M.gabel); z_.rotation.x = Math.PI / 2; z_.position.set(dx, 0, 0.5); z_.castShadow = true; gabel.add(z_); });
       var quer = new T.Mesh(new T.BoxGeometry(0.075, 0.012, 0.012), M.gabel); quer.position.z = 0.43; gabel.add(quer);
+      }
       this.puppe.wackel.add(gabel); this.gabel = gabel;
       }
       this.mitteY = 0.62 * gr;
       this.ziel = { p: new T.Vector3(x, this.mitteY, z), r: 0.17 * gr, halb: [0.3 * gr, 0.3 * gr], aktiv: true, stoff: 'stroh' };
     } else {
       // eigene Modelle aus dem Code (nicht aus Blender): Magmawurm ohne Beine (kette-wurm.js), Kröten (kette-kroete.js)
-      this.eigenM = A.modell === 'wurm' ? KK.WURM : (A.modell === 'kroete' ? KK.KROETE : null) || null;
+      this.eigenM = A.modell === 'wurm' ? KK.WURM : (A.modell === 'kroete' ? KK.KROETE : (A.modell === 'krabbe' ? KK.KRABBE : null)) || null;
       this.wurm = A.modell === 'wurm' && !!this.eigenM;
       this.modell = this.eigenM ? this.eigenM.bauen(T, A) : tierModell(A.modell || art, art, A);
       if (this.modell.bodenGlut) this.gruppe.add(this.modell.bodenGlut);
@@ -2496,6 +2551,285 @@ window.KK = window.KK || {};
   }
 
   KK.KROETE = { bauen: bauen, zeigen: zeigen, sterben: sterben };
+})();
+/* Kettenkrach – Krabben: Käpt’n Knack (Endgegner von Insel 7, Die Piratenbucht), Strandkrabben und kleine Rotkrabben (Rudel).
+   Echte Krabben, nur groß: breiter, flacher Panzer mit Zacken am Vorderrand, Höcker und dunkle Sprenkel, unten cremig hell,
+   Stielaugen, zwei kräftige Scheren mit schwarzen Spitzen und acht Laufbeine.
+   Die Scheren bleiben IMMER vorn und unten (nie erhoben): beim Zwicken schnellen sie flach nach vorn, beim Drohen spreizen sie
+   zur Seite. Käpt’n Knack trägt einen schwarzen Dreispitz mit Goldborte.
+   Alle Krabben teilen sich dieselben Formen (einmal gebaut); je Art nur eine andere Farbe (Material-Tönung, A.farbe).
+   Wenige Teile je Krabbe (Akku, Handy): Panzer, Augen, Glanz, 4 Beingruppen, 2 Scheren + 2 bewegliche Finger.
+   KK.KRABBE.bauen(T, A) -> Modell im selben Aufbau wie ein Tier (wurzel, koerper, teile, marken) + krabbe (Gelenke, Haltung)
+   KK.KRABBE.zeigen(g, dt, u) – Haltung je Zustand (laufen, zwicken, drohen, stemmen + Krach, Seitwärts-Sturm, Blasen)
+   KK.KRABBE.sterben(g, e, dt) – kippt auf die Seite, Beine knicken ein */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, GEO = null, MATS = {};
+  function clamp(x) { return Math.max(0, Math.min(1, x)); }
+  function weich(x) { x = clamp(x); return x * x * (3 - 2 * x); }
+  var Y0 = 0.4;   // Höhe der Panzermitte über dem Boden
+
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz, sx, sy, sz) {
+    return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx || 1, sy || sx || 1, sz || sx || 1));
+  }
+  function stueck(geo, von, nach) {   // Teil (entlang +y, beginnt bei 0) von Punkt „von“ nach Punkt „nach“ legen
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length();
+    geo.scale(1, L, 1);
+    return { g: geo, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  /* Farben (linear): kräftiges Krabbenrot, dunkle Sprenkel, orange Ränder, helle Zackenspitzen, cremiger Bauch */
+  var ROT = [0.42, 0.055, 0.022], DUNKEL = [0.15, 0.018, 0.01], ORANGE = [0.62, 0.2, 0.035], SPITZE = [0.7, 0.62, 0.48], BAUCH = [0.55, 0.44, 0.28], SCHWARZ = [0.018, 0.014, 0.012];
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+
+  /* Panzer: breit und flach, vorn eine gerade Stirn zwischen den Augen, am Vorder-Seitenrand je vier Zacken, hinten schmaler;
+     oben Höcker und Furchen, unten flach und hell. Mund (dunkle Platten) vorn unter der Stirn. */
+  function panzerForm() {
+    var W = KK.WELT, g = new T.SphereGeometry(1, 60, 32), pa = g.attributes.position, col = [], v = new T.Vector3();
+    for (var i = 0; i < pa.count; i++) {
+      v.fromBufferAttribute(pa, i);
+      var seite = Math.abs(Math.atan2(v.x, v.z)), rand = Math.exp(-v.y * v.y * 40), zacke = 0;
+      if (seite > 0.42 && seite < 1.6) { var ph = (seite - 0.42) / 1.18 * 4; zacke = Math.pow(Math.abs(Math.sin(ph * Math.PI)), 5) * 0.13 * rand * clamp((1.6 - seite) * 3); }
+      var sx = 0.62 * (1 - 0.2 * clamp(-v.z * 1.2)), sz = 0.47 * (1 - 0.24 * clamp(v.z) * clamp(1 - Math.abs(v.x) * 2.2));
+      var dicke = v.y > 0 ? 0.25 : 0.12, hoeck = v.y > 0 ? 0.12 * (W.fbm(v.x * 3.2 + 5, v.z * 3.2, 2) - 0.5) + 0.06 * Math.exp(-v.x * v.x * 30) * clamp(v.z + 0.4) : 0;
+      var k = 1 + zacke;
+      pa.setXYZ(i, v.x * sx * k, v.y * dicke * (1 + hoeck), v.z * sz * k);
+      var oben = clamp((v.y + 0.15) * 3), fleck = clamp((W.fbm(v.x * 4 + 11, v.z * 4 - 3, 3) - 0.55) * 5) * oben;
+      var c = mix(ROT, DUNKEL, fleck * 0.75);
+      c = mix(c, ORANGE, clamp(rand * 1.4 - 0.3) * 0.7 * oben);                                                   // heller Rand
+      c = mix(c, SPITZE, clamp(zacke * 9 - 0.35));                                                                   // Zackenspitzen
+      c = mix(c, [c[0] * 1.35, c[1] * 1.5, c[2] * 1.3], clamp(hoeck * 8));                                            // Höcker glänzen heller
+      c = mix(c, BAUCH, 1 - oben);
+      col.push(c[0], c[1], c[2]);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    var mund = farbig(new T.SphereGeometry(1, 14, 8), [0.12, 0.03, 0.02]); mund.applyMatrix4(lage(0, -0.035, 0.34, 0.3, 0, 0, 0.12, 0.05, 0.05));
+    var platte = farbig(new T.SphereGeometry(1, 12, 6), [0.3, 0.07, 0.03]);  platte.applyMatrix4(lage(0, -0.07, 0.3, 0.5, 0, 0, 0.16, 0.04, 0.06));
+    return KK.WELT.zusammen([{ g: g, m: null }, { g: mund, m: null }, { g: platte, m: null }]);
+  }
+
+  /* Stielaugen: kurzer roter Stiel, glänzend schwarze Augenkugel. Ein Stück. Glanzpunkte extra (leuchten immer). */
+  var AUGE = [[-1, 0.12, 0.15, 0.27], [1, 0.12, 0.15, 0.27]];
+  function augenForm() {
+    var t = [], gl = [];
+    AUGE.forEach(function (a) {
+      var s = a[0], von = [s * a[1], a[2], a[3]], dir = new T.Vector3(s * 0.32, 1, 0.5).normalize(), L = 0.15, bis = [von[0] + dir.x * L, von[1] + dir.y * L, von[2] + dir.z * L];
+      var st = farbig(new T.CylinderGeometry(0.024, 0.034, 1, 9, 1), ORANGE); st.translate(0, 0.5, 0); t.push(stueck(st, von, bis));
+      var ring = farbig(new T.SphereGeometry(0.042, 12, 8), ROT); ring.translate(bis[0], bis[1] - 0.012, bis[2]); t.push({ g: ring, m: null });
+      var kug = farbig(new T.SphereGeometry(0.05, 16, 12), SCHWARZ); kug.translate(bis[0] + dir.x * 0.025, bis[1] + dir.y * 0.025, bis[2] + dir.z * 0.025); t.push({ g: kug, m: null });
+      var p = new T.SphereGeometry(0.014, 8, 6); p.translate(bis[0] + dir.x * 0.03 + s * 0.01, bis[1] + dir.y * 0.03 + 0.03, bis[2] + dir.z * 0.03 + 0.035); gl.push({ g: p, m: null });
+    });
+    return { augen: KK.WELT.zusammen(t), glanz: KK.WELT.zusammen(gl) };
+  }
+
+  /* Laufbeine: je Seite 4, in zwei Gruppen (Bein 1+3, Bein 2+4), die sich beim Laufen abwechseln. Jedes Bein: Oberglied steigt
+     nach außen an, das Unterglied knickt nach unten zum Boden, Spitze dunkel. Gebaut um den Drehpunkt der Gruppe. */
+  var HUEFTEN = [0.2, 0.04, -0.13, -0.29], SPREIZ = [0.62, 0.22, -0.2, -0.6];
+  function beinGruppe(s, welche) {
+    var teile = [], mitte = [s * 0.44, -0.07, (HUEFTEN[welche[0]] + HUEFTEN[welche[1]]) / 2];
+    welche.forEach(function (i) {
+      var h = [s * (0.46 - 0.05 * Math.abs(i - 1.5)), -0.07, HUEFTEN[i]], phi = SPREIZ[i], dx = s * Math.cos(phi), dz = Math.sin(phi);
+      var L1 = 0.42 - 0.03 * Math.abs(i - 1.2), up = 0.5, L2 = 0.6, dn = 1.12;
+      var knie = [h[0] + dx * L1 * Math.cos(up), h[1] + L1 * Math.sin(up), h[2] + dz * L1 * Math.cos(up)];
+      var fuss = [knie[0] + dx * L2 * Math.cos(dn), -Y0 + 0.005, knie[2] + dz * L2 * Math.cos(dn)];
+      function rel(p) { return [p[0] - mitte[0], p[1] - mitte[1], p[2] - mitte[2]]; }
+      var o = farbig(new T.CylinderGeometry(0.036, 0.046, 1, 9, 1), mix(ROT, ORANGE, 0.25)); o.translate(0, 0.5, 0); o.scale(1, 1, 0.75); teile.push(stueck(o, rel(h), rel(knie)));
+      var gel = farbig(new T.SphereGeometry(0.042, 10, 8), ORANGE); gel.translate(knie[0] - mitte[0], knie[1] - mitte[1], knie[2] - mitte[2]); teile.push({ g: gel, m: null });
+      var u = new T.CylinderGeometry(0.012, 0.034, 1, 8, 4); u.translate(0, 0.5, 0);
+      var uc = [], up_ = u.attributes.position; for (var k = 0; k < up_.count; k++) { var f = up_.getY(k); var c = mix(mix(ROT, ORANGE, 0.2), SCHWARZ, clamp((f - 0.8) * 5)); uc.push(c[0], c[1], c[2]); }
+      u.setAttribute('color', new T.Float32BufferAttribute(uc, 3)); teile.push(stueck(u, rel(knie), rel(fuss)));
+    });
+    return { geo: KK.WELT.zusammen(teile), mitte: mitte };
+  }
+
+  /* Scheren: Oberarm + Handgelenk + dicke Hand mit festem Finger (ein Stück, Drehpunkt an der Schulter), beweglicher Finger extra.
+     Zeigen nach vorn und etwas nach innen, die Spitzen liegen tiefer als der Panzer. Spitzen schwarz, unten hell. */
+  function scherenForm(s) {
+    var t = [];
+    var sch = [0, 0, 0], ell = [s * 0.16, 0.02, 0.15], hg = [s * 0.02, -0.01, 0.3];
+    var o = farbig(new T.CylinderGeometry(0.05, 0.062, 1, 10, 1), mix(ROT, ORANGE, 0.15)); o.translate(0, 0.5, 0); t.push(stueck(o, sch, ell));
+    var e = farbig(new T.SphereGeometry(0.06, 12, 8), ORANGE); e.translate(ell[0], ell[1], ell[2]); t.push({ g: e, m: null });
+    var c = farbig(new T.CylinderGeometry(0.055, 0.06, 1, 10, 1), ROT); c.translate(0, 0.5, 0); t.push(stueck(c, ell, hg));
+    // Hand: dicke, glatte Ballenform, oben rot mit Höckerreihe, unten hell
+    var hand = new T.SphereGeometry(1, 26, 16), pa = hand.attributes.position, col = [], v = new T.Vector3();
+    for (var i = 0; i < pa.count; i++) {
+      v.fromBufferAttribute(pa, i);
+      var buckel = v.y > 0.3 ? 0.08 * Math.pow(Math.abs(Math.sin(v.z * 9)), 4) : 0;
+      pa.setXYZ(i, v.x * 0.105 * (1 + buckel), v.y * 0.09 * (1 + buckel), v.z * 0.19);
+      var cc = mix(ROT, BAUCH, clamp(-v.y * 1.6 + 0.2)); cc = mix(cc, ORANGE, buckel * 6); col.push(cc[0], cc[1], cc[2]);
+    }
+    hand.setAttribute('color', new T.Float32BufferAttribute(col, 3)); hand.computeVertexNormals();
+    var hm = [hg[0] - s * 0.02, hg[1] - 0.01, hg[2] + 0.17]; hand.applyMatrix4(lage(hm[0], hm[1], hm[2], 0.12, -s * 0.12, 0)); t.push({ g: hand, m: null });
+    // fester Finger: unten vorn, leicht nach innen gebogen, schwarze Spitze, kleine Zähnchen innen
+    var ff = fingerForm(0.045, 0.2, -1); ff.applyMatrix4(lage(hm[0] - s * 0.012, hm[1] - 0.035, hm[2] + 0.15, Math.PI / 2 + 0.12, 0, s * 0.12)); t.push({ g: ff, m: null });
+    var dachGelenk = [hm[0] + s * 0.01, hm[1] + 0.035, hm[2] + 0.14];
+    return { geo: KK.WELT.zusammen(t), gelenk: dachGelenk };
+  }
+  function fingerForm(r, L, sg) {   // gebogener Kegel entlang +y, Spitze schwarz, innen Zähnchen (sg = -1: unterer, fester Finger – biegt sich nach oben)
+    var g = new T.CylinderGeometry(r * 0.18, r, L, 10, 8), pa = g.attributes.position, col = [];
+    g.translate(0, L / 2, 0);
+    for (var i = 0; i < pa.count; i++) {
+      sg = sg || 1; var y = pa.getY(i), f = y / L, zahn = pa.getZ(i) * sg > r * 0.3 ? 0.012 * sg * Math.max(0, Math.sin(f * 30)) : 0;
+      pa.setXYZ(i, pa.getX(i), y, pa.getZ(i) + 0.05 * sg * f * f + zahn);
+      var c = mix(ROT, SCHWARZ, clamp((f - 0.55) * 3)); col.push(c[0], c[1], c[2]);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    return g;
+  }
+
+  /* Dreispitz für Käpt’n Knack: schwarzer Filz, Krempe an drei Seiten hochgeschlagen (Spitze vorn), Goldborte, Goldknopf */
+  function hutForm() {
+    var N = 54, P = [], I = [], R0 = 0.15;
+    function Rr(a) { return 0.27 * (1 + 0.2 * Math.cos(3 * a)); }   // a = 0: vorn – drei Ecken
+    for (var i = 0; i <= N; i++) {
+      var a = i / N * Math.PI * 2, R = Rr(a), ca = Math.sin(a), sa = Math.cos(a);   // a = 0 zeigt nach +z (vorn)
+      P.push(ca * R0, 0, sa * R0, ca * R, 0.005, sa * R, ca * R * 1.04, 0.12 - 0.04 * Math.cos(3 * a), sa * R * 1.04);
+    }
+    for (i = 0; i < N; i++) { var q = i * 3, r = q + 3; I.push(q, r, q + 1, q + 1, r, r + 1, q + 1, r + 1, q + 2, q + 2, r + 1, r + 2); }
+    var krempe = new T.BufferGeometry(); krempe.setAttribute('position', new T.Float32BufferAttribute(P, 3)); krempe.setIndex(I); krempe.computeVertexNormals();
+    var kopf = new T.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2); kopf.scale(0.17, 0.14, 0.17);
+    var pts = [];
+    for (i = 0; i < 48; i++) { var b = i / 48 * Math.PI * 2, Rb = Rr(b) * 1.04; pts.push(new T.Vector3(Math.sin(b) * Rb, 0.12 - 0.04 * Math.cos(3 * b), Math.cos(b) * Rb)); }
+    var borte = new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 96, 0.011, 6, true);
+    var knopf = new T.SphereGeometry(0.028, 12, 8); knopf.scale(1, 1, 0.5); knopf.translate(0, 0.09, 0.3);
+    return { filz: KK.WELT.zusammen([{ g: krempe, m: null }, { g: kopf, m: null }]), gold: KK.WELT.zusammen([{ g: borte, m: null }, { g: knopf, m: null }]) };
+  }
+
+  function formen() {
+    if (GEO) return GEO;
+    var A = augenForm();
+    GEO = { panzer: panzerForm(), augen: A.augen, glanz: A.glanz, beine: [], scheren: [], hut: null };
+    [-1, 1].forEach(function (s, i) {
+      GEO.beine[i] = [beinGruppe(s, [0, 2]), beinGruppe(s, [1, 3])];
+      var sc = scherenForm(s), fi = fingerForm(0.04, 0.22);
+      GEO.scheren[i] = { arm: sc.geo, gelenk: sc.gelenk, finger: fi };
+    });
+    return GEO;
+  }
+  function mats(A) {
+    var key = (A && A.farbe ? A.farbe.join(',') : 'rot');
+    if (MATS[key]) return MATS[key];
+    var tint = A && A.farbe ? new T.Color(A.farbe[0], A.farbe[1], A.farbe[2]) : new T.Color(1, 1, 1);
+    var schale = KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.02, color: tint }), 'leder', 0.0014, 0.3, 0.3);   // harte, glänzende Schale (feine Poren, kaum Farbstreuung)
+    MATS[key] = {
+      schale: schale,
+      auge: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1, color: tint }),
+      glanz: new T.MeshBasicMaterial({ color: 0xfff6e8 })
+    };
+    return MATS[key];
+  }
+  var HUT_M = null;
+
+  function bauen(TH, A) {
+    T = TH; var m = mats(A), G = formen();
+    function teil(geo, mat, eltern, schatten) { var o = new T.Mesh(geo, mat); if (schatten !== false) o.castShadow = true; eltern.add(o); return o; }
+    var wurzel = new T.Group(), koerper = new T.Group(); wurzel.add(koerper);
+    var leib = new T.Group(); leib.position.set(0, Y0, 0); koerper.add(leib);
+    var pz = teil(G.panzer, m.schale, leib); pz.receiveShadow = true;
+    teil(G.augen, m.auge, leib, false); teil(G.glanz, m.glanz, leib, false);
+    var beine = [], scheren = [];
+    [-1, 1].forEach(function (s, i) {
+      G.beine[i].forEach(function (bg, k) {
+        var gr = new T.Group(); gr.position.set(bg.mitte[0], bg.mitte[1], bg.mitte[2]); leib.add(gr);
+        teil(bg.geo, m.schale, gr); beine.push({ g: gr, s: s, k: k });
+      });
+      var arm = new T.Group(); arm.position.set(s * 0.36, -0.05, 0.3); leib.add(arm);
+      teil(G.scheren[i].arm, m.schale, arm);
+      var fg = new T.Group(); fg.position.set(G.scheren[i].gelenk[0], G.scheren[i].gelenk[1], G.scheren[i].gelenk[2]); arm.add(fg);
+      var fin = teil(G.scheren[i].finger, m.schale, fg); fin.rotation.set(Math.PI / 2 - 0.05, 0, s * 0.12);
+      scheren.push({ arm: arm, finger: fg, s: s, z0: 0.3 });
+    });
+    if (A && A.boss) {   // Käpt’n Knack: schwarzer Dreispitz, leicht schief und keck nach hinten gesetzt
+      if (!G.hut) G.hut = hutForm();
+      if (!HUT_M) HUT_M = { filz: KK.mitRelief(new T.MeshStandardMaterial({ color: 0x17130f, roughness: 0.92, side: T.DoubleSide }), 'fell', 0.002, 0.35, 0.3),
+        gold: new T.MeshStandardMaterial({ color: 0xe8b028, metalness: 0.85, roughness: 0.28, emissive: 0x4a2c00, emissiveIntensity: 0.45 }) };
+      var hut = new T.Group(); hut.position.set(0.02, 0.25, -0.04); hut.rotation.set(-0.1, 0.12, 0.07); leib.add(hut);
+      teil(G.hut.filz, HUT_M.filz, hut); teil(G.hut.gold, HUT_M.gold, hut, false);
+    }
+    var kr = { leib: leib, beine: beine, scheren: scheren, gang: 0, seite: 1, warAngriff: false,
+      jetzt: { hub: 0, nick: 0, roll: 0, duck: 0, kneif0: 0.1, kneif1: 0.1, stoss0: 0, stoss1: 0, spreiz: 0, heben: 0 } };
+    haltung(kr, kr.jetzt, 0);
+    return { wurzel: wurzel, koerper: koerper, teile: { kopf: null }, marken: { mitte: [0, Y0 + 0.05, 0] }, krabbe: kr };
+  }
+
+  /* Haltung: hub Leib hoch, nick vorn kippen (−: vorn hoch), roll seitlich, duck geduckt, kneif0/1 Schere links/rechts offen,
+     stoss0/1 Schere schnellt flach nach vorn, spreiz Scheren zur Seite gedrückt (drohen), heben = Beine strecken (Leib hoch) */
+  function haltung(kr, z, schritt) {
+    kr.leib.position.y = Y0 + z.hub - 0.1 * z.duck;
+    kr.leib.rotation.set(z.nick + 0.06 * z.duck, 0, z.roll);
+    var ph = kr.gang, laeuft = schritt;
+    kr.beine.forEach(function (b) {
+      var p = ph + (b.k ? Math.PI : 0) + (b.s > 0 ? 0 : Math.PI / 2), auf = Math.max(0, Math.sin(p)) * 0.42 * laeuft, schw = Math.cos(p) * 0.3 * laeuft;
+      // Leib hoch: Beine drehen nach unten (Füße bleiben am Boden); geduckt: Beine spreizen flach
+      b.g.rotation.set(0, b.s * schw, b.s * (auf - 1.25 * z.hub - 0.9 * z.heben + 0.25 * z.duck));
+    });
+    kr.scheren.forEach(function (sc, i) {
+      var st = i ? z.stoss1 : z.stoss0, kn = i ? z.kneif1 : z.kneif0;
+      // die Schere gleicht das Kippen des Leibs aus: sie bleibt flach und vorn unten, zeigt nie nach oben
+      sc.arm.rotation.set(-z.nick * 0.95 - 0.06 * z.duck + 0.12 * st, sc.s * (0.45 * z.spreiz - 0.3 * st), 0);
+      sc.arm.position.z = sc.z0 + 0.16 * st;
+      sc.arm.position.y = -0.05 - 0.04 * st;
+      sc.finger.rotation.x = -0.85 * kn;   // beweglicher Finger klappt nach oben auf
+    });
+  }
+
+  function zeigen(g, dt, u) {
+    var m = g.modell, kr = m.krabbe, A = g.A, zs = g.zustand, lauf = Math.min(1, g.tempoJetzt / Math.max(0.5, A.tempo)), ph = g.phase || 1;
+    var j = kr.jetzt, a, b, f;
+    // in Ruhe klappern die Scheren ab und zu kurz (nicht dauernd – das Feld bleibt ruhig)
+    var kl = Math.pow(Math.max(0, Math.sin(u.zeit * 0.8 + g.heim.x * 1.7)), 14);
+    var zl = { hub: 0, nick: 0, roll: 0, duck: 0, kneif0: 0.08 + 0.45 * kl, kneif1: 0.08 + 0.45 * Math.pow(Math.max(0, Math.sin(u.zeit * 0.8 + g.heim.x * 1.7 - 0.4)), 14), stoss0: 0, stoss1: 0, spreiz: 0, heben: 0 };
+    var schnell = false, gangT = 0;
+    if (lauf > 0.08 || zs === 'sturm') { gangT = (8 + 8 * lauf) * (zs === 'sturm' ? 2 : 1); zl.hub = 0.015 * Math.sin(kr.gang * 2); schnell = true; }
+    if (zs === 'angriff') {   // Schere auf – flach nach vorn schnellen – zuschnappen (abwechselnd links und rechts)
+      if (!kr.warAngriff) kr.seite = 1 - kr.seite;
+      var st = clamp(1 - g.zT / 0.6), k = kr.seite;
+      if (st < 0.35) { a = weich(st / 0.35); zl['kneif' + k] = a; zl.duck = 0.3 * a; zl.spreiz = 0.15 * a; }
+      else { b = weich((st - 0.35) / 0.4); zl['stoss' + k] = Math.sin(b * Math.PI); zl['kneif' + k] = st < 0.55 ? 1 : 0; zl.nick = 0.06 * Math.sin(b * Math.PI); }
+      schnell = true;
+    } else if (zs === 'sturmVor') { zl.duck = 0.7; zl.spreiz = 0.7; zl.kneif0 = 0.5 + 0.5 * Math.sin(u.zeit * 28); zl.kneif1 = 0.5 + 0.5 * Math.sin(u.zeit * 28 + 1.6); schnell = true; }
+    else if (zs === 'stampf') {   // stemmt sich auf den Beinen hoch – und kracht mit Panzer und Scheren auf den Boden
+      var sf = clamp(1 - g.zT / g.stampfDauer), bh = sf < 0.78 ? Math.sin(sf / 0.78 * Math.PI / 2) : 1 - (sf - 0.78) / 0.22;
+      zl.heben = 0.3 * bh; zl.hub = 0.28 * bh; zl.kneif0 = zl.kneif1 = bh; zl.spreiz = 0.5 * bh;
+      if (sf > 0.78) { var e2 = Math.sin(clamp((sf - 0.78) / 0.22) * Math.PI); zl.duck = e2; zl.stoss0 = zl.stoss1 = e2 * 0.6; zl.kneif0 = zl.kneif1 = 0; }
+      schnell = true;
+    } else if (zs === 'spezial') {
+      f = clamp(1 - Math.max(0, g.zT) / g.spezDauer);
+      if (g.spezArt === 'seitwaerts') {   // duckt sich, Scheren klappern – rast seitwärts die rote Spur entlang – schüttelt sich
+        if (f < 0.4) { a = weich(f / 0.4); zl.duck = 0.5 * a; zl.spreiz = 0.6 * a; zl.kneif0 = 0.5 + 0.5 * Math.sin(u.zeit * 30); zl.kneif1 = 0.5 + 0.5 * Math.sin(u.zeit * 30 + 1.4); }
+        else if (f < 0.82) { gangT = 34; zl.duck = 0.25; zl.spreiz = 0.35; zl.hub = 0.02 * Math.sin(kr.gang * 2); zl.kneif0 = zl.kneif1 = 0.8; }
+        else { b = weich((f - 0.82) / 0.18); zl.roll = 0.12 * Math.sin(b * Math.PI * 3) * (1 - b); }
+      } else if (g.spezArt === 'blasen') {   // pumpt (vorn leicht hoch, wippt), dann ein Ruck nach vorn – die Blasen fliegen
+        if (f < 0.5) { a = weich(f / 0.5); zl.nick = -0.12 * a; zl.hub = 0.04 * a + 0.025 * Math.sin(u.zeit * 22) * a; zl.kneif0 = zl.kneif1 = 0.3 * a; zl.spreiz = 0.3 * a; }
+        else if (f < 0.66) { b = weich((f - 0.5) / 0.16); zl.nick = -0.12 + 0.24 * b; zl.duck = 0.3 * b; zl.stoss0 = zl.stoss1 = 0.3 * b; }
+        else { b = weich((f - 0.66) / 0.34); zl.nick = 0.12 * (1 - b); zl.duck = 0.3 * (1 - b); }
+      }
+      schnell = true;
+    }
+    kr.warAngriff = zs === 'angriff';
+    kr.gang += dt * gangT;
+    var k2 = Math.min(1, dt * (schnell ? 20 : 8));
+    for (var key in zl) j[key] += (zl[key] - j[key]) * k2;
+    kr.schritt = (kr.schritt || 0) + ((gangT > 0 ? 1 : 0) - (kr.schritt || 0)) * Math.min(1, dt * 10);
+    var rollAlt = j.roll; j.roll += g.zuck * 0.12 * g.zuckS;
+    haltung(kr, j, kr.schritt); j.roll = rollAlt;
+    var sk = A.skala || 1, e = g.erscheinT, s0 = 0.6 + 0.4 * (1 - (1 - e) * (1 - e)), qb = g.blitz * g.blitz * 0.1;
+    m.wurzel.position.y = -(1 - e) * (1 - e) * 0.4 + (g.hubY || 0) / sk; m.wurzel.scale.set(s0 * (1 + qb), s0 * (1 - qb), s0 * (1 + qb));
+    g.gruppe.updateMatrixWorld(true);
+    g.ziel.p.set(0, 0.05, 0.02); kr.leib.localToWorld(g.ziel.p);
+  }
+
+  function sterben(g, e, dt) {   // kippt auf die Seite, die Beine knicken ein, die Scheren klappen auf
+    var kr = g.modell.krabbe, j = kr.jetzt, k = Math.min(1, dt * 6);
+    j.hub += (0.06 - j.hub) * k; j.nick += (0.05 - j.nick) * k; j.duck *= 1 - k; j.spreiz += (0.3 - j.spreiz) * k; j.heben += (-0.5 - j.heben) * k;
+    j.kneif0 += (0.7 - j.kneif0) * k; j.kneif1 += (0.7 - j.kneif1) * k; j.stoss0 *= 1 - k; j.stoss1 *= 1 - k;
+    j.roll = (g.fallS || 1) * 1.4 * e;
+    kr.schritt = (kr.schritt || 0) * (1 - k);
+    haltung(kr, j, kr.schritt);
+  }
+
+  KK.KRABBE = { bauen: bauen, zeigen: zeigen, sterben: sterben };
 })();
 /* Kettenkrach – Insel 1: die saftige Weide.
    Wiese mit wehendem Gras und Blumen, Bach mit Holzbrücke und Schilf, Acker der Strohwichte, Eichenhain der Keiler,
@@ -6637,6 +6971,920 @@ window.KK = window.KK || {};
   KK.Insel6 = Insel6;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 6, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel6(szene, renderer, welt, vorige, opts); } });
 })();
+/* Kettenkrach – Insel 7: Die Piratenbucht.
+   Sonnige Sandinsel südwestlich vom Nebelmoor (Steg von dort). Heller Strand mit Schaumkante und türkisem Flachwasser,
+   im Nordwesten liegt in einer kleinen Bucht ein gestrandetes Piratenschiff auf der Seite (Loch im Rumpf, abgebrochener Mast,
+   zerrissene schwarze Fahne), im Norden ein rot-weißer Leuchtturm auf einer Felsnase (die Lampe brennt, der Strahl dreht sich
+   nicht). In der Mitte das Piratenlager: Lagerfeuer, Zelt aus altem Segeltuch, Fässer, Kisten, eine offene Schatztruhe,
+   eine Kanone. Kokospalmen neigen sich übers Wasser, zwei türkise Lagunen im Süden, eine klare Quelle im Osten.
+   Im Südwesten das Krabbenriff: ein Ring aus Riffsteinen mit Korallen – dort wartet Käpt’n Knack (Endgegner).
+   Piraten-Wichte, Kokos-Werfer, Strandkrabben, ein Trupp Rotkrabben.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel ---------- */
+  var MX = 10, MZ = 103, BUCHT = -2.26;   // kleine Bucht im Nordwesten (dort liegt das Wrack)
+  function randR(a) { var db = Math.atan2(Math.sin(a - BUCHT), Math.cos(a - BUCHT)); return 12.5 + 0.55 * Math.sin(3 * a + 0.4) + 0.35 * Math.sin(5 * a + 1.9) + 0.2 * Math.sin(8 * a + 0.7) - 1.5 * Math.exp(-db * db / 0.1); }
+  function kueste(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  var X0 = MX - 15, Z0 = MZ - 15, GROESSE = 30;
+  var KW = 0.56;                                                   // dort (Abstand zur Küste) steht das Meer am Strand
+  var TY = 0.02;                                                   // Wasserspiegel der Lagunen
+  var LAGUNEN = [[12.6, 110.4, 1.5, 0.7], [18.4, 108.2, 0.8, 2.3]];
+  var AX = 5.5, AZ = 108.5, AR = 3.4, TOR = 0.5, TORW = -0.785;   // Krabbenriff, Eingang nach Nordosten
+  var QX = 15.8, QZ = 106.2, QR = 0.95;                            // Süßwasser-Quelle
+  var LX = 9.6, LZ = 91.9;                                         // Leuchtturm
+  var FX = 8.8, FZ = 98.9;                                         // Lagerfeuer
+  var ZX = 7.2, ZZ = 96.9;                                         // Zelt aus Segeltuch
+  var WX = 3.6, WZ = 95.2, WR = 2.26, WL = 3.0, WB = 1.1, WH = 1.25;   // Wrack: Mitte, Richtung des Kiels, halbe Länge, halbe Breite, Tiefe
+  var BX = -1.2, BZ = 101.2;                                       // Ruderboot am Strand
+  var KAX = 4.9, KAZ = 97.6;                                       // Kanone
+  var TRX = 7.4, TRZ = 100.4;                                      // Schatztruhe
+  var FAX = 10.3, FAZ = 95.4;                                      // Fahnenmast
+  var FAESSER = [[10.7, 96.7], [11.25, 97.0], [10.95, 96.25]], KISTEN = [[5.9, 99.5, 0.5], [5.5, 100.2, 0.4]];
+  var WEG = [[16.6, 96.2], [14.5, 97.4], [12.0, 98.6], [9.8, 99.6]];
+  var WEG2 = [[11.0, 100.5], [10.0, 102.8], [8.8, 104.6], [7.8, 106.0]];
+  var WEG3 = [[12.0, 98.6], [14.0, 101.5], [15.2, 104.0]];
+  var WEG4 = [[9.0, 97.7], [9.2, 95.6], [9.5, 93.4]];
+  var PLAETZE = {
+    wichte: [[12.8, 100.8, 9180], [6.0, 102.0, 9720], [14.6, 103.0, 10260], [8.2, 101.4, 10800], [11.2, 106.2, 11610], [18.0, 101.0, 12420]],
+    krabben: [[16.4, 101.8, 15120], [0.8, 103.2, 16200], [10.2, 111.6, 17550], [19.6, 105.4, 18900], [7.6, 94.4, 21600]],
+    werfer: [[12.6, 95.0, 12150], [15.6, 110.8, 18900]],
+    rudel: [[2.6, 100.6, 12960], [3.6, 100.0, 12960], [2.0, 99.6, 13770], [3.0, 99.2, 13770]],
+    knack: [AX + 0.2, AZ + 0.3, 36450]
+  };
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, W.segAbst(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z), linie(WEG4, x, z)); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, z - QZ); }
+  function lagerAbst(x, z) { return Math.hypot(x - 8.4, z - 98.4); }
+  function lRand(t, a) { return t[2] * (1 + 0.16 * Math.sin(3 * a + t[3] * 2) + 0.08 * Math.sin(5 * a + t[3] * 3.1)); }
+  function lAbst(t, x, z) { var dx = x - t[0], dz = z - t[1]; return Math.hypot(dx, dz) - lRand(t, Math.atan2(dz, dx)); }   // < 0: im Wasser
+  function lagunenAbst(x, z) { var m = 1e9; for (var i = 0; i < LAGUNEN.length; i++) { var t = LAGUNEN[i]; if (Math.abs(x - t[0]) > t[2] * 1.3 + 3 || Math.abs(z - t[1]) > t[2] * 1.3 + 3) continue; m = Math.min(m, lAbst(t, x, z)); } return m; }
+  var WSN = Math.sin(WR), WCS = Math.cos(WR);
+  function wrackLokal(x, z) { var dx = x - WX, dz = z - WZ; return [dx * WSN + dz * WCS, dx * WCS - dz * WSN]; }   // [entlang des Kiels, quer (+ = zur See)]
+  function wrackAbst(x, z) { var l = wrackLokal(x, z); return Math.hypot(Math.max(0, Math.abs(l[0]) - WL), Math.max(0, Math.abs(l[1]) - WB)); }
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.26 + 0.07 * Math.sin(x * 0.31 + 0.5) * Math.cos(z * 0.27 - 0.3) + 0.04 * Math.sin(x * 0.8 - z * 0.6) + 0.08 * (fbm(x * 0.4 + 3, z * 0.4, 2) - 0.5);
+    h += 0.05 * glatt(0.6, 0.85, fbm(x * 0.9 - 4, z * 0.9 + 6, 2));                                   // kleine Dünenbuckel
+    h -= 0.03 * glatt(0.9, 0.2, wegAbst(x, z));                                                       // Trampelpfade
+    var ad = arenaAbst(x, z); h += (0.14 - h) * glatt(AR + 1.2, AR - 0.2, ad);                       // Riffplatz: eben
+    var la = lagerAbst(x, z); h += (0.24 - h) * glatt(3.0, 1.6, la);                                 // Lager: eben
+    var qd = quellAbst(x, z); h += (0.2 - h) * glatt(QR + 1.6, QR + 0.5, qd); h -= 0.4 * glatt(QR, QR * 0.4, qd);   // Quellbecken
+    var ld = lagunenAbst(x, z); if (ld < 0.9) h -= (h + 0.26) * glatt(0.7, -0.8, ld);               // Lagunen: Mulden bis unter den Wasserspiegel
+    h += 0.3 * glatt(2.2, 0.8, Math.hypot(x - LX, z - LZ));                                           // Felsnase unter dem Leuchtturm
+    var u = glatt(2.0, -1.7, kueste(x, z)); h = h * (1 - u) - 1.34 * u;
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (lagunenAbst(x, z) < 0.1 + r) return false;                     // Lagunen
+    if (quellAbst(x, z) < QR + 0.05 + r) return false;                 // Quelle
+    var ad = arenaAbst(x, z);
+    if (Math.abs(ad - AR) < r + 0.3) {   // Ring aus Riffsteinen um das Krabbenriff, Eingang im Nordosten
+      var a = Math.atan2(z - AZ, x - AX), da = Math.atan2(Math.sin(a - TORW), Math.cos(a - TORW));
+      if (Math.abs(da) > TOR - 0.04) return false;
+    }
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel7(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(71120613);
+    this.nr = 7; this.mx = MX; this.mz = MZ; this.R = 13.6; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: [QX - 0.6, QZ - 2.1] };
+    // Steg vom Nebelmoor: zuerst, damit Palmen, Steine und Gras seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.holzTeile = []; this.eisenTeile = []; this.tuchTeile = [];   // alles Holz, Eisen, Tuch der Insel wird am Ende je zu einem Stück (Akku)
+    this.palmenPlanen(zf);
+    this.boden(szene, renderer, zf);
+    this.lagunenBauen(szene, zf);
+    this.quelleBauen(szene, zf);
+    this.riff(szene, zf);
+    this.lager(szene, zf);
+    this.wrack(szene, zf);
+    this.leuchtturm(szene, zf);
+    this.ruderboot(szene, zf);
+    this.dinge(szene, zf);
+    this.stueckeFertig(szene);
+    this.palmenBauen(szene, zf);
+    this.pflanzen(szene, zf);
+    this.wahrzeichen = [{ art: 'wrack', name: 'Barco naufragado', x: WX, z: WZ }, { art: 'leuchtturm', name: 'Faro', x: LX, z: LZ }];
+    // für die Karte
+    this.info = { nr: 7, name: 'La Cala Pirata', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.palmen.map(function (b) { return [b[0], b[1], 1.3 * b[2]]; }), farbeBaum: '#2f7a26',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'riff', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'weg', punkte: WEG4 }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: klare Meeresluft, warme Sonne von oben, türkiser Schein vom Wasser; Treffer am Boden wirbeln hellen Sand auf
+    this.licht = { nebel: 0xb6e0e8, oben: 0xfff2dc, unten: 0x5aa69c };
+    this.bodenArt = { staub: 0xe6d2a2, splitter: 'strand' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Isla 7: La Cala Pirata', klein: 'Duendes piratas, lanzacocos, cangrejos de playa, una pandilla de cangrejos rojos – y en el Arrecife de los Cangrejos espera el Capitán Tenaza.',
+      der: 'La Cala Pirata', die: 'la Cala Pirata', hin: 'a la Cala Pirata', hinB: 'a la <b>Cala Pirata</b>',
+      boss: { art: 'kaeptnKnack', p: PLAETZE.knack, dreh: 2.356, helfer: 'strandkrabbe',
+        texte: { schild: 'Capitán Tenaza', den: 'al <b>Capitán Tenaza</b>', zum: 'el <b>Capitán Tenaza</b>', der: 'Capitán Tenaza', wo: 'espera en el Arrecife de los Cangrejos, al suroeste de la cala.', ort: 'Arrecife de los Cangrejos', ikon: '🦀' } },
+      top: 21600,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['piratenwicht', p]; }),
+        PLAETZE.krabben.map(function (p) { return ['strandkrabbe', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['kokoswerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['rotkrabbe', p]; }))
+    };
+  }
+  Insel7.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+  Insel7.prototype.tick = function (dt) {   // nur das Lagerfeuer flackert, Rauch steigt
+    var t = (this.zeit = (this.zeit || 0) + dt);
+    if (this.flammen) this.flammen.forEach(function (s, n) {
+      var u = s.userData, f = 1 + 0.16 * Math.sin(t * 11 + n * 2.1) + 0.09 * Math.sin(t * 23 + n) + 0.05 * Math.sin(t * 37 + n * 3);
+      s.scale.set(u.b * (1 + 0.06 * Math.sin(t * 17 + n)), u.h * f, 1); s.position.y = u.y + u.h * (f - 1) * 0.5;
+      s.material.opacity = u.o * (0.85 + 0.15 * Math.sin(t * 19 + n * 1.3));
+    });
+    if (this.feuerSchein) this.feuerSchein.material.opacity = 0.32 + 0.05 * Math.sin(t * 9) + 0.03 * Math.sin(t * 21);
+    if (this.rauch) this.rauch.tick(dt);
+  };
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Seil von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function brett(liste, b, h, t, M, x, y, z, rx, ry, rz, farbe, zf) {   // Brett/Balken in einem Gruppen-Raum (M)
+    var g = new T.BoxGeometry(b, h, t), f = 0.82 + zf() * 0.36; farbig(g, [farbe[0] * f, farbe[1] * f, farbe[2] * f]);
+    var m = lage(x, y, z, rx, ry, rz); if (M) m.premultiply(M); liste.push({ g: g, m: m });
+  }
+  function toenen(mesh, f) { var c = mesh.geometry.attributes.color; for (var i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * f[0], c.getY(i) * f[1], c.getZ(i) * f[2]); c.needsUpdate = true; }
+  function seepocken(mesh, unten, oben, rosa) {   // Felsen am Wasser: helle Seepocken und grüne Algen am Wasserrand (nur Eckfarben, keine Extra-Teile)
+    var c = mesh.geometry.attributes.color, p = mesh.geometry.attributes.position;
+    for (var i = 0; i < c.count; i++) {
+      var y = p.getY(i), x = p.getX(i), z = p.getZ(i), band = glatt(unten - 0.15, unten + 0.1, y) * glatt(oben + 0.2, oben - 0.05, y);
+      if (band <= 0) continue;
+      var alge = glatt(0.5, 0.72, fbm(x * 3 + 7, z * 3 + y * 2, 2)) * band, pocke = vrausch(x * 26 + 3, z * 26 + y * 19) > 0.86 ? band * 0.45 : 0;
+      var r = c.getX(i), gg = c.getY(i), b = c.getZ(i);
+      r += (0.03 - r) * alge * 0.6; gg += (0.08 - gg) * alge * 0.6; b += (0.03 - b) * alge * 0.6;
+      if (rosa) { var ro = glatt(0.58, 0.7, fbm(x * 2.5 - 3, z * 2.5 + y, 2)) * 0.45; r += (0.42 - r) * ro; gg += (0.16 - gg) * ro; b += (0.15 - b) * ro; }   // ein paar rosa Kalkalgen-Flecken
+      r += (0.46 - r) * pocke; gg += (0.44 - gg) * pocke; b += (0.38 - b) * pocke;
+      c.setXYZ(i, r, gg, b);
+    }
+    c.needsUpdate = true;
+  }
+  var GLUT_TEX = null, FLAMME_TEX = null, RAUCH_TEX = null, FLAGGE_TEX = null;
+  function glutTex() {
+    if (GLUT_TEX) return GLUT_TEX;
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
+    GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
+  }
+  function flammeTex() {   // Flammenzunge: unten breit und hell, oben spitz und rot
+    if (FLAMME_TEX) return FLAMME_TEX;
+    var c = document.createElement('canvas'); c.width = 64; c.height = 128; var g = c.getContext('2d');
+    var v = g.createLinearGradient(0, 128, 0, 0); v.addColorStop(0, 'rgba(255,250,210,1)'); v.addColorStop(0.3, 'rgba(255,200,80,0.95)'); v.addColorStop(0.65, 'rgba(255,110,30,0.7)'); v.addColorStop(1, 'rgba(200,40,10,0)');
+    g.fillStyle = v; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(44, 40, 60, 70, 56, 100); g.bezierCurveTo(52, 122, 12, 122, 8, 100); g.bezierCurveTo(4, 70, 20, 40, 32, 2); g.fill();
+    FLAMME_TEX = new T.CanvasTexture(c); FLAMME_TEX.colorSpace = T.SRGBColorSpace; return FLAMME_TEX;
+  }
+  function flaggeTex() {   // schwarze Piratenfahne: weißer Totenkopf mit gekreuzten Knochen, ausgefranst
+    if (FLAGGE_TEX) return FLAGGE_TEX;
+    var c = document.createElement('canvas'); c.width = 192; c.height = 128; var g = c.getContext('2d');
+    g.fillStyle = '#121010'; g.fillRect(0, 0, 192, 128);
+    g.fillStyle = 'rgba(60,50,45,0.5)'; for (var i = 0; i < 40; i++) g.fillRect((i * 53) % 192, (i * 37) % 128, 3, 1);
+    g.strokeStyle = '#ece6d6'; g.lineCap = 'round'; g.lineWidth = 9;
+    g.beginPath(); g.moveTo(66, 92); g.lineTo(126, 118); g.moveTo(126, 92); g.lineTo(66, 118); g.stroke();
+    g.fillStyle = '#ece6d6'; [[62, 90], [62, 120], [130, 90], [130, 120]].forEach(function (p) { g.beginPath(); g.arc(p[0], p[1], 7, 0, 7); g.fill(); });
+    g.beginPath(); g.ellipse(96, 54, 30, 28, 0, 0, 7); g.fill(); g.fillRect(80, 66, 32, 22);
+    g.fillStyle = '#121010'; g.beginPath(); g.ellipse(85, 54, 8, 9, 0, 0, 7); g.ellipse(107, 54, 8, 9, 0, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(96, 62); g.lineTo(91, 72); g.lineTo(101, 72); g.closePath(); g.fill();
+    g.fillRect(84, 80, 2, 8); g.fillRect(92, 80, 2, 8); g.fillRect(100, 80, 2, 8); g.fillRect(108, 80, 2, 8);
+    FLAGGE_TEX = new T.CanvasTexture(c); FLAGGE_TEX.colorSpace = T.SRGBColorSpace; return FLAGGE_TEX;
+  }
+  function fahne(b, h, zerfetzt) {   // Fahnentuch (Ecke oben links am Mast), sanft gewellt, steht still; zerfetzt: Rand ausgefranst
+    var g = new T.PlaneGeometry(b, h, 12, 6), pa = g.attributes.position;
+    for (var i = 0; i < pa.count; i++) {
+      var x = pa.getX(i) + b / 2, y = pa.getY(i), f = x / b;
+      pa.setZ(i, 0.05 * Math.sin(f * 6.5) * f - 0.02 * f);
+      if (zerfetzt && f > 0.6) pa.setX(i, pa.getX(i) - b * 0.18 * (f - 0.6) * (0.5 + 0.5 * Math.sin(y * 31 + f * 9)));
+      pa.setY(i, y - 0.04 * f * f);
+    }
+    g.translate(b / 2, -h / 2, 0); g.computeVertexNormals();
+    return g;
+  }
+  function rauchBauen(szene, x, y, z, gr, anz, hoch, dauer, farbe, dicht) {
+    if (!RAUCH_TEX) {
+      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      v.addColorStop(0, 'rgba(255,255,255,0.8)'); v.addColorStop(0.55, 'rgba(255,255,255,0.3)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
+      RAUCH_TEX = new T.CanvasTexture(c);
+    }
+    var wolken = [];
+    for (var i = 0; i < anz; i++) {
+      var sp = new T.Sprite(new T.SpriteMaterial({ map: RAUCH_TEX, color: farbe, transparent: true, depthWrite: false, opacity: 0 }));
+      sp.userData = { t: i / anz * dauer, a: i * 2.4 }; szene.add(sp); wolken.push(sp);
+    }
+    return {
+      tick: function (dt) {
+        wolken.forEach(function (sp) {
+          var u = sp.userData; u.t = (u.t + dt) % dauer; var f = u.t / dauer;
+          sp.position.set(x + f * hoch * 0.3 + 0.15 * gr * Math.sin(f * 5 + u.a), y + f * hoch, z + 0.15 * gr * Math.cos(f * 4 + u.a));
+          var s = gr * (0.5 + 1.7 * f); sp.scale.set(s, s, s);
+          sp.material.opacity = dicht * Math.sin(Math.PI * Math.min(1, f * 1.3)) * (1 - 0.4 * f);
+        });
+      }
+    };
+  }
+  function wasserMat(farbe, deckkraft, key) {   // stilles Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.05, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: 0x0a3a38, emissiveIntensity: 0.3 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.025;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.01;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+
+  /* ---------- Palmen: am Strand, nach außen übers Wasser geneigt; ein paar im Inneren (nicht am Lager und am Riff) ---------- */
+  Insel7.prototype.palmenPlanen = function (zf) {
+    var alle = [], heime = [].concat(PLAETZE.wichte, PLAETZE.krabben, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.knack]), self = this;
+    function ok(x, z, abst) {
+      if (wegAbst(x, z) < 1.5 || arenaAbst(x, z) < AR + 1.4 || lagerAbst(x, z) < 3.6 || quellAbst(x, z) < QR + 1.2 || lagunenAbst(x, z) < 0.9 || !self.platzFrei(x, z)) return false;
+      if (Math.hypot(x - LX, z - LZ) < 2.4 || wrackAbst(x, z) < 1.6 || Math.hypot(x - BX, z - BZ) < 2.0 || Math.hypot(x - QX + 0.6, z - QZ + 2.1) < 1.6) return false;
+      if (heime.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < 1.7; })) return false;
+      return !alle.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    for (var i = 0; i < 2000 && alle.length < 15; i++) {   // am Strand
+      var a = zf() * 6.283, x = MX + Math.cos(a) * (randR(a) - 1.7 - zf() * 1.4), z = MZ + Math.sin(a) * (randR(a) - 1.7 - zf() * 1.4), k = kueste(x, z);
+      if (k < 1.6 || k > 3.4) continue;
+      if (ok(x, z, 2.8)) alle.push([x, z, 0.8 + zf() * 0.35, 1]);
+    }
+    for (i = 0; i < 600 && alle.length < 19; i++) {     // im Inneren, nur nördlich der Mitte (die Kronen verdecken sonst Grollo)
+      var x2 = MX - 7 + zf() * 14, z2 = MZ - 8 + zf() * 7;
+      if (kueste(x2, z2) > 3.6 && ok(x2, z2, 3.4)) alle.push([x2, z2, 0.85 + zf() * 0.25, 0]);
+    }
+    this.palmen = alle;
+  };
+
+  /* ---------- Boden: heller Strandsand mit Windrippeln, Grasflecken im Inneren, Trampelpfade mit Fußspuren, Asche am Feuer,
+     nasser Sand und weiße Schaumkante am Wasser, türkises Flachwasser; im Riff dunkler, nasser Sand mit Pfützen ---------- */
+  Insel7.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var SAND = [0.6, 0.48, 0.3], HELL = [0.74, 0.64, 0.45], DUNKEL = [0.46, 0.35, 0.21], NASS = [0.3, 0.23, 0.14], NASS2 = [0.4, 0.32, 0.2];
+    var WEGF = [0.47, 0.37, 0.23], GRAS = [0.1, 0.19, 0.04], GRAS2 = [0.2, 0.3, 0.07], ASCHE = [0.07, 0.065, 0.06], RIFFF = [0.3, 0.26, 0.2], PFUETZE = [0.07, 0.2, 0.2];
+    var SCHAUM = [0.86, 0.9, 0.88], FLACH = [0.13, 0.56, 0.5], MITTEL = [0.035, 0.3, 0.36], TIEF = [0.02, 0.1, 0.17];
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
+        if (k < -3.4) f = TIEF;
+        else {
+          var n1 = fbm(x * 0.26, z * 0.26, 3), n2 = fbm(x * 1.3 + 40, z * 1.3, 2), n3 = vrausch(x * 6, z * 6);
+          f = mix(SAND, HELL, glatt(0.35, 0.75, n1) * 0.7);
+          var rip = Math.sin((x * 0.82 + z * 0.57) * 10 + n1 * 8 + 1.5 * Math.sin(z * 0.8 - x * 0.3));                  // feine Windrippel
+          f = mix(f, rip > 0 ? HELL : DUNKEL, Math.abs(rip) * 0.13 * glatt(0.3, 0.55, fbm(x * 0.4 + 9, z * 0.4, 2)));
+          f = mix(f, [f[0] * 1.06, f[1] * 1.05, f[2] * 1.03], n3 * 0.5);
+          var gras = glatt(0.58, 0.72, fbm(x * 0.5 + 70, z * 0.5, 3)) * glatt(2.6, 4.5, k);                                // etwas Gras im Inneren
+          f = mix(f, mix(GRAS, GRAS2, n2 * 0.7 + n3 * 0.3), gras * 0.7);
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.3;
+          if (wr < 0.85) f = mix(f, mix(WEGF, DUNKEL, n3 * 0.3), glatt(0.85, 0.4, wr) * 0.7);                                // Trampelpfade
+          var la = lagerAbst(x, z);
+          if (la < 3.4) f = mix(f, mix(WEGF, DUNKEL, n2 * 0.6), glatt(3.4, 2.0, la + (n2 - 0.5) * 0.8) * 0.55);            // zertrampelt am Lager
+          var fd = Math.hypot(x - FX, z - FZ); if (fd < 1.0) f = mix(f, ASCHE, glatt(1.0, 0.35, fd + (n3 - 0.5) * 0.2) * 0.9);   // Asche am Feuer
+          var ad = arenaAbst(x, z);
+          if (ad < AR + 0.8) {   // Riffplatz: nasser, dunkler Sand, flache Felsplatten, kleine Pfützen
+            var rf = mix(NASS2, RIFFF, glatt(0.55, 0.7, fbm(x * 1.1 + 5, z * 1.1, 2)));
+            rf = mix(rf, PFUETZE, glatt(0.66, 0.72, fbm((x - AX) * 1.4 + 9, (z - AZ) * 1.4, 2)) * 0.85);
+            f = mix(f, rf, glatt(AR + 0.8, AR - 0.3, ad) * 0.9);
+          }
+          var ld = lagunenAbst(x, z);
+          if (ld < 1.2) { f = mix(f, NASS2, glatt(1.2, 0.2, ld) * 0.7); f = mix(f, HELL, glatt(0.1, -0.6, ld) * 0.85); }   // nasser Rand, heller Grund
+          var qd = quellAbst(x, z);
+          if (qd < QR + 2.0) f = mix(f, mix(GRAS, GRAS2, n3), glatt(QR + 2.0, QR + 0.6, qd + (n2 - 0.5) * 0.5) * 0.8);
+          if (k < 2.4) {
+            f = mix(f, mix(NASS2, NASS, glatt(1.4, KW + 0.1, k)), glatt(2.2, KW + 0.5, k + (n1 - 0.5) * 0.5) * 0.85);      // nasser Sand am Wasser
+            var sw = k - KW - 0.07 * Math.sin(x * 2.3 + z * 1.7) - 0.05 * (n2 - 0.5);
+            f = mix(f, SCHAUM, glatt(0.12, 0.0, Math.abs(sw - 0.05)) * 0.7);                                                    // Schaumkante
+            f = mix(f, k > KW - 1.6 ? mix(FLACH, MITTEL, glatt(KW - 0.1, KW - 1.6, k)) : mix(MITTEL, TIEF, glatt(KW - 1.6, -3.4, k)), glatt(KW - 0.02, KW - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    // feine Dinge: Fußspuren auf den Pfaden, Krabbenspuren, Muscheln, Seetang an der Wasserkante, Kiesel
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    function wp(x, z) { return [(x - X0) / GROESSE * 2048, (z - Z0) / GROESSE * 2048]; }
+    g2.fillStyle = 'rgba(92,66,36,0.3)';
+    [WEG, WEG2, WEG3, WEG4].forEach(function (L) {   // Stiefelabdrücke: zwei Reihen ovaler Spuren
+      for (var i = 0; i < L.length - 1; i++) {
+        var a0 = L[i], a1 = L[i + 1], len = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), wl = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]);
+        for (var s = 0.25; s < len; s += 0.42) {
+          var sx = a0[0] + (a1[0] - a0[0]) * s / len, sz = a0[1] + (a1[1] - a0[1]) * s / len, seite = (Math.round(s / 0.42) % 2 ? 1 : -1) * 0.12;
+          var q = wp(sx - Math.sin(wl) * seite, sz + Math.cos(wl) * seite);
+          g2.beginPath(); g2.ellipse(q[0], q[1], 4.6, 2.4, wl, 0, 7); g2.fill();
+        }
+      }
+    });
+    g2.fillStyle = 'rgba(80,58,30,0.35)';
+    for (var i2 = 0; i2 < 16; i2++) {   // Krabbenspuren: Reihen feiner Pünktchen, seitwärts über den Strand
+      var ka = zf() * 6.283, kr = randR(ka) - 1.2 - zf() * 2.5, kx = MX + Math.cos(ka) * kr, kz = MZ + Math.sin(ka) * kr, kw = ka + 1.57 + (zf() - 0.5) * 0.8;
+      for (var sp = 0; sp < 26; sp++) {
+        kx += Math.cos(kw) * 0.09; kz += Math.sin(kw) * 0.09; kw += (zf() - 0.5) * 0.15;
+        if (kueste(kx, kz) < KW + 0.2) break;
+        var kp = wp(kx, kz), qx = -Math.sin(kw) * 6, qz = Math.cos(kw) * 6;
+        g2.fillRect(kp[0] + qx, kp[1] + qz, 1.6, 1.6); g2.fillRect(kp[0] - qx, kp[1] - qz, 1.6, 1.6);
+      }
+    }
+    g2.lineCap = 'round';
+    for (i2 = 0; i2 < 140; i2++) {   // Seetang: dunkle, wellige Strähnen dicht an der Wasserkante
+      var ta = zf() * 6.283, tr = randR(ta) - KW - 0.15 - zf() * 0.5, tx = MX + Math.cos(ta) * tr, tz = MZ + Math.sin(ta) * tr;
+      if (kueste(tx, tz) < KW + 0.08) continue;
+      var tp = wp(tx, tz), tw = ta + 1.57 + (zf() - 0.5) * 0.6, tl = 8 + zf() * 18;
+      g2.strokeStyle = zf() < 0.5 ? 'rgba(40,52,18,0.8)' : 'rgba(70,50,20,0.75)'; g2.lineWidth = 1.5 + zf() * 1.6;
+      g2.beginPath(); g2.moveTo(tp[0], tp[1]);
+      for (var tt = 1; tt <= 5; tt++) g2.lineTo(tp[0] + Math.cos(tw) * tl * tt / 5 + Math.sin(tt * 1.9 + i2) * 2.2, tp[1] + Math.sin(tw) * tl * tt / 5 + Math.cos(tt * 2.3 + i2) * 2.2);
+      g2.stroke();
+    }
+    for (i2 = 0; i2 < 1800; i2++) {   // Kiesel und Muschelbruch am Strand
+      var mx_ = X0 + zf() * GROESSE, mz_ = Z0 + zf() * GROESSE, mk = kueste(mx_, mz_);
+      if (!(mk > KW + 0.1 && mk < 2.6) || zf() < 0.3) continue;
+      var mq = wp(mx_, mz_);
+      if (zf() < 0.55) { g2.globalAlpha = 0.85; g2.fillStyle = ['#f6ecde', '#f2d8c8', '#fff6e6', '#e8c0a8'][i2 % 4]; var mw = zf() * 6.283; g2.beginPath(); g2.moveTo(mq[0], mq[1]); g2.arc(mq[0], mq[1], 2.4 + zf() * 2.4, mw, mw + 1.9); g2.closePath(); g2.fill(); }
+      else { var r2 = 1.0 + zf() * 2.2; g2.globalAlpha = 0.8; g2.fillStyle = ['#9a8a72', '#7a6a54', '#bcae94'][i2 % 3]; g2.beginPath(); g2.ellipse(mq[0], mq[1], r2, r2 * 0.75, zf() * 3, 0, 7); g2.fill(); }
+    }
+    g2.globalAlpha = 1;
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.5);
+  };
+
+  /* ---------- Lagunen: klares, türkises Wasser über hellem Sand, ein paar Seesterne am Grund ---------- */
+  Insel7.prototype.lagunenBauen = function (szene, zf) {
+    var wasser = [];
+    LAGUNEN.forEach(function (t) {
+      var wg = new T.CircleGeometry(1, 44), wpa = wg.attributes.position;
+      for (var i = 1; i < wpa.count; i++) { var wa = Math.atan2(wpa.getY(i), wpa.getX(i)), rr = lRand(t, -wa) + 0.14; wpa.setXY(i, Math.cos(wa) * rr, Math.sin(wa) * rr); }   // nach dem Drehen zeigt y nach −z: Winkel spiegeln
+      var wc = [0.55, 0.85, 0.82]; for (i = 1; i < wpa.count; i++) wc.push(1, 1, 1);   // Mitte tiefer (dunkler)
+      wg.setAttribute('color', new T.Float32BufferAttribute(wc, 3));
+      wg.rotateX(-Math.PI / 2); wg.translate(t[0], TY, t[1]); wasser.push({ g: wg, m: null });
+    });
+    var wm = wasserMat(0x46d8c8, 0.62, 'kk-lagune7'); wm.vertexColors = true;
+    var m = new T.Mesh(W.zusammen(wasser), wm); m.receiveShadow = true; szene.add(m);
+  };
+
+  /* ---------- Quelle: klares Süßwasser zwischen hellen Steinen, Gras und Farn ringsum (der Heilplatz) ---------- */
+  Insel7.prototype.quelleBauen = function (szene, zf) {
+    var wg = new T.CircleGeometry(QR + 0.06, 40), wpa = wg.attributes.position;
+    for (var i = 1; i < wpa.count; i++) { var wx = wpa.getX(i), wy = wpa.getY(i), wa = Math.atan2(wy, wx), wk = 1 + 0.07 * Math.sin(wa * 3 + 1.4) + 0.04 * Math.sin(wa * 5); wpa.setXY(i, wx * wk, wy * wk); }
+    var qc = [0.35, 0.45, 0.48]; for (i = 1; i < wpa.count; i++) qc.push(1, 1, 0.96);
+    wg.setAttribute('color', new T.Float32BufferAttribute(qc, 3)); wg.rotateX(-Math.PI / 2); wg.translate(QX, 0.0, QZ);
+    var wm = wasserMat(0x2a9a94, 0.85, 'kk-quelle7'); wm.vertexColors = true;
+    szene.add(new T.Mesh(wg, wm));
+    this.hindernisse.push({ x: QX, z: QZ, r: QR + 0.05 });
+    var orte = [], ruhe = Math.atan2(-2.1, -0.6);
+    for (i = 0; i < 11; i++) { var qa = i / 11 * 6.283 + zf() * 0.3; if (Math.abs(Math.atan2(Math.sin(qa - ruhe), Math.cos(qa - ruhe))) < 0.6 || !this.platzFrei(QX + Math.cos(qa) * (QR + 0.15), QZ + Math.sin(qa) * (QR + 0.15))) continue; orte.push([QX + Math.cos(qa) * (QR + 0.15), QZ + Math.sin(qa) * (QR + 0.15), 0.13 + zf() * 0.1, i * 2.9]); }   // Seite zum Ruheplatz bleibt frei
+    var st = W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.14, 0.26, 0.06], 0.95);
+    toenen(st, [1.12, 1.04, 0.9]);
+  };
+
+  /* ---------- Krabbenriff: Ring aus Riffsteinen (zur Kamera hin niedrig, hinten hoch – so sieht man immer hinein), darauf
+     bunte Korallen, Seepocken und rosa Kalkalgen; am Eingang zwei große Riffsteine ---------- */
+  Insel7.prototype.riff = function (szene, zf) {
+    var nL = 20, bogen = 2 * Math.PI - 2 * TOR, steine = [], korallen = [], hirn = [];
+    for (var i = 0; i < nL; i++) {
+      var a = TORW + TOR + bogen * (i + 0.5) / nL, hinten = glatt(0.35, -0.6, Math.sin(a));   // Math.sin(a) > 0: Seite zur Kamera
+      var rad = AR + (zf() - 0.5) * 0.12, x = AX + Math.cos(a) * rad, z = AZ + Math.sin(a) * rad, gr = 0.24 + 0.26 * hinten + zf() * 0.08;
+      steine.push([x, z, gr, i * 3.1]);
+      if (zf() < 0.65) { var a2 = a + 0.08, g2 = 0.16 + 0.16 * hinten; steine.push([AX + Math.cos(a2) * (AR + 0.45), AZ + Math.sin(a2) * (AR + 0.45), g2, i * 7.7]); }
+      var nk = 1 + Math.round(hinten * 1.6 + zf() * 0.8);
+      for (var k = 0; k < nk; k++) {
+        var kx = x + (zf() - 0.5) * gr * 0.9, kz = z + (zf() - 0.5) * gr * 0.9, ky = grund(kx, kz) + gr * 0.62;
+        if (zf() < 0.65) korallen.push([kx, ky, kz, (0.5 + 0.55 * hinten) * (0.75 + zf() * 0.5)]); else hirn.push([kx, ky - 0.04, kz, (0.6 + 0.4 * hinten) * (0.7 + zf() * 0.4)]);
+      }
+    }
+    [-1, 1].forEach(function (s) { var ga = TORW + s * (TOR + 0.1); steine.push([AX + Math.cos(ga) * (AR + 0.1), AZ + Math.sin(ga) * (AR + 0.1), 0.46, s * 9]); });
+    var fm = W.felsenBauen(szene, zf, steine, grund, kueste, this.hindernisse, [0.1, 0.22, 0.12], 0.72);
+    toenen(fm, [1.0, 0.94, 0.88]); seepocken(fm, 0.05, 0.5, true);
+    // Geweihkorallen: verzweigte Äste, unten dunkler, Spitzen hell (die Farbe kommt je Koralle dazu)
+    var ast = [], zk = W.zufall(7711);
+    function zweig(x0, y0, z0, dx, dy, dz, len, r0, tiefe) {
+      var d = new T.Vector3(dx, dy, dz).normalize(), g = new T.CylinderGeometry(r0 * 0.55, r0, len, 6, 1); g.translate(0, len / 2, 0);
+      var pa = g.attributes.position, c = [];
+      for (var j = 0; j < pa.count; j++) { var h = (pa.getY(j) / len) * 0.4 + (3 - tiefe) * 0.2; c.push(0.45 + h * 0.6, 0.45 + h * 0.6, 0.45 + h * 0.6); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+      ast.push({ g: g, m: new T.Matrix4().compose(new T.Vector3(x0, y0, z0), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d), new T.Vector3(1, 1, 1)) });
+      var e = [x0 + d.x * len, y0 + d.y * len, z0 + d.z * len];
+      if (tiefe > 0) for (var n = 0; n < 2 + (tiefe > 1 ? 1 : 0); n++) { var wa = zk() * 6.283, sp = 0.5 + zk() * 0.4; zweig(e[0], e[1], e[2], d.x + Math.cos(wa) * sp, d.y, d.z + Math.sin(wa) * sp, len * 0.72, r0 * 0.6, tiefe - 1); }
+      else { var kn = new T.SphereGeometry(r0 * 0.75, 6, 4); kn.translate(e[0], e[1], e[2]); farbig(kn, [1.05, 1.05, 1.05]); ast.push({ g: kn, m: null }); }
+    }
+    for (var s = 0; s < 3; s++) { var wa0 = s / 3 * 6.283; zweig(Math.cos(wa0) * 0.03, 0, Math.sin(wa0) * 0.03, Math.cos(wa0) * 0.35, 1, Math.sin(wa0) * 0.35, 0.13, 0.03, 2); }
+    var korGeo = W.zusammen(ast), farben = [[1.0, 0.36, 0.42], [1.0, 0.55, 0.22], [0.72, 0.36, 0.9], [1.0, 0.82, 0.3], [0.32, 0.8, 0.78]];
+    var M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), c = new T.Color();
+    var km = new T.InstancedMesh(korGeo, KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), 'grob', 0.002, 0.5, 0.25), Math.max(1, korallen.length));
+    korallen.forEach(function (p, n) { var f = farben[n % farben.length]; Q.setFromEuler(E.set((zf() - 0.5) * 0.3, zf() * 6.283, (zf() - 0.5) * 0.3)); M4.compose(P.set(p[0], p[1], p[2]), Q, S.set(p[3], p[3], p[3])); km.setMatrixAt(n, M4); km.setColorAt(n, c.setRGB(f[0] * 0.55, f[1] * 0.55, f[2] * 0.55)); });
+    km.count = korallen.length; km.castShadow = true; km.computeBoundingSphere(); szene.add(km);
+    // Hirnkorallen: runde Polster mit gewundenen Rillen
+    var hg = new T.SphereGeometry(0.16, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hp = hg.attributes.position, hc = [], v = new T.Vector3();
+    for (var j = 0; j < hp.count; j++) { v.fromBufferAttribute(hp, j); var rille = Math.sin(v.x * 70 + Math.sin(v.z * 55) * 2.2); var f2 = 1 + 0.05 * rille; hp.setXYZ(j, v.x * f2, v.y * f2 * 0.8, v.z * f2); var hl = 0.6 + 0.25 * rille; hc.push(hl, hl * 0.92, hl * 0.8); }
+    hg.setAttribute('color', new T.Float32BufferAttribute(hc, 3)); hg.computeVertexNormals();
+    var hm = new T.InstancedMesh(hg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), Math.max(1, hirn.length));
+    hirn.forEach(function (p, n) { var f = [[0.75, 0.6, 0.3], [0.5, 0.62, 0.3], [0.8, 0.45, 0.4]][n % 3]; Q.setFromEuler(E.set(0, zf() * 6.283, 0)); M4.compose(P.set(p[0], p[1], p[2]), Q, S.set(p[3], p[3], p[3])); hm.setMatrixAt(n, M4); hm.setColorAt(n, c.setRGB(f[0], f[1], f[2])); });
+    hm.count = hirn.length; hm.castShadow = true; hm.computeBoundingSphere(); szene.add(hm);
+  };
+
+  /* ---------- Piratenlager: Lagerfeuer im Steinring, Zelt aus geflicktem Segeltuch, Fässer, Kisten, offene Schatztruhe,
+     eine Kanone mit Kugeln, ein Fahnenmast mit Piratenfahne, zwei Baumstämme zum Sitzen ---------- */
+  Insel7.prototype.lager = function (szene, zf) {
+    var H = this.hindernisse, HT = this.holzTeile, ET = this.eisenTeile, TT = this.tuchTeile, i, j;
+    var HOLZ = [0.26, 0.17, 0.09], HOLZ2 = [0.34, 0.23, 0.12], DUNKEL = [0.1, 0.07, 0.04], SEIL = [0.36, 0.3, 0.18], EISEN = [0.09, 0.09, 0.1];
+    // Feuerstelle: Steinring, Scheite wie ein kleines Zelt, Flammen, Glut-Schein am Boden, Rauch
+    var ring = [];
+    for (i = 0; i < 9; i++) { var a = i / 9 * 6.283 + zf() * 0.3; ring.push([FX + Math.cos(a) * 0.5, FZ + Math.sin(a) * 0.5, 0.11 + zf() * 0.05, i * 3]); }
+    var rs = W.felsenBauen(szene, zf, ring, grund, kueste, [], [0.2, 0.2, 0.18], 0.75); toenen(rs, [0.85, 0.8, 0.76]);
+    H.push({ x: FX, z: FZ, r: 0.62 });
+    var fy = grund(FX, FZ);
+    for (i = 0; i < 5; i++) {
+      var sa = i / 5 * 6.283 + 0.3, g = stab([FX + Math.cos(sa) * 0.34, fy + 0.02, FZ + Math.sin(sa) * 0.34], [FX + Math.cos(sa) * 0.04, fy + 0.36, FZ + Math.sin(sa) * 0.04], 0.04, 0.03, [0.06, 0.045, 0.03]);
+      var gp = g.g.attributes.position, gc = g.g.attributes.color; for (j = 0; j < gp.count; j++) { var hy = gp.getY(j) / 0.45; gc.setXYZ(j, 0.05 + 0.14 * (1 - hy), 0.04 + 0.08 * (1 - hy), 0.03 + 0.03 * (1 - hy)); }   // oben verkohlt
+      HT.push(g);
+    }
+    var flammen = this.flammen = [];
+    [[0.62, 0.9, 0.0, 0xff8a30, 0.85], [0.42, 0.62, 0.0, 0xffd060, 0.95], [0.32, 0.5, 0.12, 0xff6020, 0.75], [0.3, 0.46, -0.12, 0xffa040, 0.8]].forEach(function (q, n) {
+      var s = new T.Sprite(new T.SpriteMaterial({ map: flammeTex(), color: q[3], transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: q[4] }));
+      s.userData = { b: q[0], h: q[1], y: fy + 0.12 + q[1] * 0.5, o: q[4] }; s.position.set(FX + q[2], s.userData.y, FZ + q[2] * 0.5); s.scale.set(q[0], q[1], 1); szene.add(s); flammen.push(s);
+    });
+    var schein = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: 0xff9a40, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 })); schein.position.set(FX, fy + 0.5, FZ); schein.scale.set(1.8, 1.8, 1); szene.add(schein);
+    var boden = new T.Mesh(new T.PlaneGeometry(3.2, 3.2), new T.MeshBasicMaterial({ map: glutTex(), color: 0xff8a30, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.34, polygonOffset: true, polygonOffsetFactor: -2 }));
+    boden.rotation.x = -Math.PI / 2; boden.position.set(FX, fy + 0.03, FZ); szene.add(boden); this.feuerSchein = boden;
+    this.rauch = rauchBauen(szene, FX, fy + 0.8, FZ, 0.32, 5, 2.0, 4.5, 0x8a8680, 0.2);
+    // Sitz-Stämme am Feuer
+    [[7.55, 99.75, 0.65], [10.15, 98.2, 1.9]].forEach(function (l) {
+      var la = l[2], lx = l[0], lz = l[1], ly = grund(lx, lz) + 0.12, ex = Math.cos(la) * 0.5, ez = Math.sin(la) * 0.5;
+      var g = stab([lx - ex, ly, lz - ez], [lx + ex, ly, lz + ez], 0.13, 0.12, HOLZ2, 10); HT.push(g);
+      [-1, 1].forEach(function (s) { var sc = new T.CircleGeometry(0.12, 10); farbig(sc, [0.5, 0.38, 0.22]); var m = new T.Matrix4().compose(new T.Vector3(lx + ex * s * 1.002, ly, lz + ez * s * 1.002), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(ex * s, 0, ez * s).normalize()), new T.Vector3(1, 1, 1)); HT.push({ g: sc, m: m }); });
+      H.push({ x: lx, z: lz, r: 0.3 }); H.push({ x: lx + ex * 0.7, z: lz + ez * 0.7, r: 0.18 }); H.push({ x: lx - ex * 0.7, z: lz - ez * 0.7, r: 0.18 });
+    });
+    // Zelt: zwei Pfosten, Firststange, Segeltuch schräg nach hinten bis auf den Boden, vorn ein kurzes Vordach; geflickt
+    var zy = grund(ZX, ZZ), dreh = Math.atan2(FX - ZX, FZ - ZZ), ZM = lage(ZX, zy, ZZ, 0, dreh, 0);
+    [-1, 1].forEach(function (s) { var p = stab([s * 0.95, -0.05, 0.25], [s * 0.95, 1.42, 0.25], 0.05, 0.04, HOLZ); p.m.premultiply(ZM); HT.push(p); });
+    var first = stab([-1.05, 1.36, 0.25], [1.05, 1.36, 0.25], 0.04, 0.04, HOLZ2); first.m.premultiply(ZM); HT.push(first);
+    function tuch(z0, y0, z1, y1, durchh) {   // Tuchbahn von (z0,y0) nach (z1,y1), quer über x = −1.08..1.08
+      var NX = 14, NZ = 8, P = [], C = [], I = [];
+      for (var a = 0; a <= NZ; a++) for (var b = 0; b <= NX; b++) {
+        var u = a / NZ, xx = -1.08 + 2.16 * b / NX, zz = z0 + (z1 - z0) * u, yy = y0 + (y1 - y0) * u - durchh * Math.sin(Math.PI * u) * (1 - Math.pow(xx / 1.1, 2));
+        P.push(xx, yy, zz);
+        var fx = Math.floor((xx + 1.08) / 0.42), fzz = Math.floor(u * 4), w = W.hash2(fx + 7, fzz + Math.round(z0 * 10)), c = [0.5, 0.45, 0.35];
+        if (w > 0.82) c = [0.42, 0.3, 0.17]; else if (w > 0.72) c = [0.48, 0.14, 0.09];   // Flicken (braun, verblichenes Rot)
+        var dreck = 0.75 + 0.25 * glatt(0.0, 0.25, yy) + 0.06 * vrausch(xx * 6, u * 9);
+        C.push(c[0] * dreck, c[1] * dreck, c[2] * dreck);
+      }
+      for (a = 0; a < NZ; a++) for (b = 0; b < NX; b++) { var q = a * (NX + 1) + b, r = q + NX + 1; I.push(q, r, q + 1, q + 1, r, r + 1); }
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
+      TT.push({ g: g, m: ZM.clone() });
+    }
+    tuch(0.25, 1.38, -1.12, 0.03, 0.1); tuch(0.25, 1.38, 0.8, 1.02, 0.04);
+    var rolle = new T.CylinderGeometry(0.14, 0.14, 0.85, 10); rolle.rotateZ(Math.PI / 2); rolle.translate(-0.3, 0.14, -0.45); farbig(rolle, [0.32, 0.1, 0.07]); TT.push({ g: rolle, m: ZM.clone() });   // Schlafrolle
+    [-1, 1].forEach(function (s) { var sl = stab([s * 1.0, 1.36, 0.28], [s * 1.6, 0.0, 1.0], 0.009, 0.009, SEIL, 4); sl.m.premultiply(ZM); HT.push(sl); var pf = stab([s * 1.6, -0.08, 1.0], [s * 1.6, 0.12, 1.0], 0.025, 0.02, HOLZ, 5); pf.m.premultiply(ZM); HT.push(pf); });
+    [[0, -0.42, 0.95], [-0.95, 0.25, 0.12], [0.95, 0.25, 0.12]].forEach(function (p) { var w = new T.Vector3(p[0], 0, p[1]).applyMatrix4(ZM); H.push({ x: w.x, z: w.z, r: p[2] }); });
+    this.baumOrte.push({ x: ZX, z: ZZ, y: 0.9, r: 1.3 });
+    // Fässer: gewölbte Dauben, eiserne Reifen, Deckel
+    var pr = [], FH = 0.62; for (i = 0; i <= 10; i++) { var t = i / 10; pr.push(new T.Vector2(0.2 + 0.05 * Math.sin(Math.PI * t), t * FH)); }
+    function fassGeo() {
+      var g = new T.LatheGeometry(pr, 16), pa = g.attributes.position, col = [];
+      for (var k = 0; k < pa.count; k++) {
+        var y = pa.getY(k) / FH, a = Math.atan2(pa.getZ(k), pa.getX(k)), dauge = Math.floor((a + Math.PI) / 6.283 * 16 + 0.5), hl = 0.75 + 0.3 * W.hash2(dauge, 3);
+        var reif = Math.abs(y - 0.1) < 0.05 || Math.abs(y - 0.9) < 0.05 || Math.abs(y - 0.33) < 0.04 || Math.abs(y - 0.67) < 0.04;
+        if (reif) col.push(0.07, 0.065, 0.06); else col.push(0.3 * hl, 0.19 * hl, 0.1 * hl);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+      var de = new T.CircleGeometry(0.2, 16); de.rotateX(-Math.PI / 2); de.translate(0, FH - 0.02, 0); farbig(de, [0.22, 0.14, 0.07]);
+      return W.zusammen([{ g: g, m: null }, { g: de, m: null }]);
+    }
+    FAESSER.forEach(function (f, n) {
+      var y = grund(f[0], f[1]) - 0.02, liegt = n === 2;
+      HT.push({ g: fassGeo(), m: liegt ? lage(f[0], y + 0.24, f[1], Math.PI / 2, 0.9, 0) : lage(f[0], y, f[1], 0, zf() * 6, 0) });
+      H.push({ x: f[0], z: f[1], r: 0.27 });
+    });
+    // Kisten: Bretterkasten mit dunklen Kanten-Leisten und Querstrebe
+    KISTEN.forEach(function (k, n) {
+      var gr = k[2], ky = grund(k[0], k[1]), KM = lage(k[0], ky, k[1], 0, 0.4 + n * 0.7, 0);
+      brett(HT, gr, gr, gr, KM, 0, gr / 2, 0, 0, 0, 0, HOLZ2, zf);
+      var e = gr / 2, l = 0.05;
+      [[-e, -e], [e, -e], [-e, e], [e, e]].forEach(function (p) {
+        brett(HT, l, gr + 0.01, l, KM, p[0], gr / 2, p[1], 0, 0, 0, DUNKEL, zf);
+        brett(HT, gr + 0.01, l, l, KM, 0, p[0] < 0 ? 0.02 : gr - 0.02, p[1], 0, 0, 0, DUNKEL, zf);
+        brett(HT, l, l, gr + 0.01, KM, p[1], p[0] < 0 ? 0.02 : gr - 0.02, 0, 0, 0, 0, DUNKEL, zf);
+      });
+      brett(HT, l * 0.8, gr * 1.3, 0.03, KM, 0, gr / 2, e + 0.01, 0, 0, 0.78, DUNKEL, zf);
+      H.push({ x: k[0], z: k[1], r: gr * 0.72 });
+    });
+    var kl = KISTEN[0]; brett(HT, 0.3, 0.3, 0.3, lage(kl[0], grund(kl[0], kl[1]) + kl[2], kl[1], 0, 1.1, 0), 0, 0.15, 0, 0, 0, 0, HOLZ, zf);   // kleine Kiste obendrauf
+    // Schatztruhe: offen, voller Gold, ein paar Münzen und Edelsteine davor im Sand
+    var ty = grund(TRX, TRZ), tdreh = Math.atan2(FX - TRX, FZ - TRZ), TM = lage(TRX, ty, TRZ, 0, tdreh, 0), ROT = [0.24, 0.07, 0.04];
+    brett(HT, 0.74, 0.38, 0.46, TM, 0, 0.19, 0, 0, 0, 0, ROT, zf);
+    [-0.25, 0.25].forEach(function (x) { brett(ET, 0.06, 0.4, 0.48, TM, x, 0.2, 0, 0, 0, 0, EISEN, zf); });
+    var dk = new T.CylinderGeometry(0.23, 0.23, 0.74, 14, 1, false, 0, Math.PI); dk.rotateZ(Math.PI / 2); dk.translate(0, 0, 0.23); farbig(dk, ROT);   // Deckel: Scharnier hinten oben, weit aufgeklappt
+    HT.push({ g: dk, m: lage(0, 0.38, -0.23, -1.95, 0, 0).premultiply(TM) });
+    var schloss = new T.BoxGeometry(0.09, 0.1, 0.03); farbig(schloss, [0.8, 0.6, 0.15]);
+    var goldTeile = [{ g: schloss, m: lage(0, 0.3, 0.24, 0, 0, 0).premultiply(TM) }];
+    var haufen = new T.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), hpa = haufen.attributes.position;
+    for (i = 0; i < hpa.count; i++) { var bu = 1 + 0.1 * Math.sin(hpa.getX(i) * 23) * Math.sin(hpa.getZ(i) * 19); hpa.setXYZ(i, hpa.getX(i) * 0.33 * bu, hpa.getY(i) * 0.14 * bu, hpa.getZ(i) * 0.2 * bu); }
+    haufen.computeVertexNormals(); farbig(haufen, [1, 0.72, 0.2]); goldTeile.push({ g: haufen, m: lage(0, 0.34, 0, 0, 0, 0).premultiply(TM) });
+    for (i = 0; i < 9; i++) {
+      var mu = new T.CylinderGeometry(0.035, 0.035, 0.008, 10); farbig(mu, [1, 0.74, 0.22]);
+      var ma = zf() * 2.4 - 1.2, mr = 0.38 + zf() * 0.35;
+      goldTeile.push({ g: mu, m: lage(Math.sin(ma) * mr, 0.01 + (i % 3) * 0.006, Math.cos(ma) * mr, (zf() - 0.5) * 0.3, 0, (zf() - 0.5) * 0.3).premultiply(TM) });
+    }
+    var gold = new T.Mesh(W.zusammen(goldTeile), new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.25, emissive: 0x7a4a00, emissiveIntensity: 0.55 })); gold.castShadow = true; szene.add(gold);
+    var steine = [];
+    [[0.95, 0.12, 0.2], [0.15, 0.75, 0.3], [0.2, 0.35, 1.0], [0.95, 0.12, 0.2]].forEach(function (f, n) { var oc = new T.OctahedronGeometry(0.045, 0); farbig(oc, f); steine.push({ g: oc, m: lage(-0.18 + n * 0.12, 0.41 + (n % 2) * 0.02, -0.04 + (n % 2) * 0.06, 0.3, n, 0).premultiply(TM) }); });
+    szene.add(new T.Mesh(W.zusammen(steine), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.1, metalness: 0.2, emissive: 0x401020, emissiveIntensity: 0.6 })));
+    var gs = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: 0xffc040, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.35 })); gs.position.set(TRX, ty + 0.5, TRZ); gs.scale.set(1.1, 1.1, 1); szene.add(gs);
+    H.push({ x: TRX, z: TRZ, r: 0.46 });
+    // Kanone: eisernes Rohr auf Holzlafette mit vier Rädern, zeigt aufs Meer; daneben ein Häufchen Kugeln
+    var ky = grund(KAX, KAZ), kdreh = Math.atan2(0 - KAX, 94 - KAZ), KM = lage(KAX, ky, KAZ, 0, kdreh, 0);
+    [-1, 1].forEach(function (s) {
+      brett(HT, 0.08, 0.3, 0.8, KM, s * 0.15, 0.3, -0.05, 0, 0, 0, HOLZ, zf);
+      [-0.3, 0.28].forEach(function (zz) { var rad = new T.CylinderGeometry(0.13, 0.13, 0.06, 14); rad.rotateZ(Math.PI / 2); farbig(rad, [0.2, 0.13, 0.07]); HT.push({ g: rad, m: lage(s * 0.24, 0.13, zz, 0, 0, 0).premultiply(KM) }); });
+    });
+    [-0.3, 0.28].forEach(function (zz) { var ac = new T.CylinderGeometry(0.03, 0.03, 0.56, 6); ac.rotateZ(Math.PI / 2); farbig(ac, EISEN); ET.push({ g: ac, m: lage(0, 0.13, zz, 0, 0, 0).premultiply(KM) }); });
+    var rp = [[0, -0.05], [0.07, -0.05], [0.11, -0.01], [0.13, 0.05], [0.13, 0.11], [0.115, 0.13], [0.11, 0.45], [0.1, 0.72], [0.095, 0.86], [0.112, 0.88], [0.112, 0.95], [0.07, 0.95], [0.06, 0.92], [0.055, 0.3]].map(function (p) { return new T.Vector2(p[0], p[1]); });
+    var rohr = new T.LatheGeometry(rp, 18); farbig(rohr, [0.11, 0.11, 0.12]);
+    var knauf = new T.SphereGeometry(0.05, 10, 8); knauf.translate(0, -0.08, 0); farbig(knauf, [0.11, 0.11, 0.12]);
+    var zapfen = new T.CylinderGeometry(0.035, 0.035, 0.38, 8); zapfen.rotateZ(Math.PI / 2); zapfen.translate(0, 0.4, 0); farbig(zapfen, [0.11, 0.11, 0.12]);
+    var RM = lage(0, 0.42, -0.42, Math.PI / 2 - 0.12, 0, 0).premultiply(KM);
+    ET.push({ g: rohr, m: RM }); ET.push({ g: knauf, m: RM.clone() }); ET.push({ g: zapfen, m: RM.clone() });
+    H.push({ x: KAX, z: KAZ, r: 0.5 }); var vorn = new T.Vector3(0, 0, 0.55).applyMatrix4(KM); H.push({ x: vorn.x, z: vorn.z, r: 0.2 });
+    var kx = KAX + 0.65, kz = KAZ + 0.55, kgy = grund(kx, kz);
+    [[-0.08, 0, -0.05], [0.08, 0, -0.05], [0, 0, 0.09], [0, 0.13, 0]].forEach(function (p) { var ku = new T.SphereGeometry(0.075, 12, 8); farbig(ku, [0.1, 0.1, 0.11]); ET.push({ g: ku, m: lage(kx + p[0], kgy + 0.07 + p[1], kz + p[2]) }); });
+    // Fahnenmast mit Piratenfahne (steht still)
+    var fmy = grund(FAX, FAZ); HT.push(stab([FAX, fmy - 0.1, FAZ], [FAX, fmy + 2.75, FAZ], 0.05, 0.035, HOLZ));
+    var kn = new T.SphereGeometry(0.06, 8, 6); kn.translate(FAX, fmy + 2.78, FAZ); farbig(kn, [0.7, 0.52, 0.16]); ET.push({ g: kn, m: null });
+    var fl = new T.Mesh(fahne(0.82, 0.55, false), new T.MeshStandardMaterial({ map: flaggeTex(), roughness: 0.9, side: T.DoubleSide }));
+    fl.position.set(FAX, fmy + 2.68, FAZ); fl.rotation.y = -0.5; fl.castShadow = true; szene.add(fl);
+    H.push({ x: FAX, z: FAZ, r: 0.12 });
+    this.baumOrte.push({ x: FAX, z: FAZ, y: 2.2, r: 0.7 });
+  };
+
+  /* ---------- Rumpf eines Schiffs (Wrack und Ruderboot): Planken mit Fugen, unten nass mit Algen; loch(u, v): fehlende Planken ---------- */
+  function rumpfGeo(L, Bb, Hh, loch, holzF) {
+    var NU = 34, NV = 16, P = [], I = [], info = [], i, j;
+    function quer(u) { var bug = u > 0.62 ? Math.pow((u - 0.62) / 0.38, 1.7) : 0, heck = u < 0.06 ? (0.06 - u) / 0.06 : 0; return [Bb * (1 - 0.96 * bug) * (1 - 0.12 * heck), Hh * (1 - 0.25 * bug), 0.28 * Hh * Math.pow(Math.abs(u - 0.42) / 0.58, 2)]; }
+    for (i = 0; i <= NU; i++) {
+      var u = i / NU, zz = -L + 2 * L * u, q = quer(u);
+      for (j = 0; j <= NV; j++) { var v = j / NV * Math.PI; P.push(-Math.cos(v) * q[0], -Math.pow(Math.sin(v), 0.8) * q[1] + q[2], zz); }
+    }
+    for (i = 0; i < NU; i++) for (j = 0; j < NV; j++) {
+      if (loch && loch((i + 0.5) / NU, (j + 0.5) / NV)) continue;
+      var a = i * (NV + 1) + j, b = a + NV + 1; I.push(a, b, a + 1, a + 1, b, b + 1); info.push(i, j, i, j);
+    }
+    // Heckspiegel: flache Wand hinten
+    var q0 = quer(0), mitte = P.length / 3; P.push(0, -q0[1] * 0.4 + q0[2], -L);
+    for (j = 0; j < NV; j++) { I.push(mitte, j + 1, j); info.push(-1, j); }
+    var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+    var ng = g.toNonIndexed(), C = [];
+    for (var t = 0; t < info.length / 2; t++) {
+      var fi = info[t * 2], fj = info[t * 2 + 1], c;
+      if (fi < 0) { var hl0 = 0.8 + 0.25 * W.hash2(fj, 77); c = [0.22 * hl0 * holzF[0], 0.14 * hl0 * holzF[1], 0.08 * hl0 * holzF[2]]; }
+      else {
+        var stoss = Math.floor(fi / 6 + (fj % 2) * 0.5), hl = 0.72 + 0.4 * W.hash2(fj + 11, stoss + 3), unten = Math.sin((fj + 0.5) / NV * Math.PI);
+        c = [0.3 * hl * holzF[0], 0.2 * hl * holzF[1], 0.11 * hl * holzF[2]];
+        var alge = glatt(0.7, 0.95, unten);
+        c = mix(c, [0.06, 0.1, 0.04], alge * 0.75);
+        if ((fi % 6) === 0 && (fj % 2) === 0) c = [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55];   // Plankenstoß
+      }
+      for (var e = 0; e < 3; e++) C.push(c[0], c[1], c[2]);
+    }
+    ng.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    return { g: ng, quer: quer };
+  }
+
+  /* ---------- Wrack: Piratenschiff, auf der Seite gestrandet, zur See hin gekippt. Loch in der Landseite (man sieht die Spanten),
+     Reste vom Deck, abgebrochener Mast mit Rah und zerrissenem Segel, Bugspriet; davor im Sand das Steuerrad und Treibgut ---------- */
+  Insel7.prototype.wrack = function (szene, zf) {
+    var HT = this.holzTeile, TT = this.tuchTeile, H = this.hindernisse, i;
+    var WM = new T.Matrix4().compose(new T.Vector3(WX, 0.5, WZ), new T.Quaternion().setFromEuler(new T.Euler(0.05, WR, -0.34, 'YXZ')), new T.Vector3(1, 1, 1));
+    function loch(u, v) { var du = (u - 0.48) / 0.15, dv = (v - 0.27) / 0.17, n = W.hash2(Math.floor(u * 34), Math.floor(v * 16)) * 0.45; return du * du + dv * dv < 1 - n; }
+    var r = rumpfGeo(WL, WB, WH, loch, [1, 1, 1]); HT.push({ g: r.g, m: WM });
+    var HOLZ = [0.24, 0.16, 0.09], DUNKEL = [0.13, 0.09, 0.05];
+    // Spanten: innen sichtbar, oben abgebrochen (ragen über die Bordwand)
+    [0.3, 0.4, 0.5, 0.6, 0.7].forEach(function (u, n) {
+      var q = r.quer(u), zz = -WL + 2 * WL * u, pts = [], ende = 0.92 + 0.08 * W.hash2(n, 5), ueber = n % 2 ? 0.25 : 0.05;
+      for (var k = 0; k <= 12; k++) { var v = 0.04 * Math.PI + k / 12 * Math.PI * ende * 0.94; pts.push(new T.Vector3(-Math.cos(v) * q[0] * 0.93, -Math.pow(Math.sin(v), 0.8) * q[1] * 0.93 + q[2], zz)); }
+      pts.unshift(new T.Vector3(-q[0] * 0.97, q[2] + ueber, zz));
+      var tg = new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, 0.045, 5, false); farbig(tg, DUNKEL); HT.push({ g: tg, m: WM });
+    });
+    // Bordwand oben (Schandeckel) beidseitig
+    [-1, 1].forEach(function (s) {
+      var pts = []; for (var k = 0; k <= 20; k++) { var u = k / 20, q = r.quer(u); pts.push(new T.Vector3(s * q[0], q[2] + 0.02, -WL + 2 * WL * u)); }
+      var tg = new T.TubeGeometry(new T.CatmullRomCurve3(pts), 40, 0.05, 5, false); farbig(tg, [0.2, 0.13, 0.07]); HT.push({ g: tg, m: WM });
+    });
+    // Achterdeck: Planken quer, ein paar fehlen
+    for (var zd = 0.05; zd < 0.3; zd += 0.035) {
+      if (W.hash2(Math.round(zd * 100), 9) < 0.28) continue;
+      var q = r.quer(zd); brett(HT, q[0] * 1.9, 0.04, 0.1, WM, (W.hash2(Math.round(zd * 100), 4) - 0.5) * 0.1, q[2] - 0.06, -WL + 2 * WL * zd, 0, 0, (W.hash2(Math.round(zd * 100), 2) - 0.5) * 0.08, HOLZ, zf);
+    }
+    // Mast: steht noch ein Stück, oben abgebrochen (zackig), mit schiefer Rah und zerrissenem Segel; ganz oben die Fahne
+    var MH = 2.6, MM = lage(0, -WH * 0.8, 0.1, -0.12, 0, 0.16).premultiply(WM);
+    var mg = new T.CylinderGeometry(0.085, 0.11, MH, 10, 4), mp = mg.attributes.position;
+    for (i = 0; i < mp.count; i++) if (mp.getY(i) > MH / 2 - 0.01) mp.setY(i, mp.getY(i) + (W.hash2(i, 3) - 0.5) * 0.3);
+    mg.translate(0, MH / 2, 0); mg.computeVertexNormals(); farbig(mg, [0.28, 0.19, 0.1]); HT.push({ g: mg, m: MM });
+    var RAH = lage(0, MH * 0.78, 0, 0.1, 0.35, 0.22).premultiply(MM);
+    var rah = new T.CylinderGeometry(0.045, 0.05, 2.0, 8); rah.rotateZ(Math.PI / 2); farbig(rah, [0.26, 0.17, 0.09]); HT.push({ g: rah, m: RAH });
+    var sg = new T.PlaneGeometry(1.7, 1.15, 14, 8), sp = sg.attributes.position, keep = [];
+    for (i = 0; i < sp.count; i++) { var sx = sp.getX(i), sy = sp.getY(i), f = (0.575 - sy) / 1.15; sp.setZ(i, 0.06 * Math.sin(sx * 3.1) * f + 0.08 * f); sp.setY(i, sy - 0.575 - 0.05 * f * Math.sin(sx * 7)); if (f > 0.55) sp.setY(i, sp.getY(i) + (W.hash2(Math.round(sx * 10), 1) - 0.3) * 0.35 * (f - 0.55)); }
+    sg.computeVertexNormals();
+    var si = sg.index.array, neuI = [];
+    for (i = 0; i < si.length; i += 3) { var cx = (sp.getX(si[i]) + sp.getX(si[i + 1]) + sp.getX(si[i + 2])) / 3, cy = (sp.getY(si[i]) + sp.getY(si[i + 1]) + sp.getY(si[i + 2])) / 3; if (Math.hypot(cx - 0.35, cy + 0.7) < 0.2 || Math.hypot(cx + 0.45, cy + 0.45) < 0.13 || (cy < -0.95 && W.hash2(Math.round(cx * 8), 6) < 0.4)) continue; neuI.push(si[i], si[i + 1], si[i + 2]); }   // Risse und Löcher
+    sg.setIndex(neuI); var sc = []; for (i = 0; i < sp.count; i++) { var dd = 0.06 + 0.03 * vrausch(sp.getX(i) * 5, sp.getY(i) * 5); sc.push(dd, dd * 0.95, dd * 0.9); } sg.setAttribute('color', new T.Float32BufferAttribute(sc, 3));
+    TT.push({ g: sg, m: RAH.clone() });
+    var fl = new T.Mesh(fahne(0.55, 0.36, true), new T.MeshStandardMaterial({ map: flaggeTex(), roughness: 0.9, side: T.DoubleSide }));
+    var fp = new T.Vector3(0.0, MH - 0.08, 0).applyMatrix4(MM); fl.position.copy(fp); fl.rotation.y = WR + 1.2; fl.castShadow = true; szene.add(fl);
+    // Bugspriet
+    var q1 = r.quer(1); HT.push((function () { var g = stab([0, q1[2] - 0.05, WL - 0.1], [0, q1[2] + 0.45, WL + 1.15], 0.07, 0.05, HOLZ); g.m.premultiply(WM); return g; })());
+    // Steuerrad im Sand (halb eingegraben), ein paar Planken und ein Fass Treibgut
+    var sx0 = 6.3, sz0 = 95.4, SR = lage(sx0, grund(sx0, sz0) + 0.05, sz0, -1.32, 0.6, 0);
+    var rad = new T.TorusGeometry(0.36, 0.032, 6, 28); farbig(rad, HOLZ); HT.push({ g: rad, m: SR });
+    for (i = 0; i < 8; i++) { var wa = i / 8 * 6.283, sp2 = stab([Math.cos(wa) * 0.06, Math.sin(wa) * 0.06, 0], [Math.cos(wa) * 0.52, Math.sin(wa) * 0.52, 0], 0.02, 0.026, [0.3, 0.2, 0.1], 6); sp2.m.premultiply(SR); HT.push(sp2); }
+    var nabe = new T.CylinderGeometry(0.08, 0.08, 0.08, 10); nabe.rotateX(Math.PI / 2); farbig(nabe, [0.5, 0.36, 0.14]); HT.push({ g: nabe, m: SR.clone() });
+    H.push({ x: sx0, z: sz0, r: 0.3 });
+    [[0.9, 97.9, 0.4], [1.6, 98.6, 2.2], [6.6, 93.2, 1.2]].forEach(function (p) { if (kueste(p[0], p[1]) > KW + 0.2) brett(HT, 1.2, 0.05, 0.2, null, p[0], grund(p[0], p[1]) + 0.02, p[1], 0.05, p[2], 0.04, [0.32, 0.24, 0.15], zf); });
+    // Hindernisse: der Teil des Rumpfs, der auf dem Strand liegt
+    for (var t = -1; t <= 1.001; t += 0.25) for (var qs = -0.6; qs <= 0.61; qs += 0.6) {
+      var px = WX + WSN * WL * t + WCS * WB * qs, pz = WZ + WCS * WL * t - WSN * WB * qs;
+      if (kueste(px, pz) > 0.3) H.push({ x: px, z: pz, r: 0.62 });
+    }
+    this.baumOrte.push({ x: WX, z: WZ, y: 1.0, r: 2.6 });
+  };
+
+  /* ---------- Leuchtturm: Felsensockel, rot-weiß gestreifter Turm mit Tür und Fenstern, Galerie mit Geländer, Laterne mit
+     warmem Licht (leuchtet still, kein drehender Strahl), rotes Dach ---------- */
+  Insel7.prototype.leuchtturm = function (szene, zf) {
+    var y0 = grund(LX, LZ) - 0.1, HH = 3.7, R0 = 0.66, R1 = 0.44, i, ET = this.eisenTeile;
+    var fels = [];
+    for (i = 0; i < 9; i++) { var a = i / 9 * 6.283 + zf() * 0.4, rr = R0 + 0.25 + zf() * 0.25; fels.push([LX + Math.cos(a) * rr, LZ + Math.sin(a) * rr, 0.24 + zf() * 0.18, i * 5]); }
+    [[-1.1, -1.5, 0.45], [0.9, -1.7, 0.38], [0.1, -2.3, 0.5], [-1.9, -0.6, 0.32], [1.7, -0.9, 0.3]].forEach(function (p, n) { fels.push([LX + p[0], LZ + p[1], p[2], 40 + n]); });
+    var fm = W.felsenBauen(szene, zf, fels, grund, kueste, this.hindernisse, [0.12, 0.2, 0.08], 0.82); seepocken(fm, W.WASSER || -0.28, (W.WASSER || -0.28) + 0.35, false);
+    var tg = new T.CylinderGeometry(R1, R0, HH, 36, 40, true), pa = tg.attributes.position, col = [];
+    for (i = 0; i < pa.count; i++) {
+      var y = (pa.getY(i) + HH / 2) / HH, aa = Math.atan2(pa.getX(i), pa.getZ(i)), rot = Math.floor(y * 5) % 2 === 1;
+      var c = rot ? [0.5, 0.04, 0.03] : [0.84, 0.82, 0.76];
+      if ((Math.abs(aa) < 0.17 && ((y > 0.43 && y < 0.51) || (y > 0.73 && y < 0.8))) || (Math.abs(aa - 2.2) < 0.17 && y > 0.6 && y < 0.67) || (Math.abs(aa) < 0.24 && y < 0.17)) c = [0.04, 0.035, 0.03];   // Fenster, Tür (nach Süden)
+      var sch = 0.86 + 0.14 * vrausch(aa * 4, y * 22) - 0.18 * glatt(0.16, 0, y);
+      col.push(c[0] * sch, c[1] * sch, c[2] * sch);
+    }
+    tg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); tg.translate(LX, y0 + HH / 2, LZ);
+    var dach = new T.ConeGeometry(R1 + 0.02, 0.42, 20); dach.translate(LX, y0 + HH + 0.58 + 0.21, LZ); farbig(dach, [0.45, 0.04, 0.03]);
+    var spitze = new T.SphereGeometry(0.06, 8, 6); spitze.translate(LX, y0 + HH + 1.04, LZ); farbig(spitze, [0.12, 0.11, 0.1]);
+    var stufe = new T.BoxGeometry(0.62, 0.12, 0.32); stufe.translate(LX, grund(LX, LZ + R0 + 0.15) + 0.02, LZ + R0 + 0.1); farbig(stufe, [0.4, 0.38, 0.34]);
+    var turm = new T.Mesh(W.zusammen([{ g: tg, m: null }, { g: dach, m: null }, { g: spitze, m: null }, { g: stufe, m: null }]), W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), 'grob', 0.002, 0.5, 0.25)));
+    turm.castShadow = true; turm.receiveShadow = true; szene.add(turm);
+    // Galerie, Geländer, Laternen-Rahmen (Eisen)
+    var gy = y0 + HH, EIS = [0.08, 0.085, 0.09];
+    var gal = new T.CylinderGeometry(R1 + 0.22, R1 + 0.18, 0.08, 24); gal.translate(LX, gy, LZ); farbig(gal, EIS); ET.push({ g: gal, m: null });
+    var hand = new T.TorusGeometry(R1 + 0.19, 0.015, 5, 32); hand.rotateX(Math.PI / 2); hand.translate(LX, gy + 0.34, LZ); farbig(hand, EIS); ET.push({ g: hand, m: null });
+    for (i = 0; i < 14; i++) { var ga = i / 14 * 6.283; ET.push(stab([LX + Math.cos(ga) * (R1 + 0.19), gy, LZ + Math.sin(ga) * (R1 + 0.19)], [LX + Math.cos(ga) * (R1 + 0.19), gy + 0.34, LZ + Math.sin(ga) * (R1 + 0.19)], 0.012, 0.012, EIS, 4)); }
+    for (i = 0; i < 6; i++) { var la = i / 6 * 6.283 + 0.26; ET.push(stab([LX + Math.cos(la) * 0.3, gy + 0.04, LZ + Math.sin(la) * 0.3], [LX + Math.cos(la) * 0.3, gy + 0.6, LZ + Math.sin(la) * 0.3], 0.018, 0.018, EIS, 4)); }
+    var ring2 = new T.TorusGeometry(0.31, 0.025, 5, 24); ring2.rotateX(Math.PI / 2); ring2.translate(LX, gy + 0.58, LZ); farbig(ring2, EIS); ET.push({ g: ring2, m: null });
+    var glas = new T.Mesh(new T.CylinderGeometry(0.29, 0.29, 0.52, 18), new T.MeshStandardMaterial({ color: 0x3a2a08, emissive: 0xffd77a, emissiveIntensity: 1.7, roughness: 0.15 }));
+    glas.position.set(LX, gy + 0.31, LZ); szene.add(glas);
+    var schein = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: 0xffe0a0, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.55 }));
+    schein.position.set(LX, gy + 0.32, LZ); schein.scale.set(2.0, 2.0, 1); szene.add(schein);
+    this.hindernisse.push({ x: LX, z: LZ, r: R0 + 0.12 });
+    this.baumOrte.push({ x: LX, z: LZ, y: 2.4, r: 1.1 });
+  };
+
+  /* ---------- Ruderboot: halb im Wasser an den Strand gezogen, zwei Bänke, Ruder ---------- */
+  Insel7.prototype.ruderboot = function (szene, zf) {
+    var HT = this.holzTeile, dreh = Math.atan2(BX - MX, BZ - MZ) + Math.PI / 2;
+    var BM = lage(BX, grund(BX, BZ) + 0.16, BZ, 0.06, dreh, 0.12);
+    var r = rumpfGeo(0.95, 0.42, 0.32, null, [1.15, 1.25, 1.35]); HT.push({ g: r.g, m: BM });
+    [-0.3, 0.25].forEach(function (zz) { var q = r.quer((zz + 0.95) / 1.9); brett(HT, q[0] * 1.9, 0.035, 0.14, BM, 0, q[2] - 0.1, zz, 0, 0, 0, [0.36, 0.27, 0.16], zf); });
+    [-1, 1].forEach(function (s) {
+      var ru = stab([s * 0.12, 0.02, -0.7], [s * 0.2, 0.06, 0.75], 0.02, 0.02, [0.4, 0.3, 0.17], 6); ru.m.premultiply(BM); HT.push(ru);
+      var bl = new T.BoxGeometry(0.11, 0.012, 0.34); farbig(bl, [0.4, 0.3, 0.17]); HT.push({ g: bl, m: lage(s * 0.205, 0.06, 0.62, 0, 0.05 * s, 0).premultiply(BM) });
+    });
+    var an = stab([BX + 0.9, grund(BX + 0.9, BZ + 0.6) - 0.05, BZ + 0.6], [BX + 0.9, grund(BX + 0.9, BZ + 0.6) + 0.35, BZ + 0.6], 0.04, 0.03, [0.3, 0.2, 0.1]); HT.push(an);
+    var bug = new T.Vector3(0, 0.1, 0.9).applyMatrix4(BM); HT.push(stab([bug.x, bug.y, bug.z], [BX + 0.9, grund(BX + 0.9, BZ + 0.6) + 0.3, BZ + 0.6], 0.012, 0.012, [0.36, 0.3, 0.18], 4));
+    [-0.55, 0, 0.55].forEach(function (zz) { var p = new T.Vector3(0, 0, zz).applyMatrix4(BM); if (kueste(p.x, p.z) > 0.3) this.hindernisse.push({ x: p.x, z: p.z, r: 0.45 }); }, this);
+    this.hindernisse.push({ x: BX + 0.9, z: BZ + 0.6, r: 0.1 });
+  };
+
+  /* ---------- Dinge: Felsen am Ufer (mit Seepocken und Algen), Treibholz, Seesterne und Muscheln, Kokosnüsse unter den Palmen ---------- */
+  Insel7.prototype.dinge = function (szene, zf) {
+    var H = this.hindernisse, self = this, i, orte = [];
+    var heime = [].concat(PLAETZE.wichte, PLAETZE.krabben, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.knack]);
+    function ok(x, z, abst) {
+      if (!self.platzFrei(x, z) || lagunenAbst(x, z) < 0.6 || arenaAbst(x, z) < AR + 1.0 || quellAbst(x, z) < QR + 1.4 || wegAbst(x, z) < (abst || 1.0) || lagerAbst(x, z) < 3.3) return false;
+      if (wrackAbst(x, z) < 1.0 || Math.hypot(x - BX, z - BZ) < 1.6 || Math.hypot(x - LX, z - LZ) < 1.9 || Math.hypot(x - QX + 0.6, z - QZ + 2.1) < 1.5) return false;
+      if (self.palmen.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < 0.9; })) return false;
+      return !heime.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < 1.3; });
+    }
+    for (i = 0; i < 46; i++) {   // Uferfelsen, manche schon im Wasser
+      var fa = zf() * 6.283, kk = -0.4 + zf() * 1.7, R = randR(fa) - kk, fx = MX + Math.cos(fa) * R, fz = MZ + Math.sin(fa) * R;
+      if (!ok(fx, fz, 0.8) || zf() < 0.35) continue; orte.push([fx, fz, 0.16 + zf() * 0.32, i * 5.3]);
+    }
+    var fm = W.felsenBauen(szene, zf, orte, grund, kueste, H, [0.08, 0.18, 0.06], 0.78); toenen(fm, [1.05, 0.98, 0.9]);
+    seepocken(fm, W.WASSER || -0.28, (W.WASSER || -0.28) + 0.4, false);
+    // Treibholz: ausgebleichte, glatte Stämme mit Aststummeln
+    var teile = [], gesetzt = 0;
+    for (i = 0; i < 400 && gesetzt < 5; i++) {
+      var ta = zf() * 6.283, tr = randR(ta) - 1.2 - zf() * 1.3, lx = MX + Math.cos(ta) * tr, lz = MZ + Math.sin(ta) * tr, ld = ta + 1.57 + (zf() - 0.5) * 0.8, ll = 1.0 + zf() * 1.0, lr = 0.07 + zf() * 0.05;
+      var ex = Math.sin(ld) * ll / 2, ez = Math.cos(ld) * ll / 2;
+      if (kueste(lx, lz) < KW + 0.5 || !ok(lx, lz, 1.0) || !ok(lx + ex, lz + ez, 0.8) || !ok(lx - ex, lz - ez, 0.8)) continue;
+      var g = stab([lx - ex, grund(lx - ex, lz - ez) + lr * 0.6, lz - ez], [lx + ex, grund(lx + ex, lz + ez) + lr * 0.5, lz + ez], lr, lr * 0.7, [0.5, 0.46, 0.4], 9);
+      var gp = g.g.attributes.position, gc = g.g.attributes.color; for (var j = 0; j < gp.count; j++) { var hl = 0.8 + 0.3 * vrausch(gp.getY(j) * 4 + i, Math.atan2(gp.getZ(j), gp.getX(j)) * 2); gc.setXYZ(j, 0.5 * hl, 0.46 * hl, 0.4 * hl); }
+      teile.push(g);
+      var stu = stab([lx + ex * 0.3, grund(lx, lz) + lr, lz + ez * 0.3], [lx + ex * 0.3 + Math.cos(ld) * 0.25, grund(lx, lz) + lr + 0.16, lz + ez * 0.3 - Math.sin(ld) * 0.25], lr * 0.45, lr * 0.25, [0.46, 0.42, 0.36], 6); teile.push(stu);
+      H.push({ x: lx, z: lz, r: lr + 0.12 }); H.push({ x: lx + ex * 0.6, z: lz + ez * 0.6, r: lr + 0.08 }); H.push({ x: lx - ex * 0.6, z: lz - ez * 0.6, r: lr + 0.08 });
+      gesetzt++;
+    }
+    if (teile.length) { var tm = new T.Mesh(W.zusammen(teile), KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'holz', 0.004, 0.5, 0.3)); tm.castShadow = true; tm.receiveShadow = true; szene.add(tm); }
+    // Seesterne (orange, rot, violett) und große Muscheln am Strand und in den Lagunen
+    var stern = (function () {
+      var P = [0, 0.03, 0], C = [0.9, 0.55, 0.3], I = [], NA = 10;
+      for (var k = 0; k < NA; k++) { var a = k / NA * 6.283, rr = k % 2 ? 0.045 : 0.13; P.push(Math.cos(a) * rr, k % 2 ? 0.012 : 0.008, Math.sin(a) * rr); C.push(k % 2 ? 0.85 : 1, k % 2 ? 0.5 : 0.7, k % 2 ? 0.3 : 0.45); }
+      for (k = 0; k < NA; k++) I.push(0, 1 + (k + 1) % NA, 1 + k);
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+    })();
+    var M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), c = new T.Color(), so = [];
+    for (i = 0; i < 900 && so.length < 26; i++) {
+      var sa = zf() * 6.283, sr = randR(sa) - KW - 0.2 - zf() * 1.6, sx = MX + Math.cos(sa) * sr, sz = MZ + Math.sin(sa) * sr;
+      if (kueste(sx, sz) < KW + 0.1 || !self.platzFrei(sx, sz) || wegAbst(sx, sz) < 0.5) continue; so.push([sx, sz]);
+    }
+    LAGUNEN.forEach(function (t) { for (var k = 0; k < 3; k++) { var a = zf() * 6.283, rr = t[2] * zf() * 0.6; so.push([t[0] + Math.cos(a) * rr, t[1] + Math.sin(a) * rr]); } });
+    var sm = new T.InstancedMesh(stern, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), Math.max(1, so.length));
+    so.forEach(function (p, n) { var f = [[1, 0.55, 0.3], [0.95, 0.28, 0.25], [0.7, 0.35, 0.8], [1, 0.75, 0.35]][n % 4]; Q.setFromEuler(E.set(0, zf() * 6.283, 0)); var gr = 0.8 + zf() * 0.6; M4.compose(P.set(p[0], grund(p[0], p[1]) + 0.005, p[1]), Q, S.set(gr, gr, gr)); sm.setMatrixAt(n, M4); sm.setColorAt(n, c.setRGB(f[0], f[1], f[2])); });
+    sm.count = so.length; sm.receiveShadow = true; sm.computeBoundingSphere(); szene.add(sm);
+    var mg = new T.SphereGeometry(0.08, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), mpa = mg.attributes.position, mc = [];
+    for (i = 0; i < mpa.count; i++) { var ma = Math.atan2(mpa.getZ(i), mpa.getX(i)), rip = 1 + 0.08 * Math.abs(Math.sin(ma * 7)); mpa.setXYZ(i, mpa.getX(i) * rip, mpa.getY(i) * 0.45, mpa.getZ(i) * rip * 0.85); var hl = 0.85 + 0.15 * Math.sin(ma * 14); mc.push(0.95 * hl, 0.85 * hl, 0.75 * hl); }
+    mg.setAttribute('color', new T.Float32BufferAttribute(mc, 3)); mg.computeVertexNormals();
+    var mo = [];
+    for (i = 0; i < 900 && mo.length < 30; i++) { var ma2 = zf() * 6.283, mr = randR(ma2) - KW - 0.15 - zf() * 1.8, mx = MX + Math.cos(ma2) * mr, mz = MZ + Math.sin(ma2) * mr; if (kueste(mx, mz) < KW + 0.1 || !self.platzFrei(mx, mz) || wegAbst(mx, mz) < 0.5) continue; mo.push([mx, mz]); }
+    var mm = new T.InstancedMesh(mg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), Math.max(1, mo.length));
+    mo.forEach(function (p, n) { var f = [[1, 0.92, 0.85], [1, 0.75, 0.65], [0.95, 0.85, 1]][n % 3]; Q.setFromEuler(E.set((zf() - 0.5) * 0.3, zf() * 6.283, (zf() - 0.5) * 0.3)); var gr = 0.7 + zf() * 0.7; M4.compose(P.set(p[0], grund(p[0], p[1]), p[1]), Q, S.set(gr, gr, gr)); mm.setMatrixAt(n, M4); mm.setColorAt(n, c.setRGB(f[0], f[1], f[2])); });
+    mm.count = mo.length; mm.castShadow = true; mm.computeBoundingSphere(); szene.add(mm);
+  };
+
+  /* ---------- Holz, Eisen und Tuch der ganzen Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel7.prototype.stueckeFertig = function (szene) {
+    var holz = new T.Mesh(W.zusammen(this.holzTeile), W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: T.DoubleSide }), 'holz', 0.003, 0.5, 0.3)));
+    holz.castShadow = true; holz.receiveShadow = true; szene.add(holz);
+    var eisen = new T.Mesh(W.zusammen(this.eisenTeile), new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.45 }));
+    eisen.castShadow = true; eisen.receiveShadow = true; szene.add(eisen);
+    var tuch = new T.Mesh(W.zusammen(this.tuchTeile), W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: T.DoubleSide }), 'stroh', 0.0015, 0.4, 0.3)));
+    tuch.castShadow = true; tuch.receiveShadow = true; szene.add(tuch);
+    this.holzTeile = this.eisenTeile = this.tuchTeile = null;
+  };
+
+  /* ---------- Kokospalmen: geschwungener Stamm mit Ringen, Krone aus gefiederten Wedeln, grüne und braune Kokosnüsse ---------- */
+  Insel7.prototype.palmenBauen = function (szene, zf) {
+    var staemme = [], wedel = [], self = this, liegen = [];
+    this.palmen.forEach(function (o, n) {
+      var x = o[0], z = o[1], s = o[2], y0 = grund(x, z) - 0.05, H = (3.4 + zf() * 1.2) * s;
+      var la = o[3] ? Math.atan2(z - MZ, x - MX) + (zf() - 0.5) * 0.5 : zf() * 6.283, lean = (o[3] ? 0.7 + zf() * 0.5 : 0.25 + zf() * 0.3) * s;   // am Strand weit übers Wasser geneigt
+      function achse(t) { var b = lean * t * t; return [x + Math.cos(la) * b, y0 + H * t, z + Math.sin(la) * b]; }
+      var RINGE = 22, SEG = 9, P = [], C = [], I = [];
+      for (var i = 0; i <= RINGE; i++) {
+        var t = i / RINGE, p = achse(t), r = (0.16 - 0.06 * t) * s * (i % 2 ? 1.0 : 1.12) * (i === 0 ? 1.4 : 1);
+        for (var k = 0; k <= SEG; k++) { var a = k / SEG * 6.283; P.push(p[0] + Math.cos(a) * r, p[1], p[2] + Math.sin(a) * r); var hl = (i % 2 ? 0.6 : 0.85) * (0.85 + 0.25 * vrausch(k * 1.3 + n, i * 0.7)); C.push(0.34 * hl, 0.27 * hl, 0.18 * hl); }
+      }
+      for (i = 0; i < RINGE; i++) for (k = 0; k < SEG; k++) { var a0 = i * (SEG + 1) + k, b0 = a0 + SEG + 1; I.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1); }
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals();
+      staemme.push({ g: g, m: null });
+      var top = achse(1), NW = 12;
+      for (var w = 0; w < NW; w++) {
+        var wa = w / NW * 6.283 + zf() * 0.4, L = (1.35 + zf() * 0.4) * s, auf = 0.5 + zf() * 0.35, SEGW = 14, WP = [], WC = [], WI = [];
+        var ca = Math.cos(wa), sa = Math.sin(wa);
+        for (var j = 0; j <= SEGW; j++) {
+          var u = j / SEGW, dist = L * u, yy = top[1] + L * (auf * u - 0.95 * u * u), breit = 0.32 * s * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 0.7) * (j % 2 ? 0.5 : 1);
+          var mx = top[0] + ca * dist, mz = top[2] + sa * dist, qx = -sa, qz = ca;
+          WP.push(mx - qx * breit, yy - 0.08 * breit, mz - qz * breit, mx, yy + 0.03, mz, mx + qx * breit, yy - 0.08 * breit, mz + qz * breit);
+          var gh = 0.8 + 0.3 * vrausch(j * 0.7 + w, n * 2), spitz = u > 0.82 ? (u - 0.82) * 2.5 : 0;
+          var cr = (0.05 + 0.12 * spitz) * gh, cg = (0.24 + 0.02 * spitz) * gh, cb = 0.05 * gh;
+          WC.push(cr, cg, cb, cr * 1.4 + 0.02, cg * 1.22, cb, cr, cg, cb);
+        }
+        for (j = 0; j < SEGW; j++) { var q0 = j * 3; WI.push(q0, q0 + 3, q0 + 1, q0 + 1, q0 + 3, q0 + 4, q0 + 1, q0 + 4, q0 + 2, q0 + 2, q0 + 4, q0 + 5); }
+        var wg = new T.BufferGeometry(); wg.setAttribute('position', new T.Float32BufferAttribute(WP, 3)); wg.setAttribute('color', new T.Float32BufferAttribute(WC, 3)); wg.setIndex(WI); wg.computeVertexNormals();
+        wedel.push({ g: wg, m: null });
+      }
+      for (var d = 0; d < 5; d++) {   // Kokosnüsse unter der Krone: manche grün, manche reif und braun
+        var da = d / 5 * 6.283 + zf() * 0.6, dg = new T.SphereGeometry(0.075 * s, 8, 6), reif = zf() < 0.5;
+        dg.scale(1, 1.15, 1); farbig(dg, reif ? [0.24, 0.13, 0.05] : [0.2, 0.3, 0.06]);
+        dg.translate(top[0] + Math.cos(da) * 0.14 * s, top[1] - 0.14 * s - 0.05 * (d % 2) * s, top[2] + Math.sin(da) * 0.14 * s);
+        wedel.push({ g: dg, m: null });
+      }
+      if (zf() < 0.7) liegen.push([x + Math.cos(la) * 0.5 + (zf() - 0.5) * 0.5, z + Math.sin(la) * 0.5 + (zf() - 0.5) * 0.5]);   // eine liegt im Sand
+      self.baumOrte.push({ x: top[0], z: top[2], y: top[1] - 0.4, r: 1.7 * s });
+      self.hindernisse.push({ x: x, z: z, r: 0.22 * s });
+    });
+    var rinde = W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'rinde', 0.01, 0.6, 0.2));
+    var st = new T.Mesh(W.zusammen(staemme), rinde); st.castShadow = true; st.receiveShadow = true; szene.add(st);
+    var blatt = W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: T.DoubleSide }));
+    var kr = new T.Mesh(W.zusammen(wedel), blatt); kr.castShadow = true; kr.receiveShadow = true; szene.add(kr);
+    this.laub = [kr];
+    var kg = new T.SphereGeometry(0.075, 10, 7); kg.scale(1, 1.15, 1);
+    var km = new T.InstancedMesh(kg, KK.mitRelief(new T.MeshStandardMaterial({ color: 0x3e2410, roughness: 0.95 }), 'fell', 0.003, 0.5, 0.35), Math.max(1, liegen.length));
+    var M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(1, 1, 1), P = new T.Vector3();
+    liegen.forEach(function (p, n) { Q.setFromEuler(E.set(1.3, zf() * 6.283, 0)); M4.compose(P.set(p[0], grund(p[0], p[1]) + 0.05, p[1]), Q, S); km.setMatrixAt(n, M4); });
+    km.count = liegen.length; km.castShadow = true; km.computeBoundingSphere(); szene.add(km);
+  };
+
+  /* ---------- Pflanzen: Strandhafer auf den Dünen, blühende Büsche (rot und gelb), grüne Grasbüschel im Inneren,
+     Farn und Gras an der Quelle ---------- */
+  Insel7.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), c = new T.Color(), i;
+    function inHindernis(x, z) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * 0.9 + 0.08) return true; } return false; }
+    function ok(x, z, rand) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < 0.6 || arenaAbst(x, z) < AR + 0.5 || quellAbst(x, z) < QR + 0.2 || lagunenAbst(x, z) < 0.3) return false;
+      if (lagerAbst(x, z) < 2.6 || wrackAbst(x, z) < 0.5 || Math.hypot(x - QX + 0.6, z - QZ + 2.1) < 1.0 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, farbe, schatten) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = gr0 + zf() * grS; Q.setFromEuler(E.set((zf() - 0.5) * kipp, zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (farbe) im.setColorAt(n, c.setRGB(farbe[0] + zf() * 0.15, farbe[1] + zf() * 0.1, farbe[2])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    // Strandhafer: lange, blassgrüne Halme in Büscheln auf dem trockenen Sand
+    var hafer = W.bueschel(16, 0.3, 0.62, 0.014, 7311, 0.45, 0.1, [0.2, 0.17, 0.09], [0.34, 0.42, 0.18]);
+    var ho = streuen(240, 6000, function () {
+      var a = zf() * 6.283, r = randR(a) - 1.4 - zf() * 3.2, x = MX + Math.cos(a) * r, z = MZ + Math.sin(a) * r;
+      if (!ok(x, z, 1.4)) return null;
+      return zf() < 0.35 + 0.5 * glatt(0.45, 0.6, fbm(x * 0.6 + 13, z * 0.6, 2)) ? [x, z] : null;
+    });
+    setzen(hafer, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.55, 0.045), ho, 0.8, 0.5, 0.25);
+    // grünes Gras im Inneren und an der Quelle
+    var gras = W.bueschel(10, 0.1, 0.26, 0.02, 7333, 0.12, 0.06, [0.04, 0.08, 0.015], [0.18, 0.36, 0.07]);
+    var go = streuen(520, 7000, function () {
+      var nahQ = zf() < 0.25, x, z;
+      if (nahQ) { var qa = zf() * 6.283, qr = QR + 0.3 + Math.sqrt(zf()) * 1.8; x = QX + Math.cos(qa) * qr; z = QZ + Math.sin(qa) * qr; }
+      else { x = MX - 11 + zf() * 22; z = MZ - 11 + zf() * 22; if (zf() > glatt(0.5, 0.68, fbm(x * 0.5 + 70, z * 0.5, 3)) * 0.9) return null; }
+      return ok(x, z, 2.4) ? [x, z] : null;
+    });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.24, 0.035), go, 0.8, 0.6, 0.2, [0.9, 0.95, 0.85]);
+    // Blütenbüsche: dunkles, glänzendes Laub mit großen roten (oder gelben) Blüten
+    function busch(blume, seed) {
+      var t = [], z2 = W.zufall(seed);
+      for (var k = 0; k < 7; k++) {
+        var a = k / 7 * 6.283 + z2() * 0.5, rr = 0.12 + z2() * 0.12, h = 0.2 + z2() * 0.22, lb = new T.SphereGeometry(0.17 + z2() * 0.08, 12, 9), lp = lb.attributes.position, lc = [];
+        for (var j = 0; j < lp.count; j++) { var bx = lp.getX(j), by = lp.getY(j), bz = lp.getZ(j), kk = 1 + 0.16 * Math.sin(bx * 41 + bz * 37) * Math.sin(by * 33) + 0.08 * Math.sin(bx * 90 - by * 70 + bz * 60); lp.setXYZ(j, bx * kk, by * kk * 0.8, bz * kk); var hl = (0.6 + 0.5 * glatt(-0.1, 0.12, by)) * (0.8 + 0.4 * vrausch(bx * 60 + seed, bz * 60 + by * 40)); lc.push(0.04 * hl, 0.16 * hl, 0.04 * hl); }
+        lb.setAttribute('color', new T.Float32BufferAttribute(lc, 3)); lb.computeVertexNormals(); lb.translate(Math.cos(a) * rr, h, Math.sin(a) * rr); t.push({ g: lb, m: null });
+      }
+      for (k = 0; k < 9; k++) {
+        var ba = z2() * 6.283, br = 0.18 + z2() * 0.16, bh = 0.25 + z2() * 0.25;
+        for (var bl = 0; bl < 5; bl++) { var pg = new T.SphereGeometry(0.04, 6, 4); pg.scale(1, 0.35, 0.7); pg.translate(0.035, 0, 0); pg.rotateY(bl / 5 * 6.283); farbig(pg, blume); pg.translate(Math.cos(ba) * br, bh, Math.sin(ba) * br); t.push({ g: pg, m: null }); }
+        var st = new T.SphereGeometry(0.014, 5, 4); farbig(st, [1, 0.85, 0.3]); st.translate(Math.cos(ba) * br, bh + 0.02, Math.sin(ba) * br); t.push({ g: st, m: null });
+      }
+      return W.zusammen(t);
+    }
+    var heime = [].concat(PLAETZE.wichte, PLAETZE.krabben, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.knack]);
+    var bo = streuen(34, 2500, function () { var x = MX - 11 + zf() * 22, z = MZ - 11 + zf() * 22; return ok(x, z, 1.8) && wegAbst(x, z) > 1.0 && !heime.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < 1.4; }) ? [x, z] : null; });
+    var bmat = KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), 'grob', 0.002, 0.6, 0.25);
+    var rot = bo.filter(function (p, n) { return n % 3 !== 2; }), gelb = bo.filter(function (p, n) { return n % 3 === 2; });
+    [[busch([0.85, 0.05, 0.08], 7351), rot], [busch([1.0, 0.7, 0.08], 7353), gelb]].forEach(function (q) {
+      var im = setzen(q[0], bmat, q[1], 0.8, 0.6, 0.1, null, true);
+      q[1].forEach(function (p) { H.push({ x: p[0], z: p[1], r: 0.25 }); });
+      return im;
+    });
+    // Farn an der Quelle
+    var farn = W.bueschel(12, 0.16, 0.34, 0.032, 7371, 0.05, 0.08, [0.03, 0.05, 0.015], [0.1, 0.28, 0.06]);
+    var fo = streuen(40, 1200, function () { var fa = zf() * 6.283, fr = QR + 0.4 + Math.sqrt(zf()) * 1.4, x = QX + Math.cos(fa) * fr, z = QZ + Math.sin(fa) * fr; return ok(x, z) ? [x, z] : null; });
+    setzen(farn, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.3, 0.03), fo, 0.8, 0.6, 0.2);
+  };
+
+  KK.Insel7 = Insel7;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 7, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel7(szene, renderer, welt, vorige, opts); } });
+})();
 /* Kettenkrach – Bonus-Inseln (seine Wünsche 13.12.: „Bonusinseln, wo man sich nur Taler holen kann, indem man Steine oder
    Eis oder … klopft“ und „Wege von Insel zu Insel – ich will auch von drei auf eins kommen“).
    Keine Gegner, nur Dinge zum Draufhauen: jeder Treffer bringt Taler, ist es kaputt, gibt es eine Handvoll obendrauf,
@@ -7539,6 +8787,30 @@ window.KK = window.KK || {};
           this.osz('sine', 70, 26, t, 0.6, 0.3); this.krach(t, 0.45, 0.22, 'lowpass', 1200, 120, 0.9, 0.002);
           this.krach(t + 0.03, 0.6, 0.1, 'highpass', 2600, 1200, 0.6, 0.02);
           for (i = 0; i < 4; i++) this.krach(t + 0.25 + i * 0.09 + Math.random() * 0.04, 0.09, 0.05, 'bandpass', 700 + Math.random() * 500, 400, 2, 0.004);
+          break;
+        case 'klack':   // Krabbe: zwei harte, helle Scheren-Klicks (Schale auf Schale)
+          if (!this.darf('klack', 0.3)) return;
+          this.krach(t, 0.03, 0.09, 'bandpass', 3200, 2600, 3, 0.001); this.krach(t + 0.09, 0.03, 0.08, 'bandpass', 3600, 3000, 3, 0.001);
+          break;
+        case 'klackTief':   // Käpt’n Knack: schwere Scheren schlagen zusammen, darunter ein Knirschen aus dem Panzer
+          if (!this.darf('klackTief', 0.9)) return;
+          for (i = 0; i < 3; i++) this.krach(t + i * 0.12, 0.05, 0.16, 'bandpass', 1500 - i * 150, 1200, 2.4, 0.001);
+          this.osz('sine', 90, 60, t, 0.35, 0.1); this.krach(t + 0.05, 0.45, 0.05, 'bandpass', 700, 400, 2, 0.05);
+          break;
+        case 'trippeln':   // Krabbe rast seitwärts: viele schnelle Beinchen-Klicks
+          for (i = 0; i < 14; i++) this.krach(t + i * 0.045 + Math.random() * 0.01, 0.018, 0.045, 'bandpass', 2400 + Math.random() * 1400, 2000, 3, 0.001);
+          break;
+        case 'kokos':   // Kokosnuss schlägt auf: hohles „Tok“, dann rollt sie kurz
+          if (!this.darf('kokos', 0.08)) return;
+          this.osz('sine', 340, 260, t, 0.09, 0.16); this.krach(t, 0.08, 0.1, 'bandpass', 900, 600, 3, 0.001); this.krach(t + 0.06, 0.25, 0.03, 'bandpass', 500, 300, 1.5, 0.02);
+          break;
+        case 'blubb':   // Seifenblase platzt: weiches Plopp und ein Spritzer
+          if (!this.darf('blubb', 0.05)) return;
+          this.osz('sine', 520, 980, t, 0.07, 0.08); this.krach(t + 0.02, 0.18, 0.05, 'highpass', 2600, 1800, 0.8, 0.005);
+          break;
+        case 'schaeumen':   // Käpt’n Knack pumpt Schaum: blubbert, gurgelt
+          for (i = 0; i < 8; i++) this.osz('sine', 260 + Math.random() * 300, 420 + Math.random() * 400, t + i * 0.08 + Math.random() * 0.03, 0.05, 0.035);
+          this.krach(t, 0.7, 0.03, 'bandpass', 900, 600, 1.2, 0.1);
           break;
         case 'heul': if (!this.darf('heul', 0.8)) return; this.osz('triangle', 420, 640, t, 0.5, 0.05); this.osz('triangle', 640, 560, t + 0.5, 0.6, 0.045); break;
       }
@@ -8479,7 +9751,7 @@ window.KK = window.KK || {};
       b.phase = n; ton.spiel('phase'); wackel = Math.max(wackel, 0.08);
       b.stampfen(1.15); b.stampfT = 6;
       if (n === 2) {
-        banner('<b>😠 ' + b.texte.der + ' se enfada</b><small>Se encabrita y ' + (b.wurm ? 'se estrella contra el suelo' : b.A.modell === 'kroete' ? 'se tira de panza contra el suelo' : 'pisotea con fuerza') + ' – ¡sal del círculo rojo! Y pide ayuda …</small>', 3.2);
+        banner('<b>😠 ' + b.texte.der + ' se enfada</b><small>Se encabrita y ' + (b.wurm ? 'se estrella contra el suelo' : b.A.modell === 'kroete' ? 'se tira de panza contra el suelo' : b.A.modell === 'krabbe' ? 'golpea el suelo con las pinzas' : 'pisotea con fuerza') + ' – ¡sal del círculo rojo! Y pide ayuda …</small>', 3.2);
         var p = b.gruppe.position;
         b.helfer.forEach(function (h, i) {
           if (h.lebt()) return;
@@ -8539,6 +9811,22 @@ window.KK = window.KK || {};
       var m = new T.Mesh(new T.LatheGeometry(pr, 12), new T.MeshStandardMaterial({ color: 0xa8582c, roughness: 0.75 })); m.castShadow = true;
       var g = new T.Group(); g.add(m); return g;
     })();
+    var KOKOS = (function () {   // Kokosnuss (Piratenbucht): faserig-braun, etwas länglich, drei dunkle „Augen“ an einem Ende
+      var geo = new T.SphereGeometry(0.06, 14, 10), pa = geo.attributes.position, col = [], v = new T.Vector3();
+      for (var i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); var fa = 1 + 0.06 * Math.sin(v.x * 260 + v.z * 90) * Math.sin(v.y * 200); v.set(v.x * fa, v.y * fa * 1.18, v.z * fa); pa.setXYZ(i, v.x, v.y, v.z);
+        var auge = v.y > 0.058 && Math.abs(Math.sin(Math.atan2(v.z, v.x) * 1.5)) > 0.9 ? 0.4 : 1, h = (0.12 + 0.05 * Math.sin(v.y * 300)) * auge; col.push(h * 1.45, h, h * 0.55);
+      }
+      geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+      var m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); m.castShadow = true;
+      var g = new T.Group(); g.add(m); return g;
+    })();
+    var BLASE = (function () {   // Schaumblase von Käpt’n Knack: durchsichtig, schimmert bläulich, heller Lichtpunkt
+      var g = new T.Group();
+      g.add(new T.Mesh(new T.SphereGeometry(0.11, 18, 12), new T.MeshStandardMaterial({ color: 0xd8f6ff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.45, emissive: 0x2a5a6a, emissiveIntensity: 0.5, depthWrite: false })));
+      var p = new T.Mesh(new T.SphereGeometry(0.025, 8, 6), new T.MeshBasicMaterial({ color: 0xffffff })); p.position.set(-0.04, 0.05, 0.07); g.add(p);
+      return g;
+    })();
     var WURF_KREIS_M = [new T.MeshBasicMaterial({ color: 0xff2a10, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }),
       new T.MeshBasicMaterial({ color: 0xff2a10, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })];
     var WURF_R = 0.62, wuerfe = [];
@@ -8549,9 +9837,9 @@ window.KK = window.KK || {};
     gopts.wirft = function (g) {
       var von = g.ziel.p.clone(); von.y += 0.2;
       var nach = new T.Vector3(hp.x + heldV.x * 0.5, 0, hp.z + heldV.z * 0.5); nach.y = welt.hoehe(nach.x, nach.z);   // etwas vorausgeworfen – wer die Richtung wechselt, weicht aus
-      var korb = g.A.korb, m = (korb === 'zapfen' ? ZAPFEN : korb === 'schneeball' ? SCHNEEBALL : korb === 'krug' ? KRUG : korb === 'glut' ? GLUT_STEIN : korb === 'schlamm' ? SCHLAMM_BROCKEN : RUEBE).clone(); m.scale.setScalar(korb === 'zapfen' ? 1.6 : korb === 'schneeball' ? 1.7 : korb === 'krug' ? 1.5 : korb === 'glut' ? 1.7 : korb === 'schlamm' ? 2.1 : 1.8); m.position.copy(von); sz.add(m);
+      var korb = g.A.korb, m = (korb === 'zapfen' ? ZAPFEN : korb === 'schneeball' ? SCHNEEBALL : korb === 'krug' ? KRUG : korb === 'glut' ? GLUT_STEIN : korb === 'schlamm' ? SCHLAMM_BROCKEN : korb === 'kokos' ? KOKOS : RUEBE).clone(); m.scale.setScalar(korb === 'zapfen' ? 1.6 : korb === 'schneeball' ? 1.7 : korb === 'krug' ? 1.5 : korb === 'glut' ? 1.7 : korb === 'schlamm' ? 2.1 : korb === 'kokos' ? 1.5 : 1.8); m.position.copy(von); sz.add(m);
       var k = wurfKreis(); k.position.set(nach.x, nach.y + 0.04, nach.z); k.scale.setScalar(WURF_R); sz.add(k);
-      wuerfe.push({ g: g, m: m, k: k, von: von, nach: nach, t: 0, dauer: 0.75 + von.distanceTo(nach) * 0.06, schaden: g.schlagWert, schnee: korb === 'schneeball', krug: korb === 'krug', glut: korb === 'glut', schlamm: korb === 'schlamm' });   // Moor-Schlamm hinterlässt eine Pfütze wie beim Eber
+      wuerfe.push({ g: g, m: m, k: k, von: von, nach: nach, t: 0, dauer: 0.75 + von.distanceTo(nach) * 0.06, schaden: g.schlagWert, schnee: korb === 'schneeball', krug: korb === 'krug', glut: korb === 'glut', schlamm: korb === 'schlamm', kokos: korb === 'kokos' });   // Moor-Schlamm hinterlässt eine Pfütze wie beim Eber
       ton.spiel('wurf');
     };
     function wurfTick(dt) {
@@ -8570,6 +9858,12 @@ window.KK = window.KK || {};
             ton.spiel('lava'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.8, false, true);
             ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.9, 'glut', null, 12);
             lavaFleckLegen(w.nach.x, w.nach.z, w.g);
+          } else if (w.blase) {   // Schaumblase von Käpt’n Knack: platzt mit einem Spritzer
+            ton.spiel('blubb'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.6, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.12), 0.9, 'gischt', null, 14);
+          } else if (w.kokos) {   // Kokosnuss: hohles Tok, Schale und Fruchtfleisch fliegen
+            ton.spiel('kokos'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.8, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.9, 'kokos', null, 12);
           } else {
           ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.9, false, true); ton.spiel('einschlag');
           ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), w.schnee || w.krug || w.glut ? 0.9 : 0.6, w.schnee ? 'schnee' : (w.krug ? 'scherbe' : (w.glut ? 'glut' : 'erde')), null, w.schnee || w.krug || w.glut ? 12 : 6);   // Schneeball zerplatzt in weiße Brocken, Krug in Scherben
@@ -8597,7 +9891,11 @@ window.KK = window.KK || {};
       // 🐸 Krötenkönig (Insel 6): abwechselnd die Zunge schleudern (zieht Grollo heran) und mit dem Bauch voran springen (Schlamm)
       kroetenkoenig: { cd: [6, 5, 4.2], weit: 8, nah: 0, text: {
         zunge: '<b>👅 ¡El Rey Sapo apunta con la lengua!</b><small>Sale disparada por la línea roja y te arrastra hacia él – ¡apártate!</small>',
-        sprung: '<b>🐸 ¡El Rey Sapo salta!</b><small>Va a caer de panza en el círculo rojo – ¡sal rápido! Después queda barro.</small>' } }
+        sprung: '<b>🐸 ¡El Rey Sapo salta!</b><small>Va a caer de panza en el círculo rojo – ¡sal rápido! Después queda barro.</small>' } },
+      // 🦀 Käpt’n Knack (Insel 7): abwechselnd seitwärts über eine rote Spur rasen und Schaumblasen spucken
+      kaeptnKnack: { cd: [5.8, 4.8, 4.0], weit: 8.5, nah: 0, text: {
+        seitwaerts: '<b>🦀 ¡El Capitán Tenaza se pone en posición!</b><small>Va a correr de lado por la línea roja – ¡apártate!</small>',
+        blasen: '<b>🫧 ¡El Capitán Tenaza echa espuma!</b><small>Van a volar burbujas de espuma a los círculos rojos – ¡sal de ahí!</small>' } }
     };
     var kreisVorrat = [];
     function kreisHer() { var k = kreisVorrat.pop() || wurfKreis(); k.f.scale.setScalar(0.3); sz.add(k); return k; }
@@ -8634,6 +9932,18 @@ window.KK = window.KK || {};
           b.spez = zs; b.spezR = zs.r; b.zungeLen = zs.len;
         } else if (!kroetenSprung(b)) return false;
         b.spezNr = (b.spezNr || 0) + 1; ton.spiel('quakTief'); return true;
+      }
+      if (b.art === 'kaeptnKnack') {   // abwechselnd: seitwärts über die rote Spur rasen, Schaumblasen spucken
+        if ((b.spezNr || 0) % 2 === 0) {
+          var sw = seitSpur(b); if (!sw) return false;
+          if (!b.spezial('seitwaerts', 2.1)) { sw.punkte.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = sw; b.spezR = sw.r - Math.PI / 2;   // dreht sich quer: Krabben laufen seitwärts
+        } else {
+          var bl = lavaZiele(b, ph); if (!bl.length) return false;
+          if (!b.spezial('blasen', 1.9)) { bl.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = { punkte: bl, gespuckt: false, schaumT: 0 }; ton.spiel('schaeumen');
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('klackTief'); return true;
       }
       if (b.art === 'loewe' && Math.hypot(hp.x - p.x, hp.z - p.z) < SPEZ.loewe.nah) {   // zu nah: mit einem Satz zurück – gleich danach kommt der Angriffssprung
         var ra = Math.atan2(p.x - hp.x, p.z - hp.z);
@@ -8689,6 +9999,29 @@ window.KK = window.KK || {};
       var R = b.radius + 0.95, k = kreisHer(); k.position.set(x, welt.hoehe(x, z) + 0.04, z); k.scale.setScalar(R);
       b.spez = { von: [p.x, p.z], nach: [x, z], R: R, k: k, ab: false, gelandet: false, hub: 0.7 + 0.2 * L, platsch: true };
       b.spezR = Math.atan2(x - p.x, z - p.z); return true;
+    }
+    /* 🦀 Käpt’n Knack: rote Spur von der Krabbe durch Grollo hindurch (etwas darüber hinaus) – dort rast sie gleich seitwärts
+       entlang. Die Spur endet an Felsen, Palmen, Wasser und Lager: die Krabbe muss überall durchpassen. */
+    function seitSpur(b) {
+      var p = b.gruppe.position, zx = hp.x + heldV.x * 0.3, zz = hp.z + heldV.z * 0.3, r = Math.atan2(zx - p.x, zz - p.z), d = Math.hypot(zx - p.x, zz - p.z);
+      var len = Math.min(8.5, d + 2.4), punkte = [], ende = 0;
+      for (var s = 0.6; s <= len; s += 0.6) {
+        var x = p.x + Math.sin(r) * s, z = p.z + Math.cos(r) * s;
+        if (welt.inselBei(x, z) !== b.insel || !welt.frei(x, z, b.radius * 0.7)) break;
+        var k = kreisHer(); k.position.set(x, welt.hoehe(x, z) + 0.04, z); k.scale.setScalar(0.55);
+        punkte.push({ x: x, z: z, k: k, da: false }); ende = s;
+      }
+      if (punkte.length < 3) { punkte.forEach(function (q) { kreisWeg(q.k); }); return null; }
+      return { punkte: punkte, r: r, von: [p.x, p.z], nach: [p.x + Math.sin(r) * ende, p.z + Math.cos(r) * ende], traf: false, los: false, staubT: 0 };
+    }
+    function blasenSpucken(b, sp) {   // eine Salve Schaumblasen in die roten Kreise
+      var von = b.ziel.p.clone(); von.y += 0.25;
+      sp.punkte.forEach(function (q) {
+        var nach = new T.Vector3(q.x, welt.hoehe(q.x, q.z), q.z), m = BLASE.clone(); m.scale.setScalar(1.3 + Math.random() * 0.4); m.position.copy(von); sz.add(m);
+        wuerfe.push({ g: b, m: m, k: q.k, kreisPool: true, von: von.clone(), nach: nach, t: 0, dauer: 0.75 + von.distanceTo(nach) * 0.06, schaden: Math.round(b.schlagWert * 0.9), blase: true });
+        q.da = true;
+      });
+      ton.spiel('wurf'); ausr.effekte.splitterWerfen(von, 0.6, 'gischt', null, 10);
     }
     function tuempelBei(x, z) {   // über Tümpel darf die Kröte hinwegspringen
       var ins = welt.mehrInseln && welt.mehrInseln.filter(function (e) { return e.tuempelBei; });
@@ -8889,6 +10222,34 @@ window.KK = window.KK || {};
         if (f >= 0.62) sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } });
         return;
       }
+      if (b.spezArt === 'seitwaerts') {   // zielen: die Spur wird kräftiger – dann rast die Krabbe quer die Spur entlang; wen sie erwischt, den rennt sie um
+        if (f < 0.4) { sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.4); }); return; }
+        if (f < 0.82) {
+          if (!sp.los) { sp.los = true; ton.spiel('trippeln'); }
+          var tS = (f - 0.4) / 0.42, eS = tS < 0.5 ? 2 * tS * tS : 1 - 2 * (1 - tS) * (1 - tS);
+          p.x = sp.von[0] + (sp.nach[0] - sp.von[0]) * eS; p.z = sp.von[1] + (sp.nach[1] - sp.von[1]) * eS;
+          sp.staubT -= dt;
+          if (sp.staubT <= 0) { sp.staubT = 0.07; ausr.effekte.splitterWerfen(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.05, p.z), 0.4, 'strand', null, 3); }
+          sp.punkte.forEach(function (q) { if (!q.da && Math.hypot(q.x - p.x, q.z - p.z) < 0.45) { q.da = true; kreisWeg(q.k); } });
+          if (!sp.traf && heldLebt && Math.hypot(hp.x - p.x, hp.z - p.z) < b.radius + 0.35) {
+            sp.traf = true;
+            var qx = Math.cos(sp.r), qz = -Math.sin(sp.r), sd = (hp.x - p.x) * qx + (hp.z - p.z) * qz >= 0 ? 1 : -1;
+            heldGetroffen(b, Math.round(b.schlagWert * 1.35), new T.Vector3(qx * sd + Math.sin(sp.r) * 0.6, 0, qz * sd + Math.cos(sp.r) * 0.6).normalize(), 1.6);
+            zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🦀 ¡Arrollado!', 'aua');
+          }
+          return;
+        }
+        sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } });
+        return;
+      }
+      if (b.spezArt === 'blasen') {   // Schaum pumpen (Bläschen steigen auf) – dann eine Salve Blasen in die roten Kreise
+        sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
+        if (f < 0.55) {
+          sp.schaumT -= dt;
+          if (sp.schaumT <= 0) { sp.schaumT = 0.1; var mp = b.ziel.p.clone(); mp.y += 0.15; ausr.effekte.splitterWerfen(mp, 0.35, 'gischt', null, 3); }
+        } else if (!sp.gespuckt) { sp.gespuckt = true; blasenSpucken(b, sp); }
+        return;
+      }
       if (b.spezArt === 'lava') {   // Luft holen (die Glut steigt, Funken aus dem Maul) – dann ausspucken
         sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
         if (f < 0.55) {
@@ -8988,6 +10349,9 @@ window.KK = window.KK || {};
     gopts.spezialEnde = function (b) {
       spezAufraeumen(b);
       if (b.art === 'loewe' && b.phase >= 3 && !b.spezZwei && heldLebt) { b.spezZwei = true; if (spezialLos(b)) return; }   // vor Wut: gleich noch ein Satz
+      if (b.art === 'kaeptnKnack' && b.phase >= 3 && b.spezArt === 'seitwaerts' && !b.spezZwei && heldLebt) {   // vor Wut: gleich noch einmal seitwärts zurück
+        b.spezZwei = true; b.spezNr--; if (spezialLos(b)) return; b.spezNr++;
+      }
       b.spezZwei = false;
     };
     function spezAufraeumen(b) {
@@ -9396,7 +10760,7 @@ window.KK = window.KK || {};
       var kbox = $('kkKarte'), cv = $('kkKarteBild'), cx = cv.getContext('2d'), gross = false, tickT = 0, auswahl = null, letzt = null, namenOrte = [];
       var B = { x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
       welt.inseln.forEach(function (i) { B.x0 = Math.min(B.x0, i.x0); B.z0 = Math.min(B.z0, i.z0); B.x1 = Math.max(B.x1, i.x0 + i.groesse); B.z1 = Math.max(B.z1, i.z0 + i.groesse); });
-      B.x0 += 1; B.x1 -= 1; B.z0 += 1; B.z1 -= 2.5;
+      B.x0 += 1; B.x1 -= 1; B.z0 += 1; B.z1 += 1.5;   // unten etwas mehr Wasser: Name und Stufe der untersten Insel stehen unter ihr und dürfen nicht unter der Legende verschwinden
       var PPM = Math.min(12, 2400 / Math.max(B.x1 - B.x0, B.z1 - B.z0)), bg = document.createElement('canvas'); bg.width = Math.round((B.x1 - B.x0) * PPM); bg.height = Math.round((B.z1 - B.z0) * PPM);   // bei vielen Inseln etwas gröber (Speicher am Handy)
       var g = bg.getContext('2d');
       function bx(x) { return (x - B.x0) * PPM; } function bz(z) { return (z - B.z0) * PPM; }
@@ -9434,7 +10798,7 @@ window.KK = window.KK || {};
               g.beginPath(); g.moveTo(bx(mx - qx), bz(mz - qz)); g.lineTo(bx(mx + qx), bz(mz + qz)); g.stroke(); }
           });
           ins.orte.forEach(function (o) {
-            if (o.r) { g.beginPath(); g.arc(bx(o.x), bz(o.z), o.r * PPM, 0, 7); g.lineWidth = o.art === 'suhle' || o.art === 'hoehle' || o.art === 'ruine' || o.art === 'kessel' || o.art === 'lichtung' ? 5 : 3; g.strokeStyle = o.art === 'suhle' ? '#5a3a1e' : o.art === 'hoehle' ? '#8fd0ea' : o.art === 'ruine' ? '#e6c48a' : o.art === 'kessel' ? '#ff7a2a' : o.art === 'lichtung' ? '#9ad04e' : '#8a6a44'; g.stroke(); }
+            if (o.r) { g.beginPath(); g.arc(bx(o.x), bz(o.z), o.r * PPM, 0, 7); g.lineWidth = o.art === 'suhle' || o.art === 'hoehle' || o.art === 'ruine' || o.art === 'kessel' || o.art === 'lichtung' || o.art === 'riff' ? 5 : 3; g.strokeStyle = o.art === 'suhle' ? '#5a3a1e' : o.art === 'hoehle' ? '#8fd0ea' : o.art === 'ruine' ? '#e6c48a' : o.art === 'kessel' ? '#ff7a2a' : o.art === 'lichtung' ? '#9ad04e' : o.art === 'riff' ? '#ff8a7a' : '#8a6a44'; g.stroke(); }
           });
         });
       })();
@@ -9521,6 +10885,19 @@ window.KK = window.KK || {};
             cx.fillStyle = '#3a2614'; cx.strokeStyle = '#140c04'; cx.lineWidth = 1.5; cx.fillRect(wx - r, wz - r * 0.3, r * 2, r * 1.2); cx.strokeRect(wx - r, wz - r * 0.3, r * 2, r * 1.2);
             cx.fillStyle = '#b4ff5a'; cx.fillRect(wx - r * 0.5, wz, r * 0.55, r * 0.5);
             cx.beginPath(); cx.moveTo(wx - r * 1.3, wz - r * 0.2); cx.lineTo(wx, wz - r * 1.9); cx.lineTo(wx + r * 1.3, wz - r * 0.2); cx.closePath(); cx.fillStyle = '#6a5a2a'; cx.fill(); cx.stroke();
+          } else if (o.art === 'wrack') {   // Schiffswrack: schräger Rumpf von oben, Planken, abgebrochener Mast mit schwarzer Fahne
+            cx.save(); cx.translate(wx, wz); cx.rotate(-0.7);
+            cx.beginPath(); cx.moveTo(-r * 2.1, -r * 0.7); cx.lineTo(r * 1.2, -r * 0.75); cx.quadraticCurveTo(r * 2.4, 0, r * 1.2, r * 0.75); cx.lineTo(-r * 2.1, r * 0.7); cx.closePath();
+            cx.fillStyle = '#6a4424'; cx.fill(); cx.lineWidth = 1.5; cx.strokeStyle = '#24140a'; cx.stroke();
+            cx.strokeStyle = 'rgba(36,20,10,0.7)'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(-r * 2, -r * 0.25); cx.lineTo(r * 1.5, -r * 0.25); cx.moveTo(-r * 2, r * 0.25); cx.lineTo(r * 1.5, r * 0.25); cx.stroke();
+            cx.beginPath(); cx.arc(-r * 0.3, 0, r * 0.28, 0, 7); cx.fillStyle = '#2a1a0c'; cx.fill();
+            cx.fillStyle = '#111'; cx.beginPath(); cx.moveTo(-r * 0.3, 0); cx.lineTo(-r * 0.3, -r * 1.5); cx.lineTo(r * 0.7, -r * 1.25); cx.lineTo(r * 0.25, -r * 1.05); cx.lineTo(r * 0.55, -r * 0.85); cx.lineTo(-r * 0.3, -r * 0.8); cx.closePath(); cx.fill();
+            cx.restore();
+          } else if (o.art === 'leuchtturm') {   // Leuchtturm: rot-weißer Turm, oben das gelbe Licht
+            cx.fillStyle = '#f4f0e6'; cx.strokeStyle = '#2a1a14'; cx.lineWidth = 1.5;
+            cx.beginPath(); cx.moveTo(wx - r * 0.75, wz + r * 1.3); cx.lineTo(wx - r * 0.5, wz - r * 0.9); cx.lineTo(wx + r * 0.5, wz - r * 0.9); cx.lineTo(wx + r * 0.75, wz + r * 1.3); cx.closePath(); cx.fill(); cx.stroke();
+            cx.fillStyle = '#c8281c'; cx.fillRect(wx - r * 0.66, wz + r * 0.15, r * 1.32, r * 0.42); cx.fillRect(wx - r * 0.56, wz - r * 0.6, r * 1.12, r * 0.38);
+            cx.beginPath(); cx.arc(wx, wz - r * 1.25, r * 0.5, 0, 7); cx.fillStyle = '#ffd84a'; cx.fill(); cx.stroke();
           } else if (o.art === 'ikon') {   // Bonus-Insel: ihr Bild (⛏️ 🎃 🧊 💎)
             cx.font = (gross ? 16 : 19) + 'px ' + EMOJI; cx.fillText(o.ikon, wx, wz);
           }
@@ -9550,7 +10927,7 @@ window.KK = window.KK || {};
           // oben über der Insel – ist da schon Schrift, dann etwas zur Seite, unten drunter oder ein Stück höher
           var oben = Z(ins.mz - ins.randR(-Math.PI / 2) - 0.2), drunter = Z(ins.mz + ins.randR(Math.PI / 2) + 0.2) + 6;
           [oben, drunter, oben - 15].some(function (k) {
-            k = Math.max(12, Math.min(h - unten - 10, k));
+            k = Math.max(12, Math.min(h - unten - hu - 4, k));   // auch die Stufen-Zeile muss über der Legende bleiben
             return [0, 0.4, -0.4, 0.75, -0.75].some(function (v) {
               var x = inBreite(X(ins.mx) + v * tw, tw);
               if (platzFrei(x - tw / 2, k - 8, x + tw / 2, k + hu)) { tx = x; tz = k; return true; }
