@@ -142,6 +142,35 @@ var SAELE = [
   { id: 'sterne', n: 'Starlight Gala', sym: '✨', boss: ['Star Prince', '🤴'],
     dinge: [['⭐', 'Star'], ['🌙', 'Moon'], ['🪐', 'Saturn'], ['☄️', 'Comet'], ['🔭', 'Telescope'], ['💫', 'Sparkle'], ['🌠', 'Shooting star'], ['👑', 'Crown']] }
 ];
+/* ───── Küche: Zutaten-Felder auf den Karten, je Saal drei Gerichte zum Kochen ───── */
+var ZUTATEN = {
+  ei: ['🥚', 'Egg'], milch: ['🥛', 'Milk'], butter: ['🧈', 'Butter'], mehl: ['🌾', 'Flour'], honig: ['🍯', 'Honey'],
+  schoko: ['🍫', 'Chocolate'], erdbeere: ['🍓', 'Strawberries'], zitrone: ['🍋', 'Lemon'], apfel: ['🍎', 'Apples'],
+  kirsche: ['🍒', 'Cherries'], kaese: ['🧀', 'Cheese'], kartoffel: ['🥔', 'Potatoes'], zwiebel: ['🧅', 'Onions'],
+  tomate: ['🍅', 'Tomatoes'], fisch: ['🐟', 'Fish'], garnele: ['🦐', 'Shrimp'], reis: ['🍚', 'Rice'], gurke: ['🥒', 'Cucumber'],
+  tee: ['🍵', 'Green tea'], kaffee: ['☕', 'Coffee'], nuss: ['🥜', 'Nuts'], brot: ['🍞', 'Bread'], beere: ['🫐', 'Blueberries'],
+  orange: ['🍊', 'Oranges'], kokos: ['🥥', 'Coconut'], ananas: ['🍍', 'Pineapple'], kraut: ['🌿', 'Herbs'],
+  knobi: ['🧄', 'Garlic'], paprika: ['🫑', 'Bell pepper']
+};
+/* je Saal: [Name, Bild, [3 Zutaten]] */
+var REZEPTE = {
+  salon: [['Petit Fours', '🧁', ['ei', 'butter', 'erdbeere']], ['Fancy Canapés', '🥪', ['brot', 'fisch', 'kraut']], ['Truffle Chocolates', '🍬', ['schoko', 'milch', 'nuss']]],
+  strand: [['Fish Sandwich', '🥖', ['fisch', 'brot', 'zwiebel']], ['Ice-Cream Sundae', '🍨', ['milch', 'erdbeere', 'schoko']], ['Shrimp Cocktail', '🍤', ['garnele', 'zitrone', 'tomate']]],
+  kaffee: [['Apple Strudel', '🥧', ['apfel', 'mehl', 'butter']], ['Chocolate Cake', '🎂', ['schoko', 'ei', 'mehl']], ['Vanilla Crescents', '🥐', ['mehl', 'butter', 'nuss']]],
+  kirsch: [['Sushi', '🍣', ['reis', 'fisch', 'gurke']], ['Green Tea Ice Cream', '🍧', ['tee', 'milch', 'honig']], ['Cherry Mochi', '🍡', ['reis', 'kirsche', 'honig']]],
+  alpen: [['Cheese Spätzle', '🍲', ['kaese', 'ei', 'zwiebel']], ['Emperor’s Pancake', '🥞', ['ei', 'milch', 'mehl']], ['Cheese Fondue', '🫕', ['kaese', 'brot', 'knobi']]],
+  dampfer: [['Captain’s Platter', '🍽️', ['fisch', 'kartoffel', 'zitrone']], ['Tropical Cocktail', '🍹', ['ananas', 'kokos', 'orange']], ['Shrimp Skewer', '🍢', ['garnele', 'paprika', 'knobi']]],
+  nordlicht: [['Blueberry Pie', '🥮', ['beere', 'mehl', 'butter']], ['Baked Salmon', '🥘', ['fisch', 'kartoffel', 'kraut']], ['Hot Chocolate', '🫖', ['schoko', 'milch', 'honig']]],
+  advent: [['Gingerbread', '🍪', ['honig', 'nuss', 'mehl']], ['Waffles', '🧇', ['ei', 'butter', 'mehl']], ['Baked Apple', '🍏', ['apfel', 'nuss', 'honig']]],
+  venedig: [['Pasta Pomodoro', '🍝', ['mehl', 'tomate', 'kraut']], ['Tiramisu', '🍰', ['kaffee', 'ei', 'schoko']], ['Pizza', '🍕', ['mehl', 'tomate', 'kaese']]],
+  sterne: [['Caramel Pudding', '🍮', ['ei', 'milch', 'honig']], ['Star Donuts', '🍩', ['mehl', 'schoko', 'erdbeere']], ['Gala Punch', '🥂', ['erdbeere', 'orange', 'zitrone']]]
+};
+function zutatenVon(nr) {
+  var s = SAELE[((nr % SAELE.length) + SAELE.length) % SAELE.length], a = [];
+  (REZEPTE[s.id] || []).forEach(function (r) { r[2].forEach(function (z) { if (a.indexOf(z) < 0) a.push(z); }); });
+  return a;
+}
+
 var LEVEL_JE_SAAL = 10;
 function saalVon(n) { return Math.floor((n - 1) / LEVEL_JE_SAAL); }          /* fortlaufend: 0, 1, … (über 10 hinaus = 2. Reise) */
 function saalInfo(nr) { var s = SAELE[nr % SAELE.length]; return { nr: nr, s: s, zyklus: Math.floor(nr / SAELE.length) }; }
@@ -171,11 +200,12 @@ var POOL = {
   gala: ['herz', 'krone', 'baum', 'kreuz', 'rahmen', 'h', 'voll']
 };
 var RHYTHMUS = ['normal', 'leicht', 'normal', 'knifflig', 'leicht', 'normal', 'knifflig', 'leicht', 'normal', 'gala'];
-var THEMA = [null, 'geschenke', null, 'muenzen', null, 'schatz', null, 'geschenke', 'schatz', null];
+var THEMA = [null, 'geschenke', 'markt', 'muenzen', null, 'schatz', 'markt', 'geschenke', 'schatz', null];
 var THEMEN = {
   geschenke: { n: 'Gift Round', sym: '🎁', e: 'Lots of gift squares – new keepsakes for your album!' },
   muenzen: { n: 'Coin Shower', sym: '🪙', e: 'Lots of coin squares on your cards.' },
-  schatz: { n: 'Treasure Hunt', sym: '🗝️', e: 'Daub 3 keys – and the treasure chest opens.' }
+  schatz: { n: 'Treasure Hunt', sym: '🗝️', e: 'Daub 3 keys – and the treasure chest opens.' },
+  markt: { n: 'Market Day', sym: '🧺', e: 'Lots of ingredients on your cards – for the cookbook!' }
 };
 /* Die ersten Level stellen die Muster nacheinander vor */
 var ERSTE = { 1: 'reihe', 2: 'block', 3: 'quer', 4: 'ecken', 5: 'marke', 6: 'zwei', 7: 'kleinx', 8: 'hoch', 9: 'raute', 10: 'herz' };
@@ -205,7 +235,8 @@ function bauCfg(o, aus) {
     boss: o.typ === 'gala' ? SAELE[o.saal % SAELE.length].boss.slice() : null,
     jokerMax: JOKER_MAX - Math.min(8, aus.joker || 0),
     jokerStart: Math.min(0.8, (aus.start || 0) * 0.08),
-    geschenkP: Math.min(0.85, 0.28 + (aus.geschenk || 0) * 0.05)
+    geschenkP: Math.min(0.85, 0.28 + (aus.geschenk || 0) * 0.05),
+    zutaten: zutatenVon(o.saal || 0)
   };
   return cfg;
 }
@@ -218,7 +249,7 @@ function mitGegnern(cfg) {
   if (cfg.gegner) return cfg;
   var key = [cfg.muster, cfg.karten, cfg.typ, cfg.proZug, cfg.gold, cfg.plaetze, cfg.thema || '', Math.round(cfg.ziel * 100)].join('|');
   if (!KAL[key]) {
-    var lo = Math.max(1, cfg.plaetze - 1), hi = 40;
+    var lo = Math.max(1, cfg.plaetze - 1), hi = 80;   /* 80: auch mit 4 eigenen Karten bleibt es spannend */
     var quote = function (M) {
       var c = {}; for (var k in cfg) c[k] = cfg[k];
       c.gegner = M; c.glueck = 0; c.jokerMax = JOKER_MAX; c.jokerStart = 0; c.geschenkP = 0.28;
@@ -232,7 +263,8 @@ function mitGegnern(cfg) {
   return cfg;
 }
 
-function level(n, aus) {
+/* karten = selbst gewählte Kartenzahl (1–4); ohne Wahl gilt die Empfehlung des Levels */
+function level(n, aus, karten) {
   var saal = saalVon(n), pos = (n - 1) % LEVEL_JE_SAAL, typ = typVon(n), r = rng(n * 104729 + 7);
   var zyklus = Math.floor(saal / SAELE.length);
   var mu = ERSTE[n];
@@ -249,7 +281,11 @@ function level(n, aus) {
   else C = n < 30 ? 2 : 3;
   var thema = n <= 3 ? null : THEMA[pos];
   var blitz = typ === 'knifflig' && n > 20 && r() < 0.35;
-  return bauCfg({ art: 'level', n: n, saal: saal, typ: typ, muster: mu, karten: C, thema: thema, blitz: blitz, zyklus: zyklus }, aus);
+  var empf = C;
+  if (karten >= 1 && karten <= 4) C = Math.round(karten);
+  var cfg = bauCfg({ art: 'level', n: n, saal: saal, typ: typ, muster: mu, karten: C, thema: thema, blitz: blitz, zyklus: zyklus }, aus);
+  cfg.empfohlen = empf;
+  return cfg;
 }
 
 /* Endlos: jede Runde neu ausgewürfelt. art = 'bunt' | 'leicht' | 'knifflig' */
@@ -258,13 +294,13 @@ function endlos(art, karten, runde, saal, aus, seed) {
   var typ = art;
   if (art === 'bunt') { var x = r(); typ = x < 0.42 ? 'leicht' : x < 0.82 ? 'normal' : 'knifflig'; }
   var mu = wahl(POOL[typ], r);
-  var th = r(); var thema = th < 0.16 ? 'geschenke' : th < 0.3 ? 'muenzen' : th < 0.42 ? 'schatz' : null;
+  var th = r(); var thema = th < 0.14 ? 'geschenke' : th < 0.26 ? 'muenzen' : th < 0.37 ? 'schatz' : th < 0.5 ? 'markt' : null;
   return bauCfg({ art: 'endlos', n: runde, saal: saal, typ: typ, muster: mu, karten: Math.max(1, Math.min(4, karten || 2)), thema: thema,
     blitz: typ === 'knifflig' && r() < 0.3, zyklus: 0 }, aus);
 }
 
 /* ───── Eine Runde ───── */
-function sonderfelder(cfg, C, r) {
+function sonderfelder(cfg, C, r, zu) {
   var sf = {}, frei = mische(ALLE.filter(function (i) { return i !== 12; }), r), p = 0;
   function setz(art, n) { for (var i = 0; i < n && p < frei.length; i++) sf[frei[p++]] = art; }
   var th = cfg.thema;
@@ -272,6 +308,12 @@ function sonderfelder(cfg, C, r) {
   setz('geschenk', th === 'geschenke' ? 2 + (r() < 0.5 ? 1 : 0) : (r() < cfg.geschenkP ? 1 : 0));
   setz('muenze', th === 'muenzen' ? 6 : 2);
   setz('joker', C === 1 ? 2 : 1);
+  /* Zutaten: welche, bestimmt die Wunschliste (fehlende Zutaten stehen dort öfter) */
+  var zl = cfg.zutaten || [];
+  if (zl.length && zu) {
+    var nz = th === 'markt' ? 3 : (C === 1 ? 2 : 1);
+    for (var q = 0; q < nz && p < frei.length; q++) { var f = frei[p++]; sf[f] = 'zutat'; zu[f] = wahl(zl, r); }
+  }
   return sf;
 }
 
@@ -280,13 +322,13 @@ function neueRunde(cfg, seed) {
   var R = {
     v: 1, cfg: cfg, rs: seed | 0, z: 0, naechste: 1.6, schluss: 0,
     kugeln: null, gez: [], folge: [], gold: [], karten: [], gegner: [], rufe: [], belegt: [],
-    ende: false, grund: '', joker: 0, jokerZahl: 0,
-    stat: { stempel: 0, muenzen: 0, muenzFelder: 0, geschenke: 0, schluessel: 0, joker: 0, glueck: 0 }
+    ende: false, grund: '', joker: 0, jokerZahl: 0, x2: false,
+    stat: { stempel: 0, muenzen: 0, muenzFelder: 0, geschenke: 0, schluessel: 0, joker: 0, glueck: 0, regen: 0, zutaten: [], kraefte: [] }
   };
   var r = function () { return zufall(R); };
   var k = []; for (var i = 1; i <= 75; i++) { k.push(i); R.gez.push(0); } R.gez.push(0);
   R.kugeln = mische(k, r);
-  for (var c = 0; c < cfg.karten; c++) R.karten.push({ z: neueKarte(r), m: leer(), sf: sonderfelder(cfg, cfg.karten, r), platz: 0 });
+  for (var c = 0; c < cfg.karten; c++) { var zu = {}; R.karten.push({ z: neueKarte(r), m: leer(), sf: sonderfelder(cfg, cfg.karten, r, zu), zu: zu, platz: 0 }); }
   /* Mitspieler: die Mitspieler-Karten werden auf Leute mit 1–2 Karten verteilt */
   var namen = mische(NAMEN.slice(), r), gs = GESICHTER, M = cfg.gegner, ni = 0;
   if (cfg.boss) {
@@ -318,6 +360,11 @@ function sonderfeld(R, k, i, art, ev) {
   else if (art === 'joker') { laden(R, 4, ev); ev.push({ t: 'blitz', k: k, i: i }); }
   else if (art === 'geschenk') { R.stat.geschenke++; ev.push({ t: 'geschenk', k: k, i: i }); }
   else if (art === 'schluessel') { R.stat.schluessel++; ev.push({ t: 'schluessel', k: k, i: i, n: R.stat.schluessel }); }
+  else if (art === 'zutat') {
+    var id = (R.karten[k].zu || {})[i]; if (!id) return;
+    (R.stat.zutaten || (R.stat.zutaten = [])).push(id);
+    ev.push({ t: 'zutat', k: k, i: i, id: id });
+  }
 }
 
 /* Spieler stempelt ein Feld. frei = geschenkt (Glückskugel, Joker) – dann muss die Zahl nicht gezogen sein */
@@ -362,16 +409,62 @@ function bingoRufen(R, ev) {
   return n;
 }
 
-function jokerNutzen(R, ev) {
+/* ───── Joker = Überraschungs-Kraft: die Leiste lädt sich beim Stempeln, voll → eine von sieben Kräften ───── */
+var KRAEFTE = {
+  stempel:    { n: 'Bonus Daub', sym: '🍀', e: 'One matching square on every card!', w: 30 },
+  doppel:     { n: 'Double Daub', sym: '✌️', e: 'Two matching squares on every card!', w: 18 },
+  muenzen:    { n: 'Coin Shower', sym: '🪙', e: 'A shower of coins for you!', w: 13 },
+  zutat:      { n: 'Ingredient Basket', sym: '🧺', e: 'An ingredient for your cookbook!', w: 12 },
+  doppelt:    { n: 'Double Reward', sym: '💰', e: 'Your bingos pay double this time!', w: 9 },
+  schluessel: { n: 'Golden Key', sym: '🗝️', e: 'A key for the treasure chest!', w: 9 },
+  sofort:     { n: 'Instant Bingo', sym: '🎯', e: 'One card is complete in one go!', w: 5 }
+};
+var KRAFT_REIHE = ['stempel', 'doppel', 'muenzen', 'zutat', 'doppelt', 'schluessel', 'sofort'];
+function offeneKarten(R) { var mu = MUSTER[R.cfg.muster]; return R.karten.filter(function (K) { return !K.platz && !istFertig(K.m, mu); }).length; }
+/* welche Kraft kommt? (aus dem Rundenzufall – eine gespeicherte Runde geht gleich weiter) */
+function jokerWahl(R) {
+  var c = R.cfg, a = [], sum = 0, offenN = offeneKarten(R);
+  KRAFT_REIHE.forEach(function (id) {
+    var w = KRAEFTE[id].w;
+    if (id === 'sofort' && (c.boss || !offenN)) w = 0;
+    if ((id === 'stempel' || id === 'doppel') && !offenN) w = 0;
+    if (id === 'doppelt' && R.x2) w = 0;
+    if (id === 'zutat' && !(c.zutaten && c.zutaten.length)) w = 0;
+    if (id === 'schluessel' && (R.stat.schluessel >= 3 || c.thema !== 'schatz')) w = 0;
+    if (w) { a.push([id, w]); sum += w; }
+  });
+  var x = zufall(R) * sum;
+  for (var i = 0; i < a.length; i++) { x -= a[i][1]; if (x < 0) return a[i][0]; }
+  return 'muenzen';
+}
+function jokerNutzen(R, ev, art) {
   if (R.ende || R.jokerZahl < 1) return false;
   R.jokerZahl--; R.stat.joker++;
   var mu = MUSTER[R.cfg.muster], r = function () { return zufall(R); }, n = 0;
-  ev.push({ t: 'joker' });
-  R.karten.forEach(function (K, k) {
-    if (K.platz) return;
-    var i = hilfFeld(K.m, mu, r);
-    if (i >= 0) { markiere(R, k, i, ev, true); n++; }
-  });
+  art = KRAEFTE[art] ? art : jokerWahl(R);
+  if ((art === 'stempel' || art === 'doppel' || art === 'sofort') && !offeneKarten(R)) art = 'muenzen';
+  (R.stat.kraefte || (R.stat.kraefte = [])).push(art);
+  ev.push({ t: 'joker', art: art });
+  if (art === 'stempel' || art === 'doppel') {
+    for (var d = 0; d < (art === 'doppel' ? 2 : 1); d++) R.karten.forEach(function (K, k) {
+      if (K.platz) return;
+      var i = hilfFeld(K.m, mu, r);
+      if (i >= 0) { markiere(R, k, i, ev, true); n++; }
+    });
+  } else if (art === 'sofort') {
+    /* die Karte, der am wenigsten fehlt, wird fertig gestempelt – BINGO rufen muss man selbst */
+    var best = -1, bestR = 99;
+    R.karten.forEach(function (K, k) { if (K.platz || istFertig(K.m, mu)) return; var x = rest(K.m, mu); if (x < bestR) { bestR = x; best = k; } });
+    if (best >= 0) { var Kb = R.karten[best], sich = 0; while (!istFertig(Kb.m, mu) && sich++ < 25) { var fi = hilfFeld(Kb.m, mu, null); if (fi < 0) break; markiere(R, best, fi, ev, true); n++; } }
+  } else if (art === 'muenzen') {
+    R.stat.regen = (R.stat.regen || 0) + 3 + R.karten.length; n++;
+    ev.push({ t: 'muenze', k: -1, i: -1, regen: true });
+  } else if (art === 'zutat') {
+    var id = wahl(R.cfg.zutaten, r);
+    (R.stat.zutaten || (R.stat.zutaten = [])).push(id); n++;
+    ev.push({ t: 'zutat', k: -1, i: -1, id: id });
+  } else if (art === 'doppelt') { R.x2 = true; n++; ev.push({ t: 'x2' }); }
+  else if (art === 'schluessel') { R.stat.schluessel++; n++; ev.push({ t: 'schluessel', k: -1, i: -1, n: R.stat.schluessel }); }
   /* hat keine Karte etwas davon (alle schon fertig): ein paar Münzen als Trost */
   if (!n) { R.stat.muenzFelder += 2; ev.push({ t: 'muenze', k: -1, i: -1 }); }
   return true;
@@ -448,13 +541,16 @@ function abrechnung(R, fk, aus) {
   plaetze.forEach(function (p) { bingoM += Math.round(PLATZ_MUENZEN[Math.min(p - 1, 5)] * fk * bonus); });
   if (R.cfg.typ === 'gala' && plaetze.length) bingoM += Math.round(300 * fk * bonus);
   if (R.cfg.typ === 'knifflig' && plaetze.length) bingoM += Math.round(40 * fk * bonus);
+  var x2 = !!R.x2 && bingoM > 0; if (x2) bingoM *= 2;
   var feldM = Math.round(R.stat.muenzFelder * 12 * fk * mw);
+  var regenM = Math.round((R.stat.regen || 0) * 12 * fk * mw);
   var teil = Math.round(15 * fk);
   var truhe = R.stat.schluessel >= 3;
   var truheM = truhe ? Math.round(160 * fk) : 0;
   var best = plaetze.length ? plaetze[0] : 0;
   var sterne = !best ? 0 : best === 1 ? 3 : best === 2 ? 2 : 1;
-  return { plaetze: plaetze, bingoM: bingoM, feldM: feldM, teil: teil, truhe: truhe, truheM: truheM, sterne: sterne, gesamt: bingoM + feldM + teil + truheM };
+  return { plaetze: plaetze, bingoM: bingoM, x2: x2, feldM: feldM, regenM: regenM, teil: teil, truhe: truhe, truheM: truheM, sterne: sterne,
+    zutaten: (R.stat.zutaten || []).slice(), gesamt: bingoM + feldM + regenM + teil + truheM };
 }
 
 /* ───── Boutique ───── */
@@ -511,7 +607,9 @@ var AUFGABEN = [
   { id: 'geschenke', t: function (n) { return 'Find ' + n + (n === 1 ? ' gift' : ' gifts'); }, n: [1, 2, 3], sym: '🎁' },
   { id: 'erster', t: function (n) { return 'Win 1st place: ' + n + '×'; }, n: [1, 2], sym: '🥇' },
   { id: 'joker', t: function (n) { return 'Use ' + n + ' Jokers'; }, n: [2, 3, 4], sym: '🍀' },
-  { id: 'muenzfelder', t: function (n) { return 'Daub ' + n + ' coin squares'; }, n: [5, 8, 10], sym: '🪙' }
+  { id: 'muenzfelder', t: function (n) { return 'Daub ' + n + ' coin squares'; }, n: [5, 8, 10], sym: '🪙' },
+  { id: 'zutaten', t: function (n) { return 'Collect ' + n + ' ingredients'; }, n: [3, 4, 5], sym: '🧺' },
+  { id: 'kochen', t: function (n) { return n === 1 ? 'Cook a dish' : 'Cook ' + n + ' dishes'; }, n: [1, 1, 2], sym: '🍳' }
 ];
 function tagAufgaben(datum) {
   var s = 0; for (var i = 0; i < datum.length; i++) s = (s * 31 + datum.charCodeAt(i)) | 0;
@@ -520,6 +618,25 @@ function tagAufgaben(datum) {
 }
 function aufgabeText(a) { var d = AUFGABEN.filter(function (x) { return x.id === a.id; })[0]; return d ? { t: d.t(a.ziel), sym: d.sym } : { t: '?', sym: '❔' }; }
 var GESCHENK_TAG = [100, 150, 200, 260, 330, 420, 600];
+
+/* ───── Glücksrad: einmal am Tag gratis, dazu ein Dreh für je RAD_BINGOS Bingos ───── */
+var RAD = [
+  { id: 'm', sym: '🪙', wert: 100, w: 22, f: ['#ff5a7a', '#b0123a'] },
+  { id: 'zutat', sym: '🧺', wert: 1, w: 16, f: ['#58c86a', '#1d7a2c'] },
+  { id: 'm', sym: '🪙', wert: 250, w: 16, f: ['#5aa8ff', '#1a4cb0'] },
+  { id: 'joker', sym: '🍀', wert: 1, w: 12, f: ['#ffcf4d', '#c27c0e'] },
+  { id: 'm', sym: '🪙', wert: 150, w: 18, f: ['#c07aff', '#5a1aa8'] },
+  { id: 'andenken', sym: '🎁', wert: 1, w: 9, f: ['#ff9a4a', '#b8480e'] },
+  { id: 'm', sym: '🪙', wert: 500, w: 9, f: ['#3fd0c0', '#0e7a72'] },
+  { id: 'jackpot', sym: '💎', wert: 2000, w: 4, f: ['#fff1b8', '#d89a14'] }
+];
+var RAD_BINGOS = 4;
+function radWahl(zz) {
+  var sum = 0; RAD.forEach(function (s) { sum += s.w; });
+  var x = (zz == null ? Math.random() : zz) * sum;
+  for (var i = 0; i < RAD.length; i++) { x -= RAD[i].w; if (x < 0) return i; }
+  return 0;
+}
 
 /* ───── Rechen-Probe: spielt viele Runden „perfekt“ durch (sofort stempeln, nach reaktion Sekunden BINGO rufen, Joker sofort) ───── */
 function simRunde(cfg, seed, reakt, ohneJoker) {
@@ -570,9 +687,11 @@ BG.kern = {
   SAELE: SAELE, LEVEL_JE_SAAL: LEVEL_JE_SAAL, saalVon: saalVon, saalInfo: saalInfo, TYPEN: TYPEN, THEMEN: THEMEN, POOL: POOL,
   level: level, endlos: endlos, bauCfg: bauCfg, chance: chance, mitGegnern: mitGegnern, JOKER_MAX: JOKER_MAX,
   neueRunde: neueRunde, tick: tick, markiere: markiere, bingoKarten: bingoKarten, bingoRufen: bingoRufen, jokerNutzen: jokerNutzen, offen: offen,
+  KRAEFTE: KRAEFTE, KRAFT_REIHE: KRAFT_REIHE, jokerWahl: jokerWahl, ZUTATEN: ZUTATEN, REZEPTE: REZEPTE, zutatenVon: zutatenVon,
   faktor: faktor, abrechnung: abrechnung,
   STEMPEL: STEMPEL, KARTEN: KARTEN, AUSBAU: AUSBAU, ausbauGrenze: ausbauGrenze, ausbauPreis: ausbauPreis,
   rang: rang, RAENGE: RAENGE, tagAufgaben: tagAufgaben, aufgabeText: aufgabeText, GESCHENK_TAG: GESCHENK_TAG,
+  RAD: RAD, RAD_BINGOS: RAD_BINGOS, radWahl: radWahl,
   sim: sim, simReise: simReise
 };
 })();
@@ -1133,6 +1252,19 @@ Jubel.prototype.funken = function (x, y, n, farbe) {
     this.t.push({ art: 'f', x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: 1.5 + Math.random() * 2.5, f: farbe || '#ffe08a', l: 0.5 + Math.random() * 0.5, l0: 1 });
   }
 };
+/* Glitzer-Sterne (fliegen auf, drehen sich, fallen sanft) */
+var STERNF = ['#ffe066', '#fff6c8', '#ffb84a', '#ff8fb0', '#9fd8ff', '#b7ff9a'];
+Jubel.prototype.sterne = function (x, y, n, kraft) {
+  for (var i = 0; i < n; i++) {
+    var a = Math.random() * 6.283, v = (120 + Math.random() * 320) * (kraft || 1);
+    this.t.push({ art: 's', x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120 * (kraft || 1), rot: Math.random() * 6, vr: (Math.random() - 0.5) * 9, s: 5 + Math.random() * 7, f: STERNF[i % STERNF.length], l: 0.8 + Math.random() * 0.6 });
+  }
+};
+function sternPfad(c, r) {
+  c.beginPath();
+  for (var q = 0; q < 10; q++) { var a = -Math.PI / 2 + q * Math.PI / 5, rr = q % 2 ? r * 0.46 : r; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  c.closePath();
+}
 Jubel.prototype.aktiv = function () { return this.t.length > 0; };
 Jubel.prototype.schritt = function (dt) {
   var c = this.c; c.clearRect(0, 0, this.w, this.h);
@@ -1143,6 +1275,14 @@ Jubel.prototype.schritt = function (dt) {
       p.vy += 520 * dt; p.vx *= 1 - 1.6 * dt; p.vy *= 1 - 1.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
       c.save(); c.translate(p.x, p.y); c.rotate(p.rot); c.scale(1, Math.abs(Math.cos(p.rot * 1.3)) * 0.8 + 0.2);
       c.globalAlpha = Math.min(1, p.l * 2); c.fillStyle = p.f; c.fillRect(-p.s / 2, -p.s * 0.32, p.s, p.s * 0.64); c.restore();
+    } else if (p.art === 's') {
+      p.vy += 380 * dt; p.vx *= 1 - 1.8 * dt; p.vy *= 1 - 1.4 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+      var al = Math.min(1, p.l * 2.2);
+      c.save(); c.translate(p.x, p.y); c.rotate(p.rot);
+      c.globalAlpha = al * 0.35; c.fillStyle = p.f; c.beginPath(); c.arc(0, 0, p.s * 1.9, 0, 6.283); c.fill();
+      c.globalAlpha = al; sternPfad(c, p.s); c.fill();
+      c.fillStyle = '#fff'; c.globalAlpha = al * 0.7; sternPfad(c, p.s * 0.42); c.fill();
+      c.restore();
     } else {
       p.vy += 160 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       c.globalAlpha = Math.min(1, p.l * 2); c.fillStyle = p.f; c.beginPath(); c.arc(p.x, p.y, p.s, 0, 6.283); c.fill();
@@ -1217,7 +1357,79 @@ function stemplerSvg(st) {
     '<circle cx="58" cy="31" r="2.2" fill="#fff" opacity=".35"/></svg>';
 }
 
-BG.welt = { KFARBE: KFARBE, GOLD: GOLD, FARBWELT: FARBWELT, maleSaal: maleSaal, saalBild: saalBild, Trommel: Trommel, Jubel: Jubel, stempelSvg: stempelSvg, stemplerSvg: stemplerSvg, kugel: kugel };
+/* ───── Rutsch-Omas: drei eigene Damen, sitzend, Blick nach links (Fahrtrichtung).
+   Wichtig: Arme bleiben unten – die Hand liegt hinten an der Rutsche (nie erhobener Arm). ───── */
+var OMAS = [
+  { kleid: ['#ffb3c9', '#ec5a8c', '#9a2452'], haar: '#eceaf2', haarD: '#b9b4c6', haut: '#ffdcc6', schuh: '#7a2448', schal: '#ffd84a', extra: 'brille' },
+  { kleid: ['#b6dcff', '#4a8ee6', '#1f4a8e'], haar: '#f6f2ea', haarD: '#c9c2b2', haut: '#f8d2b8', schuh: '#24345e', schal: '#ff8a5a', extra: 'perlen' },
+  { kleid: ['#dcc2ff', '#9a62e6', '#52288e'], haar: '#dedad2', haarD: '#aba59a', haut: '#ffe0cc', schuh: '#4a2468', schal: '#7ee0b0', extra: 'hut' }
+];
+var omaNr = 0;
+function omaSvg(v) {
+  var o = OMAS[((v % OMAS.length) + OMAS.length) % OMAS.length], id = 'bgO' + (++omaNr), k = o.kleid;
+  var s = '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + k[0] + '"/><stop offset=".55" stop-color="' + k[1] + '"/><stop offset="1" stop-color="' + k[2] + '"/></linearGradient></defs>';
+  s += '<ellipse cx="0" cy="3" rx="28" ry="4.5" fill="#000" opacity=".22"/>';
+  /* Schal weht nach hinten */
+  s += '<path d="M3 -41C15 -45 21 -36 33 -42C39 -45 44 -40 51 -44L48 -35C42 -31 36 -37 29 -32C20 -26 11 -33 3 -32Z" fill="' + o.schal + '" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/>';
+  /* hinteres Bein */
+  s += '<path d="M-22 -9L-40 -2" stroke="#d8b8a4" stroke-width="7" stroke-linecap="round"/><ellipse cx="-43" cy="-2" rx="6.5" ry="4" fill="' + o.schuh + '"/>';
+  /* Oberkörper (leicht zurückgelehnt) */
+  s += '<path d="M-9 -3C-11 -18 -9 -32 -3 -40C1 -45 10 -45 13 -40C17 -31 17 -16 13 -2Z" fill="url(#' + id + ')" stroke="' + k[2] + '" stroke-width="1.4"/>';
+  s += '<path d="M-4 -36C-7 -28 -7 -18 -5 -8" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".35"/>';
+  /* Rock über den Knien */
+  s += '<path d="M13 -1C3 -15 -15 -19 -29 -15C-32 -11 -32 -5 -27 -1C-14 1 0 3 13 2Z" fill="url(#' + id + ')" stroke="' + k[2] + '" stroke-width="1.4"/>';
+  s += '<path d="M-27 -6C-18 -3 -6 -2 6 -2" stroke="' + k[2] + '" stroke-width="1" fill="none" opacity=".5"/>';
+  /* vorderes Bein + Schuh */
+  s += '<path d="M-26 -12L-45 -8" stroke="#ecccb8" stroke-width="7.5" stroke-linecap="round"/><ellipse cx="-48" cy="-8" rx="7" ry="4.3" fill="' + o.schuh + '"/><ellipse cx="-50" cy="-9.5" rx="2.6" ry="1.2" fill="#fff" opacity=".45"/>';
+  /* Arm bleibt unten: Schulter → Ellbogen → Hand hinten an der Rutsche */
+  s += '<path d="M7 -36C11 -28 12 -20 15 -8" stroke="' + k[1] + '" stroke-width="7.5" stroke-linecap="round" fill="none"/><circle cx="15.5" cy="-6" r="3.8" fill="' + o.haut + '"/>';
+  /* Hals + Kopf */
+  s += '<rect x="-1" y="-47" width="7" height="8" rx="3" fill="' + o.haut + '"/>';
+  if (o.extra === 'perlen') s += '<g fill="#fff" stroke="#c9c2b2" stroke-width=".6"><circle cx="-3" cy="-41" r="1.7"/><circle cx="0.5" cy="-40" r="1.7"/><circle cx="4" cy="-40" r="1.7"/><circle cx="7.5" cy="-41" r="1.7"/></g>';
+  s += '<circle cx="2" cy="-55" r="12.5" fill="' + o.haut + '"/>';
+  /* Haare + Dutt */
+  s += '<circle cx="14" cy="-67" r="6.5" fill="' + o.haar + '" stroke="' + o.haarD + '" stroke-width="1"/>';
+  s += '<path d="M-10 -59C-9 -70 5 -73 13 -65C17 -59 16 -51 13 -46C11 -53 6 -58 -3 -60C-6 -59 -8 -58 -10 -59Z" fill="' + o.haar + '" stroke="' + o.haarD + '" stroke-width="1"/>';
+  s += '<path d="M-4 -66C1 -69 7 -68 10 -64" stroke="' + o.haarD + '" stroke-width="1" fill="none"/>';
+  /* Ohr (+ Perle) */
+  s += '<ellipse cx="7" cy="-54" rx="2.4" ry="3.2" fill="#f0bca0"/>';
+  if (o.extra === 'perlen') s += '<circle cx="7.2" cy="-50" r="1.6" fill="#fff" stroke="#c9c2b2" stroke-width=".5"/>';
+  /* Gesicht: Nase, Wange, Lächeln, Auge */
+  s += '<path d="M-10 -57C-14 -55 -13 -52 -10 -51" fill="#f6c4a8" stroke="#e0a080" stroke-width=".8"/>';
+  s += '<circle cx="-4" cy="-50" r="3.2" fill="#ff8fa3" opacity=".55"/>';
+  s += '<path d="M-9 -47.5C-7 -45 -4 -45 -2 -47" stroke="#9a3a3a" stroke-width="1.5" fill="none" stroke-linecap="round"/>';
+  s += '<path d="M-7 -57.5C-6 -59 -4 -59 -3 -57.5" stroke="#4a2a2a" stroke-width="1.5" fill="none" stroke-linecap="round"/>';
+  if (o.extra !== 'hut') s += '<circle cx="-5" cy="-57" r="4.6" fill="rgba(255,255,255,.22)" stroke="#7a4a3a" stroke-width="1.5"/><path d="M-0.5 -57.5L6 -56" stroke="#7a4a3a" stroke-width="1.3"/>';
+  /* Sonnenhut mit wehendem Band */
+  if (o.extra === 'hut') {
+    s += '<path d="M8 -66C16 -64 22 -70 30 -66C26 -62 18 -60 10 -62Z" fill="#ff6a8a"/>';
+    s += '<ellipse cx="2" cy="-65" rx="19" ry="4.2" fill="#ffe7a8" stroke="#c9963a" stroke-width="1.2"/>';
+    s += '<path d="M-9 -66C-9 -76 13 -77 13 -66Z" fill="#ffe7a8" stroke="#c9963a" stroke-width="1.2"/>';
+    s += '<path d="M-9 -67.5C-2 -66 6 -66 13 -67.5" stroke="#ff6a8a" stroke-width="3"/><circle cx="-6" cy="-69" r="2.6" fill="#ff9ab8"/><circle cx="-6" cy="-69" r="1" fill="#ffe066"/>';
+  }
+  return s;
+}
+
+/* ───── Kupfertopf fürs Kochen (Dampf und Blasen bewegt das CSS) ───── */
+function topfSvg() {
+  var henkel = function (d) { return '<path d="' + d + '" fill="none" stroke="#4a1404" stroke-width="10" stroke-linecap="round"/><path d="' + d + '" fill="none" stroke="url(#bgTopfR)" stroke-width="5.5" stroke-linecap="round"/>'; };
+  return '<svg viewBox="0 0 180 150" aria-hidden="true"><defs>' +
+    '<linearGradient id="bgTopfK" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#6a2208"/><stop offset=".22" stop-color="#d8743c"/><stop offset=".42" stop-color="#ffc8a0"/><stop offset=".62" stop-color="#c25a26"/><stop offset="1" stop-color="#4a1404"/></linearGradient>' +
+    '<linearGradient id="bgTopfR" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff4c0"/><stop offset=".5" stop-color="#e8a83a"/><stop offset="1" stop-color="#8a5208"/></linearGradient>' +
+    '<radialGradient id="bgTopfS" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#fff0b0"/><stop offset=".6" stop-color="#f2b04a"/><stop offset="1" stop-color="#b8661a"/></radialGradient></defs>' +
+    '<ellipse cx="90" cy="143" rx="72" ry="7" fill="rgba(0,0,0,.45)"/>' +
+    henkel('M26 64c-16 0-18 20 0 20') + henkel('M154 64c16 0 18 20 0 20') +
+    '<path d="M24 54H156V112a28 28 0 0 1-28 28H52a28 28 0 0 1-28-28Z" fill="url(#bgTopfK)" stroke="#3a1004" stroke-width="3"/>' +
+    '<path d="M40 70V114" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".28"/><path d="M54 74V104" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".2"/>' +
+    '<path d="M24 96H156" stroke="#3a1004" stroke-width="2" opacity=".35"/>' +
+    '<ellipse cx="90" cy="54" rx="71" ry="15" fill="url(#bgTopfR)" stroke="#6a3a04" stroke-width="3"/>' +
+    '<ellipse cx="90" cy="56" rx="61" ry="10" fill="url(#bgTopfS)"/>' +
+    '<g class="bg-blasen" fill="#fff6d0" stroke="#d89a3a" stroke-width="1.2"><circle cx="64" cy="56" r="5"/><circle cx="94" cy="53" r="4"/><circle cx="117" cy="57" r="5.5"/><circle cx="80" cy="59" r="3"/></g>' +
+    '<g class="bg-dampf" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"><path d="M62 38c-8-10 8-14 0-26"/><path d="M90 34c-8-10 8-14 0-26"/><path d="M118 38c-8-10 8-14 0-26"/></g>' +
+    '</svg>';
+}
+
+BG.welt = { KFARBE: KFARBE, GOLD: GOLD, FARBWELT: FARBWELT, maleSaal: maleSaal, saalBild: saalBild, Trommel: Trommel, Jubel: Jubel, stempelSvg: stempelSvg, stemplerSvg: stemplerSvg, kugel: kugel, topfSvg: topfSvg, omaSvg: omaSvg, OMA_ZAHL: OMAS.length };
 })();
 /* 🎱 Bingo-Gala – Teil 3: Töne und Ansagen
    Alle Klänge werden selbst erzeugt (keine Dateien). Die Kugel-Ansage („B 12“) kommt aus Teil 6
@@ -1271,7 +1483,9 @@ Ton.prototype.noten = function (N, typ, laut, t0) {
   var self = this; t0 = t0 == null ? this.A.currentTime : t0;
   N.forEach(function (n) { self.osz(typ || 'triangle', n[0], n[0], t0 + n[1], n[2], laut || 0.08); self.osz('sine', n[0] * 2, n[0] * 2, t0 + n[1], n[2] * 0.7, (laut || 0.08) * 0.22); });
 };
-Ton.prototype.spiel = function (art) {
+/* aufsteigende Tonleiter für Stempel-Serien (wie Kaskaden in Bonbon-Spielen) */
+var SERIE_NOTEN = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093];
+Ton.prototype.spiel = function (art, stufe) {
   if (!this.an) return;
   var A = this.ac(); if (!A) return;
   var t = A.currentTime, i, f;
@@ -1280,7 +1494,24 @@ Ton.prototype.spiel = function (art) {
       case 'mischen': if (!this.darf('mi', 0.4)) return; this.krach(t, 0.75, 0.05, 'bandpass', 700, 1500, 0.8); for (i = 0; i < 6; i++) { f = 1400 + Math.random() * 900; this.osz('sine', f, f * 0.9, t + 0.05 + i * 0.1, 0.03, 0.02); } break;
       case 'kugel': this.osz('sine', 520, 980, t, 0.12, 0.09); this.osz('triangle', 1960, 1960, t + 0.08, 0.18, 0.035); break;
       case 'gold': this.noten([[1047, 0, 0.1], [1319, 0.07, 0.1], [1568, 0.14, 0.1], [2093, 0.21, 0.35]], 'sine', 0.06); break;
-      case 'stempel': if (!this.darf('st', 0.03)) return; this.osz('sine', 220, 95, t, 0.12, 0.2); this.krach(t, 0.05, 0.05, 'lowpass', 1800, 400, 0.7); break;
+      case 'stempel':
+        if (!this.darf('st', 0.03)) return; this.osz('sine', 220, 95, t, 0.12, 0.2); this.krach(t, 0.05, 0.05, 'lowpass', 1800, 400, 0.7);
+        if (stufe >= 2) { f = SERIE_NOTEN[Math.min(SERIE_NOTEN.length - 1, stufe - 2)]; this.noten([[f, 0.03, 0.16]], 'sine', 0.045); }
+        break;
+      /* Lob-Wort: funkelnder Glitzer-Lauf */
+      case 'lob': if (!this.darf('lob', 0.4)) return; this.noten([[1568, 0, 0.08], [2093, 0.06, 0.08], [2637, 0.12, 0.1], [3136, 0.18, 0.3]], 'sine', 0.05); this.krach(t + 0.05, 0.4, 0.02, 'highpass', 6000, 9000, 0.7); break;
+      /* Rutschpfeife: hoch und wieder runter, mit leichtem Zittern */
+      case 'rutsche': {
+        if (!this.darf('ru', 0.25)) return;
+        var A2 = this.A, o = A2.createOscillator(), g = A2.createGain(), lfo = A2.createOscillator(), lg = A2.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(1500, t + 0.32); o.frequency.exponentialRampToValueAtTime(420, t + 1.05);
+        lfo.frequency.value = 9; lg.gain.value = 18; lfo.connect(lg); lg.connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.06); g.gain.setValueAtTime(0.05, t + 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+        o.connect(g); g.connect(this.haupt); o.start(t); lfo.start(t); o.stop(t + 1.15); lfo.stop(t + 1.15);
+        break;
+      }
+      /* Landung unten: weiches „Plopp“ */
+      case 'plopp': if (!this.darf('pl', 0.15)) return; this.osz('sine', 180, 520, t, 0.09, 0.12); this.osz('triangle', 900, 1400, t + 0.05, 0.08, 0.03); break;
       case 'nein': if (!this.darf('nein', 0.2)) return; this.osz('triangle', 230, 190, t, 0.16, 0.06); break;
       case 'fast': if (!this.darf('fast', 0.5)) return; this.noten([[880, 0, 0.08], [1175, 0.08, 0.16]], 'sine', 0.05); break;
       case 'bereit': if (!this.darf('ber', 0.6)) return; this.noten([[784, 0, 0.1], [988, 0.09, 0.1], [1175, 0.18, 0.1], [1568, 0.27, 0.3]], 'triangle', 0.07); break;
@@ -1307,6 +1538,18 @@ Ton.prototype.spiel = function (art) {
       case 'kauf': this.noten([[587, 0, 0.07], [880, 0.05, 0.14]], 'triangle', 0.08); break;
       case 'klick': this.osz('sine', 900, 700, t, 0.04, 0.035); break;
       case 'auf': this.osz('sine', 500, 900, t, 0.16, 0.04); break;
+      /* Glücks-Walze: Klicker, die langsamer werden */
+      case 'walze': { var tw = 0, d = 0.045; for (i = 0; i < 13; i++) { this.osz('triangle', 1700, 1500, t + tw, 0.03, 0.03); tw += d; d *= 1.17; } break; }
+      /* Glücksrad: ein Stift klackt am Zeiger */
+      case 'rad': if (!this.darf('rad', 0.03)) return; this.osz('square', 1300, 900, t, 0.025, 0.018); this.krach(t, 0.03, 0.03, 'highpass', 3000, 3000, 0.7); break;
+      /* Zutat: ein weiches „Plopp“ mit hellem Glanz */
+      case 'zutat': if (!this.darf('zu', 0.08)) return; this.osz('sine', 340, 720, t, 0.1, 0.09); this.noten([[1568, 0.07, 0.12]], 'sine', 0.04); break;
+      /* Kochen: Blubbern im Topf, dann ein feines „Fertig“-Glöckchen */
+      case 'kochen':
+        for (i = 0; i < 14; i++) { f = 180 + Math.random() * 260; this.osz('sine', f, f * 1.8, t + 0.25 + i * 0.11 + Math.random() * 0.05, 0.07, 0.05); }
+        this.krach(t + 0.2, 1.6, 0.025, 'lowpass', 600, 300, 0.8);
+        this.noten([[1319, 1.85, 0.12], [1760, 1.95, 0.4]], 'sine', 0.06);
+        break;
     }
   } catch (e) {}
 };
@@ -1893,6 +2136,123 @@ GLANZ.replace('X', 'bg-gold') +
   'background:linear-gradient(180deg,rgba(40,14,24,.96),rgba(20,6,12,.96));box-shadow:inset 0 0 0 1.5px rgba(255,214,140,.5),0 10px 24px rgba(0,0,0,.5);animation:bgToast 3s ease both;pointer-events:none}' +
 '@keyframes bgToast{0%{opacity:0;transform:translate(-50%,12px)}10%{opacity:1;transform:translate(-50%,0)}85%{opacity:1}100%{opacity:0}}' +
 '.bg-schritte{display:flex;flex-direction:column;gap:9px}' +
+/* ── Umbau 13.12.: Kartenwahl ── */
+'.bg .bg-kwahl button{min-height:88px;padding:8px 2px 7px;gap:4px}' +
+'.bg-kstapel{position:relative;display:block;width:44px;height:32px;margin-bottom:1px}' +
+'.bg-kstapel i{position:absolute;left:50%;top:50%;width:21px;height:26px;margin:-13px 0 0 -10.5px;border-radius:5px;transform-origin:50% 120%;' +
+  'background:radial-gradient(circle,#e8264f 0 2px,transparent 2.5px) 50% 58%/6px 6px no-repeat,repeating-linear-gradient(90deg,transparent 0 4px,rgba(160,110,30,.28) 4px 5px),linear-gradient(#fffaf0,#f1e3c6);box-shadow:0 0 0 1.5px #c18f2c,0 2px 3px rgba(0,0,0,.45)}' +
+'.bg-empf{display:block;font-size:11px;font-weight:900;color:#ffe08a;line-height:1}' +
+'.bg .bg-wahl button.an .bg-empf{color:#7a4a06}' +
+/* ── Zutaten auf der Karte und im Korb ── */
+'.bg-zsym{font-family:' + EMO + ';font-style:normal;line-height:1}' +
+'.bg-sf.bg-sfz{display:flex;align-items:center;justify-content:center;font-family:' + EMO + ';font-size:max(12px,calc(var(--z)*.3));filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}' +
+'.bg-sf{min-width:13px;min-height:13px}.bg-sf .bg-emo{font-size:max(11px,calc(var(--z)*.3))}' +
+'.bg-grosszahl .bg-sf.bg-sfz{font-size:calc(var(--z)*.27)}' +
+'.bg-stright{flex:none;display:flex;align-items:center;gap:10px}' +
+'.bg-korb{display:inline-flex;align-items:center;gap:4px;padding:2px 10px 2px 7px;border-radius:14px;font-size:14.5px;font-weight:900;color:#fff;background:rgba(0,0,0,.38);box-shadow:inset 0 0 0 1px rgba(255,214,140,.38)}' +
+'.bg-korb .bg-zsym{font-size:18px}' +
+'.bg-korb.bg-plopp{animation:bgPlopp .5s cubic-bezier(.2,1.6,.4,1)}' +
+'.bg-x2an .bg-kopf .bg-pille{position:relative;box-shadow:0 0 0 2px #ffe08a,0 0 16px 4px rgba(255,200,80,.7)}' +
+'.bg-x2an .bg-kopf .bg-pille::after{content:"×2";position:absolute;right:-8px;top:-9px;padding:1px 6px;border-radius:9px;font-size:12px;font-weight:900;color:#4a2400;background:linear-gradient(#fff3c4,#f2b632);box-shadow:0 2px 0 #7a4a06}' +
+/* ── Glücks-Walze des Jokers ── */
+'.bg-walze{position:absolute;left:0;right:0;margin:0 auto;width:max-content;bottom:calc(112px + var(--se-nav,0px) + env(safe-area-inset-bottom));z-index:43;--wh:64px;display:flex;align-items:center;gap:12px;max-width:min(94%,420px);box-sizing:border-box;padding:9px 18px 9px 9px;border-radius:26px;pointer-events:none;' + PANEL + ';animation:bgWalzeRein .35s cubic-bezier(.2,1.4,.4,1) both}' +
+'@keyframes bgWalzeRein{from{transform:translateY(30px) scale(.8);opacity:0}}' +
+'.bg-wtext{flex:1 1 auto}.bg-wtext b{white-space:nowrap}' +
+'.bg-quer .bg-walze{left:14px;right:auto;margin:0;bottom:calc(104px + env(safe-area-inset-bottom))}' +
+'@media (min-height:900px){.bg-quer .bg-walze{zoom:1.3}}' +
+'.bg-wfenster{flex:none;position:relative;width:var(--wh);height:var(--wh);border-radius:18px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#fffaf0,#efd9a8);box-shadow:inset 0 0 0 2.5px #d9a43a,inset 0 7px 9px -4px rgba(0,0,0,.35),inset 0 -7px 9px -4px rgba(0,0,0,.35)}' +
+'.bg-wband{display:flex;flex-direction:column;transition:transform .95s cubic-bezier(.12,.75,.22,1)}' +
+'.bg-wband span{flex:none;height:var(--wh);display:flex;align-items:center;justify-content:center;font-family:' + EMO + ';font-size:38px;line-height:1}' +
+'.bg-wband .bg-emo{font-size:40px}.bg-wband .bg-ik{width:44px;height:44px}' +
+'.bg-wtext{display:flex;flex-direction:column;gap:2px;min-width:0;opacity:0;transform:translateX(-8px);transition:opacity .25s,transform .3s cubic-bezier(.2,1.4,.4,1)}' +
+'.bg-wtext b{font-family:' + TITEL + ';font-weight:400;font-size:23px;line-height:1.05;color:#ffe7a0;-webkit-text-stroke:1px #6b2c00;paint-order:stroke fill;text-shadow:0 2px 0 #3a1600}' +
+'.bg-wtext small{font-size:14px;font-weight:900;color:#fff;line-height:1.2}' +
+'.bg-wstopp .bg-wtext{opacity:1;transform:none}' +
+'.bg-wstopp .bg-wfenster{animation:bgPlopp .5s cubic-bezier(.2,1.6,.4,1);box-shadow:inset 0 0 0 2.5px #fff3c0,0 0 22px 7px rgba(255,210,100,.85)}' +
+'.bg-wselten.bg-wstopp{box-shadow:0 0 0 3px #fff3c0,0 0 40px 12px rgba(255,200,80,.85),0 18px 32px -10px rgba(0,0,0,.75)}' +
+'.bg-ausblenden{opacity:0!important;transition:opacity .25s!important}' +
+/* ── Gold-Welle beim Bingo ── */
+'.bg-f.bg-welle::after{content:"";position:absolute;inset:-3px;border-radius:inherit;z-index:4;pointer-events:none;box-shadow:0 0 0 3px #fff3b0,0 0 20px 7px rgba(255,210,90,.95);opacity:0;animation:bgWelle 1.2s ease-out var(--wv,0ms) both}' +
+'@keyframes bgWelle{0%{opacity:0;transform:scale(.7)}22%{opacity:1;transform:scale(1.1)}100%{opacity:0;transform:scale(1)}}' +
+/* ── Kochen ── */
+'.bg-kochen{position:absolute;inset:0;z-index:42;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;background:radial-gradient(circle at 50% 40%,rgba(90,34,10,.78),rgba(6,2,14,.94) 70%);animation:bgFade .25s}' +
+'.bg-kbuehne{position:relative;width:250px;height:240px;flex:none}' +
+'.bg-kstrahl{position:absolute;left:50%;top:50%;width:360px;height:360px;margin:-180px 0 0 -180px;border-radius:50%;pointer-events:none;background:repeating-conic-gradient(rgba(255,226,140,.34) 0 9deg,rgba(255,226,140,0) 9deg 24deg);' +
+  '-webkit-mask:radial-gradient(circle,#000 18%,rgba(0,0,0,0) 66%);mask:radial-gradient(circle,#000 18%,rgba(0,0,0,0) 66%);opacity:0;animation:bgKStrahl 7s linear 1.8s both}' +
+'@keyframes bgKStrahl{0%{opacity:0;transform:rotate(0)}8%{opacity:1}100%{opacity:.85;transform:rotate(100deg)}}' +
+'.bg-topf{position:absolute;left:50%;bottom:4px;width:190px;height:158px;margin-left:-95px;animation:bgTopf 2s ease-in-out both}' +
+'.bg-topf svg{width:100%;height:100%;overflow:visible}' +
+'@keyframes bgTopf{0%{transform:translateY(40px);opacity:0}12%{transform:none;opacity:1}50%{transform:rotate(-3deg)}58%{transform:rotate(3deg)}66%{transform:rotate(-2deg)}74%{transform:none}86%{transform:scale(1.06);opacity:1}100%{transform:scale(.5) translateY(60px);opacity:0}}' +
+'.bg-topf .bg-dampf path{opacity:0;animation:bgDampf 1.4s ease-in-out .4s 3 both}' +
+'.bg-topf .bg-dampf path:nth-child(2){animation-delay:.6s}.bg-topf .bg-dampf path:nth-child(3){animation-delay:.8s}' +
+'@keyframes bgDampf{0%{transform:translateY(10px);opacity:0}40%{opacity:.7}100%{transform:translateY(-16px);opacity:0}}' +
+'.bg-topf .bg-blasen circle{transform-box:fill-box;transform-origin:center;animation:bgBlase .45s ease-in-out infinite alternate}' +
+'.bg-topf .bg-blasen circle:nth-child(2){animation-delay:.15s}.bg-topf .bg-blasen circle:nth-child(3){animation-delay:.3s}' +
+'@keyframes bgBlase{from{transform:scale(.6)}to{transform:scale(1.2)}}' +
+'.bg-kzut span{position:absolute;left:50%;top:-10px;width:60px;height:60px;margin-left:-30px;display:flex;align-items:center;justify-content:center;font-family:' + EMO + ';font-size:46px;line-height:1;opacity:0;animation:bgZutRein .75s cubic-bezier(.5,0,.8,.6) calc(.35s + var(--i) * .25s) both}' +
+'.bg-kzut span:nth-child(1){--x:-80px}.bg-kzut span:nth-child(2){--x:0px}.bg-kzut span:nth-child(3){--x:80px}' +
+'@keyframes bgZutRein{0%{transform:translate(var(--x),-6px) scale(1.1);opacity:0}18%{opacity:1}100%{transform:translate(0,130px) scale(.35);opacity:0}}' +
+'.bg-kgericht{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;animation:bgGericht .8s cubic-bezier(.2,1.6,.4,1) 1.85s both}' +
+'.bg-kgericht span{font-family:' + EMO + ';font-size:124px;line-height:1;filter:drop-shadow(0 12px 18px rgba(0,0,0,.55))}' +
+'@keyframes bgGericht{0%{opacity:0;transform:scale(.2) translateY(50px)}100%{opacity:1;transform:none}}' +
+'.bg-ktext{text-align:center;animation:bgFade .4s 2.1s both}' +
+'.bg-ktext b{display:block;font-family:' + TITEL + ';font-weight:400;font-size:30px;line-height:1.1;color:#ffe7a0;-webkit-text-stroke:1.5px #6b2c00;paint-order:stroke fill;text-shadow:0 3px 0 #3a1600,0 0 24px rgba(255,200,80,.5)}' +
+'.bg-ktext small{display:block;margin-top:6px;font-size:19px;font-weight:900;color:#fff}' +
+'.bg .bg-kochen .bg-gold{min-width:220px;animation:bgFade .4s 2.4s both}' +
+/* ── Kochbuch ── */
+'.bg-vorrat{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}' +
+'.bg-vorrat .bg-zsym,.bg-funde .bg-zsym{font-size:20px}' +
+'.bg-rezepte{display:flex;flex-direction:column;gap:8px;margin-top:8px}' +
+'.bg-rezept{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:18px;' + NEBEN + '}' +
+'.bg-rezept.bg-kann{background:linear-gradient(90deg,rgba(255,210,90,.28),rgba(255,210,90,.06));box-shadow:inset 0 0 0 2px rgba(255,210,90,.8),0 0 18px rgba(255,200,80,.3)}' +
+'.bg-rbild{position:relative;flex:none;width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 40% 30%,#fffaf0,#efdcb4);box-shadow:0 0 0 2.5px #d9a43a,0 0 0 4px #5a3206,0 5px 10px rgba(0,0,0,.4)}' +
+'.bg-rbild span{font-family:' + EMO + ';font-size:34px;line-height:1}' +
+'.bg-rezept:not(.bg-hat):not(.bg-kann) .bg-rbild span{filter:grayscale(.7) opacity(.6)}' +
+'.bg-rezept.bg-kann .bg-rbild{animation:bgHuepf .9s ease-in-out infinite alternate}' +
+'.bg-rbild i{position:absolute;right:-7px;bottom:-5px;padding:1px 6px;border-radius:9px;font-style:normal;font-size:12px;font-weight:900;color:#4a2400;background:linear-gradient(#fff3c4,#f2b632);box-shadow:0 2px 0 #7a4a06}' +
+'.bg-rtext{flex:1 1 auto;min-width:0}' +
+'.bg-rtext b{display:block;font-size:16px;font-weight:900;line-height:1.15}' +
+'.bg-rzut{display:flex;gap:6px;margin-top:6px}' +
+'.bg-rzut span{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:' + EMO + ';font-size:20px;background:rgba(0,0,0,.3);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.2);filter:grayscale(.9) opacity(.5)}' +
+'.bg-rzut span.bg-da{filter:none;background:radial-gradient(circle at 40% 30%,rgba(255,255,255,.35),rgba(120,220,120,.22));box-shadow:inset 0 0 0 2px #7ee05a}' +
+'.bg-rlohn{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:900;color:#ffe7b0}.bg-rlohn .bg-emo{font-size:18px}' +
+'.bg .bg-rezept .bg-kauf,.bg .bg-duell .bg-kauf{flex:none;min-height:46px;padding:0 14px;border:0;' + GOLDKNOPF + ';box-shadow:0 3px 0 #7a4a06,inset 0 1px 0 rgba(255,255,255,.75)}' +
+'.bg-duell>div{flex:1 1 auto;min-width:0;text-align:left}' +
+'.bg-zsym.bg-zgross{font-size:40px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}' +
+/* ── Glücksrad ── */
+'.bg-radkopf{display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:900}' +
+'.bg-radzahl{min-width:40px;height:38px;padding:0 10px;border-radius:19px;display:inline-flex;align-items:center;justify-content:center;font-family:' + TITEL + ';font-weight:400;font-size:24px;color:#4a2400;background:linear-gradient(#fff3c4,#f2b632);box-shadow:0 3px 0 #7a4a06,inset 0 1px 0 #fff}' +
+'.bg-radbuehne{position:relative;display:flex;justify-content:center;padding:4px 0}' +
+'.bg-radcv{display:block;cursor:pointer;touch-action:manipulation}' +
+'.bg-radergebnis{position:absolute;left:50%;top:50%;z-index:2;min-width:66%;max-width:94%;padding:12px 16px;border-radius:22px;text-align:center;pointer-events:none;opacity:0;transform:translate(-50%,-50%) scale(.6);' + PANEL + ';transition:opacity .25s,transform .4s cubic-bezier(.2,1.6,.4,1)}' +
+'.bg-radergebnis.bg-an{opacity:1;transform:translate(-50%,-50%) scale(1)}' +
+'.bg-radergebnis b{display:block;font-family:' + TITEL + ';font-weight:400;font-size:28px;line-height:1.1;color:#ffe7a0;-webkit-text-stroke:1px #6b2c00;paint-order:stroke fill;text-shadow:0 2px 0 #3a1600}' +
+'.bg-radergebnis small{display:block;margin-top:4px;font-size:14.5px;font-weight:900}' +
+'.bg-radinfo{margin:0;text-align:center;font-size:14.5px;font-weight:900;color:var(--leise)}' +
+/* ── Jubel-Effekte (13.12.): Lob-Wörter in Bonbon-Optik ── */
+'.bg-lob{position:absolute;z-index:45;pointer-events:none;white-space:nowrap;font-family:' + TITEL + ';font-weight:400;font-size:clamp(36px,12vw,68px);line-height:1;--o:#6b2400;--g:linear-gradient(180deg,#fffbe0 0%,#ffe066 36%,#ffad1f 66%,#e86a00 100%);animation:bgLob 1.25s cubic-bezier(.2,1,.4,1) both}' +
+'.bg-lob::before{content:attr(data-t);position:absolute;left:0;top:0;z-index:-1;color:var(--o);-webkit-text-stroke:.17em var(--o);text-shadow:0 .09em 0 var(--o),0 .2em .35em rgba(0,0,0,.5)}' +
+'.bg-lob span{position:relative;display:block;color:transparent;background:var(--g);-webkit-background-clip:text;background-clip:text}' +
+'.bg-lob-rosa{--o:#5a0a2e;--g:linear-gradient(180deg,#fff0f6 0%,#ff9ac4 36%,#ff3d87 66%,#b0105a 100%)}' +
+'.bg-lob-gruen{--o:#0e3d16;--g:linear-gradient(180deg,#f4ffe8 0%,#a8f06a 36%,#3cc43c 66%,#137a2a 100%)}' +
+'.bg-lob-blau{--o:#0b2a66;--g:linear-gradient(180deg,#eef8ff 0%,#8fd6ff 36%,#2f97ff 66%,#1450b8 100%)}' +
+'.bg-lob-lila{--o:#2c0e5e;--g:linear-gradient(180deg,#f8f0ff 0%,#d2a8ff 36%,#9a5cff 66%,#5a22b8 100%)}' +
+'.bg-lob.bg-lobgross{font-size:clamp(40px,13vw,88px);animation-duration:1.6s}' +
+'@keyframes bgLob{0%{transform:translate(-50%,-50%) scale(.2) rotate(-10deg);opacity:0}16%{transform:translate(-50%,-50%) scale(1.22) rotate(4deg);opacity:1}28%{transform:translate(-50%,-50%) scale(.92) rotate(-2deg)}40%{transform:translate(-50%,-50%) scale(1.04) rotate(0)}74%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-95%) scale(1.06);opacity:0}}' +
+/* Bingo-Knall: Lichtblitz, Druckwelle, Beben; Farbring beim Stempeln */
+'.bg-lichtblitz{position:absolute;inset:0;z-index:43;pointer-events:none;background:radial-gradient(circle at var(--lx) var(--ly),rgba(255,246,200,.7),rgba(255,214,120,.32) 24%,rgba(255,214,120,0) 58%);animation:bgLicht .6s ease-out both}' +
+'@keyframes bgLicht{0%{opacity:0}15%{opacity:1}100%{opacity:0}}' +
+'.bg-druckwelle{position:absolute;z-index:44;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;pointer-events:none;box-shadow:0 0 0 3px rgba(255,240,170,.95),0 0 18px 6px rgba(255,200,80,.6),inset 0 0 14px 3px rgba(255,236,160,.55);animation:bgDruckwelle .8s cubic-bezier(.1,.6,.3,1) both}' +
+'@keyframes bgDruckwelle{0%{transform:scale(.3);opacity:1}100%{transform:scale(7);opacity:0}}' +
+'.bg-karte.bg-beben{animation:bgBeben .5s ease-out}' +
+'@keyframes bgBeben{0%,100%{transform:none}15%{transform:translate(-4px,2px) rotate(-1deg)}30%{transform:translate(4px,-2px) rotate(1deg)}45%{transform:translate(-3px,1px) rotate(-.6deg)}60%{transform:translate(2px,-1px)}80%{transform:translate(-1px,0)}}' +
+'.bg-tring{position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;z-index:4;border:3px solid #fff3b0;box-shadow:0 0 10px rgba(255,220,120,.8);animation:bgTring .5s ease-out both}' +
+'@keyframes bgTring{0%{transform:scale(.8);opacity:1}100%{transform:scale(1.7);opacity:0}}' +
+/* Rutsch-Omas */
+'.bg-rutsche{position:absolute;z-index:45;pointer-events:none;transform-origin:90% 10%;animation:bgRutscheRein .3s cubic-bezier(.2,1.3,.4,1) both}' +
+'.bg-rutsche svg{display:block;overflow:visible}' +
+'.bg-zieh .bg-rutsche{z-index:1}.bg-zieh.bg-rutschtda .bg-aktuell{position:relative;z-index:2}' +
+'@keyframes bgRutscheRein{from{opacity:0;transform:scale(.55)}}' +
 '@media (prefers-reduced-motion:reduce){.bg *{animation-iteration-count:1!important}}';
 
 /* ───── Gezeichnete Symbole (ein Satz: gleiche Linie, Licht von oben links, Goldtöne) ───── */
@@ -1978,12 +2338,28 @@ var SYM = {
     '<circle cx="26" cy="26" r="19" fill="url(#bgx-blau)" fill-opacity=".35" stroke="url(#bgx-gold)" stroke-width="6"/><circle cx="26" cy="26" r="19" fill="none" stroke="#6a3a04" stroke-width="1.5"/>' +
     '<path d="M21 34V18l-4 3" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M28 19h7l-4 6a4.5 4.5 0 1 1-3.5 7" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>',
   nochmal: '<path d="M50 32A18 18 0 1 1 40 16" fill="none" stroke="#3a1a08" stroke-width="11" stroke-linecap="round"/><path d="M50 32A18 18 0 1 1 40 16" fill="none" stroke="#fff8e8" stroke-width="5.5" stroke-linecap="round"/>' +
-    '<path d="M33 6L51 13L40 28Z" fill="#fff8e8" stroke="#3a1a08" stroke-width="3" stroke-linejoin="round"/>'
+    '<path d="M33 6L51 13L40 28Z" fill="#fff8e8" stroke="#3a1a08" stroke-width="3" stroke-linejoin="round"/>',
+  /* Kochtopf mit Dampf (Kochbuch) */
+  koch: '<path d="M22 16c-3-4 3-6 0-11M32 15c-3-4 3-6 0-11M42 16c-3-4 3-6 0-11" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>' +
+    '<path d="M9 30c-6 0-6 8 0 8M55 30c6 0 6 8 0 8" fill="none" stroke="#6a3a04" stroke-width="6" stroke-linecap="round"/><path d="M9 30c-6 0-6 8 0 8M55 30c6 0 6 8 0 8" fill="none" stroke="#f2c04a" stroke-width="2.8" stroke-linecap="round"/>' +
+    '<path d="M11 25H53V48a9 9 0 0 1-9 9H20a9 9 0 0 1-9-9Z" fill="url(#bgx-rot)" stroke="#5a0614" stroke-width="3" stroke-linejoin="round"/>' +
+    '<rect x="7" y="20" width="50" height="8" rx="4" fill="url(#bgx-gold)" stroke="#6a3a04" stroke-width="2.5"/>' +
+    '<path d="M32 49c-7-5-10-8-10-11.5a4.6 4.6 0 0 1 10-2 4.6 4.6 0 0 1 10 2C42 41 39 44 32 49Z" fill="#fff6e0" stroke="#5a0614" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<path d="M16 32V49" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".45"/>',
+  /* Glücksrad mit Zeiger */
+  rad: '<circle cx="32" cy="35" r="26" fill="#5a3206"/><circle cx="32" cy="33" r="26" fill="url(#bgx-gold)" stroke="#6a3a04" stroke-width="2.5"/>' +
+    ['#ef3355', '#3d8ef0', '#5cc93a', '#ffd83a', '#9a5cf0', '#ff9a3a', '#3fd0c0', '#f05cb0'].map(function (f, i) {
+      var a0 = (i * 45 - 112.5) * Math.PI / 180, a1 = a0 + Math.PI / 4, r = 20.5;
+      return '<path d="M32 33L' + (32 + Math.cos(a0) * r).toFixed(1) + ' ' + (33 + Math.sin(a0) * r).toFixed(1) + 'A' + r + ' ' + r + ' 0 0 1 ' + (32 + Math.cos(a1) * r).toFixed(1) + ' ' + (33 + Math.sin(a1) * r).toFixed(1) + 'Z" fill="' + f + '" stroke="#fff3c0" stroke-width="1.2" stroke-linejoin="round"/>';
+    }).join('') +
+    '<circle cx="32" cy="33" r="5.5" fill="url(#bgx-gold)" stroke="#6a3a04" stroke-width="2"/><path d="M19 22a17 17 0 0 1 9-6" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".7"/>' +
+    '<path d="M25 1H39L32 14Z" fill="url(#bgx-rot)" stroke="#5a0614" stroke-width="2.2" stroke-linejoin="round"/>'
 };
 var EMO_IKON = {
   '🪙': 'muenze', '⭐': 'stern', '★': 'stern', '🍀': 'klee', '⚡': 'blitz', '🎁': 'geschenk', '🗝': 'schluessel', '🏆': 'pokal', '👑': 'krone', '⏸': 'pause', '✋': 'pause',
   '🏠': 'haus', '⚙': 'zahnrad', '🛍': 'tasche', '📖': 'buch', '📋': 'liste', '♾': 'endlos', '🗺': 'reise', '👥': 'leute', '🎫': 'ticket', '🤖': 'zauber', '🌟': 'glueck', '✨': 'glueck',
-  '🔒': 'schloss', '🏳': 'flagge', '🔊': 'ton', '🗣': 'stimme', '❓': 'frage', '🖋': 'stempel', '🎉': 'jubel', '🥇': 'medaille', '🎖': 'medaille', '🎱': 'kugel', '↻': 'nochmal', '←': 'zurueck', '▶': 'spielen', '🔍': 'lupe'
+  '🔒': 'schloss', '🏳': 'flagge', '🔊': 'ton', '🗣': 'stimme', '❓': 'frage', '🖋': 'stempel', '🎉': 'jubel', '🥇': 'medaille', '🎖': 'medaille', '🎱': 'kugel', '↻': 'nochmal', '←': 'zurueck', '▶': 'spielen', '🔍': 'lupe',
+  '🍳': 'koch', '🎡': 'rad'
 };
 function ikonName(z) { return EMO_IKON[String(z).replace(/️/g, '')] || null; }
 function ikonSvg(name) { return '<svg viewBox="0 0 64 64" aria-hidden="true"><use href="#bgs-' + name + '"/></svg>'; }
@@ -2076,9 +2452,12 @@ function neuStand() {
     stempel: 'rubin', karte: 'elfenbein', besitz: { stempel: ['rubin'], karte: ['elfenbein'] },
     aus: {}, album: {}, albumFertig: {}, pokale: {},
     tag: null, serie: 0, letzterTag: '',
-    einst: { ton: true, ansage: true, auto: false, leuchten: true, tempo: 1 },
+    einst: { ton: true, ansage: false, auto: false, leuchten: true, tempo: 1 },
+    stimmeAus: 1,   /* 13.12.: Ansage-Stimme ist Standard AUS (sein Wunsch), einschaltbar unter „Ansage“ */
     endlos: { art: 'bunt', karten: 2, saal: 0, runden: 0, seed: (Date.now() % 99991) + 1 },
-    lauf: null, willkommen: false, gesehen: {}, kurz: ''
+    lauf: null, willkommen: false, gesehen: {}, kurz: '',
+    /* seit dem Umbau 13.12.: eigene Kartenzahl, Vorratskammer + Kochbuch, Glücksrad */
+    kartenWahl: 0, vorrat: {}, gekocht: {}, meisterkoch: {}, rad: { d: '', extra: 0, bz: 0 }, jokerGut: 0, neuDa: false
   };
 }
 
@@ -2093,8 +2472,10 @@ function start(container, opts) {
     try { s = JSON.parse(localStorage.getItem(SPEICHER) || 'null'); } catch (e) { s = null; }
     var n = neuStand();
     if (!s || typeof s !== 'object') return n;
+    /* einmalig: wer die Stimme noch an hatte, bekommt sie ausgeschaltet – danach gilt die eigene Wahl */
+    if (s.stimmeAus == null && s.einst) s.einst.ansage = false;
     for (var k in n) if (s[k] == null) s[k] = n[k];
-    ['einst', 'endlos', 'besitz'].forEach(function (k) { for (var q in n[k]) if (s[k][q] == null) s[k][q] = n[k][q]; });
+    ['einst', 'endlos', 'besitz', 'rad'].forEach(function (k) { for (var q in n[k]) if (s[k][q] == null) s[k][q] = n[k][q]; });
     return s;
   }
   function speichern() {
@@ -2322,6 +2703,7 @@ function start(container, opts) {
     '.sb-bingo .sb-los b svg path{fill:#4a2400}' +
     '.sb-bg-schweb{position:absolute;pointer-events:none;animation:sbTreib var(--d,6s) ease-in-out var(--v,0s) 6 alternate both}' +
     '.sb-bingo .sb-punkt .sb-kt{padding-right:12px}' +
+    '.sb-bingo .sb-kachel.sb-punkt::after{top:4px;right:4px;width:10px;height:10px}' +
     '.sb-kurz.sb-bingo .sb-bg-schweb:nth-child(n+3),.sb-quer.sb-bingo .sb-bg-schweb:nth-child(n+3){display:none}';
   function startPillen() { return [{ sym: '🪙', bild: St.ikonBild('muenze'), wert: zahl(S.muenzen), titel: 'Your coins' }, { sym: '⭐', bild: St.ikonBild('stern'), wert: String(sterneGesamt()), titel: 'Your stars' }]; }
   function aufgabenPunkt() {
@@ -2336,6 +2718,8 @@ function start(container, opts) {
     return [
       { sym: '♾️', bild: St.ikonBild('endlos'), text: 'Endless', unter: 'just for fun', fn: function () { zeigeEndlos(); }, farbe: ['#3a8a2a', '#1a4a12', '#0a2006'], titel: 'Round after round – nice and relaxed' },
       { sym: '🗺️', bild: St.ikonBild('reise'), text: 'Journey', unter: 'Hall ' + (s + 1) + ' · ' + inSaal + ' of 10', fn: function () { zeigeReise(); }, farbe: ['#3a6ab0', '#1a3466', '#0a1430'], titel: 'All halls and levels' },
+      { sym: '🍳', bild: St.ikonBild('koch'), text: 'Cookbook', unter: kochbareIn(freieSaele()).length ? 'You can cook!' : 'Ingredients & dishes', punkt: kochbareIn(freieSaele()).length > 0, bleiben: true, fn: function (api2) { kochbuch(null, function () { api2.setze({ pillen: startPillen(), kacheln: startKacheln() }); }); }, farbe: ['#c0703a', '#7a3412', '#3a1406'], titel: 'Collect ingredients, cook dishes' },
+      { sym: '🎡', bild: St.ikonBild('rad'), text: 'Prize Wheel', unter: radDrehs() ? (radDrehs() === 1 ? '1 spin waiting!' : radDrehs() + ' spins waiting!') : 'Back tomorrow', punkt: radDrehs() > 0, bleiben: true, fn: function (api2) { gluecksrad(function () { api2.setze({ pillen: startPillen(), kacheln: startKacheln() }); }); }, farbe: ['#c0304a', '#6a0a20', '#30040e'], titel: 'One free spin every day' },
       { sym: '🖋️', bild: St.ikonBild('stempel'), text: 'My Style', unter: 'Daubers & cards', bleiben: true, fn: function (api2) { boutique(function () { api2.setze({ pillen: startPillen(), kacheln: startKacheln() }); }); }, farbe: ['#8a4ab0', '#4a1a6a', '#200a30'], titel: 'Pretty daubers, cards and charms' },
       { sym: '📋', bild: St.ikonBild('liste'), text: 'Tasks', unter: S.tag.geschenk ? fertig + ' of 3 done' : 'A gift awaits!', punkt: aufgabenPunkt(), bleiben: true, fn: function (api2) { aufgaben(function () { api2.setze({ pillen: startPillen(), kacheln: startKacheln() }); }); }, farbe: ['#b0602a', '#6a2a0a', '#301004'], titel: 'Daily gift and today’s tasks' },
       { sym: '⚙️', bild: St.ikonBild('zahnrad'), text: 'More', unter: 'Settings · Help · Album', bleiben: true, fn: function (api2) { mehr(function () { api2.setze({ pillen: startPillen(), kacheln: startKacheln() }); }); }, farbe: ['#8a7a5a', '#4a3e2a', '#201a10'], titel: 'Settings, how to play, keepsakes, my progress' }
@@ -2401,7 +2785,21 @@ function start(container, opts) {
         ['🎉', 'Pattern complete? Press BINGO!', 'First to call gets the best place.']
       ]),
       h('button', { type: 'button', class: 'bg-gold', onclick: function () { ton.spiel('klick'); b.zu(); } }, '▶ Got it!')
-    ], { beimZu: function () { S.willkommen = true; speichern(); } });
+    ], { beimZu: function () { S.willkommen = true; S.neuDa = true; speichern(); } });
+  }
+  /* Wer schon gespielt hat, sieht einmal, was neu ist */
+  function neuigkeiten() {
+    S.neuDa = true; speichern();
+    var b = blatt('✨ New in Bingo Gala', [
+      schritte([
+        ['🎫', 'You choose the cards', '1, 2, 3 or 4 cards before every round – just as you like.'],
+        ['🍀', 'Joker with a surprise', 'A fortune reel spins: Double Daub, Coin Shower, ingredients … or an Instant Bingo!'],
+        ['🍳', 'The Cookbook', 'Daub ingredients like 🥚 🧈 🍓 and cook three fine dishes in every hall.'],
+        ['🎡', 'The Prize Wheel', 'A free spin every day – plus extra spins for your bingos.'],
+        ['🎉', 'More Cheering', 'Praise for quick daubing – and with every bingo, grannies whizz down the slide!']
+      ]),
+      h('button', { type: 'button', class: 'bg-gold', onclick: function () { ton.spiel('klick'); b.zu(); } }, '▶ Great, let’s go!')
+    ]);
   }
   function hilfe() {
     blatt('How to play', schritte([
@@ -2410,8 +2808,11 @@ function start(container, opts) {
       ['🖼️', 'The pattern', 'Top right shows which squares you need. If the little picture changes, any of the versions shown counts.'],
       ['🎉', 'Call BINGO', 'When the pattern is complete, the big button lights up. Press it fast – the others are calling too!'],
       ['🏆', 'Places', 'Each round has only a few Bingos. Once they’re all taken, the round is over.'],
-      ['🍀', 'Joker', 'Charges up with every daub. Full? Tap it – it daubs a helpful square on each card.'],
-      ['🪙', 'Special squares', '🪙 coins, ⚡ charges the Joker, 🎁 keepsakes for the album, 🗝️ three keys open the treasure chest.'],
+      ['🎫', 'How many cards?', 'Before every round you pick 1 to 4 cards. More cards = more bingos, but more to do.'],
+      ['🍀', 'Joker', 'Charges up with every daub. Full? Tap it – a fortune reel spins and gives you a surprise: daubs, coins, ingredients, a double reward … or even an Instant Bingo!'],
+      ['🪙', 'Special squares', '🪙 coins, ⚡ charges the Joker, 🎁 keepsakes for the album, 🗝️ three keys open the treasure chest, 🥚 ingredients for the cookbook.'],
+      ['🍳', 'Cookbook', 'Every hall has three dishes. Got all the ingredients? Then you can cook – that brings lots of coins.'],
+      ['🎡', 'Prize Wheel', 'One free spin a day – and for every ' + K.RAD_BINGOS + ' bingos you get an extra spin.'],
       ['🌟', 'Golden ball', 'Golden balls give you a matching square on every card.'],
       ['🤖', 'Auto', 'Too fast? With “Auto” the game daubs for you and calls BINGO, too.'],
       ['👑', 'Gala Duel', 'At the end of every hall, only ONE Bingo counts – against the host!'],
@@ -2466,7 +2867,7 @@ function start(container, opts) {
   var introVonReise = false;
   function zeigeIntro(n, vonReise) {
     introVonReise = !!vonReise;
-    var cfg = K.level(n, S.aus); K.mitGegnern(cfg);
+    var cfg = K.level(n, S.aus, S.kartenWahl); K.mitGegnern(cfg);
     var s = saalDef(cfg.saal), si = K.saalInfo(cfg.saal), mu = K.MUSTER[cfg.muster];
     setzeSaal(cfg.saal);
     var chips = [typChip(cfg.typ)];
@@ -2484,8 +2885,13 @@ function start(container, opts) {
       h('div', { class: 'bg-chips' }, chips),
       h('div', { class: 'bg-karte-b bg-info-muster' }, mb.el, h('div', null, h('h3', null, mu.n), h('p', null, mu.e))),
       cfg.boss ? h('div', { class: 'bg-duell' }, emo(cfg.boss[1]), h('div', null, h('b', null, 'Gala Duel vs. ' + cfg.boss[0]), h('p', null, 'Only ONE Bingo counts – first to call wins! ' + cfg.boss[0] + ' plays with ' + cfg.gegner + (cfg.gegner === 1 ? ' card.' : ' cards.')))) : null,
-      h('div', { class: 'bg-zeilen' },
-        h('div', null, emo('🎫'), h('b', null, String(cfg.karten)), h('small', null, cfg.karten === 1 ? 'Card' : 'Cards')),
+      kartenWahlBox(cfg, function (c) {
+        S.kartenWahl = c; speichern();
+        var sc = ebene.querySelector('.bg-sinhalt'), y = sc ? sc.scrollTop : 0;
+        zeigeIntro(n, introVonReise);
+        sc = ebene.querySelector('.bg-sinhalt'); if (sc) sc.scrollTop = y;
+      }),
+      h('div', { class: 'bg-zeilen', style: { gridTemplateColumns: '1fr 1fr' } },
         h('div', null, emo(cfg.boss ? cfg.boss[1] : '👥'), h('b', null, String(spieler)), h('small', null, cfg.boss ? 'Rivals' : 'Players')),
         h('div', null, emo('🏆'), h('b', null, String(cfg.plaetze)), h('small', null, cfg.plaetze === 1 ? 'Bingo spot' : 'Bingo spots'))),
       cfg.thema ? h('div', { class: 'bg-karte-b' }, h('p', null, K.THEMEN[cfg.thema].sym + ' ' + K.THEMEN[cfg.thema].e)) : null,
@@ -2499,15 +2905,120 @@ function start(container, opts) {
     musterWechsel(mb);
   }
 
+  /* Wie viele Karten? – selbst wählen (wird gemerkt), die Empfehlung des Levels ist markiert */
+  var KARTEN_WORT = ['1 card', '2 cards', '3 cards', '4 cards'];
+  function kartenMini(c) {
+    var mini = h('span', { class: 'bg-kstapel' });
+    for (var q = 0; q < c; q++) { var o = q - (c - 1) / 2; mini.appendChild(h('i', { style: { transform: 'translateX(' + (o * 7) + 'px) rotate(' + (o * 11) + 'deg)' } })); }
+    return mini;
+  }
+  function kartenWahlBox(cfg, fn) {
+    var w = h('div', { class: 'bg-wahl bg-kwahl', style: { '--n': 4 } });
+    [1, 2, 3, 4].forEach(function (c) {
+      var mini = kartenMini(c);
+      w.appendChild(h('button', { type: 'button', class: c === cfg.karten ? 'an' : '', onclick: function () { if (c === cfg.karten) return; ton.spiel('klick'); fn(c); } },
+        mini, KARTEN_WORT[c - 1], c === cfg.empfohlen ? h('small', { class: 'bg-empf' }, '★ recommended') : null));
+    });
+    return h('div', { class: 'bg-karte-b' }, h('h3', null, '🎫 How many cards?'), w,
+      h('p', { style: { marginTop: '8px', fontSize: '14px' } }, 'More cards = more chances, but more to do.'));
+  }
+
   /* Fortschritt im Saal + Andenken zum Sammeln */
   function saalUebersicht(nr, n) {
     var s = saalDef(nr), von = nr * K.LEVEL_JE_SAAL + 1, hat = S.album[nr] || [];
     var weg = h('div', { class: 'bg-saalweg' });
     for (var i = 0; i < K.LEVEL_JE_SAAL; i++) weg.appendChild(h('i', { class: von + i < S.level ? 'an' : von + i === n ? 'jetzt' : '' }));
+    var rez = rezepteVon(nr), gek = rez.filter(function (r) { return S.gekocht[r.key]; }).length;
     return h('div', { class: 'bg-karte-b' },
       h('h3', null, s.sym + ' In this hall: ' + Math.min(10, Math.max(0, S.level - von)) + ' of 10 levels'), weg,
       h('p', { style: { marginTop: '10px', fontSize: '14px' } }, '🎁 Keepsakes here: ' + hat.length + ' of 8 found'),
-      h('div', { class: 'bg-minialbum' }, s.dinge.map(function (d, i) { return h('span', { class: hat.indexOf(i) >= 0 ? '' : 'bg-fehlt', title: hat.indexOf(i) >= 0 ? d[1] : 'not found yet' }, d[0]); })));
+      h('div', { class: 'bg-minialbum' }, s.dinge.map(function (d, i) { return h('span', { class: hat.indexOf(i) >= 0 ? '' : 'bg-fehlt', title: hat.indexOf(i) >= 0 ? d[1] : 'not found yet' }, d[0]); })),
+      h('p', { style: { marginTop: '10px', fontSize: '14px' } }, '🍳 Dishes here: ' + gek + ' of 3 cooked'),
+      h('div', { class: 'bg-minialbum' }, rez.map(function (r) { return h('span', { class: S.gekocht[r.key] ? '' : 'bg-fehlt', title: r.n }, r.sym); })));
+  }
+
+  /* ═════════════ Küche: Vorratskammer, Kochbuch, Kochen ═════════════ */
+  function rezepteVon(nr) {
+    var s = saalDef(nr);
+    return (K.REZEPTE[s.id] || []).map(function (r, i) { return { key: s.id + ':' + i, n: r[0], sym: r[1], z: r[2], saal: nr }; });
+  }
+  function kannKochen(r) { return r.z.every(function (z) { return (S.vorrat[z] || 0) > 0; }); }
+  function kochbareIn(bisSaal) {
+    var a = [];
+    for (var nr = 0; nr <= Math.min(bisSaal, K.SAELE.length - 1); nr++) rezepteVon(nr).forEach(function (r) { if (kannKochen(r)) a.push(r); });
+    return a;
+  }
+  function freieSaele() { return Math.min(aktSaal(), K.SAELE.length - 1); }
+  /* Welche Zutaten kommen auf die Karten? Fehlende für noch nicht gekochte Gerichte öfter */
+  function zutatWunsch(nr) {
+    var a = [];
+    rezepteVon(nr).forEach(function (r) {
+      r.z.forEach(function (z) {
+        var fehlt = !(S.vorrat[z] > 0), neu = !S.gekocht[r.key];
+        var gew = fehlt ? (neu ? 4 : 2) : 1;
+        for (var q = 0; q < gew; q++) a.push(z);
+      });
+    });
+    return a.length ? a : K.zutatenVon(nr);
+  }
+  function zutatName(id) { var z = K.ZUTATEN[id]; return z ? z[1] : id; }
+  function zutatSym(id) { var z = K.ZUTATEN[id]; return z ? z[0] : '❔'; }
+  function kochLohn(r) { return Math.round((S.gekocht[r.key] ? 220 : 450) * K.faktor(r.saal * K.LEVEL_JE_SAAL + 1) * (1 + 0.04 * Math.min(10, aktSaal()))); }
+
+  /* Kochen: Zutaten fliegen in den Topf, es dampft, das Gericht kommt heraus */
+  var kochtGerade = false;
+  function kochen(r, danach) {
+    if (kochtGerade || !kannKochen(r)) return;
+    kochtGerade = true;
+    r.z.forEach(function (z) { S.vorrat[z]--; if (S.vorrat[z] <= 0) delete S.vorrat[z]; });
+    var erstes = !S.gekocht[r.key], lohn = kochLohn(r);
+    S.gekocht[r.key] = (S.gekocht[r.key] || 0) + 1;
+    S.muenzen += lohn;
+    var meister = false, mBonus = 0, sId = saalDef(r.saal).id;
+    if (erstes && !S.meisterkoch[sId] && rezepteVon(r.saal).every(function (x) { return S.gekocht[x.key]; })) {
+      meister = true; S.meisterkoch[sId] = true; mBonus = Math.round(1200 * K.faktor(r.saal * K.LEVEL_JE_SAAL + 1)); S.muenzen += mBonus;
+    }
+    speichern();
+    var topf = h('div', { class: 'bg-topf', html: W.topfSvg() });
+    var zut = h('div', { class: 'bg-kzut' }, r.z.map(function (z, i) { return h('span', { style: { '--i': i } }, zutatSym(z)); }));
+    var gericht = h('div', { class: 'bg-kgericht' }, h('span', null, r.sym));
+    var text = h('div', { class: 'bg-ktext' }, h('b', null, r.n + (erstes ? ' – new in your cookbook!' : ' is ready!')), h('small', null, '+' + zahl(lohn) + ' coins'));
+    var el = h('div', { class: 'bg-kochen' }, h('div', { class: 'bg-kbuehne' }, h('div', { class: 'bg-kstrahl' }), topf, zut, gericht), text,
+      h('button', { type: 'button', class: 'bg-gold', onclick: function () { ton.spiel('klick'); zu(); } }, emo('✔'), 'Yummy!'));
+    root.appendChild(el);
+    ton.spiel('kochen');
+    setTimeout(function () { ton.spiel('truhe'); var g = relRect(gericht); jubel.konfetti(g.x, g.y, 60, 1); jubel.funken(g.x, g.y, 30, '#ffe08a'); wecke(); pillenAuffrischen(0); }, 1900);
+    if (meister) setTimeout(function () { if (!el.isConnected) return; grosseAnsage('Star Chef!', '👨‍🍳 ' + saalDef(r.saal).n + ' · +' + zahl(mBonus) + ' 🪙'); ton.spiel('sieg'); jubel.regen(120); wecke(); }, 3000);
+    tagSichern(); aufgabeZaehlen('kochen', 1); speichern();
+    var weg = false;
+    function zu() { if (weg) return; weg = true; kochtGerade = false; el.classList.add('bg-ausblenden'); setTimeout(function () { el.remove(); }, 250); if (danach) danach(); }
+  }
+
+  function kochbuch(nurSaal, danach) {
+    var inhalt = [], bis = freieSaele();
+    var vorr = Object.keys(S.vorrat).filter(function (z) { return S.vorrat[z] > 0; });
+    inhalt.push(h('div', { class: 'bg-karte-b' }, h('h3', null, '🧺 Pantry'),
+      vorr.length ? h('div', { class: 'bg-vorrat' }, vorr.map(function (z) { return h('span', { class: 'bg-chip', title: zutatName(z) }, h('i', { class: 'bg-zsym' }, zutatSym(z)), '×' + S.vorrat[z]); }))
+        : h('p', { style: { fontSize: '14px' } }, 'Still empty. You’ll find ingredients on the bingo cards – just daub them!')));
+    for (var nr = 0; nr <= bis; nr++) {
+      if (nurSaal != null && nr !== nurSaal) continue;
+      var s = saalDef(nr), rez = rezepteVon(nr);
+      var gek = rez.filter(function (r) { return S.gekocht[r.key]; }).length;
+      var liste = h('div', { class: 'bg-rezepte' });
+      rez.forEach(function (r) {
+        var kann = kannKochen(r), mal = S.gekocht[r.key] || 0;
+        liste.appendChild(h('div', { class: 'bg-rezept' + (mal ? ' bg-hat' : '') + (kann ? ' bg-kann' : '') },
+          h('div', { class: 'bg-rbild' }, h('span', null, r.sym), mal ? h('i', null, '×' + mal) : null),
+          h('div', { class: 'bg-rtext' }, h('b', null, r.n),
+            h('div', { class: 'bg-rzut' }, r.z.map(function (z) { var da = (S.vorrat[z] || 0) > 0; return h('span', { class: da ? 'bg-da' : '', title: zutatName(z) + (da ? ' ✔' : '') }, zutatSym(z)); }))),
+          kann ? h('button', { type: 'button', class: 'bg-knopf bg-kauf', onclick: function () { ton.spiel('klick'); kochen(r, function () { kochbuch(nurSaal, danach); }); } }, emo('🍳'), 'Cook')
+            : h('small', { class: 'bg-rlohn' }, emo('🪙'), zahl(kochLohn(r)))));
+      });
+      inhalt.push(h('div', { class: 'bg-karte-b' }, h('h3', null, s.sym + ' ' + s.n + '  ' + gek + '/3' + (S.meisterkoch[s.id] ? '  👨‍🍳' : '')), liste));
+    }
+    if (nurSaal == null && bis < K.SAELE.length - 1) inhalt.push(h('p', { class: 'bg-zaehler', style: { textAlign: 'center', margin: 0 } }, '🔒 Every new hall brings three new dishes.'));
+    inhalt.push(h('p', { class: 'bg-zaehler', style: { textAlign: 'center', margin: 0 } }, 'All three dishes of a hall = Star Chef + extra coins.'));
+    blatt('🍳 Cookbook', inhalt, { beimZu: danach });
   }
 
   /* ═════════════ Endlos-Bingo (Einstellung) ═════════════ */
@@ -2518,7 +3029,7 @@ function start(container, opts) {
     function wahl(liste, wert, fn, n) {
       var w = h('div', { class: 'bg-wahl', style: { '--n': n || liste.length } });
       liste.forEach(function (x) {
-        w.appendChild(h('button', { type: 'button', class: x[0] === wert ? 'an' : '', onclick: function () { ton.spiel('klick'); fn(x[0]); speichern(); zeigeEndlos(); } }, emo(x[1]), x[2]));
+        w.appendChild(h('button', { type: 'button', class: x[0] === wert ? 'an' : '', onclick: function () { ton.spiel('klick'); fn(x[0]); speichern(); zeigeEndlos(); } }, typeof x[1] === 'string' ? emo(x[1]) : x[1], x[2]));
       });
       return w;
     }
@@ -2528,7 +3039,7 @@ function start(container, opts) {
         wahl([['bunt', '🎲', 'Mixed'], ['leicht', '🌿', 'Relaxed'], ['knifflig', '🔥', 'Tricky']], E.art, function (v) { E.art = v; }),
         h('p', { style: { marginTop: '8px', fontSize: '14px' } }, E.art === 'bunt' ? 'Sometimes easy, sometimes tricky – every round a surprise.' : E.art === 'leicht' ? 'Nice and easy, with golden balls. Almost always a Bingo.' : 'Big patterns, brisk pace, strong players.')),
       h('div', { class: 'bg-karte-b' }, h('h3', null, 'How many cards?'),
-        wahl([[1, '🎫', '1 card'], [2, '🎫', '2 cards'], [3, '🎫', '3 cards'], [4, '🎫', '4 cards']], E.karten, function (v) { E.karten = v; }, 4),
+        wahl([1, 2, 3, 4].map(function (c) { return [c, kartenMini(c), KARTEN_WORT[c - 1]]; }), E.karten, function (v) { E.karten = v; }, 4),
         h('p', { style: { marginTop: '8px', fontSize: '14px' } }, 'More cards = more chances, but more to do.')),
       h('div', { class: 'bg-karte-b' }, h('h3', null, 'Which hall?'),
         wahl(saele, E.saal, function (v) { E.saal = v; }, Math.min(4, saele.length)),
@@ -2551,11 +3062,16 @@ function start(container, opts) {
   var autoAb = -1, bingoAutoAb = -1, falschGesagt = false, fastVorher = {};
   function rundeStarten(cfg, meta) {
     cfg.takt = Math.round(cfg.takt * (S.einst.tempo || 1) * 100) / 100;
+    cfg.zutaten = zutatWunsch(cfg.saal);
     var seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) | 0;
     L = { R: K.neueRunde(cfg, seed), meta: meta };
+    /* Glücksrad-Gewinn „Joker“: diese Runde startet mit einem fertigen Joker */
+    if (S.jokerGut > 0) { S.jokerGut--; L.R.jokerZahl = Math.min(3, L.R.jokerZahl + 1); }
     S.gesehen[cfg.muster] = 1;
     if (S.einst.ansage) ton.stimmeLaden();
     pauseAn = false; autoAb = -1; bingoAutoAb = -1; falschGesagt = false; fastVorher = {};
+    kraftLaeuft = false; var altW = root.querySelector('.bg-walze'); if (altW) altW.remove();
+    serie = 0; serieBall = -1; var altR = root.querySelector('.bg-rutsche'); if (altR) altR.remove();
     speichern();
     baueSpiel();
     ticker(cfg.boss ? cfg.boss[1] + ' ' + cfg.boss[0] + ' awaits!' : '🍀 Good luck!', true);
@@ -2581,6 +3097,8 @@ function start(container, opts) {
     var plaetze = h('div', { class: 'bg-plaetze' });
     var tick = h('div', { class: 'bg-ticker' });
     var leute = h('div', { class: 'bg-leute', title: cfg.boss ? 'Gala Duel' : 'Players in this round' }, cfg.boss ? emo('👑') : emo('👥'), cfg.boss ? 'Duel' : [String(R.gegner.length), h('span', { class: 'bg-wort' }, ' players')]);
+    var korbZ = h('b', null, String((R.stat.zutaten || []).length));
+    var korb = h('div', { class: 'bg-korb', title: 'Ingredients this round' }, h('span', { class: 'bg-zsym' }, '🧺'), korbZ);
     var karten = h('div', { class: 'bg-karten' });
     var jokerL = null, jokerZ = h('span', { class: 'bg-zahl' });
     var jokerB = h('button', { type: 'button', class: 'bg-rund bg-joker', title: 'Joker: daubs a helpful square on every card' }, emo('🍀'), h('span', { class: 'bg-rl' }, 'Joker'), jokerZ);
@@ -2594,11 +3112,12 @@ function start(container, opts) {
         h('div', { class: 'bg-titel' }, h('b', null, s.sym + ' ' + titel), h('small', null, unter)),
         muenzPille()),
       h('div', { class: 'bg-zieh' }, trommelCv, h('div', { class: 'bg-aktuell' }, jetzt, verlauf, nr), h('div', { class: 'bg-musterbox' }, mb.el, h('small', null, K.MUSTER[cfg.muster].n))),
-      h('div', { class: 'bg-status' }, plaetze, leute, tick),
+      h('div', { class: 'bg-status' }, plaetze, h('div', { class: 'bg-stright' }, korb, leute), tick),
       karten,
       h('div', { class: 'bg-fuss' }, jokerB, bingoB, autoB));
     zeige('spiel', el);
-    sp = { el: el, trommelCv: trommelCv, jetzt: jetzt, verlauf: verlauf, nr: nr, plaetze: plaetze, tick: tick, karten: karten, jokerB: jokerB, jokerL: jokerL, jokerZ: jokerZ, bingoB: bingoB, autoB: autoB, kEl: [] };
+    sp = { el: el, trommelCv: trommelCv, jetzt: jetzt, verlauf: verlauf, nr: nr, plaetze: plaetze, tick: tick, karten: karten, jokerB: jokerB, jokerL: jokerL, jokerZ: jokerZ, bingoB: bingoB, autoB: autoB, korb: korb, korbZ: korbZ, kEl: [] };
+    if (R.x2) el.classList.add('bg-x2an');
     trommel = new W.Trommel(trommelCv);
     R.karten.forEach(function (Kt, k) { var ke = baueKarte(k); sp.kEl.push(ke); karten.appendChild(ke); });
     karten.addEventListener('click', function (e) { var f = e.target.closest('.bg-f'); if (f) feldTipp(+f.getAttribute('data-k'), +f.getAttribute('data-i'), f); });
@@ -2637,7 +3156,7 @@ function start(container, opts) {
       var c = 'bg-f' + (i === 12 ? ' bg-frei' : '') + (musterZellen[i] ? ' bg-mu' : '');
       var b = h('button', { type: 'button', class: c, 'data-k': k, 'data-i': i, 'aria-label': i === 12 ? 'Free space' : 'Number ' + z },
         h('b', null, i === 12 ? St.ikon('stern') : String(z)),
-        Kt.sf[i] ? h('i', { class: 'bg-sf' }, emo(SF_EMO[Kt.sf[i]])) : null);
+        Kt.sf[i] === 'zutat' ? h('i', { class: 'bg-sf bg-sfz' }, zutatSym((Kt.zu || {})[i])) : Kt.sf[i] ? h('i', { class: 'bg-sf' }, emo(SF_EMO[Kt.sf[i]])) : null);
       if (i !== 12 && Kt.m[i]) { b.classList.add('bg-drauf'); b.appendChild(stempelEl(false)); }
       f.appendChild(b);
     });
@@ -2659,6 +3178,133 @@ function start(container, opts) {
     root.appendChild(schatten); root.appendChild(el);
     setTimeout(function () { el.remove(); schatten.remove(); }, STEMPEL_DAUER + verz + 60);
     return verz + Math.round(STEMPEL_DAUER * STEMPEL_DRUCK);
+  }
+  /* Gold-Welle: die Felder des fertigen Musters leuchten nacheinander auf */
+  function welle(k) {
+    if (!L || !sp || !sp.kEl[k]) return;
+    var Kt = L.R.karten[k], mu = K.MUSTER[L.R.cfg.muster], felder = sp.kEl[k].querySelectorAll('.bg-f'), zellen = {};
+    mu.alt.forEach(function (a) { if (a.every(function (i) { return Kt.m[i]; })) a.forEach(function (i) { zellen[i] = 1; }); });
+    Object.keys(zellen).map(Number).sort(function (a, b) { return a - b; }).forEach(function (i, q) {
+      var f = felder[i]; if (!f) return;
+      f.style.setProperty('--wv', (q * 65) + 'ms'); f.classList.remove('bg-welle'); void f.offsetWidth; f.classList.add('bg-welle');
+    });
+  }
+  /* ───── Effekte zum Jubeln (nur kurz, nie dauernd auf dem Feld) ───── */
+  var bewegungAus = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* Lob-Wort in Bonbon-Optik (ohne Stimme) */
+  var LOB = [[3, 'Super!', 'gold'], [5, 'Great!', 'rosa'], [7, 'Wonderful!', 'gruen'], [10, 'Fantastic!', 'blau'], [13, 'Amazing!', 'lila'], [16, 'Sensational!', 'gold']];
+  function lobWort(text, x, y, farbe, gross) {
+    if (!sp || document.hidden) return;
+    var rw = root.clientWidth, el = h('div', { class: 'bg-lob bg-lob-' + (farbe || 'gold') + (gross ? ' bg-lobgross' : ''), 'data-t': text }, h('span', null, text));
+    el.style.visibility = 'hidden'; root.appendChild(el);
+    /* lange Wörter (auch übersetzt) passen immer auf den Bildschirm */
+    var bw = el.offsetWidth, maxW = rw * 0.9;
+    if (bw > maxW) { el.style.fontSize = (parseFloat(getComputedStyle(el).fontSize) * maxW / bw).toFixed(1) + 'px'; bw = maxW; }
+    var halb = bw / 2 + 8, lx = Math.max(halb, Math.min(rw - halb, x)), ly = Math.max(70, y);
+    el.style.left = lx + 'px'; el.style.top = ly + 'px'; el.style.visibility = '';
+    var n = gross ? 13 : 7, kr = gross ? 1.1 : 0.75;
+    jubel.sterne(lx - bw * 0.45, ly, n, kr); jubel.sterne(lx + bw * 0.45, ly, n, kr); wecke();
+    ton.spiel('lob');
+    setTimeout(function () { el.remove(); }, 1300);
+  }
+  /* Stempel-Serie: wer gezogene Zahlen zügig stempelt, hört aufsteigende Töne und bekommt Lob */
+  var serie = 0, serieBall = -1;
+  function serieZaehlen(e) {
+    if (!L || e.frei) return;
+    var R = L.R, z = R.karten[e.k] && R.karten[e.k].z[e.i], pos = R.folge.lastIndexOf(z);
+    if (pos < R.folge.length - 2 || serieBall === R.folge.length) return;
+    serieBall = R.folge.length; serie++;
+    var lob = null; LOB.forEach(function (x) { if (x[0] === serie) lob = x; });
+    if (!lob && serie > 16 && (serie - 16) % 4 === 0) lob = [serie, 'Incredible!', ['rosa', 'gruen', 'blau', 'lila'][((serie - 16) / 4) % 4]];
+    if (lob && sp && sp.kEl[e.k]) { var r = relRect(sp.kEl[e.k]); setTimeout(function () { lobWort(lob[1], r.x, r.y - r.h * 0.18, lob[2]); }, 260); }
+  }
+  function serieVerpasst(neuZ) {
+    if (!L || !serie) return;
+    var R = L.R, n = R.folge.length;
+    if (K.offen(R).some(function (p) { var z = R.karten[p[0]].z[p[1]]; return z !== neuZ && R.folge.lastIndexOf(z) < n - 2; })) serie = 0;
+  }
+  /* Großer Bingo-Moment: goldener Lichtblitz, Druckwelle, Karte bebt, Sterne + Münzfontäne */
+  function bingoKnall(k) {
+    if (!sp || !sp.kEl[k] || document.hidden) return;
+    var el = sp.kEl[k], r = relRect(el);
+    var licht = h('div', { class: 'bg-lichtblitz', style: { '--lx': r.x + 'px', '--ly': r.y + 'px' } });
+    root.appendChild(licht); setTimeout(function () { licht.remove(); }, 700);
+    [0, 160].forEach(function (v) {
+      var ring = h('div', { class: 'bg-druckwelle', style: { left: r.x + 'px', top: r.y + 'px', animationDelay: v + 'ms' } });
+      root.appendChild(ring); setTimeout(function () { ring.remove(); }, 900 + v);
+    });
+    el.classList.remove('bg-beben'); void el.offsetWidth; el.classList.add('bg-beben');
+    jubel.sterne(r.x, r.y, 34, 1.3); wecke();
+    var pille = sp.el.querySelector('.bg-pille');
+    for (var q = 0; q < 6; q++) setTimeout(function () { if (sp) { flieg('🪙', el, pille); ton.spiel('muenze'); } }, 380 + q * 90);
+  }
+  /* Die Rutsch-Omas: bei deinem Bingo sausen 1–3 Damen über die Rutsche (über der Trommel, nie über den Karten) */
+  var omaStart = Math.floor(Math.random() * 3);
+  function omaRutsche(anzahl) {
+    if (!sp || bewegungAus || document.hidden || S.einst.omas === false) return;
+    var box = sp.el.querySelector('.bg-zieh'); if (!box) return;
+    var w = Math.round(box.offsetWidth + 16), hh = Math.round(box.offsetHeight + 10);
+    if (w < 160 || hh < 90) return;
+    var alt = root.querySelector('.bg-rutsche'); if (alt) alt.remove();
+    var T = Math.max(12, Math.min(26, Math.min(w, hh) * 0.08)), sk = T / 14;
+    var P = { ax: w * 0.97, ay: hh * 0.2, bx: w * 0.8, c1x: w * 0.58, c2x: w * 0.54, c2y: hh * 0.86, ex: w * 0.27, ey: hh * 0.86, fx: w * 0.02 };
+    var d = 'M' + P.ax + ' ' + P.ay + 'L' + P.bx + ' ' + P.ay + 'C' + P.c1x + ' ' + P.ay + ' ' + P.c2x + ' ' + P.c2y + ' ' + P.ex + ' ' + P.ey + 'L' + P.fx + ' ' + P.ey;
+    var lx1 = w * 0.84, lx2 = w * 0.95, sprossen = '';
+    for (var yy = P.ay + 14; yy < hh; yy += 13) sprossen += '<path d="M' + lx1 + ' ' + yy + 'H' + lx2 + '"/>';
+    var svg = '<svg width="' + w + '" height="' + hh + '" viewBox="0 0 ' + w + ' ' + hh + '" aria-hidden="true"><defs>' +
+      '<linearGradient id="bgRu" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffd04a"/><stop offset=".45" stop-color="#ff7aa8"/><stop offset="1" stop-color="#b56cff"/></linearGradient></defs>' +
+      /* Leiter + Plattform */
+      '<g stroke="#8a5a2a" stroke-width="' + (2.2 * sk) + '" stroke-linecap="round">' + sprossen + '</g>' +
+      '<path d="M' + lx1 + ' ' + (P.ay - 2) + 'V' + hh + 'M' + lx2 + ' ' + (P.ay - 2) + 'V' + hh + '" stroke="#ffd98a" stroke-width="' + (3.4 * sk) + '" stroke-linecap="round"/>' +
+      '<path d="M' + (P.bx + 4) + ' ' + (P.ay - T * 1.5) + 'H' + (w * 0.97) + '" stroke="#ffd98a" stroke-width="' + (2.6 * sk) + '" stroke-linecap="round"/>' +
+      /* Rutsche: Schatten, Rand, Bahn, Bonbon-Streifen, Glanz, hintere Reling */
+      '<path d="' + d + '" fill="none" stroke="rgba(0,0,0,.32)" stroke-width="' + (T + 6) + '" stroke-linecap="round" transform="translate(0 ' + (T * 0.45) + ')"/>' +
+      '<path d="' + d + '" fill="none" stroke="#6a1e3a" stroke-width="' + (T + 4) + '" stroke-linecap="round"/>' +
+      '<path d="' + d + '" fill="none" stroke="url(#bgRu)" stroke-width="' + T + '" stroke-linecap="round"/>' +
+      '<path d="' + d + '" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="' + (T * 0.42) + '" stroke-dasharray="' + (T * 0.7) + ' ' + (T * 1.1) + '"/>' +
+      '<path d="' + d + '" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2" transform="translate(0 ' + (-T * 0.36) + ')"/>' +
+      '<path class="bg-rbahn" d="' + d + '" fill="none" stroke="none"/>' +
+      '<g class="bg-romas"></g></svg>';
+    /* die Rutsche steht IM Trommel-Fach, hinter der gezogenen Kugel – die Kugel bleibt immer lesbar */
+    var el = h('div', { class: 'bg-rutsche', html: svg, style: { left: '-8px', top: '-5px', width: w + 'px', height: hh + 'px' } });
+    box.appendChild(el); box.classList.add('bg-rutschtda');
+    var bahn = el.querySelector('.bg-rbahn'), gruppe = el.querySelector('.bg-romas'), len = bahn.getTotalLength();
+    var omas = [], NS = 'http://www.w3.org/2000/svg';
+    for (var i = 0; i < anzahl; i++) {
+      var g = document.createElementNS(NS, 'g'); g.innerHTML = W.omaSvg(omaStart + i); g.style.opacity = '0';
+      gruppe.appendChild(g); omas.push({ g: g, start: 0.3 + i * 0.42, gelandet: false });
+    }
+    omaStart += anzahl;
+    var DAUER = 1.25, HUEPF = 0.45, t0 = performance.now();
+    function setze(o, x, y, rot, sc, al) {
+      o.g.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + rot.toFixed(1) + ') scale(' + (sk * sc).toFixed(3) + ')');
+      o.g.style.opacity = String(al);
+    }
+    function schritt(t) {
+      if (!el.isConnected) return;
+      var s = (t - t0) / 1000, weiter = false;
+      omas.forEach(function (o) {
+        var u = s - o.start;
+        if (u < 0) { weiter = true; return; }
+        if (!o.los) { o.los = true; ton.spiel('rutsche'); }
+        if (u < DAUER) {
+          var q = Math.pow(u / DAUER, 1.7), L1 = q * len, p = bahn.getPointAtLength(L1), p2 = bahn.getPointAtLength(Math.min(len, L1 + 2));
+          var vx = p2.x - p.x, vy = p2.y - p.y, vl = Math.hypot(vx, vy) || 1;
+          if (L1 + 2 > len) { vx = -1; vy = 0; vl = 1; }
+          var nx = -vy / vl, ny = vx / vl, rot = Math.atan2(vy, vx) * 180 / Math.PI - 180;
+          setze(o, p.x + nx * T * 0.5, p.y + ny * T * 0.5, rot, 1, Math.min(1, u * 6));
+          weiter = true;
+        } else if (u < DAUER + HUEPF) {
+          var v = (u - DAUER) / HUEPF, ende = bahn.getPointAtLength(len);
+          if (!o.gelandet) { o.gelandet = true; ton.spiel('plopp'); var lr = relRect(el), fk = lr.w / w; jubel.sterne(lr.x - lr.w / 2 + ende.x * fk, lr.y - lr.h / 2 + (ende.y - T) * fk, 12, 0.7); wecke(); }
+          setze(o, ende.x - v * 34 * sk, ende.y - T * 0.5 - Math.sin(v * Math.PI) * 26 * sk, -v * 14, 1 + Math.sin(v * Math.PI) * 0.12, 1 - v * v);
+          weiter = true;
+        } else o.g.style.opacity = '0';
+      });
+      if (weiter) requestAnimationFrame(schritt);
+      else { el.classList.add('bg-ausblenden'); setTimeout(function () { el.remove(); if (!box.querySelector('.bg-rutsche')) box.classList.remove('bg-rutschtda'); }, 300); }
+    }
+    requestAnimationFrame(schritt);
   }
   function bandSetzen(el, platz, anim) {
     var alt = el.querySelector('.bg-band'); if (alt) alt.remove();
@@ -2751,7 +3397,7 @@ function start(container, opts) {
     if (S.einst.auto && !R.ende) {
       if (autoAb >= 0 && R.z >= autoAb) { autoAb = -1; K.offen(R).forEach(function (p) { K.markiere(R, p[0], p[1], ev); }); }
       if (bingoAutoAb >= 0 && R.z >= bingoAutoAb) { bingoAutoAb = -1; if (K.bingoKarten(R).length) K.bingoRufen(R, ev); }
-      if (R.jokerZahl > 0 && autoAb < 0 && !K.offen(R).length) K.jokerNutzen(R, ev);
+      if (R.jokerZahl > 0 && autoAb < 0 && !kraftLaeuft && !K.offen(R).length) kraftStart();
     }
     if (ev.length) verarbeite(ev);
   }
@@ -2782,6 +3428,7 @@ function start(container, opts) {
     ev.forEach(function (e) {
       switch (e.t) {
         case 'kugel':
+          serieVerpasst(e.z);
           zeigeKugel(e.z, e.gold, e.zweite);
           ansage.push(K.kugelName(e.z));
           if (e.gold) gold = true;
@@ -2798,32 +3445,55 @@ function start(container, opts) {
             var zeigen = stNr < 8 && !document.hidden && S.einst.stempler !== false;
             var wann = zeigen ? stempler(f, stNr * 130) : 0; stNr++;
             f.classList.add('bg-kommt'); f.classList.remove('bg-ruf');
-            (function (f, e, zeigen) {
+            serieZaehlen(e);
+            (function (f, e, zeigen, stufe) {
               setTimeout(function () {
                 f.classList.remove('bg-kommt');
                 if (!f.isConnected || f.classList.contains('bg-drauf')) return;
                 f.classList.add('bg-drauf'); f.appendChild(stempelEl(zeigen ? 'druck' : true));
                 if (!e.frei && sp && sp.kEl[e.k]) { var kk = sp.kEl[e.k]; kk.classList.remove('bg-tupf'); void kk.offsetWidth; kk.classList.add('bg-tupf'); }
                 var fr = relRect(f), sd = stempelDef(); jubel.funken(fr.x, fr.y, e.frei ? 12 : 8, e.frei ? '#ffe08a' : (sd.c[1] === 'regenbogen' ? '#ff5a7a' : sd.c[1])); wecke();
-                ton.spiel('stempel');
+                /* kleiner Farbring, der vom Feld wegspringt */
+                var ring = h('i', { class: 'bg-tring' }); f.appendChild(ring); setTimeout(function () { ring.remove(); }, 520);
+                ton.spiel('stempel', stufe);
               }, wann);
-            })(f, e, zeigen);
+            })(f, e, zeigen, serie);
           }
           brauchtHinweis = true; jokerNeu = true;
           break;
         }
-        case 'muenze': ton.spiel('muenze'); flieg('🪙', e.k >= 0 ? feldEl(e.k, e.i) : (sp && sp.jokerB), sp && sp.el.querySelector('.bg-pille')); pillenAuffrischen(laufendeMuenzen()); break;
+        case 'muenze':
+          ton.spiel('muenze'); flieg('🪙', e.k >= 0 ? feldEl(e.k, e.i) : (sp && sp.jokerB), sp && sp.el.querySelector('.bg-pille'));
+          if (e.regen) { for (var mq = 1; mq < 6; mq++) setTimeout(function () { if (sp) { ton.spiel('muenze'); flieg('🪙', sp.jokerB, sp.el.querySelector('.bg-pille')); } }, mq * 110); ticker('🪙 Coin Shower – a load of coins for you!', true); }
+          pillenAuffrischen(laufendeMuenzen()); break;
+        case 'zutat': {
+          ton.spiel('zutat');
+          flieg(zutatSym(e.id), e.k >= 0 ? feldEl(e.k, e.i) : (sp && sp.jokerB), sp && sp.korb);
+          if (sp) { sp.korbZ.textContent = String((R.stat.zutaten || []).length); sp.korb.classList.remove('bg-plopp'); void sp.korb.offsetWidth; sp.korb.classList.add('bg-plopp'); }
+          ticker(zutatSym(e.id) + ' ' + zutatName(e.id) + ' for your cookbook!', true);
+          break;
+        }
+        case 'x2': ton.spiel('gold'); if (sp) sp.el.classList.add('bg-x2an'); ticker('💰 Double Reward – your bingos count double!', true); break;
         case 'blitz': ton.spiel('blitz'); flieg('⚡', feldEl(e.k, e.i), sp && sp.jokerB); ticker('⚡ Lightning square: Joker charges faster!'); break;
         case 'geschenk': ton.spiel('geschenk'); flieg('🎁', feldEl(e.k, e.i), sp && sp.el.querySelector('.bg-titel')); ticker('🎁 Gift found – a surprise at the end!', true); break;
-        case 'schluessel': ton.spiel('schluessel'); flieg('🗝️', feldEl(e.k, e.i), sp && sp.el.querySelector('.bg-titel')); ticker(e.n >= 3 ? '🗝️ Three keys – the treasure chest awaits!' : '🗝️ Key ' + e.n + ' of 3', e.n >= 3); break;
+        case 'schluessel': ton.spiel('schluessel'); flieg('🗝️', e.k >= 0 ? feldEl(e.k, e.i) : (sp && sp.jokerB), sp && sp.el.querySelector('.bg-titel')); ticker(e.n >= 3 ? '🗝️ Three keys – the treasure chest awaits!' : '🗝️ Key ' + e.n + ' of 3', e.n >= 3); break;
         case 'jokerBereit': ton.spiel('jokerBereit'); ticker('🍀 Joker ready – tap it!', true); jokerNeu = true; break;
-        case 'joker': ton.spiel('joker'); if (sp) { var j = relRect(sp.jokerB); jubel.funken(j.x, j.y, 26, '#a6ff8a'); } jokerNeu = true; break;
+        case 'joker': {
+          ton.spiel('joker'); if (sp) { var j = relRect(sp.jokerB); jubel.funken(j.x, j.y, 26, '#a6ff8a'); } jokerNeu = true;
+          var kd = K.KRAEFTE[e.art]; if (kd && e.art !== 'muenzen' && e.art !== 'zutat' && e.art !== 'doppelt') ticker(kd.sym + ' ' + kd.n + '!', true);
+          break;
+        }
         case 'bingoBereit': ton.spiel('bereit'); if (!S.einst.auto) ticker('🎉 Pattern complete – press BINGO!', true); break;
         case 'bingo': {
           var el = sp && sp.kEl[e.k];
-          if (el) { bandSetzen(el, e.platz, true); var r = relRect(el); jubel.konfetti(r.x, r.y, 70, 1); jubel.funken(r.x, r.y, 30, '#ffe08a'); }
+          if (el) { welle(e.k); bandSetzen(el, e.platz, true); var r = relRect(el); jubel.konfetti(r.x, r.y, 70, 1); jubel.funken(r.x, r.y, 30, '#ffe08a'); bingoKnall(e.k); }
           ton.spiel('bingo'); ton.ansage('Bingo!');
           grosseAnsage('BINGO!', e.platz === 1 ? '🥇 1st place!' : platzText(e.platz));
+          /* mehrere Bingos in einer Runde: eigenes Lob */
+          var meine = R.belegt.filter(function (b) { return b.wer === 'du'; }).length;
+          var mehr = meine === 2 ? 'Double Bingo!' : meine === 3 ? 'Triple Bingo!' : meine >= 4 ? 'Quadruple Bingo!' : '';
+          if (mehr) setTimeout(function () { lobWort(mehr, root.clientWidth / 2, root.clientHeight * 0.68, meine === 2 ? 'rosa' : meine === 3 ? 'gruen' : 'lila', true); }, 650);
+          (function (n) { setTimeout(function () { omaRutsche(n); }, 420); })(e.platz === 1 ? 3 : e.platz === 2 ? 2 : 1);
           malePlaetze(e.platz - 1); brauchtHinweis = true;
           break;
         }
@@ -2874,10 +3544,41 @@ function start(container, opts) {
     var ev = []; K.bingoRufen(L.R, ev); verarbeite(ev);
   }
   function jokerTipp() {
-    if (!L || L.R.ende || pauseAn) return;
+    if (!L || L.R.ende || pauseAn || kraftLaeuft) return;
     var R = L.R;
     if (!R.jokerZahl) { ton.spiel('nein'); toast('🍀 The Joker charges up with every daub – ' + (R.cfg.jokerMax - R.joker) + ' to go.'); return; }
-    var ev = []; K.jokerNutzen(R, ev); verarbeite(ev);
+    kraftStart();
+  }
+  /* Joker = Überraschung: eine kleine Glücks-Walze dreht, bleibt auf einer Kraft stehen – dann wirkt sie */
+  var kraftLaeuft = false;
+  function kraftStart() {
+    if (!L || kraftLaeuft) return;
+    var R = L.R; if (R.ende || R.jokerZahl < 1) return;
+    kraftLaeuft = true;
+    var art = K.jokerWahl(R), Ljetzt = L;
+    kraftWalze(art, function () {
+      kraftLaeuft = false;
+      if (L !== Ljetzt || !L || L.R.ende) return;
+      var ev = []; K.jokerNutzen(L.R, ev, art); verarbeite(ev);
+    });
+  }
+  function kraftWalze(art, wirkt) {
+    var kd = K.KRAEFTE[art], band = h('div', { class: 'bg-wband' }), N = 12;
+    var reihe = K.KRAFT_REIHE.filter(function (x) { return x !== art; });
+    for (var i = 0; i < N; i++) band.appendChild(h('span', null, emo(K.KRAEFTE[reihe[(i * 3 + art.length) % reihe.length]].sym)));
+    band.appendChild(h('span', { class: 'bg-wziel' }, emo(kd.sym)));
+    var text = h('div', { class: 'bg-wtext' }, h('b', null, kd.n), h('small', null, kd.e));
+    var el = h('div', { class: 'bg-walze' + (art === 'sofort' || art === 'doppelt' ? ' bg-wselten' : '') }, h('div', { class: 'bg-wfenster' }, band), text);
+    var alt = root.querySelector('.bg-walze'); if (alt) alt.remove();
+    root.appendChild(el);
+    ton.spiel('walze');
+    requestAnimationFrame(function () { requestAnimationFrame(function () { band.style.transform = 'translateY(calc(var(--wh) * -' + N + '))'; }); });
+    setTimeout(function () {
+      el.classList.add('bg-wstopp');
+      if (sp && el.isConnected) { var r = relRect(el.querySelector('.bg-wfenster')); jubel.funken(r.x, r.y, art === 'sofort' ? 40 : 22, '#ffe08a'); wecke(); }
+      wirkt();
+    }, 1000);
+    setTimeout(function () { el.classList.add('bg-ausblenden'); setTimeout(function () { el.remove(); }, 300); }, 2700);
   }
 
   /* ───── Pause ───── */
@@ -2922,13 +3623,14 @@ function start(container, opts) {
         ton.spiel('klick'); var alt = E.tempo; E.tempo = x[0];
         if (L && !L.R.ende) L.R.cfg.takt = Math.round(L.R.cfg.takt / alt * x[0] * 100) / 100;
         [].forEach.call(tempo.children, function (c) { c.classList.remove('an'); }); this.classList.add('an'); speichern();
-      } }, emo(x[1]), x[2]));
+      } }, typeof x[1] === 'string' ? emo(x[1]) : x[1], x[2]));
     });
     return h('div', { class: 'bg-schritte' },
       zeile('🔊', 'Sounds', 'Sounds when you daub and win', schalter(E.ton, function (v) { E.ton = v; ton.an = v; if (!v) ton.still(); speichern(); })),
-      ton.sprichtMoeglich() ? zeile('🗣️', 'Caller', 'A voice calls out each ball (“B 12”)', schalter(E.ansage, function (v) { E.ansage = v; ton.sprechen = v; if (!v) ton.still(); speichern(); })) : null,
+      ton.sprichtMoeglich() ? zeile('🗣️', 'Caller', 'A voice calls out each ball (“B 12”)', schalter(E.ansage, function (v) { E.ansage = v; ton.sprechen = v; if (!v) ton.still(); else ton.stimmeLaden(); speichern(); })) : null,
       zeile('🔍', 'Big numbers', 'Numbers on the card are extra big and bold', schalter(E.gross !== false, function (v) { E.gross = v; root.classList.toggle('bg-grosszahl', v); speichern(); })),
       zeile('🖋️', 'See the dauber', 'A dauber visibly presses onto the square', schalter(E.stempler !== false, function (v) { E.stempler = v; speichern(); })),
+      zeile('🎉', 'Sliding Grannies', 'With your bingo, cheerful grannies whizz down the slide', schalter(E.omas !== false, function (v) { E.omas = v; speichern(); })),
       zeile('✨', 'Glow', 'Called numbers on your card glow gold', schalter(E.leuchten, function (v) { E.leuchten = v; speichern(); hinweiseAuffrischen(); })),
       zeile('🤖', 'Auto-daub', 'The game daubs and calls BINGO for you', schalter(E.auto, function (v) { E.auto = v; if (sp) sp.autoB.classList.toggle('bg-aktiv', v); if (v && L) autoAb = L.R.z + 0.3; speichern(); })),
       h('div', { class: 'bg-karte-b' }, h('h3', null, 'Ball speed'), tempo));
@@ -2953,6 +3655,11 @@ function start(container, opts) {
     aufgabeZaehlen('bingos', a.plaetze.length); aufgabeZaehlen('stempel', R.stat.stempel); aufgabeZaehlen('runden', 1);
     aufgabeZaehlen('geschenke', R.stat.geschenke); aufgabeZaehlen('erster', a.plaetze[0] === 1 ? 1 : 0);
     aufgabeZaehlen('joker', R.stat.joker); aufgabeZaehlen('muenzfelder', R.stat.muenzFelder);
+    /* Zutaten in die Vorratskammer, Bingos zählen fürs Glücksrad */
+    var zGes = {}; a.zutaten.forEach(function (z) { S.vorrat[z] = (S.vorrat[z] || 0) + 1; zGes[z] = (zGes[z] || 0) + 1; });
+    aufgabeZaehlen('zutaten', a.zutaten.length);
+    var neuDreh = 0; S.rad.bz = (S.rad.bz || 0) + a.plaetze.length;
+    while (S.rad.bz >= K.RAD_BINGOS) { S.rad.bz -= K.RAD_BINGOS; S.rad.extra = (S.rad.extra || 0) + 1; neuDreh++; }
     /* Geschenke → Andenken */
     var albumNr = m.art === 'level' ? cfg.saal : S.endlos.saal, funde = [], extra = 0;
     var anzahl = R.stat.geschenke + (a.truhe && Math.random() < 0.6 ? 1 : 0);
@@ -2978,9 +3685,17 @@ function start(container, opts) {
     var stern = h('div', { class: 'bg-sterne' }, h('i', null, St.ikon('stern')), h('i', null, St.ikon('stern')), h('i', null, St.ikon('stern')));
     var rech = h('div', { class: 'bg-rechnung' });
     function rz(sym, t, w) { if (w) rech.appendChild(h('div', null, h('span', null, emo(sym), t), h('b', null, '+' + zahl(w)))); }
-    rz('🎉', 'Bingo' + (a.plaetze.length > 1 ? 's' : ''), a.bingoM); rz('🪙', 'Coin squares', a.feldM); rz('🎱', 'Taking part', a.teil); rz('🗝️', 'Treasure chest', a.truheM); rz('🎁', 'Duplicate keepsakes', extra);
+    rz('🎉', 'Bingo' + (a.plaetze.length > 1 ? 's' : '') + (a.x2 ? ' · 💰 ×2' : ''), a.bingoM); rz('🪙', 'Coin squares', a.feldM); rz('🪙', 'Coin Shower', a.regenM); rz('🎱', 'Taking part', a.teil); rz('🗝️', 'Treasure chest', a.truheM); rz('🎁', 'Duplicate keepsakes', extra);
     rech.appendChild(h('div', { class: 'bg-summe' }, h('span', null, 'Total'), h('b', null, emo('🪙'), '+' + zahl(a.gesamt + extra))));
     var fundEl = funde.length ? h('div', { class: 'bg-funde' }, funde.map(function (d) { return h('span', { class: 'bg-chip' + (d.neu ? ' bg-krone' : '') }, emo(d.ding[0]), d.ding[1] + (d.neu ? ' – new!' : ' (duplicate)')); })) : null;
+    var zutEl = a.zutaten.length ? h('div', { class: 'bg-funde' }, Object.keys(zGes).map(function (z) { return h('span', { class: 'bg-chip', title: zutatName(z) }, h('i', { class: 'bg-zsym' }, zutatSym(z)), zutatName(z) + (zGes[z] > 1 ? ' ×' + zGes[z] : '')); })) : null;
+    var kochbar = kochbareIn(freieSaele());
+    var kochEl = kochbar.length ? h('div', { class: 'bg-duell bg-kochhin' }, h('span', { class: 'bg-zsym bg-zgross' }, kochbar[0].sym),
+      h('div', null, h('b', null, 'You can cook!'), h('p', null, kochbar.length === 1 ? kochbar[0].n + ' – you have all the ingredients.' : kochbar[0].n + ' and more – you have all the ingredients.')),
+      h('button', { type: 'button', class: 'bg-knopf bg-kauf', onclick: function () { ton.spiel('klick'); kochbuch(kochbar[0].saal, function () { var k2 = endeEl && endeEl.querySelector('.bg-kochhin'); if (k2 && !kochbareIn(freieSaele()).length) k2.remove(); }); } }, emo('🍳'), 'Cook')) : null;
+    var radEl = neuDreh ? h('div', { class: 'bg-duell' }, emo('🎡'),
+      h('div', null, h('b', null, 'Extra spin on the Prize Wheel!'), h('p', null, 'For ' + K.RAD_BINGOS + ' bingos – good luck!')),
+      h('button', { type: 'button', class: 'bg-knopf bg-kauf', onclick: function () { ton.spiel('klick'); gluecksrad(); } }, emo('🎡'), 'Spin')) : null;
     var knoepfe = h('div', { class: 'bg-endknoepfe' });
     if (m.art === 'level') {
       if (gewonnen) {
@@ -2998,8 +3713,10 @@ function start(container, opts) {
       var haltB = h('button', { type: 'button', class: 'bg-knopf', onclick: function () { ton.spiel('klick'); clearInterval(weiterUhr); var cd = wb.querySelector('.bg-cd'); if (cd) cd.textContent = ''; haltB.remove(); } }, emo('✋'), 'Wait');
       knoepfe.appendChild(haltB);
       var rest = 9;
-      weiterUhr = setInterval(function () {
-        if (!endeEl || !endeEl.isConnected || document.hidden || startBild || blattOffen) return;
+      /* gibt es etwas zu kochen oder zu drehen, wartet das Spiel lieber (kein Zeitdruck) */
+      if (kochbar.length || neuDreh) haltB.remove();
+      else weiterUhr = setInterval(function () {
+        if (!endeEl || !endeEl.isConnected || document.hidden || startBild || blattOffen || kochtGerade) return;
         rest--; var cd = wb.querySelector('.bg-cd'); if (cd) cd.textContent = 'starts in ' + rest + ' s';
         if (rest <= 0) { clearInterval(weiterUhr); schliesseEnde(); endlosRunde(); }
       }, 1000);
@@ -3010,7 +3727,7 @@ function start(container, opts) {
       h('h2', { class: gewonnen ? '' : 'bg-knapp' }, titel),
       gewonnen ? stern : null,
       h('div', { class: 'bg-unter' }, unter),
-      rech, fundEl,
+      rech, fundEl, zutEl, kochEl, radEl,
       neuerSaal ? h('div', { class: 'bg-duell' }, emo(saalDef(cfg.saal + 1).sym), h('div', null, h('b', null, 'New hall open!'), h('p', null, saalDef(cfg.saal + 1).n + ' awaits you.'))) : null,
       rangNach !== rangVor ? h('div', { class: 'bg-duell' }, emo('🎖️'), h('div', null, h('b', null, 'New rank: ' + rangNach), h('p', null, 'Already ' + S.bingos + ' Bingos called!'))) : null,
       knoepfe);
@@ -3131,6 +3848,141 @@ function start(container, opts) {
     return b;
   }
 
+  /* ═════════════ Glücksrad ═════════════ */
+  function radFrei() { return S.rad.d !== heute(); }
+  function radDrehs() { return (radFrei() ? 1 : 0) + (S.rad.extra || 0); }
+  function radText(s, fkR) {
+    if (s.id === 'm' || s.id === 'jackpot') return zahl(s.wert * fkR);
+    return s.id === 'zutat' ? 'Ingredient' : s.id === 'joker' ? 'Joker' : 'Keepsakes';
+  }
+  function gluecksrad(danach) {
+    var fkR = fk(), N = K.RAD.length, SCHRITT = Math.PI * 2 / N;
+    var cv = h('canvas', { class: 'bg-radcv' }), c = cv.getContext('2d');
+    var anzahl = h('b', { class: 'bg-radzahl' }), info = h('p', { class: 'bg-radinfo' });
+    var los = h('button', { type: 'button', class: 'bg-gold bg-radlos' }, emo('🎡'), 'Spin!');
+    var ergebnis = h('div', { class: 'bg-radergebnis' });
+    var buehne = h('div', { class: 'bg-radbuehne' }, cv, ergebnis);
+    var winkel = -SCHRITT * 0.5 + (Math.random() - 0.5) * 0.4, dreht = false, zu = false, licht = 0, gr = 0;
+    var b = blatt('🎡 Prize Wheel', [h('div', { class: 'bg-radkopf' }, h('span', null, 'Spins:'), anzahl), buehne, los, info], { beimZu: function () { zu = true; if (danach) danach(); } });
+    function auffrischen() {
+      var n = radDrehs();
+      anzahl.textContent = String(n);
+      los.disabled = dreht || n < 1;
+      var fehlt = K.RAD_BINGOS - (S.rad.bz || 0);
+      info.textContent = (radFrei() ? 'Today’s spin is free! ' : n ? '' : 'Another free spin tomorrow. ') +
+        (fehlt === 1 ? '1 more bingo until the next extra spin.' : 'Still ' + fehlt + ' bingos to go until the next extra spin.');
+    }
+    function groesseSetzen() {
+      var w = Math.min(340, Math.max(220, (b.inhalt.clientWidth || 300) - 24), Math.max(220, root.clientHeight * 0.46));
+      if (Math.abs(w - gr) < 2) return;
+      gr = w; var d = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(w * d); cv.height = Math.round(w * d); cv.style.width = w + 'px'; cv.style.height = w + 'px';
+      c.setTransform(d, 0, 0, d, 0, 0);
+      male();
+    }
+    function male() {
+      var w = gr, m = w / 2, R = m - 6;
+      c.clearRect(0, 0, w, w);
+      /* Schatten + goldener Rand */
+      c.save(); c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 16; c.shadowOffsetY = 6;
+      c.beginPath(); c.arc(m, m, R, 0, Math.PI * 2); c.fillStyle = '#5a3206'; c.fill(); c.restore();
+      var g = c.createLinearGradient(0, 0, 0, w); g.addColorStop(0, '#fff4c0'); g.addColorStop(0.35, '#f2b84a'); g.addColorStop(0.7, '#a8680e'); g.addColorStop(1, '#ffe08a');
+      c.beginPath(); c.arc(m, m, R, 0, Math.PI * 2); c.fillStyle = g; c.fill();
+      var Ri = R * 0.86;
+      c.save(); c.translate(m, m); c.rotate(winkel);
+      for (var i = 0; i < N; i++) {
+        var s = K.RAD[i], a0 = i * SCHRITT - Math.PI / 2 - SCHRITT / 2, a1 = a0 + SCHRITT;
+        var rg = c.createRadialGradient(0, 0, Ri * 0.15, 0, 0, Ri);
+        rg.addColorStop(0, s.f[0]); rg.addColorStop(1, s.f[1]);
+        c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, Ri, a0, a1); c.closePath(); c.fillStyle = rg; c.fill();
+        /* Glanz oben auf jedem Feld */
+        c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, Ri, a0, a0 + SCHRITT * 0.5); c.closePath(); c.fillStyle = 'rgba(255,255,255,.08)'; c.fill();
+        c.strokeStyle = '#ffe9a8'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a0) * Ri, Math.sin(a0) * Ri); c.stroke();
+        /* Bild + Text, aufrecht, wenn das Feld oben steht */
+        c.save(); c.rotate(i * SCHRITT);
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        /* Emoji brauchen eine volle Füllfarbe – sonst malt die Leinwand sie durchsichtig */
+        c.fillStyle = '#000'; c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 4; c.shadowOffsetY = 2;
+        c.font = Math.round(Ri * 0.2) + 'px ' + St.EMO; c.fillText(s.sym, 0, -Ri * 0.75);
+        c.shadowColor = 'rgba(0,0,0,0)'; c.shadowBlur = 0; c.shadowOffsetY = 0;
+        /* Text läuft entlang des Feldes (von der Mitte nach außen) – so passen auch lange Wörter */
+        var t = radText(s, fkR), platz = Ri * 0.4;
+        c.save(); c.rotate(-Math.PI / 2);
+        c.font = '400 100px ' + St.TITEL;
+        var gT = Math.min(Ri * 0.15, 100 * platz / Math.max(1, c.measureText(t).width));
+        c.font = '400 ' + Math.round(gT) + 'px ' + St.TITEL;
+        c.lineWidth = Math.max(3, gT * 0.22); c.lineJoin = 'round';
+        c.strokeStyle = s.id === 'jackpot' ? '#fff6c8' : 'rgba(40,10,0,.8)'; c.strokeText(t, Ri * 0.39, 0);
+        c.fillStyle = s.id === 'jackpot' ? '#6a3a00' : '#fff'; c.fillText(t, Ri * 0.39, 0);
+        c.restore();
+        c.restore();
+      }
+      c.restore();
+      /* Lämpchen im Rand */
+      for (var q = 0; q < 24; q++) {
+        var aq = q / 24 * Math.PI * 2, x = m + Math.cos(aq) * R * 0.93, y = m + Math.sin(aq) * R * 0.93, an = dreht ? ((q + licht) % 3 === 0) : (q % 2 === 0);
+        c.beginPath(); c.arc(x, y, R * 0.032, 0, Math.PI * 2); c.fillStyle = an ? '#fffbe0' : '#b8862a'; c.fill();
+        if (an) { c.beginPath(); c.arc(x, y, R * 0.06, 0, Math.PI * 2); c.fillStyle = 'rgba(255,240,170,.35)'; c.fill(); }
+      }
+      /* Nabe */
+      var ng = c.createRadialGradient(m - R * 0.05, m - R * 0.06, 2, m, m, R * 0.17);
+      ng.addColorStop(0, '#fffbe0'); ng.addColorStop(0.5, '#f2b84a'); ng.addColorStop(1, '#7a4a06');
+      c.beginPath(); c.arc(m, m, R * 0.16, 0, Math.PI * 2); c.fillStyle = ng; c.fill(); c.lineWidth = 2; c.strokeStyle = '#5a3206'; c.stroke();
+      c.fillStyle = '#000'; c.font = Math.round(R * 0.16) + 'px ' + St.EMO; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⭐', m, m + 1);
+      /* Zeiger oben */
+      c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 6; c.shadowOffsetY = 3;
+      c.beginPath(); c.moveTo(m - R * 0.11, 2); c.lineTo(m + R * 0.11, 2); c.lineTo(m, R * 0.2); c.closePath();
+      var zg = c.createLinearGradient(m - R * 0.1, 0, m + R * 0.1, 0); zg.addColorStop(0, '#ff8aa0'); zg.addColorStop(0.5, '#e8264f'); zg.addColorStop(1, '#7c0a26');
+      c.fillStyle = zg; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff3c0'; c.stroke(); c.restore();
+    }
+    function drehen() {
+      if (dreht || radDrehs() < 1) return;
+      dreht = true; los.disabled = true; ergebnis.innerHTML = ''; ergebnis.className = 'bg-radergebnis';
+      if (radFrei()) S.rad.d = heute(); else S.rad.extra--;
+      var ziel = K.radWahl(), start = winkel;
+      /* Feld ziel soll oben stehen: winkel ≡ −ziel·SCHRITT, dazu 5 volle Runden und ein kleiner Versatz im Feld */
+      var basis = -ziel * SCHRITT + (Math.random() - 0.5) * SCHRITT * 0.6;
+      var ende = basis + Math.PI * 2 * Math.ceil((start - basis) / (Math.PI * 2) + 5);
+      var t0 = performance.now(), dauer = 4300, letztFeld = Math.floor((start + SCHRITT / 2) / SCHRITT);
+      speichern(); auffrischen();
+      (function schritt(t) {
+        if (zu) return;
+        var p = Math.min(1, (t - t0) / dauer), e = 1 - Math.pow(1 - p, 4);
+        winkel = start + (ende - start) * e;
+        licht = Math.floor(t / 90);
+        var feld = Math.floor((winkel + SCHRITT / 2) / SCHRITT);
+        if (feld !== letztFeld) { letztFeld = feld; ton.spiel('rad'); }
+        male();
+        if (p < 1) requestAnimationFrame(schritt); else fertig(ziel);
+      })(t0);
+    }
+    function fertig(i) {
+      dreht = false;
+      var s = K.RAD[i], text = '', unter = '';
+      if (s.id === 'm' || s.id === 'jackpot') {
+        var m = Math.round(s.wert * fkR); S.muenzen += m; text = '+' + zahl(m) + ' coins';
+        if (s.id === 'jackpot') { unter = 'JACKPOT!'; grosseAnsage('Jackpot!', '💎 +' + zahl(m) + ' 🪙'); }
+      } else if (s.id === 'zutat') {
+        var wl = zutatWunsch(aktSaal()), z = wl[Math.floor(Math.random() * wl.length)];
+        S.vorrat[z] = (S.vorrat[z] || 0) + 1; text = zutatSym(z) + ' ' + zutatName(z); unter = 'for your cookbook';
+      } else if (s.id === 'joker') {
+        S.jokerGut = (S.jokerGut || 0) + 1; text = '🍀 Joker'; unter = 'Your next round starts with a ready Joker.';
+      } else {
+        var d = ziehDing(aktSaal()); text = d.ding[0] + ' ' + d.ding[1]; unter = d.neu ? 'New keepsake for your album!' : 'Already have it – coins instead.';
+      }
+      speichern(); pillenAuffrischen(0); auffrischen(); male();
+      ergebnis.appendChild(h('b', null, text)); if (unter) ergebnis.appendChild(h('small', null, unter));
+      ergebnis.className = 'bg-radergebnis bg-an';
+      ton.spiel(s.id === 'jackpot' ? 'sieg' : 'truhe');
+      var r = relRect(cv); jubel.konfetti(r.x, r.y - r.h * 0.2, s.id === 'jackpot' ? 140 : 70, 1); wecke();
+    }
+    los.addEventListener('click', function () { ton.spiel('klick'); drehen(); });
+    cv.addEventListener('click', drehen);
+    auffrischen();
+    requestAnimationFrame(groesseSetzen);
+    return b;
+  }
+
   /* ═════════════ Andenken-Album ═════════════ */
   function album(nurNr) {
     var inhalt = [];
@@ -3183,6 +4035,7 @@ function start(container, opts) {
   if (startDa()) zeigeStartbild();
   else if (L) { pauseAn = false; baueSpiel(); wecke(); }
   else zeigeReise();
+  if (S.runden > 0 && !S.neuDa) setTimeout(function () { if (!dead && !blattOffen) neuigkeiten(); }, 700);
 
   var api = {
     destroy: function () {
@@ -3209,7 +4062,7 @@ function start(container, opts) {
       S: function () { return S; }, L: function () { return L; }, ort: function () { return ort; },
       intro: function (n) { if (startBild) startBild.zu(true); zeigeIntro(n || S.level); }, reise: function () { if (startBild) startBild.zu(true); zeigeReise(); },
       endlos: function () { if (startBild) startBild.zu(true); zeigeEndlos(); }, start: zumStart, boutique: boutique, aufgaben: aufgaben, album: album, mehr: mehr, hilfe: hilfe,
-      spiele: function (n) { if (startBild) startBild.zu(true); rundeStarten(K.level(n || S.level, S.aus), { art: 'level', n: n || S.level }); },
+      spiele: function (n) { if (startBild) startBild.zu(true); rundeStarten(K.level(n || S.level, S.aus, S.kartenWahl), { art: 'level', n: n || S.level }); },
       endlosLos: function () { if (startBild) startBild.zu(true); endlosRunde(); },
       /* schnell vorspulen: n Kugeln ziehen (ohne Warten) */
       ziehe: function (n) { if (!L) return; for (var i = 0; i < (n || 1) && !L.R.ende; i++) { L.R.naechste = L.R.z; var ev = []; K.tick(L.R, 0.001, ev); verarbeite(ev); } },
@@ -3218,7 +4071,12 @@ function start(container, opts) {
       geld: function (m) { S.muenzen += m || 0; speichern(); pillenAuffrischen(0); },
       level: function (n) { S.level = n; speichern(); },
       ende: function () { if (L) { L.R.ende = true; rundeEnde(); } },
-      pause: pauseZeigen, layout: layoutKarten
+      pause: pauseZeigen, layout: layoutKarten,
+      kochbuch: kochbuch, rad: gluecksrad, neu: neuigkeiten, kochen: function (key) { var r = null; for (var nr = 0; nr < K.SAELE.length; nr++) rezepteVon(nr).forEach(function (x) { if (x.key === key) r = x; }); if (r) { r.z.forEach(function (z) { S.vorrat[z] = (S.vorrat[z] || 0) + 1; }); kochen(r); } },
+      zutaten: function (n) { var a = K.zutatenVon(aktSaal()); for (var i = 0; i < (n || 3); i++) { var z = a[i % a.length]; S.vorrat[z] = (S.vorrat[z] || 0) + 1; } speichern(); },
+      dreh: function (n) { S.rad.extra = (S.rad.extra || 0) + (n || 1); speichern(); },
+      rutsche: function (n) { omaRutsche(n || 3); }, lob: function (t, f, g) { lobWort(t || 'Super!', root.clientWidth / 2, root.clientHeight * 0.55, f, g); },
+      knall: function (k) { bingoKnall(k || 0); }, serie: function () { return serie; }
     }
   };
   return api;
