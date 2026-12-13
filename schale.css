@@ -412,7 +412,8 @@ html.se-dunkel .se-kopfknopf.aktiv { box-shadow: inset 0 0 0 2px var(--accent); 
 html.se-dunkel .se-kopfknopf.aktiv small { color: var(--accent); font-weight: 700; }
 html.se-dunkel .se-kopfknopf.aktiv::after { content: ""; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 /* Sprache als drei Fahnen oben im Kopf (Wunsch 13.12.2026: „da erkennt jeder, dass er da die Sprache umstellen kann“).
-   Die gültige Fahne leuchtet mit Rahmen, die anderen sind etwas blasser. In der installierten App ausgeblendet (dort „🌐 Sprache“ unten). */
+   Die gültige Fahne leuchtet mit Rahmen, die anderen sind etwas blasser. Auch in der installierten App sichtbar (sein Wunsch 13.12. morgens:
+   „Ja auch in der App“) – „🌐 Sprache“ unten gibt es zusätzlich. */
 .se-fahnen { display: inline-flex; gap: 4px; margin-top: 12px; padding: 4px; border-radius: 14px; background: rgba(255, 255, 255, .6); }
 .se-fahne { display: flex; align-items: center; justify-content: center; width: 44px; height: 36px; padding: 0; border: 0; border-radius: 10px;
   background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -424,8 +425,6 @@ html[lang="de"] .se-fahne[data-l="de"], html[lang="en"] .se-fahne[data-l="en"], 
   background: var(--card, #fff8ea); box-shadow: inset 0 0 0 2px var(--accent, #d9962e); }
 html[lang="de"] .se-fahne[data-l="de"] svg, html[lang="en"] .se-fahne[data-l="en"] svg, html[lang="es"] .se-fahne[data-l="es"] svg {
   opacity: 1; filter: none; transform: scale(1.05); }
-html.se-als-app .se-fahnen { display: none; }
-@media (display-mode: standalone) { .se-fahnen { display: none; } }
 /* dunkler Look: Gruß links, Fahnen rechts in derselben Zeile des festen Kopfs */
 html.se-dunkel .se-zeile { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; min-width: 0; }
 html.se-dunkel .se-gruss .se-zeile p { flex: 1 1 auto; min-width: 0; }

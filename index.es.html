@@ -26,7 +26,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=46">
+<link rel="stylesheet" href="schale.css?v=47">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -34,8 +34,8 @@
     <img class="se-logo" src="spiele-kiste-192.png" alt="" width="84" height="84">
     <h1>Rincón de Juegos</h1>
     <!-- Sprache als drei Fahnen oben im Kopf (Wunsch 13.12.2026: „da erkennt jeder, dass er da die Sprache umstellen kann“).
-         Selbst gezeichnet, weil Windows Fahnen-Zeichen nur als Buchstaben zeigt. In der installierten App ausgeblendet –
-         dort reicht „🌐 Sprache“ unten. Welche Fahne gerade gilt, regelt das CSS über <html lang>. -->
+         Selbst gezeichnet, weil Windows Fahnen-Zeichen nur als Buchstaben zeigt. Auch in der installierten App
+         sichtbar (sein Wunsch 13.12.); „🌐 Sprache“ unten gibt es zusätzlich. Welche Fahne gerade gilt, regelt das CSS über <html lang>. -->
     <div class="se-zeile">
       <p id="se-hallo">¡Qué bien que estés aquí! ¿A qué quieres jugar?</p>
       <div class="se-fahnen" role="group" aria-label="Sprache · Language · Idioma">
@@ -191,7 +191,7 @@
   <p class="se-fuss">Sin anuncios · sin compras · todo se queda en tu dispositivo<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.es.js?v=46"></script>
+<script src="schale.es.js?v=47"></script>
 <script>
 (function () {
   'use strict';
@@ -305,7 +305,7 @@
   /* Hinweis „als Symbol auf den Startbildschirm“ – nur im Browser, nicht wenn es schon als App läuft */
   var box = document.getElementById('se-installieren'), ja = document.getElementById('se-inst-ja'), txt = document.getElementById('se-inst-text'), aufschub = null;
   var alsApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
-  /* Fahnen oben im Kopf: antippen = gleich in dieser Sprache weiter (in der installierten App blendet das CSS sie aus) */
+  /* Fahnen oben im Kopf: antippen = gleich in dieser Sprache weiter (auch in der installierten App) */
   if (alsApp) document.documentElement.classList.add('se-als-app');
   [].forEach.call(document.querySelectorAll('.se-fahne'), function (b) {
     b.addEventListener('click', function () {
