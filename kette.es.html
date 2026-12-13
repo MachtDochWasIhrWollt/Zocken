@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="es" class="se-spielseite-html">
+<head>
+<script>(function(){try{var h='es',l=localStorage.getItem('spiele-ecke-sprache');if(!l&&h==='de'){var a=false,i,k;for(i=0;i<localStorage.length;i++)if((localStorage.key(i)||'').indexOf('spiele-ecke-')===0){a=true;break}if(!a){var g=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'de'];for(i=0;i<g.length;i++){k=String(g[i]).slice(0,2).toLowerCase();if(k==='de'||k==='en'||k==='es'){l=k;break}}if(!l)l='en'}}if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2a1a0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Juegos">
+<title>Cadenazo – Rincón de Juegos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=50">
+<style>
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt mit Grollo, den Gegnern und allen Inseln – danach liegt sie auf dem Gerät */
+  #spiel.kk-hg { background: radial-gradient(130% 90% at 50% 0%, #7a5226 0%, #3a2410 55%, #160c04 100%); }
+  .kk-lbalken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(255, 255, 255, .16); overflow: hidden; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); }
+  .kk-lbalken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #ffe27a, #e8851a); transition: width .2s; }
+  .kk-lade-klein { font-size: 15px; font-weight: 600; opacity: .8; max-width: 320px; }
+  .kk-lade-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #3a2410; background: #ffd23f; border: 0; border-radius: 14px; padding: 12px 22px; box-shadow: 0 4px 0 #b8860b; cursor: pointer; }
+  #spiel { -webkit-user-select: none; user-select: none; }
+  :root { --f: 'Segoe UI', system-ui, sans-serif; }
+  .kk-bild { display: block; touch-action: none; }
+  .kk-hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .kk-hud button { pointer-events: auto; font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  /* Startbildschirm offen (nur Spiele-Seite): Anzeige ausblenden, nur die stehende Insel scheint durch */
+  .kk-imstart .kk-hud { visibility: hidden; }
+
+  /* Oben links: Tafel (Stärke, Lebenskraft, Taler) und darunter der Werkstatt-Knopf */
+  .kk-links { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(10px + 0px); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .kk-tafel { position: relative; padding: 8px 12px 10px; border-radius: 18px; min-width: 176px; box-sizing: border-box;
+    background: linear-gradient(#6b4526, #4a2d17); border: 3px solid #e0b25a; box-shadow: 0 4px 0 #2c1a0c, 0 8px 18px rgba(0,0,0,.35), inset 0 2px 0 rgba(255,230,170,.35); color: #fff; }
+  .kk-staerke { font: 900 30px/1 var(--f); display: flex; align-items: baseline; gap: 6px; text-shadow: 0 2px 0 #2c1a0c; }
+  .kk-staerke b { background: linear-gradient(#fff6c8, #ffc533 60%, #e08a12); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 #2c1a0c); }
+  .kk-staerke small { font: 700 13px/1 var(--f); opacity: .85; text-shadow: none; }
+  .kk-leben { position: relative; margin-top: 7px; height: 18px; border-radius: 9px; background: #2a160a; box-shadow: inset 0 2px 3px rgba(0,0,0,.6); overflow: hidden; }
+  .kk-leben i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 9px; background: linear-gradient(#9df07a, #3fae2a 60%, #2a8a1c); box-shadow: inset 0 2px 0 rgba(255,255,255,.4); transition: width .15s; }
+  .kk-leben i.knapp { background: linear-gradient(#ffb0a0, #e8402a 60%, #b02010); }
+  .kk-leben span { position: absolute; inset: 0; text-align: center; font: 800 12px/18px var(--f); color: #fff; text-shadow: 0 1px 2px #000; }
+  .kk-leben::before { content: '❤️'; position: absolute; left: 3px; top: 0; font-size: 12px; line-height: 18px; z-index: 1; }
+  .kk-taler { display: flex; align-items: baseline; gap: 5px; margin-top: 7px; font: 900 18px/1 var(--f); }
+  .kk-taler b { color: #ffe27a; text-shadow: 0 2px 0 #2c1a0c; }
+  .kk-taler small { font: 700 12px/1 var(--f); opacity: .8; }
+
+  /* Knopf-Reihe unten links neben dem Wirbel (Werkstatt, Aufgaben, Ton, Nacht) – oben bleibt das Bild frei */
+  .kk-unten { position: absolute; right: calc(124px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; }
+  .kk-unten .kk-knopf { position: relative; flex: 0 1 auto; min-width: 58px; }
+  /* Werkstatt-Knopf: wird grün mit Zahl, sobald man sich etwas leisten kann */
+  .kk-unten .kk-werk { min-width: 84px; }
+  .kk-unten .kk-aufg { min-width: 80px; }
+  .kk-werk em { position: absolute; top: -8px; right: -8px; min-width: 18px; height: 22px; padding: 0 2px; border-radius: 12px; background: #e8402a; color: #fff; font: 900 13px/22px var(--f); font-style: normal;
+    box-shadow: 0 2px 0 #8a1a0a; border: 2px solid #fff; }
+  .kk-werk.lockt { background: linear-gradient(#e2ffc0, #86d64e); box-shadow: 0 4px 0 #3f8a1c, 0 6px 14px rgba(0,0,0,.25), 0 0 0 3px rgba(255,255,255,.55); }
+  .kk-werk.lockt:active { box-shadow: 0 1px 0 #3f8a1c; }
+
+  /* Kombo + Wut-Leiste: schmal, dezent, halb durchsichtig, senkrecht am linken Rand (erscheint erst ab 3 Treffern in Folge) */
+  .kk-kombo { position: absolute; left: calc(6px + env(safe-area-inset-left)); top: 50%; width: 46px; height: 186px; margin-top: -93px; padding: 6px 0 9px; border-radius: 23px; box-sizing: border-box;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; color: #fff; pointer-events: none;
+    background: rgba(58, 34, 14, .42); border: 2px solid rgba(224, 178, 90, .5); box-shadow: 0 4px 12px rgba(0,0,0,.16);
+    opacity: 0; transform: translateX(-12px); transition: opacity .25s, transform .25s; }
+  .kk-kombo.an { opacity: .82; transform: none; }
+  .kk-kombo span { font: 900 16px/1 var(--f); text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+  .kk-kombo b { display: block; margin-top: 3px; color: #ffd23c; font-size: 15px; }
+  .kk-kombo b.pop { animation: kkPop .25s ease-out; }
+  @keyframes kkPop { 0% { transform: scale(1.45); color: #fff; } 100% { transform: none; } }
+  .kk-kombo small { font: 700 9px/1 var(--f); opacity: .75; }
+  .kk-kombo i { position: relative; flex: 1; width: 10px; margin-top: 3px; border-radius: 5px; background: rgba(20, 10, 4, .5); box-shadow: inset 0 1px 2px rgba(0,0,0,.5); overflow: hidden; }
+  .kk-kombo u { position: absolute; left: 0; right: 0; bottom: 0; height: 0; border-radius: 5px; background: linear-gradient(0deg, #ffb040, #ff5a1a); transition: height .15s; }
+  .kk-kombo.raserei { opacity: .95; border-color: rgba(255, 122, 42, .9); box-shadow: 0 0 14px rgba(255,110,30,.7); }
+  .kk-kombo.raserei u { background: linear-gradient(0deg, #ffe27a, #ff3a10); }
+  .kk-wirkt { display: flex; flex-direction: column; gap: 4px; }
+  .kk-wirkt span { align-self: flex-start; padding: 3px 9px; border-radius: 10px; font: 800 14px/1.2 var(--f); color: #fff;
+    background: linear-gradient(color-mix(in srgb, var(--f) 75%, #fff), var(--f)); border: 2px solid rgba(255,255,255,.7); box-shadow: 0 2px 0 rgba(0,0,0,.35); text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+  .kk-glut { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; background: radial-gradient(ellipse 80% 75% at 50% 50%, transparent 50%, rgba(255,90,10,.38) 80%, rgba(220,40,0,.62)); }
+  .kk-wut .kk-glut { opacity: 1; animation: kkGlut .7s ease-in-out infinite alternate; }
+  @keyframes kkGlut { from { opacity: .6; } to { opacity: 1; } }
+
+  /* Fenster (Werkstatt, große Karte): Spiel steht still, solange es offen ist */
+  .kk-fenster { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(22, 13, 4, .64);
+    opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; pointer-events: auto; }
+  .kk-fenster.an { opacity: 1; visibility: visible; transition: opacity .2s; }
+  .kk-brett { position: relative; width: min(94%, 800px); max-height: calc(100% - 24px); display: flex; flex-direction: column; padding: 14px 16px 16px; border-radius: 22px; box-sizing: border-box;
+    background: linear-gradient(#7a5030, #553418); border: 4px solid #e0b25a; color: #fff;
+    box-shadow: 0 6px 0 #2c1a0c, 0 18px 40px rgba(0,0,0,.5), inset 0 2px 0 rgba(255,230,170,.35); transform: scale(.92); transition: transform .28s cubic-bezier(.2, 1.5, .4, 1); }
+  .kk-fenster.an .kk-brett { transform: none; }
+  .kk-brett-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .kk-brett h2 { margin: 0; font: 900 28px/1 var(--f); text-shadow: 0 3px 0 #2c1a0c; }
+  .kk-geld { padding: 7px 14px; border-radius: 14px; background: #2a160a; box-shadow: inset 0 2px 4px rgba(0,0,0,.6); font: 900 20px/1 var(--f); }
+  .kk-geld b { color: #ffe27a; }
+  .kk-brett-tipp { margin: 8px 2px 10px; font: 600 13px/1.35 var(--f); opacity: .88; }
+  .kk-karten { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; overflow-y: auto; padding: 10px 4px 6px; -webkit-overflow-scrolling: touch; }
+  .kk-karte { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 16px; color: #3a2410;
+    background: linear-gradient(#fff8e2, #f1dcae); box-shadow: 0 3px 0 #b88a4a, 0 6px 12px rgba(0,0,0,.25); }
+  .kk-karte.bester { box-shadow: 0 0 0 3px #ffd23c, 0 3px 0 5px #b88a4a, 0 6px 14px rgba(0,0,0,.3); }
+  /* ⭐ Meister-Karte: golden mit Glanzkante, das Symbol trägt einen Stern */
+  .kk-karte.meister { background: linear-gradient(160deg, #fff6c8 0%, #ffe07a 45%, #f3c24a 100%); box-shadow: inset 0 0 0 2px rgba(255,255,255,.55), 0 3px 0 #b07a18, 0 6px 14px rgba(150,90,0,.35); }
+  .kk-karte.meister.bester { box-shadow: 0 0 0 3px #fff3a0, inset 0 0 0 2px rgba(255,255,255,.55), 0 3px 0 5px #b07a18, 0 6px 14px rgba(150,90,0,.4); }
+  .kk-karte.meister .kk-ico { position: relative; background: radial-gradient(circle at 40% 35%, #fffbe0, #f5c440 72%); box-shadow: inset 0 -3px 0 rgba(150,90,0,.4), 0 0 10px rgba(255,210,60,.8); }
+  .kk-stern { position: absolute; right: -6px; top: -7px; font-size: 18px; font-style: normal; filter: drop-shadow(0 1px 1px rgba(120,70,0,.6)); }
+  .kk-karte.meister .kk-stufe { color: #6a3e00; }
+  .kk-bester { position: absolute; top: -11px; left: 12px; padding: 2px 9px; border-radius: 9px; background: linear-gradient(#fff0a0, #ffc533); font: 800 11px/1.45 var(--f); color: #5a3400; box-shadow: 0 2px 0 #b77a18; }
+  .kk-ico { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 28px;
+    background: radial-gradient(circle at 40% 35%, #fff, #e8c98a 70%); box-shadow: inset 0 -3px 0 rgba(120,70,20,.35), 0 2px 4px rgba(0,0,0,.2); }
+  .kk-ktext { flex: 1; min-width: 0; }
+  .kk-ktext b { display: block; font: 900 16px/1.15 var(--f); }
+  .kk-ktext small { display: block; font: 600 12px/1.25 var(--f); opacity: .8; margin-top: 1px; }
+  .kk-stufe { display: block; margin-top: 4px; font: 700 12px/1.25 var(--f); color: #7a4a12; }
+  .kk-stufe i { font-style: normal; color: #2f8a14; white-space: nowrap; }
+  .kk-balken { display: block; height: 7px; margin-top: 5px; border-radius: 4px; background: rgba(90,50,10,.2); overflow: hidden; }
+  .kk-balken u { display: block; height: 100%; background: linear-gradient(#ffe27a, #e8a228); border-radius: 4px; }
+  .kk-hud .kk-kauf { flex: none; width: 96px; border: 0; border-radius: 14px; padding: 8px 4px 9px; font: 700 12px/1.1 var(--f); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.4);
+    background: linear-gradient(#8ee05a, #3f9e1c); box-shadow: 0 4px 0 #2a6a10; }
+  .kk-kauf b { display: block; font: 900 16px/1.1 var(--f); margin-bottom: 3px; white-space: nowrap; }
+  .kk-hud .kk-kauf:active { transform: translateY(3px); box-shadow: 0 1px 0 #2a6a10; }
+  .kk-hud .kk-kauf.fehlt { background: linear-gradient(#cdbd9f, #9e8a6c); box-shadow: 0 4px 0 #6a5a40; }
+  .kk-hud .kk-kauf[disabled] { background: linear-gradient(#ffe27a, #e8a228); box-shadow: 0 4px 0 #a86a10; color: #5a3400; text-shadow: none; cursor: default; }
+  .kk-kauf.wackelt { animation: kkNein .35s; }
+  @keyframes kkNein { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .kk-karte.blitzt { animation: kkBlitz .65s ease-out; }
+  @keyframes kkBlitz { 0% { transform: scale(1.04); filter: brightness(1.25); } 100% { transform: none; filter: none; } }
+  .kk-hud .kk-zu { align-self: center; margin-top: 12px; border: 0; border-radius: 16px; padding: 12px 28px; font: 900 18px/1 var(--f); color: #3a2410;
+    background: linear-gradient(#fff1b8, #ffc94a); box-shadow: 0 4px 0 #b77a18, 0 6px 14px rgba(0,0,0,.25); }
+  .kk-hud .kk-zu:active { transform: translateY(3px); box-shadow: 0 1px 0 #b77a18; }
+
+  /* Ziel-Zeile: dezentes, halb durchsichtiges Schildchen oben in der Mitte (sein Wunsch 13.12.: nichts verdecken) */
+  .kk-ziel { position: absolute; left: 50%; transform: translateX(-50%); top: calc(10px + 0px); width: max-content; max-width: min(440px, calc(100% - 450px)); box-sizing: border-box;
+    padding: 4px 12px 5px; border-radius: 12px; pointer-events: none;
+    background: rgba(38,22,8,.34); border: 1px solid rgba(255,215,150,.24); box-shadow: 0 2px 8px rgba(0,0,0,.16);
+    color: #fff; font: 700 13px/1.3 var(--f); text-align: center; text-shadow: 0 0 3px rgba(0,0,0,.85), 0 1px 2px rgba(0,0,0,.9); }
+  .kk-ziel:empty { display: none; }
+  .kk-ziel b { color: #ffd76a; }
+  .kk-ziel .kk-saeub { display: block; margin-top: 2px; padding-top: 2px; border-top: 1px solid rgba(255,220,160,.18); font: 700 11.5px/1.25 var(--f); color: #f4e2bc; }
+  .kk-ziel .kk-saeub b { white-space: nowrap; }
+
+  .kk-knopf { position: absolute; border: 0; border-radius: 16px; padding: 7px 10px 8px; min-width: 64px; font: 800 13px/1 var(--f); color: #3a2410;
+    background: linear-gradient(#fff1b8, #ffc94a); box-shadow: 0 4px 0 #b77a18, 0 6px 14px rgba(0,0,0,.25); }
+  .kk-knopf b { display: block; font-size: 22px; margin-bottom: 3px; }
+  .kk-knopf:active { transform: translateY(3px); box-shadow: 0 1px 0 #b77a18; }
+  .kk-nacht span { display: block; }
+  /* ⚙️ Einstellungen: große Zeilen mit Symbol und Erklärung (Ton, Tag/Nacht, „Ich hänge fest!“) */
+  .kk-unten .kk-mehr { min-width: 96px; }
+  .kk-brett.kk-schmal { width: min(94%, 440px); }
+  .kk-einst { display: grid; gap: 10px; margin-top: 12px; }
+  .kk-hud .kk-einst button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; border: 0; border-radius: 16px; text-align: left; cursor: pointer;
+    background: linear-gradient(#fff8e2, #f1dcae); color: #3a2410; font: 900 17px/1.15 var(--f); box-shadow: 0 3px 0 #b88a4a, 0 6px 12px rgba(0,0,0,.22); }
+  .kk-hud .kk-einst button:active { transform: translateY(3px); box-shadow: 0 1px 0 #b88a4a; }
+  .kk-einst button b { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 26px;
+    background: radial-gradient(circle at 40% 35%, #fff, #e8c98a 70%); box-shadow: inset 0 -3px 0 rgba(120,70,20,.35); }
+  .kk-einst button small { display: block; margin-top: 2px; font: 600 12.5px/1.25 var(--f); opacity: .78; }
+  .kk-hud .kk-einst .kk-los { background: linear-gradient(#ffe6d8, #ffb892); box-shadow: 0 3px 0 #b8582a, 0 6px 12px rgba(0,0,0,.22); }
+  .kk-einst .kk-los b { background: radial-gradient(circle at 40% 35%, #fff, #ff9a72 70%); }
+
+  /* Karte oben rechts: klein = Umgebung, angetippt = alle Inseln */
+  .kk-hud .kk-minikarte { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(10px + 0px); width: 170px; height: 170px; padding: 0; z-index: 2;
+    border-radius: 20px; border: 4px solid #e0b25a; background: #246f84; overflow: hidden; cursor: pointer;
+    box-shadow: 0 4px 0 #2c1a0c, 0 8px 18px rgba(0,0,0,.35), inset 0 0 0 2px #4a2d17; transition: width .25s ease, height .25s ease, border-radius .25s; }
+  .kk-minikarte canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .kk-minikarte em { position: absolute; right: 6px; bottom: 6px; padding: 3px 8px 4px; border-radius: 10px; background: rgba(40,25,10,.78); color: #fff; font: 800 12px/1 var(--f); font-style: normal; white-space: nowrap; }
+  .kk-minikarte em i { font-style: normal; font-size: 11px; }
+  .kk-minikarte em b { color: #ffd76a; font-weight: 800; }
+  .kk-hud .kk-minikarte.gross { z-index: 4; width: min(calc(100% - 24px), 700px); height: min(calc(min(100vw - 24px, 700px) * var(--kk-seite, .6) + 30px), calc(100% - 120px)); border-radius: 22px; }
+  .kk-minikarte.gross em { left: 6px; right: 6px; bottom: 5px; text-align: center; padding: 5px 8px 6px; white-space: normal; line-height: 1.3; }
+  .kk-minikarte.gross em.reise { background: linear-gradient(#ffd96a, #f2a51e); color: #3a2208; font-size: 15px; padding: 9px 10px 9px; border: 2px solid #7a4a10; box-shadow: 0 3px 0 rgba(60,30,0,.45); }
+  .kk-minikarte.gross em.reise b { color: #3a2208; }
+  .kk-minikarte.gross em small { display: inline-block; margin-top: 2px; font-size: 11.5px; font-weight: 700; opacity: .9; }
+  .kk-minikarte:active { transform: translateY(2px); }
+
+  /* Wirbel: großer runder Knopf unten rechts mit Ladekreis */
+  .kk-wirbel { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 96px; height: 96px; border-radius: 50%; border: 0;
+    font: 800 14px/1 var(--f); color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.4); background: radial-gradient(circle at 50% 35%, #8a8a96, #4a4a58 70%); box-shadow: 0 5px 0 #26262e, 0 8px 18px rgba(0,0,0,.35); }
+  .kk-wirbel b { display: block; font-size: 34px; margin-bottom: 2px; }
+  .kk-wirbel i { position: absolute; inset: -5px; border-radius: 50%; --w: 360deg; background: conic-gradient(#ffd23c var(--w), rgba(0,0,0,.25) 0); z-index: -1;
+    -webkit-mask: radial-gradient(circle, transparent 52px, #000 53px); mask: radial-gradient(circle, transparent 52px, #000 53px); }
+  .kk-wirbel.bereit { background: radial-gradient(circle at 50% 35%, #ffd56a, #e8851a 70%); box-shadow: 0 5px 0 #9a4f0c, 0 8px 22px rgba(255,170,40,.5); }
+  /* Akku: das Pulsieren läuft über die Durchsichtigkeit eines eigenen Leuchtrings (macht die Grafik allein) – vorher musste das Handy
+     den Schatten des Knopfs 60-mal je Sekunde neu malen, solange der Wirbel bereit war */
+  .kk-wirbel.bereit::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 8px 30px rgba(255,190,60,.7); opacity: 0;
+    pointer-events: none; will-change: opacity; animation: kkPuls 1.6s ease-in-out infinite; }
+  .kk-wirbel:active { transform: translateY(3px); }
+  @keyframes kkPuls { 50% { opacity: 1; } }
+
+  /* Stick: erscheint, wo der Finger aufsetzt */
+  .kk-stick { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%; opacity: 0; transition: opacity .15s;
+    background: radial-gradient(circle, rgba(255,255,255,.08) 55%, rgba(255,255,255,.28) 56%, rgba(255,255,255,.1) 72%); border: 3px solid rgba(255,255,255,.55); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+  .kk-stick.an { opacity: 1; }
+  .kk-stick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #fff, #ffe08a 45%, #e8a228); box-shadow: 0 4px 10px rgba(0,0,0,.35); }
+
+  .kk-hinweis { position: absolute; left: 50%; bottom: calc(118px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); max-width: calc(100% - 150px); padding: 12px 18px; border-radius: 16px;
+    background: rgba(255,250,230,.94); color: #4a2e12; font: 700 16px/1.3 var(--f); text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); opacity: 0; transition: opacity .4s, transform .4s; }
+  .kk-hinweis.an { opacity: 1; transform: translateX(-50%); animation: kkWink 2.4s ease-in-out infinite; }
+  @keyframes kkWink { 50% { transform: translateX(-50%) translateY(-4px); } }
+  @keyframes kkWinkH { 50% { transform: translateY(-4px); } }
+
+  .kk-banner { position: absolute; z-index: 3; left: 50%; top: 22%; transform: translate(-50%, -50%) scale(.6); opacity: 0; transition: opacity .3s, transform .45s cubic-bezier(.2, 1.6, .4, 1); text-align: center; width: min(92%, 620px); }
+  .kk-banner.an { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .kk-banner b { display: block; font: 900 clamp(26px, 6vw, 44px)/1.1 var(--f); color: #fff; -webkit-text-stroke: 1.5px #5a2a08; text-shadow: 0 4px 0 #5a2a08, 0 8px 24px rgba(0,0,0,.45); }
+  .kk-banner small { display: inline-block; margin-top: 10px; padding: 8px 16px 9px; border-radius: 10px; color: #fff; font: 700 clamp(13px, 3.4vw, 17px)/1.3 var(--f); text-shadow: 0 1px 2px rgba(0,0,0,.6);
+    background: repeating-linear-gradient(180deg, rgba(0,0,0,0) 0 11px, rgba(40,20,5,.15) 11px 12px), linear-gradient(rgba(122,80,44,.95), rgba(90,56,28,.95));
+    border: 2px solid #3a220e; box-shadow: inset 0 1px 0 rgba(255,220,160,.3), 0 3px 0 rgba(44,26,12,.9), 0 8px 18px rgba(0,0,0,.3); }
+  .kk-banner small b { display: inline; font: inherit; -webkit-text-stroke: 0; text-shadow: inherit; color: #ffd76a; }
+
+  .kk-rot { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 50%, rgba(200, 20, 10, .75)); }
+  .kk-dunkel { position: absolute; inset: 0; opacity: 0; background: #1a1208; }
+
+  /* Schilder über den Gegnern: Zahl = Stärke. Grün = schaffst du leicht, gelb = knapp, rot = noch zu stark */
+  .kk-schild { position: absolute; left: 0; top: 0; text-align: center; will-change: transform; }
+  .kk-schild span { display: inline-block; padding: 3px 9px 4px; border-radius: 11px; font: 900 15px/1 var(--f); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.7); box-shadow: 0 3px 8px rgba(0,0,0,.3); border: 2px solid rgba(255,255,255,.75); }
+  .kk-schild.locker span { background: linear-gradient(#7ee04a, #3c9e1c); }
+  .kk-schild.knapp span { background: linear-gradient(#ffd84a, #e09a10); }
+  .kk-schild.stark span { background: linear-gradient(#ff7a5a, #c8241a); }
+  .kk-schild em { display: block; font: 900 13px/1 var(--f); font-style: normal; color: #fff; text-shadow: 0 2px 0 #000, 0 0 6px #000; margin-bottom: 3px; letter-spacing: .5px; }
+  .kk-schild.boss span { font-size: 19px; padding: 4px 12px 5px; }
+  .kk-schild i { display: none; width: 58px; height: 6px; margin: 4px auto 0; border-radius: 3px; background: rgba(0,0,0,.55); overflow: hidden; }
+  .kk-schild.boss i { width: 120px; height: 9px; }
+  .kk-schild.verletzt i { display: block; }
+  .kk-schild span.hops { animation: kkHops .22s ease-out; }
+  @keyframes kkHops { 0% { transform: scale(1.35) rotate(-6deg); filter: brightness(1.6); } 100% { transform: none; filter: none; } }
+  .kk-zahl.wut { color: #ff8a3a; font-size: 26px; -webkit-text-stroke: 1.2px #5a1000; }
+  .kk-schild.gold em { color: #ffe27a; }
+  /* 👑 Anführer: goldener Name über dem Schild, Rahmen golden */
+  .kk-schild .kk-anf { display: none; }
+  .kk-schild.anf .kk-anf { display: block; color: #ffd76a; }
+  .kk-schild.anf span { border-color: #ffd76a; box-shadow: 0 0 10px rgba(255,200,60,.75), 0 3px 8px rgba(0,0,0,.3); }
+  .kk-schild.gold span { background: linear-gradient(#fff0a0, #e8a228) !important; color: #5a3400; text-shadow: none; border-color: #fff8d0; box-shadow: 0 0 12px rgba(255,210,60,.8); }
+  .kk-schild u { display: block; height: 100%; width: 100%; background: linear-gradient(#ff9a7a, #e23a1a); }
+
+  .kk-zahl { position: absolute; left: 0; top: 0; opacity: 0; font: 900 22px/1 var(--f); color: #fff; -webkit-text-stroke: 1px #3a1a06; text-shadow: 0 2px 0 #3a1a06, 0 3px 8px rgba(0,0,0,.4); white-space: nowrap; will-change: transform, opacity; }
+  .kk-zahl.gross { font-size: 30px; color: #ffe04a; }
+  .kk-zahl.aua { color: #ff6a50; font-size: 24px; }
+  .kk-zahl.gewinn { font-size: 34px; color: #ffd23c; -webkit-text-stroke: 1.5px #6a3a00; }
+  .kk-zahl.taler { font-size: 24px; color: #ffe8a0; -webkit-text-stroke: 1px #6a4000; }
+  .kk-zahl.kombo { font-size: 26px; color: #ffb040; -webkit-text-stroke: 1.2px #5a1a00; }
+  .kk-zahl.gold { font-size: 32px; color: #fff0a0; -webkit-text-stroke: 1.5px #7a4a00; text-shadow: 0 2px 0 #7a4a00, 0 0 16px rgba(255,210,60,.9); }
+
+  /* Handy hochkant: Ziel-Zeile unter die Tafel, alles etwas kleiner */
+  @media (max-width: 700px) {
+    .kk-tafel { min-width: 140px; padding: 6px 10px 8px; border-radius: 15px; }
+    .kk-staerke { font-size: 25px; }
+    /* Ziel-Zeile oben unter Tafel und Karte (sein Wunsch 13.12.: unten liegt der Daumen) */
+    .kk-ziel { top: calc(128px + 0px); max-width: calc(100% - 40px); font-size: 12px; padding: 3px 10px 4px; }
+    .kk-ziel .kk-saeub { font-size: 11px; }
+    .kk-wirkt { margin-top: calc(var(--kk-zielH, 0px) + 24px); flex-direction: row; flex-wrap: wrap; width: calc(100vw - 30px); }   /* Trank-Schildchen in einer Reihe unter der Ziel-Zeile */
+    .kk-banner { top: 44%; }   /* Meldungen zwischen Ziel-Zeile und Grollo */
+    .kk-wirbel { width: 84px; height: 84px; }
+    .kk-wirbel b { font-size: 30px; }
+    .kk-wirbel i { -webkit-mask: radial-gradient(circle, transparent 46px, #000 47px); mask: radial-gradient(circle, transparent 46px, #000 47px); }
+    /* Knopf-Reihe schmaler: teilt sich den Platz links vom Wirbel */
+    .kk-unten { left: calc(8px + env(safe-area-inset-left)); right: calc(108px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); gap: 5px; justify-content: flex-end; }
+    .kk-unten .kk-knopf, .kk-unten .kk-werk, .kk-unten .kk-aufg { flex: 1 1 0; min-width: 0; max-width: 84px; padding: 6px 2px 7px; font-size: clamp(10px, 3.05vw, 12px); border-radius: 14px; }
+    .kk-unten .kk-knopf b { font-size: 20px; }
+    .kk-unten .kk-mehr { flex-grow: 1.25; max-width: 104px; }
+    .kk-unten .kk-werk em { top: -9px; right: -5px; }
+    .kk-einst button { font-size: 16px; padding: 10px 12px; }
+    /* Hinweis oben unter der Ziel-Zeile: nicht unter dem Daumen, Grollo in der Mitte bleibt frei */
+    .kk-hinweis { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); bottom: auto; top: calc(136px + var(--kk-zielH, 0px) + var(--kk-wirktH, 0px) + 0px);
+      max-width: none; font-size: 14px; padding: 9px 12px; transform: translateY(-14px); }
+    .kk-hinweis.an { transform: none; animation-name: kkWinkH; }
+    .kk-karten { grid-template-columns: 1fr; }
+    .kk-brett { padding: 12px 12px 14px; }
+    .kk-brett h2 { font-size: 23px; }
+    .kk-geld { font-size: 17px; }
+    .kk-brett-tipp { font-size: 12px; margin: 6px 2px 4px; }
+    .kk-taler { font-size: 16px; margin-top: 6px; }
+    .kk-hud .kk-minikarte { width: 112px; height: 112px; border-radius: 16px; border-width: 3px; }
+    .kk-minikarte em { font-size: 11px; right: 4px; bottom: 4px; padding: 2px 6px 3px; }
+  }
+  @media (max-width: 700px) { .kk-hinweis.an { z-index: 2; } }
+  /* Handy quer (wenig Höhe): kleinere Karte, Knopf-Reihe unten neben dem Wirbel, Kombo-Leiste kürzer */
+  @media (min-width: 701px) and (max-height: 500px) {
+    .kk-hud .kk-minikarte { width: 124px; height: 124px; border-radius: 16px; border-width: 3px; }
+    .kk-unten { right: calc(112px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
+    .kk-kombo { top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); height: 120px; margin-top: 0; }
+    .kk-wirkt { flex-direction: row; flex-wrap: wrap; width: 320px; }   /* Trank-Schildchen in einer Reihe unter der Tafel, die Kombo-Leiste darunter */
+    .kk-hinweis { bottom: calc(96px + env(safe-area-inset-bottom)); }
+    .kk-ziel { max-width: min(420px, calc(100% - 470px)); font-size: 12px; }
+    .kk-ziel .kk-saeub { font-size: 11px; }
+    .kk-banner { top: 50%; }
+    .kk-wirbel { width: 84px; height: 84px; }
+    .kk-wirbel b { font-size: 30px; }
+    .kk-wirbel i { -webkit-mask: radial-gradient(circle, transparent 46px, #000 47px); mask: radial-gradient(circle, transparent 46px, #000 47px); }
+  }
+</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Kettenkrach nutzt die ganze Breite (die 3D-Insel füllt den ganzen Bildschirm) -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='index.es.html'">🏠 Todos los juegos</button>
+    <div class="se-titel">⛓️ Cadenazo</div>
+  </div>
+  <div class="se-spiel kk-hg" id="spiel"><div class="se-laden" id="laden"><b>⛓️</b><span id="laden-text">Grollo se ata las cadenas …</span><div class="kk-lbalken"><i id="laden-balken"></i></div><span class="kk-lade-klein" id="laden-klein">La primera vez se carga el mundo 3D (unos 10 MB, mejor con wifi); después empieza al instante, incluso sin internet.</span></div></div>
+</div>
+<script src="schale.es.js?v=50"></script>
+<script src="startbild.es.js?v=50"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* das 3D-Bild (dieselbe Datei wie Loch Nimmersatt) und Grollos Modelle + Haut-Bilder: groß, darum erst beim Öffnen geholt und dann auf dem Gerät behalten */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  var NB = [{"n": "bingo-stimme.js", "g": 576331}, {"n": "bingo-stimme.en.js", "g": 681949}, {"n": "bingo-stimme.es.js", "g": 476463}, {"n": "kette-daten.js", "g": 5867511}, {"n": "kette-bilder.js", "g": 3244888}].filter(function (b) { return b.n === 'kette-daten.js' || b.n === 'kette-bilder.js'; }), VN = '429154b3eb';
+  var TEILE = BIB.map(function (b) { return { n: b.n, g: b.g, v: V }; }).concat(NB.map(function (b) { return { n: b.n, g: b.g, v: VN }; }));
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < TEILE.length; i++) gesamt += TEILE[i].g;
+
+  function fehler(was) {
+    laden.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '😕'; laden.appendChild(b);
+    var t = document.createElement('span'); t.textContent = was; laden.appendChild(t);
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'kk-lade-knopf'; k.textContent = '🔄 Intentar de nuevo';
+    k.onclick = function () { location.reload(); }; laden.appendChild(k);
+  }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'Cargando el mundo 3D … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { nein(new Error(src)); };
+      document.body.appendChild(s);
+    });
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + b.v;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.KK || !window.KK.spielStart || !window.THREE) return fehler('El juego no pudo iniciarse. Vuelve a abrir la página.');
+      laden.parentNode.removeChild(laden); platz.classList.remove('kk-hg');
+      spiel = window.KK.spielStart(platz, {
+        speicher: 'spiele-ecke-kette',
+        heim: function () { location.href = 'index.es.html'; },
+        /* immer, wenn der Startbildschirm kommt, kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        beimStart: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler('El juego no pudo iniciarse. Vuelve a abrir la página.'); }
+    /* die Spielfläche misst die sichtbare Höhe selbst (--se-hoehe) – ändert sie sich, rechnet das 3D-Bild seine Größe neu */
+    if (window.ResizeObserver) { var alt = ''; new ResizeObserver(function () { var g = platz.clientWidth + 'x' + platz.clientHeight; if (g !== alt) { alt = g; dispatchEvent(new Event('resize')); } }).observe(platz); }
+    /* Zurück-Taste am Handy: erst Fenster/Karte – erst auf dem Startbildschirm des Spiels die Seite verlassen */
+    try {
+      history.pushState({ kette: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ kette: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  Promise.all(TEILE.map(hole)).then(function () {
+    text.textContent = 'Construyendo las islas …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    TEILE.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + b.v); }); });
+    return kette.then(function () { return skript('kette-spiel.es.js?v=50'); });
+  }).then(function () { setTimeout(los, 30); }, function () {
+    fehler(navigator.onLine === false ? 'La primera vez necesita internet: el mundo 3D tiene que cargarse una vez.'
+                                      : 'No se pudo cargar el mundo 3D. Inténtalo de nuevo.');
+  });
+})();
+</script>
+</body>
+</html>
