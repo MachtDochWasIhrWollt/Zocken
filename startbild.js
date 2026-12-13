@@ -91,6 +91,7 @@ var CSS = '' +
   '.sb-kt small{font-size:11.5px;font-weight:800;opacity:.92;line-height:1.2;margin-top:2px;text-shadow:0 1px 0 rgba(0,0,0,.2)}' +
   '.sb-kt small:empty{display:none}' +
   '.sb-kachel.sb-punkt::after{content:"";position:absolute;top:7px;right:8px;width:12px;height:12px;border-radius:50%;background:#ff4d3d;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}' +
+  '.sb-kachel.sb-punkt .sb-kt{padding-right:11px}.sb-kachel.sb-punkt .sb-kt b{white-space:normal}' +
   '.sb-ohneAnim *,.sb-ohneAnim{animation:none!important}' +
   /* kurz (niedriges Handy) und quer */
   '.sb-kurz .sb-maskott{width:100px;height:100px}' +
