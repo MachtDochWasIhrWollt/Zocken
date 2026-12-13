@@ -26,14 +26,24 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=44">
+<link rel="stylesheet" href="schale.css?v=45">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
   <header class="se-gruss">
     <img class="se-logo" src="spiele-kiste-192.png" alt="" width="84" height="84">
     <h1>Rincón de Juegos</h1>
-    <p id="se-hallo">¡Qué bien que estés aquí! ¿A qué quieres jugar?</p>
+    <!-- Sprache als drei Fahnen oben im Kopf (Wunsch 13.12.2026: „da erkennt jeder, dass er da die Sprache umstellen kann“).
+         Selbst gezeichnet, weil Windows Fahnen-Zeichen nur als Buchstaben zeigt. In der installierten App ausgeblendet –
+         dort reicht „🌐 Sprache“ unten. Welche Fahne gerade gilt, regelt das CSS über <html lang>. -->
+    <div class="se-zeile">
+      <p id="se-hallo">¡Qué bien que estés aquí! ¿A qué quieres jugar?</p>
+      <div class="se-fahnen" role="group" aria-label="Sprache · Language · Idioma">
+        <button type="button" class="se-fahne" data-l="de" lang="de" title="Deutsch" aria-label="Deutsch"><svg viewBox="0 0 5 3" preserveAspectRatio="none" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#dd0000"/><rect y="2" width="5" height="1" fill="#ffce00"/></svg></button>
+        <button type="button" class="se-fahne" data-l="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><clipPath id="seFahneUkT"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><rect width="60" height="30" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#seFahneUkT)" stroke="#c8102e" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#c8102e" stroke-width="6"/></svg></button>
+        <button type="button" class="se-fahne" data-l="es" lang="es" title="Español" aria-label="Español"><svg viewBox="0 0 3 2" preserveAspectRatio="none" aria-hidden="true"><rect width="3" height="2" fill="#aa151b"/><rect y=".5" width="3" height="1" fill="#f1bf00"/></svg></button>
+      </div>
+    </div>
     <p class="se-offline" title="Una vez abiertos, los juegos quedan en tu dispositivo: funcionan también en modo avión o sin cobertura.">✈️ Funciona sin internet</p>
   </header>
 
@@ -174,7 +184,7 @@
   <p class="se-fuss">Sin anuncios · sin compras · todo se queda en tu dispositivo<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.es.js?v=44"></script>
+<script src="schale.es.js?v=45"></script>
 <script>
 (function () {
   'use strict';
@@ -283,6 +293,14 @@
   /* Hinweis „als Symbol auf den Startbildschirm“ – nur im Browser, nicht wenn es schon als App läuft */
   var box = document.getElementById('se-installieren'), ja = document.getElementById('se-inst-ja'), txt = document.getElementById('se-inst-text'), aufschub = null;
   var alsApp = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  /* Fahnen oben im Kopf: antippen = gleich in dieser Sprache weiter (in der installierten App blendet das CSS sie aus) */
+  if (alsApp) document.documentElement.classList.add('se-als-app');
+  [].forEach.call(document.querySelectorAll('.se-fahne'), function (b) {
+    b.addEventListener('click', function () {
+      var l = b.getAttribute('data-l');
+      if (window.SpieleEcke && window.SpieleEcke.spracheSetzen) window.SpieleEcke.spracheSetzen(l);
+    });
+  });
   var spaeter = false; try { spaeter = localStorage.getItem('spiele-ecke-installhinweis') === 'spaeter'; } catch (e) {}
   var ua = navigator.userAgent || '', apple = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || /[?&]apfeltest\b/.test(location.search);
   function zeige() { if (!alsApp && !spaeter && !apple) box.hidden = false; }
@@ -443,7 +461,8 @@
     var filterKnopf = kopfKnopf('🔍', 'Filtrar', filterBlatt);
     kopfKnopf('⚙', 'Personalizar', ordnenAn).setAttribute('aria-label', 'Personalizar: mover juegos, ocultarlos, colores');
     var kopfEl = document.querySelector('.se-gruss'), halloEl = document.getElementById('se-hallo');
-    if (kopfEl) kopfEl.insertBefore(kopfKn, halloEl && halloEl.parentNode === kopfEl ? halloEl : null);
+    var zeileEl = document.querySelector('.se-gruss .se-zeile');
+    if (kopfEl) kopfEl.insertBefore(kopfKn, zeileEl && zeileEl.parentNode === kopfEl ? zeileEl : halloEl && halloEl.parentNode === kopfEl ? halloEl : null);
     var info = el('div', 'se-ordnen-info');
     info.appendChild(el('b', '', '⚙ Personaliza tu página'));
     info.appendChild(document.createTextNode('Con ⬆ y ⬇ mueves un juego y con 🙈 lo ocultas; la burbuja lo recupera. Todo esto solo vale en este dispositivo.'));
