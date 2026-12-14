@@ -9589,9 +9589,22 @@ window.KK = window.KK || {};
     }
     var bannerT = 0, bannerWichtig = false, bannerNach = [];
     // wichtig = Erklärung eines neuen Angriffs: wird nicht von der nächsten Meldung verdrängt, die wartet kurz
+    // Meldung = kleines Schildchen oben (sein Wunsch 14.12.: nichts mehr mitten über Grollo). Das Zeichen vorn im Titel wandert
+    // ins runde Medaillon links; Belohnungen bekommen einen goldenen Rand, Warnungen einen roten.
+    var BANNER_GOLD = ['🏆', '🎉', '✨', '💰'], BANNER_WARN = ['😠'];
     function banner(html, sek, wichtig) {
       if (bannerT > 0.3 && bannerWichtig && !wichtig) { if (bannerNach.length < 2) bannerNach.push([html, sek]); return; }
-      var b = $('kkBanner'); b.innerHTML = html; b.classList.add('an'); bannerT = sek || 2.6; bannerWichtig = !!wichtig;
+      var b = $('kkBanner'); b.innerHTML = '<span class="kk-btext">' + html + '</span>';
+      var tb = b.querySelector('.kk-btext > b'), tn = tb && tb.firstChild, ico = '';
+      if (tn && tn.nodeType === 3) {
+        var m = /^\s*(\S+)\s+/.exec(tn.nodeValue);
+        if (m && !/[0-9A-Za-zÀ-ÿ]/.test(m[1])) { ico = m[1]; tn.nodeValue = tn.nodeValue.slice(m[0].length); }
+      }
+      if (ico) { var ic = document.createElement('span'); ic.className = 'kk-bico'; ic.textContent = ico; b.insertBefore(ic, b.firstChild); }
+      b.className = 'kk-banner an' + (ico ? '' : ' ohne') + (wichtig || BANNER_WARN.indexOf(ico) >= 0 ? ' warn' : (BANNER_GOLD.indexOf(ico) >= 0 ? ' gold' : ''));
+      bannerT = sek || 2.6; bannerWichtig = !!wichtig;
+      // hochkant rutscht der Hinweis unter die Meldung
+      hud.style.setProperty('--kk-bannerH', (b.offsetHeight + 8) + 'px');
     }
     function hinweis(text) { var h = $('kkHinweis'); h.textContent = text; h.classList.toggle('an', !!text); }
 
@@ -11455,7 +11468,13 @@ window.KK = window.KK || {};
         z.d.style.opacity = (k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3).toFixed(2);
         z.d.style.transform = 'translate(' + (bb.x + z.dx * k).toFixed(1) + 'px,' + (bb.y - 70 * Math.sqrt(k) * (z.d.classList.contains('gewinn') ? 1.4 : 1)).toFixed(1) + 'px) translate(-50%,-50%) scale(' + (k < 0.12 ? 0.6 + k / 0.12 * 0.5 : 1.1 - Math.min(0.1, (k - 0.12))).toFixed(2) + ')';
       }
-      if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) { $('kkBanner').classList.remove('an'); bannerWichtig = false; var bw = bannerNach.shift(); if (bw) banner(bw[0], bw[1]); } }
+      if (bannerT > 0) {
+        bannerT -= dt;
+        if (bannerT <= 0) {
+          $('kkBanner').classList.remove('an'); bannerWichtig = false; hud.style.setProperty('--kk-bannerH', '0px');
+          var bw = bannerNach.shift(); if (bw) banner(bw[0], bw[1]);
+        }
+      }
       // Wirbel-Knopf: Ladekreis
       var wk = $('kkWirbel'), bereit = wirbelCD <= 0 && wirbelT <= 0 && heldLebt;
       wk.classList.toggle('bereit', bereit);
@@ -11657,7 +11676,7 @@ window.KK = window.KK || {};
       test: { raserLos: raserLos, komboTreffer: komboTreffer, kombo: function () { return kombo; }, beuteDazu: beuteDazu, beute: beute, wirkt: wirkt, glueck: glueck, glueckLos: glueckLos,
         glueckT: function (t) { if (t !== undefined) glueckT = t; return glueckT; }, tagZaehlen: tagZaehlen,
         spezialLos: spezialLos, pfuetzen: pfuetzen, stacheln: stacheln, imSchlamm: imSchlamm, lavaFlecken: lavaFlecken, wuerfe: wuerfe, leben: function (x) { if (x !== undefined) leben = x; return leben; },
-        nochFrei: nochFrei, saeuberZiel: saeuberZiel, lebendeAuf: lebendeAuf, lage: lageVon, inselAmpel: inselAmpel, lohntInsel: lohntInsel, inselKurz: inselKurz, inselWach: inselWach, inselSauber: inselSauber, reisen: reisen, ruheText: ruheText },
+        nochFrei: nochFrei, saeuberZiel: saeuberZiel, lebendeAuf: lebendeAuf, lage: lageVon, inselAmpel: inselAmpel, lohntInsel: lohntInsel, inselKurz: inselKurz, inselWach: inselWach, inselSauber: inselSauber, reisen: reisen, ruheText: ruheText, banner: banner },
       eingabe: function (x, z) { tasten = {}; stick = (x || z) ? { id: -1, dx: x, dy: z } : null; },
       kamera: function (a, n, h) { if (a) kamAbst = a; if (n) kamNeig = n; if (h) hochkant = h; },
       werkstatt: function (auf) { if (auf) { werkstattZeigen(); fensterAuf('kkWerkFenster'); } else fensterZu(); }, verb: verb, kraft: kraft };
