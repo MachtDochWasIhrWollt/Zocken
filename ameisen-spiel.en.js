@@ -1968,7 +1968,8 @@
   var PALC = {};
   /* Palette von P aufbereiten (Lab-Werte je Farbe, Schnell-Tabelle Farbe → nächste Palettenfarbe). Wird je Palette nur einmal gebaut. */
   function palInfo(P) {
-    var keys = P.KEYS, pal = P.pal, sig = keys, i, n, c, L = [], info;
+    /* 14.12.: Emoji nur mit den 25 Grundfarben malen – die Stimmungs- und Musterfarben des Bildwerks dahinter bleiben der Umgebung vorbehalten */
+    var keys = window.AgBild && AgBild.BASIS ? P.KEYS.slice(0, AgBild.BASIS) : P.KEYS, pal = P.pal, sig = keys, i, n, c, L = [], info;
     for (i = 0; i < keys.length; i++) sig += pal[keys.charAt(i)];
     if (PALC[sig]) return PALC[sig];
     for (i = 0; i < keys.length; i++) { n = parseInt(String(pal[keys.charAt(i)]).slice(1), 16); c = lab((n >> 16) & 255, (n >> 8) & 255, n & 255); L.push(c); }
@@ -2412,6 +2413,7 @@
       K = W <= 24 ? 8 : (W <= 32 ? 9 : (W <= 36 ? 11 : 12)), minCnt = Math.max(3, Math.round(W * H * 0.004)),
       welt = WELTEN[ent.welt] || WELTEN.wiese, gr = klein ? 0.9 + r() * 0.07 : 0.7 + r() * 0.15, rx = r(), ry = r(), rb = r(), rb2 = r(),
       z = null, x0 = 0, y0 = 0, meide = '', o, lim, i, x, y, k, u, nx, ny, kon = 0, ges = 0, um, uh = [], eh = [], bu, be, cand, sc, bs, bc, D = [1, 0, -1, 0, 0, 1, 0, -1], spiel;
+    LETZT.length = 0;
 
     if (typeof document !== 'undefined' && geht(ent.e)) {
       z = rastern(roh(ent.e), Math.round(W * (klein ? 0.92 : 0.84)), Math.max(3, Math.round(H * gr)), info);
@@ -2459,6 +2461,24 @@
       }
     }
     setzen(P, z, x0, y0);
+    LETZT.push({ x0: x0 - 1, y0: y0 - 1, w: z.w + 2, h: z.h + 2, z: z, zx: x0, zy: y0 });
+  }
+  /* 14.12.: wo stehen Emoji (mit Umriss)? Das Bildwerk färbt dann nur die Umgebung in Stimmung, das Emoji bleibt wie es ist */
+  var LETZT = [];
+  function maske(W, H) {
+    var m = new Uint8Array(W * H), j, b, x, y, X, Y, k;
+    for (j = 0; j < LETZT.length; j++) {
+      b = LETZT[j];
+      for (y = 0; y < b.z.h; y++) for (x = 0; x < b.z.w; x++) {
+        if (!b.z.c[y * b.z.w + x]) continue;
+        for (Y = -1; Y <= 1; Y++) for (X = -1; X <= 1; X++) { k = b.zx + x + X; var yy = b.zy + y + Y; if (k >= 0 && yy >= 0 && k < W && yy < H) m[yy * W + k] = 1; }
+      }
+    }
+    return m;
+  }
+  function stempel(P, e, maxW, maxH) {
+    if (typeof document === 'undefined' || !geht(e)) return null;
+    return rastern(roh(e), maxW, maxH, palInfo(P));
   }
 
   function begleiter(P, info, ent, rb, lim, x0, y0, z, steht) {
@@ -2484,6 +2504,7 @@
     for (y = 0; y < b.h; y++) for (x = 0; x < b.w; x++) { k = b.c[y * b.w + x]; if (k) { n++; if (P.get(bx + x, by + y) === k) gleich++; } }
     if (!n || gleich > n * 0.3) return;
     setzen(P, b, bx, by);
+    LETZT.push({ z: b, zx: bx, zy: by });
   }
 
   function motiv(i) {
@@ -2510,7 +2531,7 @@
   }
 
   window.AgEmoji = {
-    dichte: dichte, einfach: einfach,
+    dichte: dichte, einfach: einfach, stempel: stempel, maske: maske,
     liste: LISTE, anzahl: LISTE.length, geht: geht, motiv: motiv, welten: Object.keys(WELTEN),
     /* Nummern aller Emoji, die dieses Gerät malen kann */
     verfuegbar: function () { var a = [], i; for (i = 0; i < LISTE.length; i++) if (geht(LISTE[i].e)) a.push(i); return a; },
@@ -2796,6 +2817,908 @@
       H.raster(r, T, 2, function (x, y) { var s = 3.4 + r() * 2; if (r() < 0.6) put(x, y, function (c) { H.astloch(c, s, 'rgba(130,82,36,.3)', 'rgba(110,66,26,.4)'); }); });
       H.raster(r, T, 3, function (x, y) { var L = 10 + r() * 8; put(x, y, function (c) { H.maser(c, L, 1.5, 'rgba(255,246,222,.45)', 1.2); }); });
     } }
+  };
+})();
+
+/* ───── stufe3/bildwerk/bildwerk.js ───── */
+/* Ameisen-Puzzle – Bildwerk (14.12.2026, sein Wunsch „mehr Abwechslung und edler – man spielt gefühlt in gewissen Runden
+ * dieselben Level“). Vorher kam nach Level 14 jedes dritte Level aus nur 54 gemalten Motiven (alle 162 Level wieder dieselben),
+ * der Rest war fast immer „ein Emoji in der Mitte vor einer Pastell-Kulisse“.
+ *
+ * Jetzt wechseln sich neun Bildarten in fester Reihenfolge ab (ZYKLUS) – nie zweimal dieselbe Art hintereinander:
+ *   land    gemalte Landschaften (Bergsee, Küste, Hügel, Wüste, Wald, Nordlicht, Stadt am Fluss, Insel, Felder, Weltall, Unterwasser)
+ *   muster  Mandala, Buntglas, Fliesen, Flickendecke, Webteppich, Wellenmuster – je in einer eigenen Farbwelt
+ *   gruppe  Stillleben, Regal, Weide, Aquarium, Himmel – mehrere Emoji in einer Szene
+ *   silh    ein Emoji als Schattenriss vor großer Abendsonne oder Mond
+ *   nah     ein Emoji ganz nah (angeschnitten) vor ruhigem Hintergrund
+ *   rahmen  ein Emoji im goldenen Medaillon vor edler Tapete
+ *   emoji   die bisherigen Emoji-Bilder – jetzt mit Stimmung (Morgen, Abendrot, Nacht, Herbst, Winter …)
+ *   hand    die 54 gemalten Motive – ab der zweiten Runde in neuer Stimmung („Leuchtturm bei Nacht“)
+ * Dasselbe Level zeigt immer dasselbe Bild (fester Zufall je Level).
+ *
+ * Farben: Die 25 alten Farbbuchstaben bleiben (Emoji werden nur mit ihnen gemalt, damit sie natürlich aussehen).
+ * Neu sind 16 Stimmungs-Buchstaben (Himmel, Ferne, Land, Wasser …) und 8 Muster-Buchstaben. Jedes Bild bringt seine eigene
+ * Palette mit (motiv.pal) – so hat jede Stimmung abgestimmte, ruhige Farben statt immer derselben Malkasten-Töne.
+ * Zum Schluss legt entwirren() zu ähnliche Farben zusammen, damit man die Kacheln unten immer gut unterscheiden kann.
+ *
+ * Schnittstelle: AgBildwerk.fuer(n, gw, helfer) → Motiv {id, name, bg, pal, art, mal(P, r)} oder null
+ *   helfer.emoji(i, gw) → bisheriges Emoji-Motiv Nr. i, helfer.hand(i) → gemaltes Motiv Nr. i, helfer.handAnzahl
+ */
+(function () {
+  'use strict';
+  var AB = window.AgBild;
+  if (!AB || AB.BASIS) return;
+  var BASIS = AB.KEYS.length;
+  var STIMM_KEYS = 'ADEFHIJKLMOQUWXZ', MUSTER_KEYS = 'efhijlmq';
+  AB.BASIS = BASIS;
+  AB.KEYS = AB.KEYS + STIMM_KEYS + MUSTER_KEYS;
+
+  /* ---------- Stimmungen: A Himmel oben, D Himmel Mitte, E Horizont, F Sonne/Mond, H Wolken, I Ferne, J Mitte,
+     K Land dunkel, L Land mittel, M Land hell, O Wasser tief, Q Wasser hell, U Akzent warm, W Akzent 2, X ganz dunkel, Z ganz hell */
+  function S(a) { var o = {}, i; for (i = 0; i < STIMM_KEYS.length; i++) o[STIMM_KEYS.charAt(i)] = a[i]; return o; }
+  /* Die Schichten (Himmel ↔ ferne Berge ↔ Mitte ↔ Land) sind je Stimmung so gewählt, dass sie sich deutlich abheben (Abstand ≥ 15) */
+  var STIMM = {
+    morgen: { zu: ' in the morning', bg: 'pastellhimmel', pal: S(['#7ea6d6', '#b9cfe6', '#f4cfb4', '#fff1c9', '#fbf6f0', '#9a86b4', '#55658e', '#2e4a3f', '#5e8a56', '#a9c97f', '#2f5f86', '#5b94c0', '#e8806a', '#6fb3a6', '#232b33', '#fffdf6']) },
+    mittag: { zu: ' in summer', bg: 'himmel', pal: S(['#3f8fd1', '#7db8e8', '#cfe8f5', '#fff3b0', '#ffffff', '#7c9cb8', '#4f7f6a', '#245c3c', '#4f9a4a', '#a4d070', '#1f5f99', '#4aa6d6', '#f0b340', '#e0644c', '#1e2b24', '#fbfcf7']) },
+    abend: { zu: ' at sunset', bg: 'abendhimmel', pal: S(['#2c2852', '#6e4a7e', '#e88a6a', '#ffd88f', '#f2a886', '#9a5a6e', '#5a3346', '#22192b', '#4b3a4a', '#7b5a5c', '#3a3360', '#c47c7e', '#f0a457', '#b9566f', '#140f1c', '#ffe8c8']) },
+    nacht: { zu: ' at night', bg: 'weltall', pal: S(['#101b38', '#1f3566', '#3d5a8c', '#f4f0d0', '#5a6f98', '#2c3f5c', '#20333a', '#0c1418', '#2d4a3a', '#4a6a5a', '#0f2440', '#3e5f8f', '#f2c25a', '#8a9fd0', '#05080d', '#dbe4ef']) },
+    herbst: { zu: ' in the fall', bg: 'herbst', pal: S(['#8fb4cc', '#c9d8dc', '#f0dcb8', '#fff0c4', '#fbf7ee', '#a28e7c', '#7a6248', '#4b2e1e', '#b0602c', '#d9a441', '#3f6575', '#8fb0b4', '#c0442f', '#7d8a3a', '#2a1d14', '#fffaf0']) },
+    winter: { zu: ' in winter', bg: 'schnee', pal: S(['#8cb0d4', '#bfd3e6', '#f3e2d2', '#fff3d6', '#f6f8fb', '#7a8aa6', '#4f6378', '#243c3a', '#8aa0b0', '#e4edf5', '#4c6c8c', '#a7c3db', '#c24f4a', '#d9b25a', '#1d2830', '#ffffff']) },
+    nordlicht: { zu: '', bg: 'weltall', pal: S(['#0a1830', '#12304a', '#1f5160', '#eafff6', '#43d39b', '#2a9e8f', '#7a52b8', '#0a1422', '#2c3550', '#cfe0ea', '#0f2638', '#86d3c3', '#f2c46a', '#69ddb3', '#03070c', '#f3faff']) },
+    pastell: { zu: ' in spring', bg: 'blumenwiese', pal: S(['#9fcbe8', '#cfe5f0', '#fbe0e6', '#fff2c8', '#ffffff', '#c4b8e0', '#9cc9a8', '#5f9a78', '#8fc58b', '#d6eab0', '#6fa6c8', '#b5dcec', '#f2a0b4', '#f3d070', '#4a5162', '#fffdf8']) },
+    wueste: { zu: '', bg: 'wueste', pal: S(['#5aa0d0', '#a6cfe2', '#f6e0b6', '#fff6d8', '#ffffff', '#e0b384', '#b9754a', '#6e3a20', '#d69a5a', '#f0c88a', '#3c7b8a', '#89c2bd', '#b3402c', '#5f8a45', '#3a2016', '#fff8ea']) },
+    meer: { zu: '', bg: 'strand', pal: S(['#4fa6d4', '#93cde6', '#dcf1f2', '#fff3c2', '#ffffff', '#7fb7b0', '#3f8a74', '#235a48', '#5aab72', '#f0dba8', '#1b6f94', '#46c4c4', '#ef8866', '#ffd268', '#173840', '#fdfbf2']) }
+  };
+  /* ---------- Farbwelten für Muster, Tapeten und Innenräume: m Grund, e f h i j l Farben, q Linie ---------- */
+  function M(a) { var o = {}, i; for (i = 0; i < MUSTER_KEYS.length; i++) o[MUSTER_KEYS.charAt(i)] = a[i]; return o; }
+  /* Reihenfolge der Buchstaben: e f h i j l m q */
+  var FARBWELT = {
+    kobalt: { zu: ' in cobalt blue', pal: M(['#1f4f8f', '#5d8fcf', '#a8c6e8', '#d9ad3f', '#e98b5e', '#7aa37a', '#f5efe2', '#142c50']) },
+    terrakotta: { zu: ' in terracotta', pal: M(['#b0522f', '#d98b4b', '#2f5e63', '#e7c169', '#8e9a5a', '#c9726f', '#f2e4cf', '#3a281e']) },
+    jade: { zu: ' in jade green', pal: M(['#2b6c5b', '#6dab8c', '#c69f2a', '#b2433a', '#a9cdb8', '#e3d08a', '#edf2e8', '#1b3a32']) },
+    rose: { zu: ' in blush pink', pal: M(['#c35e78', '#e7a2b0', '#6c7db6', '#efc463', '#a9b9dd', '#8fb59b', '#fbefec', '#4a2a39']) },
+    pflaume: { zu: ' in plum', pal: M(['#5a3a7a', '#9970b6', '#df8a79', '#ecc458', '#c9b0dd', '#7fb3a6', '#efe7f1', '#291b38']) },
+    salbei: { zu: ' in sage green', pal: M(['#5d7d58', '#a2b888', '#c67a54', '#e5c078', '#d9a5a0', '#7c93b0', '#f3f0e6', '#2e392b']) },
+    nachtgold: { zu: ' in midnight blue', pal: M(['#c7a02a', '#e6cd78', '#4d6da6', '#a23a4a', '#2f3f66', '#e9e2cf', '#1e2943', '#0c1323']) }
+  };
+  var FW_LISTE = ['kobalt', 'terrakotta', 'jade', 'rose', 'pflaume', 'salbei', 'nachtgold'];
+  /* Grundwerte der neuen Buchstaben (falls ein Bild keine eigene Palette mitbringt) */
+  (function () { var k; for (k in STIMM.mittag.pal) AB.PAL[k] = STIMM.mittag.pal[k]; for (k in FARBWELT.kobalt.pal) AB.PAL[k] = FARBWELT.kobalt.pal[k]; })();
+  function palette(stimm, fw) {
+    var p = {}, k;
+    for (k in AB.PAL) p[k] = AB.PAL[k];
+    if (stimm) for (k in STIMM[stimm].pal) p[k] = STIMM[stimm].pal[k];
+    if (fw) for (k in FARBWELT[fw].pal) p[k] = FARBWELT[fw].pal[k];
+    return p;
+  }
+
+  /* ---------- kleine Helfer ---------- */
+  function lrng(sd) { var s = (sd % 2147483646) + 1; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+  function mischen(n, sd) { var a = [], i, j, t, r = lrng(sd); for (i = 0; i < n; i++) a.push(i); for (i = n - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function pk(r, a) { return a[Math.floor(r() * a.length)]; }
+  function lab(hex) {
+    var n = parseInt(String(hex).slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255], i, v, X, Y, Z;
+    for (i = 0; i < 3; i++) { v = c[i] / 255; c[i] = v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92; }
+    X = (c[0] * 0.4124 + c[1] * 0.3576 + c[2] * 0.1805) / 0.95047; Y = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722; Z = (c[0] * 0.0193 + c[1] * 0.1192 + c[2] * 0.9505) / 1.08883;
+    function f(t) { return t > 0.008856 ? Math.pow(t, 1 / 3) : 7.787 * t + 16 / 116; }
+    X = f(X); Y = f(Y); Z = f(Z);
+    return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+  }
+  function dE(a, b) { var x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return Math.sqrt(x * x + y * y + z * z); }
+  /* Zu ähnliche Farben zusammenlegen (die seltenere nimmt die häufigere) – unten bei den Kacheln soll man jede Farbe klar unterscheiden */
+  function entwirren(P, grenze) {
+    var g = P.grid, n = P.KEYS.length, cnt = new Int32Array(n + 1), ord = [], i, j, L = [], map = [], best, bd, d;
+    for (i = 0; i < g.length; i++) cnt[g[i]]++;
+    for (i = 1; i <= n; i++) if (cnt[i]) { ord.push(i); L[i] = lab(P.pal[P.KEYS.charAt(i - 1)]); }
+    ord.sort(function (a, b) { return cnt[b] - cnt[a]; });
+    var keep = [];
+    for (i = 0; i < ord.length; i++) {
+      best = -1; bd = grenze;
+      for (j = 0; j < keep.length; j++) { d = dE(L[ord[i]], L[keep[j]]); if (d < bd) { bd = d; best = keep[j]; } }
+      if (best < 0) { keep.push(ord[i]); map[ord[i]] = ord[i]; } else map[ord[i]] = best;
+    }
+    for (i = 0; i < g.length; i++) if (g[i] && map[g[i]] !== g[i]) g[i] = map[g[i]];
+  }
+  function cellKreis(P, cx, cy, rad, ch) {   /* Kreis in Klötzchen (rund auf dem Raster) */
+    var x, y, k = P.key(ch), r2 = rad * rad;
+    for (y = Math.floor(cy - rad); y <= Math.ceil(cy + rad); y++) for (x = Math.floor(cx - rad); x <= Math.ceil(cx + rad); x++)
+      if ((x + 0.5 - cx) * (x + 0.5 - cx) + (y + 0.5 - cy) * (y + 0.5 - cy) <= r2) P.set(x, y, k);
+  }
+  function cellEll(P, cx, cy, rx, ry, ch) {
+    var x, y, k = P.key(ch), u, v;
+    for (y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      u = (x + 0.5 - cx) / rx; v = (y + 0.5 - cy) / ry; if (u * u + v * v <= 1) P.set(x, y, k);
+    }
+  }
+  function rechteck(P, x0, y0, x1, y1, ch) { var x, y, k = P.key(ch); x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1); for (y = Math.max(0, y0); y <= Math.min(P.H - 1, y1); y++) for (x = Math.max(0, x0); x <= Math.min(P.W - 1, x1); x++) P.set(x, y, k); }
+
+  /* ---------- Himmel, Sonne, Mond, Wolken, Sterne ---------- */
+  function himmel(P, r, hz, keys) {
+    var W = P.W, H = P.H, x, y, t, ph = r() * 6.28, ph2 = r() * 6.28, n = keys.length, ks = [], i, hzY = Math.max(1, hz * H);
+    for (i = 0; i < n; i++) ks.push(P.key(keys.charAt(i)));
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      t = (y + 0.5) / hzY;
+      t += 0.045 * Math.sin(x / W * 6.5 + ph) + 0.02 * Math.sin(x / W * 17 + ph2);
+      i = Math.min(n - 1, Math.max(0, Math.floor(Math.pow(Math.max(0, t), 1.2) * n)));
+      P.grid[y * W + x] = ks[i];
+    }
+  }
+  function sonne(P, cx, cy, rad, halo) {
+    var H = P.H;
+    if (halo) cellKreis(P, cx * P.W, cy * H, rad * H * 1.45, halo);
+    cellKreis(P, cx * P.W, cy * H, rad * H, 'F');
+  }
+  function mond(P, cx, cy, rad) {
+    var W = P.W, H = P.H, x, y, X = cx * W, Y = cy * H, R = rad * H, k = P.key('F'), u, v;
+    for (y = Math.floor(Y - R); y <= Math.ceil(Y + R); y++) for (x = Math.floor(X - R); x <= Math.ceil(X + R); x++) {
+      u = x + 0.5 - X; v = y + 0.5 - Y;
+      if (u * u + v * v > R * R) continue;
+      u -= R * 0.5; v += R * 0.28;
+      if (u * u + v * v > R * R * 0.72) P.set(x, y, k);
+    }
+  }
+  function wolke(P, cx, cy, w, ch) {   /* w = Breite als Anteil der Bildbreite */
+    var W = P.W, X = cx * W, Y = cy * P.H, B = w * W;
+    cellEll(P, X, Y, B * 0.5, Math.max(1.2, B * 0.13), ch);
+    cellEll(P, X - B * 0.16, Y - B * 0.08, B * 0.2, Math.max(1, B * 0.13), ch);
+    cellEll(P, X + B * 0.12, Y - B * 0.12, B * 0.24, Math.max(1.2, B * 0.17), ch);
+  }
+  function sterne(P, r, n, ymax) {
+    var i, x, y, A = P.key('A'), D = P.key('D');
+    for (i = 0; i < n; i++) { x = Math.floor(r() * P.W); y = Math.floor(r() * P.H * ymax); if (P.get(x, y) === A || P.get(x, y) === D) P.put(x, y, r() < 0.3 ? 'F' : 'Z'); }
+  }
+  function voegel(P, r, n, ch) {
+    var i, x, y;
+    for (i = 0; i < n; i++) { x = 2 + Math.floor(r() * (P.W - 6)); y = 1 + Math.floor(r() * P.H * 0.3); P.put(x, y, ch); P.put(x + 1, y + 1, ch); P.put(x + 2, y, ch); }
+  }
+
+  /* ---------- Berge, Hügel, Bäume, Häuser ---------- */
+  function kamm(r, n, rau) {
+    var size = 2, a, step, half, i, amp = 1, mn = 1e9, mx = -1e9, out = [];
+    while (size < n) size *= 2;
+    a = new Float32Array(size + 1); a[0] = r(); a[size] = r();
+    for (step = size; step > 1; step = half) {
+      half = step / 2;
+      for (i = half; i < size; i += step) a[i] = (a[i - half] + a[i + half]) / 2 + (r() - 0.5) * amp;
+      amp *= rau;
+    }
+    for (i = 0; i <= size; i++) { if (a[i] < mn) mn = a[i]; if (a[i] > mx) mx = a[i]; }
+    for (i = 0; i < n; i++) out.push((a[Math.round(i * size / Math.max(1, n - 1))] - mn) / ((mx - mn) || 1));
+    return out;
+  }
+  /* Gebirgszug: base/hoch als Anteil der Bildhöhe; schnee = Buchstabe für Gipfel, schatten = Buchstabe für die Schattenseite */
+  function gebirge(P, r, base, hoch, rau, ch, schnee, schatten) {
+    var W = P.W, H = P.H, h = kamm(r, W, rau), x, y, top = [], sl = [], sn, sm, k = P.key(ch), ks = schatten ? P.key(schatten) : k, kn = schnee ? P.key(schnee) : 0;
+    for (x = 0; x < W; x++) top.push(Math.round((base - hoch * h[x]) * H));
+    for (x = 0; x < W; x++) { sm = (h[Math.min(W - 1, x + 2)] - h[Math.max(0, x - 2)]); sl.push(sm < -0.04); }
+    for (x = 0; x < W; x++) {
+      sn = Math.round((base - hoch * (0.66 + 0.08 * Math.sin(x * 0.9))) * H);
+      for (y = Math.max(0, top[x]); y < H; y++) {
+        if (kn && y <= sn && h[x] > 0.6) P.grid[y * W + x] = kn;
+        else P.grid[y * W + x] = sl[x] && y < top[x] + (base * H - top[x]) * 0.85 ? ks : k;
+      }
+    }
+    return top;
+  }
+  function huegel(P, r, base, amp, wellen, ch) {
+    var W = P.W, H = P.H, ph = r() * 6.28, ph2 = r() * 6.28, x, y, t, top = [], k = P.key(ch);
+    for (x = 0; x < W; x++) {
+      t = Math.round((base - amp * (0.55 + 0.3 * Math.sin(x / W * wellen * 6.283 + ph) + 0.15 * Math.sin(x / W * wellen * 2.7 * 6.283 + ph2))) * H);
+      top.push(t);
+      for (y = Math.max(0, t); y < H; y++) P.grid[y * W + x] = k;
+    }
+    return top;
+  }
+  function tanne(P, cx, by, hg, ch, stamm) {
+    var i, w, x, y, k = P.key(ch), stufe = Math.max(2, Math.round(hg / 3.2));
+    cx = Math.round(cx); by = Math.round(by);
+    for (i = 0; i < hg; i++) {
+      y = by - i; w = (1 - i / hg) * hg * 0.3 + ((i % stufe) === 0 && i > 0 ? 0.7 : 0);
+      for (x = Math.round(cx - w); x <= Math.round(cx + w); x++) P.set(x, y, k);
+    }
+    if (stamm && hg >= 5) P.put(cx, by + 1, stamm);
+  }
+  function laubbaum(P, cx, by, hg, krone, stamm, licht) {
+    var rr = Math.max(1.2, hg * 0.36), cy = by - hg + rr, y;
+    for (y = Math.round(cy); y <= by; y++) { P.put(Math.round(cx), y, stamm); if (hg >= 10) P.put(Math.round(cx) - 1, y, stamm); }
+    cellKreis(P, cx, cy, rr, krone);
+    if (licht && rr >= 2.5) cellKreis(P, cx - rr * 0.3, cy - rr * 0.3, rr * 0.45, licht);
+  }
+  /* Haus: Wand (by-h+1 … by), darüber das Dach (Dreieck, etwas breiter als die Wand), Tür unten, Fenster oben */
+  function haus(P, x0, by, w, h, wand, dach, fen, tuer) {
+    var x, y, i, rh = Math.max(2, Math.ceil(w / 2));
+    x0 = Math.round(x0); by = Math.round(by);
+    rechteck(P, x0, by - h + 1, x0 + w - 1, by, wand);
+    for (i = 0; i < rh; i++) { y = by - h - i; for (x = x0 - 1 + i; x <= x0 + w - i; x++) P.put(x, y, dach); }
+    if (tuer && w >= 4 && h >= 3) rechteck(P, x0 + Math.floor((w - 1) / 2), by - 1, x0 + Math.floor((w - 1) / 2), by, tuer);
+    if (fen && h >= 3) { P.put(x0 + 1, by - h + 2, fen); if (w >= 5) P.put(x0 + w - 2, by - h + 2, fen); }
+  }
+  function palme(P, cx, by, hg, stamm, blatt) {
+    var i, x = cx, y, k = P.key(stamm), kb = P.key(blatt), a, j, L = Math.max(3, Math.round(hg * 0.45));
+    for (i = 0; i < hg; i++) { y = Math.round(by - i); x = cx + Math.round(Math.sin(i / hg * 1.4) * hg * 0.18); P.set(x, y, k); }
+    y = Math.round(by - hg);
+    for (a = 0; a < 6; a++) {
+      var ang = -2.9 + a * 0.55 + (a > 2 ? 0.3 : 0);
+      for (j = 1; j <= L; j++) P.set(Math.round(x + Math.cos(ang) * j), Math.round(y + Math.sin(ang) * j * 0.8 + (j * j) / (L * 2.2)), kb);
+    }
+    P.set(x, y, kb);
+  }
+  /* Spiegelung im Wasser: Zeilen ab y0 zeigen gespiegelt, was darüber ist – Himmel hell, Land dunkel; dazu Wellenlinien */
+  function spiegel(P, r, y0, y1, hell, dunkel, sonneX) {
+    var W = P.W, H = P.H, x, y, src, k, kh = P.key(hell), kd = P.key(dunkel), kf = P.key('F'), himmelK = {}, i, c;
+    var hk = 'ADEHZ'; for (i = 0; i < hk.length; i++) himmelK[P.key(hk.charAt(i))] = 1;
+    for (y = y0; y < Math.min(H, y1); y++) {
+      src = 2 * y0 - y - 1;
+      for (x = 0; x < W; x++) {
+        k = src >= 0 ? P.grid[src * W + x] : P.key('A');
+        c = k === kf ? kf : (himmelK[k] ? kh : kd);
+        P.grid[y * W + x] = c;
+      }
+    }
+    for (y = y0 + 1; y < Math.min(H, y1); y += 2) {
+      for (i = 0; i < Math.max(1, Math.round(W / 14)); i++) {
+        x = Math.floor(r() * W); var len = 2 + Math.floor(r() * 4), j;
+        for (j = 0; j < len; j++) if (x + j < W) { k = P.grid[y * W + x + j]; if (k === kh) P.grid[y * W + x + j] = kd; else if (k === kd) P.grid[y * W + x + j] = kh; }
+      }
+    }
+    if (sonneX !== undefined) for (y = y0; y < Math.min(H, y1); y++) if ((y - y0) % 2 === 0) {
+      var w = Math.max(1, Math.round((1 - (y - y0) / Math.max(1, y1 - y0) * 0.5) * W * 0.06));
+      for (x = Math.round(sonneX * W - w + (r() - 0.5) * 2); x <= Math.round(sonneX * W + w); x++) if (x >= 0 && x < W) P.grid[y * W + x] = kf;
+    }
+  }
+  function emojiZ(P, e, maxW, maxH) {
+    var E = window.AgEmoji;
+    if (!E || !E.stempel || !e) return null;
+    try { return E.stempel(P, e, Math.max(1, Math.round(maxW)), Math.max(1, Math.round(maxH))); } catch (er) { return null; }
+  }
+  function setzeZ(P, z, x0, y0, nur) {
+    var x, y, k, kn = nur ? P.key(nur) : 0;
+    for (y = 0; y < z.h; y++) for (x = 0; x < z.w; x++) { k = z.c[y * z.w + x]; if (k) P.set(x0 + x, y0 + y, kn || k); }
+  }
+  /* Emoji unten mittig auf (cx, boden) stellen; liefert das Kästchen */
+  function stelle(P, e, cx, boden, maxW, maxH, nur) {
+    var z = emojiZ(P, e, maxW, maxH);
+    if (!z || z.w < 2) return null;
+    var x0 = Math.round(cx - z.w / 2), y0 = Math.round(boden - z.h);
+    setzeZ(P, z, x0, y0, nur);
+    return { x0: x0, y0: y0, w: z.w, h: z.h };
+  }
+
+  /* ================= Landschaften ================= */
+  var LAND = {
+    bergsee: { name: 'Mountain lake', st: ['morgen', 'mittag', 'abend', 'nacht', 'winter', 'herbst'], mal: function (P, r, st) {
+      var W = P.W, H = P.H, hz = 0.56 + r() * 0.06, sx = 0.2 + r() * 0.6, x, y, t;
+      himmel(P, r, hz, 'ADE');
+      if (st === 'nacht') { sterne(P, r, Math.round(W * H / 70), hz); mond(P, sx, 0.2, 0.09); }
+      else { sonne(P, sx, st === 'abend' || st === 'morgen' ? hz - 0.14 : 0.2, 0.085, st === 'abend' ? 'E' : null); for (t = 0; t < 2; t++) wolke(P, 0.15 + r() * 0.7, 0.1 + r() * 0.18, 0.18 + r() * 0.12, 'H'); }
+      gebirge(P, r, hz, 0.42, 0.56, 'I', st === 'herbst' || st === 'abend' ? 'H' : 'Z', 'J');
+      var tops = huegel(P, r, hz + 0.01, 0.05, 2, 'K');
+      for (x = 0; x < W; x += 2 + Math.floor(r() * 2)) tanne(P, x, tops[x] + 1, 2 + Math.floor(r() * Math.max(2, H * 0.06)), 'K');
+      spiegel(P, r, Math.round((hz + 0.02) * H), Math.round(0.84 * H), 'Q', 'O', st === 'nacht' ? undefined : (st === 'abend' || st === 'morgen' ? sx : undefined));
+      var ufer = huegel(P, r, 0.97, 0.12, 1.2, 'L');
+      for (x = 0; x < W; x++) for (y = ufer[x]; y < Math.min(H, ufer[x] + 1); y++) P.put(x, y, 'M');
+      var n = Math.max(2, Math.round(W / 16));
+      for (t = 0; t < n; t++) { x = r() < 0.5 ? Math.floor(r() * W * 0.25) : Math.floor(W * 0.75 + r() * W * 0.25); tanne(P, x, H - 1, Math.round(H * (0.18 + r() * 0.16)), 'K', 'N'); }
+    } },
+    kueste: { name: 'Seaside cliffs', st: ['abend', 'morgen', 'mittag', 'nacht'], mal: function (P, r, st) {
+      var W = P.W, H = P.H, hz = 0.52 + r() * 0.06, sx = 0.3 + r() * 0.4, links = r() < 0.5, x, y, t, bx;
+      himmel(P, r, hz, 'ADE');
+      if (st === 'nacht') { sterne(P, r, Math.round(W * H / 70), hz); mond(P, sx, 0.22, 0.1); }
+      else sonne(P, sx, st === 'mittag' ? 0.2 : hz - 0.03, st === 'mittag' ? 0.08 : 0.13, st === 'mittag' ? null : 'E');
+      if (st !== 'nacht') { wolke(P, 0.2 + r() * 0.6, 0.12 + r() * 0.12, 0.2 + r() * 0.15, 'H'); voegel(P, r, 2, 'X'); }
+      rechteck(P, 0, Math.round(hz * H), W - 1, H - 1, 'O');
+      spiegel(P, r, Math.round(hz * H), H, 'Q', 'O', st === 'nacht' ? sx : sx);
+      /* Klippe */
+      var kl = [];
+      for (y = Math.round(hz * H * 0.82); y < H; y++) { t = (y - hz * H * 0.82) / (H - hz * H * 0.82); kl.push(Math.round(W * (0.26 + 0.12 * t + 0.03 * Math.sin(y * 0.7)))); }
+      for (y = Math.round(hz * H * 0.82), t = 0; y < H; y++, t++) for (x = 0; x < kl[t]; x++) P.put(links ? x : W - 1 - x, y, x > kl[t] - 3 ? 'J' : 'I');
+      var top = Math.round(hz * H * 0.82);
+      for (x = 0; x < kl[0] + 1; x++) { P.put(links ? x : W - 1 - x, top, 'L'); P.put(links ? x : W - 1 - x, top - 1, 'L'); }
+      bx = links ? Math.round(W * 0.06) : Math.round(W * 0.94 - Math.max(4, W * 0.1));
+      haus(P, bx, top - 2, Math.max(4, Math.round(W * 0.1)), Math.max(3, Math.round(H * 0.07)), 'w', 'R', st === 'nacht' || st === 'abend' ? 'y' : 'C', 'N');
+      if (W >= 32) stelle(P, '⛵', links ? W * 0.68 : W * 0.32, hz * H + H * 0.16, W * 0.16, H * 0.18);
+    } },
+    huegel: { name: 'Rolling hills', st: ['mittag', 'morgen', 'herbst', 'pastell', 'abend'], mal: function (P, r, st) {
+      var W = P.W, H = P.H, hz = 0.42 + r() * 0.06, sx = 0.15 + r() * 0.7, x, t, tops, n;
+      himmel(P, r, hz + 0.1, 'ADE');
+      sonne(P, sx, st === 'abend' ? hz : 0.18, 0.08, st === 'abend' ? 'E' : null);
+      for (t = 0; t < 3; t++) wolke(P, 0.1 + r() * 0.8, 0.08 + r() * 0.2, 0.14 + r() * 0.14, 'H');
+      huegel(P, r, hz + 0.08, 0.12, 1.3, 'I');
+      tops = huegel(P, r, hz + 0.2, 0.12, 1.1, 'J');
+      for (t = 0; t < Math.round(W / 10); t++) { x = Math.floor(r() * W); laubbaum(P, x, tops[x], Math.round(H * 0.08), 'K', 'N'); }
+      tops = huegel(P, r, hz + 0.36, 0.14, 0.9, 'L');
+      n = Math.max(1, Math.round(W / 22));
+      for (t = 0; t < n; t++) { x = Math.round(W * (0.15 + 0.7 * r())); haus(P, x, tops[Math.min(W - 1, x + 2)], Math.max(4, Math.round(W * 0.08)), Math.max(3, Math.round(H * 0.07)), 'T', st === 'herbst' ? 'R' : 'r', st === 'abend' ? 'y' : 'C', 'N'); }
+      tops = huegel(P, r, 1.02, 0.16, 0.7, 'M');
+      /* Weg */
+      var ph = r() * 6.28;
+      for (var y = Math.round(H * (hz + 0.36)); y < H; y++) { var f = (y - H * (hz + 0.36)) / (H * (0.64 - hz)); var cx = W * (0.5 + 0.18 * Math.sin(f * 3 + ph)), w = 0.5 + f * W * 0.06; for (x = Math.round(cx - w); x <= Math.round(cx + w); x++) if (P.get(x, y) === P.key('M') || P.get(x, y) === P.key('L')) P.put(x, y, 't'); }
+      for (t = 0; t < Math.round(W / 6); t++) { x = Math.floor(r() * W); var yy = Math.max(tops[x] + 1, Math.round(H * (0.84 + r() * 0.14))); if (P.get(x, yy) === P.key('M')) P.put(x, yy, st === 'herbst' ? 'U' : pk(r, ['U', 'W', 'Z'])); }
+      for (t = 0; t < 2; t++) { x = Math.floor(W * (r() < 0.5 ? 0.06 + r() * 0.15 : 0.8 + r() * 0.14)); laubbaum(P, x, H - 1, Math.round(H * (0.3 + r() * 0.15)), st === 'herbst' ? 'U' : 'K', 'N', st === 'herbst' ? 'M' : 'L'); }
+    } },
+    wueste: { name: 'Desert', st: ['wueste', 'abend', 'nacht'], mal: function (P, r, st) {
+      var W = P.W, H = P.H, hz = 0.5 + r() * 0.06, sx = 0.2 + r() * 0.6, x, y, i, ph, a, ks, kd;
+      himmel(P, r, hz, 'ADE');
+      if (st === 'nacht') { sterne(P, r, Math.round(W * H / 60), hz); mond(P, sx, 0.2, 0.09); } else sonne(P, sx, st === 'abend' ? hz - 0.08 : 0.2, 0.11, 'E');
+      var lagen = [['I', 'J', hz + 0.06, 0.07], ['L', 'J', hz + 0.2, 0.1], ['M', 'L', hz + 0.38, 0.12]];
+      for (i = 0; i < lagen.length; i++) {
+        ph = r() * 6.28; ks = P.key(lagen[i][0]); kd = P.key(lagen[i][1]);
+        var amp = lagen[i][3], base = lagen[i][2], fr = 1.2 + r() * 0.8, prev = null;
+        for (x = 0; x < W; x++) {
+          a = Math.sin(x / W * fr * 6.283 + ph); var top = Math.round((base - amp * (a * 0.7 + 0.3 * Math.sin(x / W * fr * 2 * 6.283 + ph * 2))) * H);
+          var abw = prev !== null && top > prev;
+          for (y = Math.max(0, top); y < H; y++) P.grid[y * W + x] = abw && y < top + H * amp * 1.2 ? kd : ks;
+          prev = top;
+        }
+      }
+      var kakt = st === 'nacht' || st === 'abend' ? 'X' : 'W';
+      for (i = 0; i < Math.max(1, Math.round(W / 24)); i++) {
+        x = Math.round(W * (0.08 + r() * 0.84)); var hg = Math.round(H * (0.12 + r() * 0.1)), by = H - 1 - Math.round(r() * H * 0.08);
+        rechteck(P, x, by - hg, x + 1, by, kakt); rechteck(P, x - 2, by - Math.round(hg * 0.6), x - 2, by - Math.round(hg * 0.35), kakt); rechteck(P, x - 2, by - Math.round(hg * 0.35), x - 1, by - Math.round(hg * 0.35), kakt);
+        rechteck(P, x + 3, by - Math.round(hg * 0.75), x + 3, by - Math.round(hg * 0.5), kakt); rechteck(P, x + 2, by - Math.round(hg * 0.5), x + 3, by - Math.round(hg * 0.5), kakt);
+      }
+      if (W >= 36) stelle(P, '🐪', W * (0.55 + r() * 0.25), Math.round(H * (hz + 0.22)), W * 0.2, H * 0.17, st === 'wueste' ? null : 'X');
+    } },
+    /* Wald: hinten eine dichte Reihe kleiner Tannen, vorne wenige große mit Lücken, durch die man den Boden sieht –
+       so liest sich jeder Baum auch bei kleinen Bildern. Im Herbst vorne Laubbäume in Rot und Gold. */
+    wald: { name: 'Pine forest', st: ['morgen', 'winter', 'herbst', 'nacht'], mal: function (P, r, st) {
+      var W = P.W, H = P.H, hz = 0.46 + r() * 0.06, x, t, i, gross = W >= 40, boden = st === 'winter' ? 'M' : (st === 'herbst' ? 'M' : 'L');
+      himmel(P, r, hz, 'ADE');
+      if (st === 'nacht') { sterne(P, r, Math.round(W * H / 60), hz * 0.8); mond(P, 0.2 + r() * 0.6, 0.18, 0.08); } else sonne(P, 0.15 + r() * 0.7, 0.18, 0.07, null);
+      gebirge(P, r, hz, 0.2, 0.5, 'I', st === 'winter' ? 'Z' : null, null);
+      rechteck(P, 0, Math.round(hz * H), W - 1, H - 1, boden);
+      var reihen = gross ? [['J', hz + 0.05, 0.15, 0.5], ['K', hz + 0.22, 0.24, 0.95], ['K', 1.0, 0.44, 1.4]] : [['J', hz + 0.08, 0.2, 0.55], ['K', 1.0, 0.5, 1.35]];
+      for (i = 0; i < reihen.length; i++) {
+        var by = Math.min(H - 1, Math.round(reihen[i][1] * H)), hg = Math.max(3, Math.round(H * reihen[i][2])), vorn = i === reihen.length - 1;
+        if (!vorn) rechteck(P, 0, by, W - 1, by + Math.max(1, Math.round(H * 0.02)), reihen[i][0]);
+        for (x = Math.round(-hg * 0.2 + r() * hg * 0.4); x < W + 2; x += Math.max(3, Math.round(hg * 0.62 * reihen[i][3] + r() * 2))) {
+          var hh = Math.round(hg * (0.75 + r() * 0.35));
+          if (vorn && st === 'herbst') laubbaum(P, x, by, hh, r() < 0.5 ? 'U' : 'L', 'N', 'M');
+          else { tanne(P, x, by, hh, reihen[i][0], vorn ? 'N' : null); if (st === 'winter' && hh >= 5) { P.put(Math.round(x), by - hh + 1, 'Z'); P.put(Math.round(x), by - hh + 2, 'Z'); } }
+        }
+      }
+      for (t = 0; t < Math.round(W / 6); t++) { x = Math.floor(r() * W); var yy = Math.round(H * (hz + 0.3 + r() * (0.66 - hz))); if (P.get(x, yy) === P.key(boden)) P.put(x, yy, st === 'herbst' ? 'U' : (st === 'winter' ? 'Z' : 'M')); }
+      if (W >= 44) stelle(P, '🦌', W * (0.3 + r() * 0.4), H - 1, W * 0.2, H * 0.24, st === 'nacht' ? 'X' : null);
+    } },
+    nordlicht: { name: 'Northern lights', namen: ['Northern lights', 'Polar night', 'Cabin under the northern lights'], st: ['nordlicht'], mal: function (P, r) {
+      var W = P.W, H = P.H, hz = 0.62, x, y, i, ph = r() * 6.28, ph2 = r() * 6.28;
+      himmel(P, r, hz, 'ADE');
+      sterne(P, r, Math.round(W * H / 45), hz);
+      for (x = 0; x < W; x++) {
+        var mitte = (0.22 + 0.1 * Math.sin(x / W * 5 + ph) + 0.05 * Math.sin(x / W * 13 + ph2)) * H;
+        var len = (0.12 + 0.1 * Math.abs(Math.sin(x / W * 3.3 + ph2)) + ((x * 7) % 5) * 0.012) * H;
+        if (Math.sin(x / W * 9 + ph * 2) < -0.75) continue;
+        for (y = Math.round(mitte - len * 0.7); y < Math.round(mitte + len * 0.5); y++) {
+          var f = (y - (mitte - len * 0.7)) / (len * 1.2);
+          P.put(x, y, f < 0.3 ? 'J' : (f < 0.62 ? 'I' : 'H'));
+        }
+      }
+      huegel(P, r, hz + 0.06, 0.1, 1.2, 'L');
+      var tops = huegel(P, r, hz + 0.2, 0.1, 0.9, 'M');
+      for (i = 0; i < Math.round(W / 6); i++) { x = Math.floor(r() * W); tanne(P, x, tops[Math.min(W - 1, Math.max(0, x))] + 1, Math.round(H * (0.08 + r() * 0.12)), 'X'); }
+      x = Math.round(W * (0.55 + r() * 0.25));
+      haus(P, x, Math.min(H - 2, tops[Math.min(W - 1, x + 2)] + 2), Math.max(4, Math.round(W * 0.1)), Math.max(3, Math.round(H * 0.08)), 'K', 'Z', 'U', 'X');
+      huegel(P, r, 1.04, 0.1, 0.6, 'Z');
+    } },
+    stadt: { name: 'City by the river', st: ['abend', 'nacht', 'morgen'], mal: function (P, r, st) {
+      var W = P.W, H = P.H, hz = 0.64, x, y, i, nacht = st === 'nacht';
+      himmel(P, r, hz, 'ADE');
+      if (nacht) { sterne(P, r, Math.round(W * H / 80), 0.4); mond(P, 0.15 + r() * 0.7, 0.16, 0.07); } else sonne(P, 0.2 + r() * 0.6, st === 'abend' ? hz - 0.12 : 0.24, 0.1, 'E');
+      var yb = Math.round(hz * H);
+      for (x = 0; x < W;) { var bw = 2 + Math.floor(r() * Math.max(3, W / 9)), bh = Math.round(H * (0.12 + r() * 0.22)); rechteck(P, x, yb - bh, x + bw - 1, yb, 'I'); x += bw; }
+      for (x = -1; x < W;) {
+        var w2 = 3 + Math.floor(r() * Math.max(3, W / 7)), h2 = Math.round(H * (0.08 + r() * 0.2));
+        rechteck(P, x, yb - h2, x + w2 - 1, yb, 'J');
+        for (y = yb - h2 + 1; y < yb - 1; y += 2) for (i = x + 1; i < x + w2 - 1; i += 2) if (r() < (nacht ? 0.55 : 0.35)) P.put(i, y, nacht || st === 'abend' ? 'U' : 'E');
+        x += w2 + (r() < 0.3 ? 1 : 0);
+      }
+      rechteck(P, 0, yb, W - 1, yb, 'K');
+      spiegel(P, r, yb + 1, H, 'Q', 'O');
+      for (y = yb + 2; y < H; y += 2) for (x = 0; x < W; x++) if (P.get(x, 2 * (yb + 1) - y - 1) === P.key('U') && r() < 0.6) P.put(x, y, 'U');
+      /* Brücke */
+      var by = yb + Math.round(H * 0.07);
+      rechteck(P, 0, by, W - 1, by, 'X');
+      for (x = Math.round(W / 6); x < W; x += Math.round(W / 3)) rechteck(P, x, by, x + 1, H - 1, 'X');
+    } },
+    insel: { name: 'Dream island', st: ['meer', 'abend', 'nacht'], mal: function (P, r, st) {
+      var W = P.W, H = P.H, hz = 0.5 + r() * 0.05, sx = 0.25 + r() * 0.5, ix = 0.3 + r() * 0.4, x, i;
+      himmel(P, r, hz, 'ADE');
+      if (st === 'nacht') { sterne(P, r, Math.round(W * H / 60), hz); mond(P, sx, 0.2, 0.09); } else { sonne(P, sx, st === 'abend' ? hz - 0.05 : 0.18, 0.1, st === 'abend' ? 'E' : null); wolke(P, 0.2 + r() * 0.6, 0.12, 0.22, 'H'); }
+      rechteck(P, 0, Math.round(hz * H), W - 1, H - 1, 'O');
+      spiegel(P, r, Math.round(hz * H), H, 'Q', 'O', st === 'nacht' ? undefined : sx);
+      cellEll(P, ix * W, H * 0.8, W * 0.22, H * 0.09, 'M');
+      cellEll(P, ix * W, H * 0.74, W * 0.17, H * 0.06, 'L');
+      palme(P, Math.round(ix * W - W * 0.05), Math.round(H * 0.74), Math.round(H * 0.32), 'N', 'K');
+      palme(P, Math.round(ix * W + W * 0.07), Math.round(H * 0.75), Math.round(H * 0.24), 'N', 'K');
+      haus(P, Math.round(ix * W + W * 0.1), Math.round(H * 0.77), Math.max(4, Math.round(W * 0.07)), Math.max(3, Math.round(H * 0.06)), 't', 'Y', st === 'nacht' ? 'U' : null, 'N');
+      for (i = 0; i < Math.round(W / 8); i++) { x = Math.floor(r() * W); var y = Math.round(H * (0.86 + r() * 0.12)); P.put(x, y, 'Q'); P.put(x + 1, y, 'Q'); }
+      if (W >= 40 && st !== 'nacht') stelle(P, '🐬', (ix > 0.5 ? 0.18 : 0.82) * W, H * 0.9, W * 0.14, H * 0.16);
+    } },
+    felder: { name: 'Fields', st: ['mittag', 'herbst', 'abend', 'pastell'], mal: function (P, r, st) {
+      var W = P.W, H = P.H, hz = 0.4 + r() * 0.05, x, y, i, vx = W * (0.3 + r() * 0.4), vy = hz * H - H * 0.3;
+      himmel(P, r, hz + 0.1, 'ADE');
+      sonne(P, 0.15 + r() * 0.7, st === 'abend' ? hz - 0.06 : 0.16, 0.08, st === 'abend' ? 'E' : null);
+      for (i = 0; i < 2; i++) wolke(P, 0.1 + r() * 0.8, 0.1 + r() * 0.15, 0.16 + r() * 0.1, 'H');
+      huegel(P, r, hz + 0.04, 0.06, 1.4, 'I');
+      var farben = st === 'herbst' ? ['M', 'L', 'U', 'W'] : (st === 'pastell' ? ['L', 'M', 'W', 'U'] : ['L', 'M', 'W', 'K']);
+      var grenzen = [hz + 0.05], g = hz + 0.05;
+      while (g < 1) { g += 0.06 + (g - hz) * 0.45; grenzen.push(g); }
+      for (i = 0; i < grenzen.length - 1; i++) {
+        var y0 = Math.round(grenzen[i] * H), y1 = Math.round(grenzen[i + 1] * H), c = farben[i % farben.length], ph = r() * 6.28, cs = c === 'K' ? 'L' : (c === 'L' ? 'K' : (c === 'M' ? 'L' : 'K'));
+        for (y = y0; y < Math.min(H, y1 + 1); y++) for (x = 0; x < W; x++) {
+          var wy = y + Math.round(0.6 * Math.sin(x * 0.3 + ph));
+          if (wy < y0) continue;
+          var fur = Math.floor((x - vx) / Math.max(1, (y - vy)) * 9 + 100);
+          P.put(x, y, (fur % 2 === 0 && (i % 2 === 1)) ? cs : c);
+        }
+      }
+      var hx = Math.round(W * (0.62 + r() * 0.25)), hy = Math.round((hz + 0.1) * H);
+      haus(P, hx, hy, Math.max(5, Math.round(W * 0.1)), Math.max(4, Math.round(H * 0.09)), 'r', 'R', 'w', 'N');
+      laubbaum(P, hx - 3, hy, Math.round(H * 0.16), st === 'herbst' ? 'U' : 'K', 'N');
+    } },
+    weltall: { name: 'In outer space', namen: ['In outer space', 'Distant planet', 'Journey to the stars'], st: ['nacht'], mal: function (P, r) {
+      var W = P.W, H = P.H, x, y, i, px = 0.2 + r() * 0.6, rad = 0.16 + r() * 0.06;
+      P.bg('A'); for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (Math.sin(x * 0.09 + y * 0.05 + px * 9) + Math.sin(x * 0.04 - y * 0.11) > 1.25) P.put(x, y, 'D');
+      sterne(P, r, Math.round(W * H / 30), 1);
+      var cx = px * W, cy = H * 0.34, R = rad * H;
+      for (y = Math.floor(cy - R); y <= Math.ceil(cy + R); y++) for (x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
+        var u = x + 0.5 - cx, v = y + 0.5 - cy; if (u * u + v * v > R * R) continue;
+        P.put(x, y, Math.floor((v + R) / R * 3 + Math.sin(u * 0.4)) % 2 ? 'U' : 'W');
+      }
+      for (i = -R * 2; i <= R * 2; i += 0.5) { var rx = cx + i, ry = cy + i * 0.22 + Math.sqrt(Math.max(0, 1 - (i / (R * 2)) * (i / (R * 2)))) * R * 0.38; if (!(Math.abs(i) < R * 0.9 && ry < cy + 1)) { P.put(Math.round(rx), Math.round(ry), 'F'); } }
+      cellKreis(P, (1 - px) * W, H * 0.16, H * 0.06, 'I');
+      var tops = huegel(P, r, 1.0, 0.22, 0.9, 'J');
+      for (i = 0; i < Math.round(W / 9); i++) { x = Math.floor(r() * W); y = Math.round(tops[x] + 2 + r() * (H - tops[x] - 3)); var cr = 1 + r() * Math.max(1, W / 30); cellEll(P, x, y, cr * 1.4, cr * 0.6, 'I'); cellEll(P, x, y + 0.3, cr * 1.1, cr * 0.4, 'K'); }
+      if (W >= 32) stelle(P, pk(r, ['🚀', '🛸']), W * (px > 0.5 ? 0.22 : 0.78), H * 0.62, W * 0.16, H * 0.22);
+    } },
+    unterwasser: { name: 'Under the sea', namen: ['Under the sea', 'Coral reef', 'On the seabed'], st: ['meer'], mal: function (P, r) {
+      var W = P.W, H = P.H, x, y, i, ph = r() * 6.28;
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) P.put(x, y, y < H * (0.35 + 0.03 * Math.sin(x * 0.2 + ph)) ? 'D' : (y < H * 0.68 ? 'A' : 'O'));
+      for (i = 0; i < 4; i++) { var sx = W * (0.1 + 0.25 * i + r() * 0.1); for (y = 0; y < H * 0.75; y++) { var w = 0.6 + y / H * 2; for (x = Math.round(sx + y * 0.35 - w); x <= Math.round(sx + y * 0.35 + w); x++) if ((y + i) % 3) { var k = P.get(x, y); if (k === P.key('D') || k === P.key('A')) P.put(x, y, k === P.key('D') ? 'E' : 'D'); } } }
+      var tops = huegel(P, r, 1.0, 0.16, 1.1, 'M');
+      for (i = 0; i < Math.round(W / 4); i++) { x = Math.floor(r() * W); var hg = Math.round(H * (0.12 + r() * 0.22)), wc = r() < 0.5 ? 'K' : 'L'; for (y = 0; y < hg; y++) P.put(Math.round(x + Math.sin(y * 0.5 + i) * 1.2), tops[x] - y, wc); }
+      for (i = 0; i < Math.round(W / 10); i++) { x = Math.floor(r() * W); cellKreis(P, x, tops[x] - 1, 1 + r() * Math.max(1, H / 20), pk(r, ['U', 'W'])); }
+      for (i = 0; i < Math.round(W / 6); i++) { x = Math.floor(r() * W); y = Math.floor(r() * H * 0.6); P.put(x, y, 'Z'); }
+      var fische = ['🐠', '🐟', '🐡', '🐢', '🐙'], f1 = Math.floor(r() * 5);
+      if (W >= 28) { stelle(P, fische[f1], W * 0.3, H * 0.48, W * 0.22, H * 0.2); stelle(P, fische[(f1 + 2) % 5], W * 0.7, H * 0.66, W * 0.2, H * 0.18); }
+      if (W >= 48) stelle(P, fische[(f1 + 4) % 5], W * 0.55, H * 0.3, W * 0.12, H * 0.12);
+    } }
+  };
+  var LAND_LISTE = ['bergsee', 'huegel', 'kueste', 'wald', 'wueste', 'stadt', 'felder', 'insel', 'nordlicht', 'unterwasser', 'weltall'];
+  var LAND_BG = { bergsee: 'himmel', kueste: 'kueste_abend', huegel: 'blumenwiese', wueste: 'wueste', wald: 'waldboden', nordlicht: 'schnee', stadt: 'stadt', insel: 'strand', felder: 'bauernhof', weltall: 'weltall', unterwasser: 'unterwasser' };
+
+  /* ================= Muster ================= */
+  var MUSTER = {
+    mandala: { name: 'Mandala', mal: function (P, r) {
+      var W = P.W, H = P.H, cx = W / 2, cy = H / 2, R = H * 0.49, x, y, dx, dy, rr, th, s, t, c;
+      var N1 = pk(r, [6, 8]), N3 = pk(r, [8, 12, 16]), N4 = N3 * 2, dreh = r() < 0.5 ? 0 : Math.PI / N3;
+      var c1 = pk(r, ['e', 'f']), c2 = c1 === 'e' ? 'f' : 'e';
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+        dx = (x + 0.5 - cx) / R; dy = (y + 0.5 - cy) / R; rr = Math.sqrt(dx * dx + dy * dy); th = Math.atan2(dy, dx); c = 'm';
+        if (rr > 1.0) {
+          var ex = Math.min(x + 0.5, W - x - 0.5), ey = Math.min(y + 0.5, H - y - 0.5), d = Math.sqrt(ex * ex + ey * ey) / R;
+          c = d < 0.28 ? (Math.floor(d * 14) % 2 ? 'j' : 'h') : (((x + y) % 4 === 0 && (x % 2 === 0)) ? 'j' : 'm');
+        } else if (rr < 0.09) c = 'i';
+        else if (rr < 0.16) c = c1;
+        else if (rr < 0.42) { s = Math.abs(Math.cos(N1 * th / 2)); t = (rr - 0.16) / 0.26; c = t < 0.2 + 0.8 * s ? (t < (0.2 + 0.8 * s) * 0.5 ? 'h' : c2) : 'm'; }
+        else if (rr < 0.46) c = 'q';
+        else if (rr < 0.78) { s = Math.abs(Math.cos(N3 * (th + dreh) / 2)); t = (rr - 0.46) / 0.32; c = t < 0.15 + 0.85 * s ? (s > 0.93 && t > 0.35 && t < 0.62 ? 'i' : c1) : (t > 0.8 && Math.abs(Math.cos(N3 * (th + dreh) / 2 + Math.PI / 2)) > 0.9 ? 'h' : 'm'); }
+        else if (rr < 0.82) c = 'q';
+        else { s = Math.abs(Math.cos(N4 * th / 2)); t = (rr - 0.82) / 0.18; c = t < 0.6 * s ? c2 : (t < 0.6 * s + 0.15 ? 'l' : 'm'); }
+        P.put(x, y, c);
+      }
+    } },
+    buntglas: { name: 'Stained glass', mal: function (P, r) {
+      var W = P.W, H = P.H, sp = Math.max(4, Math.round(W / 9)), pts = [], x, y, i, d1, d2, b1, d, cx = W / 2, cy = H / 2, sek = pk(r, [6, 8, 10]);
+      for (y = -sp; y < H + sp; y += sp) for (x = -sp; x < W + sp; x += sp) pts.push([x + sp * (0.2 + 0.6 * r()), y + sp * (0.2 + 0.6 * r())]);
+      var farben = ['e', 'f', 'h', 'i', 'j', 'l'], off = Math.floor(r() * 6), col = [];
+      for (i = 0; i < pts.length; i++) {
+        var px = pts[i][0] - cx, py = pts[i][1] - cy, th = Math.atan2(py, px), rr = Math.sqrt(px * px + py * py) / (H * 0.5);
+        var ring = Math.min(3, Math.floor(rr * 2.2)), seg = Math.floor((th + Math.PI) / (2 * Math.PI) * sek);
+        col.push(rr < 0.18 ? 'i' : farben[(off + ring * 2 + (seg % 2)) % farben.length]);
+      }
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+        d1 = 1e9; d2 = 1e9; b1 = 0;
+        for (i = 0; i < pts.length; i++) { d = (pts[i][0] - x - 0.5) * (pts[i][0] - x - 0.5) + (pts[i][1] - y - 0.5) * (pts[i][1] - y - 0.5); if (d < d1) { d2 = d1; d1 = d; b1 = i; } else if (d < d2) d2 = d; }
+        P.put(x, y, Math.sqrt(d2) - Math.sqrt(d1) < 0.95 ? 'q' : col[b1]);
+      }
+      rechteck(P, 0, 0, W - 1, 0, 'q'); rechteck(P, 0, H - 1, W - 1, H - 1, 'q'); rechteck(P, 0, 0, 0, H - 1, 'q'); rechteck(P, W - 1, 0, W - 1, H - 1, 'q');
+    } },
+    fliesen: { name: 'Tile mosaic', mal: function (P, r) {
+      var W = P.W, H = P.H, T = W >= 56 ? 12 : (W >= 36 ? 10 : 8), art = Math.floor(r() * 4), x, y, u, v, a, b, du, dv, c, cc = (T - 1) / 2, ox = Math.floor((W % T) / 2), oy = Math.floor((H % T) / 2);
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+        u = ((x - ox) % T + T) % T; v = ((y - oy) % T + T) % T; a = Math.min(u, T - 1 - u); b = Math.min(v, T - 1 - v); du = Math.abs(u - cc); dv = Math.abs(v - cc); c = 'm';
+        if (art === 0) c = du + dv < T * 0.2 ? 'i' : (du + dv < T * 0.34 ? 'e' : (a + b < T * 0.2 ? 'f' : (du + dv < T * 0.42 && (u + v) % 2 ? 'h' : 'm')));
+        else if (art === 1) { var dc = Math.sqrt(du * du + dv * dv), dk = Math.sqrt(a * a + b * b); c = dc < T * 0.16 ? 'i' : (dc < T * 0.3 ? 'e' : (dk < T * 0.32 ? (dk < T * 0.2 ? 'h' : 'f') : 'm')); }
+        else if (art === 2) c = Math.max(du, dv) < T * 0.14 ? 'i' : (Math.min(du, dv) < 0.8 && Math.max(du, dv) < T * 0.46 ? 'e' : (Math.abs(du - dv) < 0.8 && du < T * 0.36 ? 'f' : (a + b < 2 ? 'h' : 'm')));
+        else c = (Math.abs(Math.sin(u / T * Math.PI) * T * 0.4 - v + T * 0.3) < 1.1 || Math.abs(Math.sin(v / T * Math.PI) * T * 0.4 - u + T * 0.3) < 1.1) ? 'e' : (du + dv < T * 0.18 ? 'i' : (a < 1 || b < 1 ? 'h' : 'm'));
+        if (T >= 10 && (u === 0 || v === 0)) c = 'j';
+        P.put(x, y, c);
+      }
+    } },
+    flicken: { name: 'Patchwork quilt', mal: function (P, r) {
+      var W = P.W, H = P.H, Q = W >= 56 ? 9 : (W >= 36 ? 7 : 5), nx = Math.ceil(W / Q), ny = Math.ceil(H / Q), bx, by, x, y, u, v, art, c1, c2, f = ['e', 'f', 'h', 'i', 'l'];
+      for (by = 0; by < ny; by++) for (bx = 0; bx < nx; bx++) {
+        var qx = bx < nx / 2, qy = by < ny / 2; art = (bx + by) % 2 === 0 ? 0 : 1 + Math.floor(r() * 3);
+        c1 = f[(bx * 3 + by * 2) % f.length]; c2 = (bx + by) % 3 === 0 ? 'm' : 'j';
+        for (v = 0; v < Q; v++) for (u = 0; u < Q; u++) {
+          x = bx * Q + u; y = by * Q + v; if (x >= W || y >= H) continue;
+          var c;
+          if (art === 0) { var uu = qx ? u : Q - 1 - u, vv = qy ? v : Q - 1 - v; c = uu + vv < Q - 1 ? c2 : (uu + vv === Q - 1 ? 'q' : c1); }
+          else if (art === 1) c = (Math.floor(u / Math.max(1, Q / 3)) + Math.floor(v / Math.max(1, Q / 3))) % 2 ? c1 : c2;
+          else if (art === 2) c = Math.abs(u - (Q - 1) / 2) < Q * 0.22 && Math.abs(v - (Q - 1) / 2) < Q * 0.22 ? 'i' : (u % 2 ? c1 : c2);
+          else c = (u - (Q - 1) / 2) * (u - (Q - 1) / 2) + (v - (Q - 1) / 2) * (v - (Q - 1) / 2) < Q * Q * 0.12 ? c1 : c2;
+          if (u === 0 || v === 0) c = 'm';
+          P.put(x, y, c);
+        }
+      }
+    } },
+    teppich: { name: 'Woven rug', mal: function (P, r) {
+      var W = P.W, H = P.H, x, y, y0 = 2, i = 0, f = ['e', 'f', 'h', 'i', 'l'], arten = ['zz', 'raute', 'streif', 'punkt'];
+      P.bg('m');
+      rechteck(P, 0, 0, W - 1, 1, 'q'); rechteck(P, 0, H - 2, W - 1, H - 1, 'q');
+      while (y0 < H - 2) {
+        var bh = Math.min(H - 2 - y0, Math.max(3, Math.round(H * (0.08 + r() * 0.1)))), art = arten[(i + Math.floor(r() * 2)) % 4], c1 = f[(i * 2) % 5], c2 = f[(i * 2 + 3) % 5], per = Math.max(4, bh * 2);
+        for (y = y0; y < y0 + bh; y++) for (x = 0; x < W; x++) {
+          var v = y - y0, c = 'm';
+          if (art === 'zz') { var tri = Math.abs((x % per) - per / 2) / (per / 2) * (bh - 1); c = v >= tri ? c1 : c2; }
+          else if (art === 'raute') { var dx = Math.abs((x % per) - per / 2) / (per / 2), dy = Math.abs(v - (bh - 1) / 2) / Math.max(1, (bh - 1) / 2); c = dx + dy <= 1 ? (dx + dy <= 0.45 ? c2 : c1) : 'm'; }
+          else if (art === 'streif') c = v % 3 === 1 ? c1 : (v % 3 === 2 && x % 2 ? c2 : 'm');
+          else c = (x % 4 === 1 && v % 3 === 1) ? c1 : 'j';
+          P.put(x, y, c);
+        }
+        y0 += bh; if (y0 < H - 2) { rechteck(P, 0, y0, W - 1, y0, 'q'); y0++; }
+        i++;
+      }
+      rechteck(P, 0, 0, 0, H - 1, 'q'); rechteck(P, W - 1, 0, W - 1, H - 1, 'q');
+    } },
+    /* japanisches Wellenmuster: Reihen von Halbkreisen mit Ringen, jede Reihe liegt halb über der vorigen */
+    wellen: { name: 'Wave pattern', mal: function (P, r) {
+      var W = P.W, H = P.H, R = W >= 56 ? 10 : (W >= 36 ? 8 : 6), x, y, j, i, i0, d, cy, cx, ro, best, bj, off = r() < 0.5 ? R * 0.5 : 0, ph = Math.floor(r() * 3);
+      P.bg('m');
+      for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+        best = -1; bj = 0;
+        for (j = Math.floor((y + 0.5 + R) / (R * 0.5)); j >= Math.ceil((y + 0.5) / (R * 0.5)); j--) {
+          cy = j * R * 0.5; ro = ((j % 2 + 2) % 2 ? R : 0) + off;
+          i0 = Math.round((x + 0.5 - ro) / (2 * R));
+          for (i = i0 - 1; i <= i0 + 1; i++) {
+            cx = i * 2 * R + ro;
+            d = Math.sqrt((x + 0.5 - cx) * (x + 0.5 - cx) + (y + 0.5 - cy) * (y + 0.5 - cy));
+            if (d <= R && (best < 0 || d < best)) { best = d; bj = j; }
+          }
+          if (best >= 0) break;
+        }
+        if (best < 0) continue;
+        var ring = Math.floor(best / R * 4), farbe = (bj + ph) % 3 === 0 ? 'h' : ((bj + ph) % 3 === 1 ? 'e' : 'f');
+        P.put(x, y, best > R - 0.85 ? 'q' : (best < R * 0.16 ? 'i' : (ring % 2 === 0 ? farbe : 'm')));
+      }
+    } }
+  };
+  var MUSTER_LISTE = ['mandala', 'fliesen', 'buntglas', 'flicken', 'wellen', 'teppich'];
+
+  /* ================= Emoji-Sammlungen für Szenen ================= */
+  var POOL = null;
+  function pools() {
+    if (POOL) return POOL;
+    var E = window.AgEmoji, L = (E && E.liste) || [], i, x, p = { tisch: [], regal: [], weide: [], meer: [], himmel: [], portraet: [] };
+    function ok(x) { return x && !x.aus; }   /* ob das Gerät es malen kann, wird erst beim Auswählen geprüft (aus) – alle auf einmal zu prüfen dauert am Handy Sekunden */
+    for (i = 0; i < L.length; i++) {
+      x = L[i]; if (!ok(x)) continue;
+      if (x.welt === 'tisch' && /Obst|Essen|Süßes|Getränke/.test(x.kat)) p.tisch.push(x);
+      if ((x.welt === 'zimmer' && /Spielzeug|Sport|Dinge/.test(x.kat)) || (x.welt === 'buehne' && x.kat === 'Music')) p.regal.push(x);
+      if (x.welt === 'wiese' && x.kat === 'Animals') p.weide.push(x);
+      if (x.welt === 'meer' && x.kat === 'Animals' && x.e !== '🪸') p.meer.push(x);
+      if ((x.welt === 'himmel' && /Fahrzeuge|Tiere/.test(x.kat)) || x.e === '🎈' || x.e === '🪁') p.himmel.push(x);
+      if (x.kat === 'Animals' || x.kat === 'Plants' || x.e === '👑' || x.e === '💎') p.portraet.push(x);
+    }
+    for (var k in p) { var perm = mischen(p[k].length, 5101 + k.length * 37), a = []; for (i = 0; i < perm.length; i++) a.push(p[k][perm[i]]); p[k] = a; }
+    POOL = p;
+    return p;
+  }
+  function aus(pool, i) {
+    var E = window.AgEmoji, n = pool.length, k, x;
+    if (!n) return null;
+    for (k = 0; k < Math.min(n, 25); k++) { x = pool[(((i + k * 7) % n) + n) % n]; if (!E || !E.geht || E.geht(x.e)) return x; }
+    return null;
+  }
+
+  /* ================= Szenen mit mehreren Emoji ================= */
+  var GRUPPE = {
+    stillleben: function (P, r, i, fw) {
+      var p = pools().tisch, W = P.W, H = P.H, a = aus(p, i * 3), b = aus(p, i * 3 + 1), c = aus(p, i * 3 + 2), ty = Math.round(H * 0.7), x;
+      if (!a || !b || !c) return null;
+      P.bg('m'); for (x = 0; x < W; x += 4) rechteck(P, x, 0, x, ty - 1, 'j');
+      rechteck(P, 0, Math.round(H * 0.5), W - 1, Math.round(H * 0.5), 'q');
+      rechteck(P, 0, ty, W - 1, H - 1, 'n'); for (x = 0; x < W; x += Math.max(4, Math.round(W / 6))) rechteck(P, x, ty + 1, x, H - 1, 'N');
+      rechteck(P, 0, ty, W - 1, ty, 'T');
+      var gross = W < 36 ? 0.5 : 0.46;
+      cellEll(P, W * 0.27, ty + 1.5, W * 0.12, Math.max(1, H * 0.03), 'N'); cellEll(P, W * 0.73, ty + 1.5, W * 0.12, Math.max(1, H * 0.03), 'N');
+      if (W >= 36) stelle(P, a.e, W * 0.25, ty + 1, W * 0.3, H * 0.3);
+      if (W >= 36) stelle(P, c.e, W * 0.75, ty + 1, W * 0.3, H * 0.3);
+      cellEll(P, W * 0.5, ty + 2, W * 0.16, Math.max(1, H * 0.035), 'N');
+      stelle(P, b.e, W * 0.5, ty + 2, W * 0.45, H * gross);
+      return { name: 'Still life with ' + b.name, bg: 'holztisch' };
+    },
+    regal: function (P, r, i, fw) {
+      var p = pools().regal, W = P.W, H = P.H, j, x, br = [Math.round(H * 0.45), Math.round(H * 0.9)], n = W >= 48 ? 3 : 2, items = [];
+      for (j = 0; j < n * 2; j++) items.push(aus(p, i * 6 + j));
+      if (!items[0]) return null;
+      P.bg('m'); for (x = 2; x < W; x += 5) rechteck(P, x, 0, x, H - 1, 'j');
+      rechteck(P, 0, 0, Math.max(1, Math.round(W * 0.04)), H - 1, 'n'); rechteck(P, W - 1 - Math.max(1, Math.round(W * 0.04)), 0, W - 1, H - 1, 'n');
+      for (j = 0; j < 2; j++) { rechteck(P, 0, br[j], W - 1, Math.min(H - 1, br[j] + 1), 'n'); rechteck(P, 0, Math.min(H - 1, br[j] + 2), W - 1, Math.min(H - 1, br[j] + 2), 'N'); }
+      for (j = 0; j < n * 2; j++) { if (!items[j]) continue; var row = j < n ? 0 : 1, col = j % n; stelle(P, items[j].e, W * (0.12 + 0.76 * (col + 0.5) / n), br[row], W * 0.76 / n * 0.86, H * 0.34); }
+      return { name: 'Shelf with ' + items[0].name, bg: 'kinderzimmer' };
+    },
+    weide: function (P, r, i, fw) {
+      var p = pools().weide, W = P.W, H = P.H, a = aus(p, i * 3), b = aus(p, i * 3 + 1), c = aus(p, i * 3 + 2), x, hz = 0.46;
+      if (!a) return null;
+      himmel(P, r, hz, 'ADE'); sonne(P, 0.15 + r() * 0.7, 0.16, 0.07, null); wolke(P, 0.2 + r() * 0.6, 0.12, 0.2, 'H');
+      huegel(P, r, hz + 0.05, 0.08, 1.2, 'I'); var tops = huegel(P, r, hz + 0.16, 0.06, 0.8, 'L');
+      rechteck(P, 0, Math.round(H * 0.62), W - 1, H - 1, 'M');
+      for (x = 1; x < W; x += Math.max(4, Math.round(W / 9))) rechteck(P, x, Math.round(H * 0.56), x, Math.round(H * 0.66), 'n');
+      rechteck(P, 0, Math.round(H * 0.58), W - 1, Math.round(H * 0.58), 'n'); rechteck(P, 0, Math.round(H * 0.63), W - 1, Math.round(H * 0.63), 'n');
+      if (b && W >= 36) stelle(P, b.e, W * 0.24, H * 0.7, W * 0.22, H * 0.2);
+      if (c && W >= 44) stelle(P, c.e, W * 0.78, H * 0.74, W * 0.24, H * 0.24);
+      stelle(P, a.e, W * 0.5, H - 1, W * 0.42, H * 0.38);
+      return { name: 'Pasture with ' + a.name, bg: 'bauernhof' };
+    },
+    aquarium: function (P, r, i, fw) {
+      var p = pools().meer, W = P.W, H = P.H, a = aus(p, i * 3), b = aus(p, i * 3 + 1), c = aus(p, i * 3 + 2), x, y, x0 = Math.round(W * 0.05), x1 = W - 1 - x0, y0 = Math.round(H * 0.08), y1 = H - 1 - Math.round(H * 0.06);
+      if (!a) return null;
+      P.bg('m'); rechteck(P, 0, y1 + 1, W - 1, H - 1, 'n');
+      rechteck(P, x0, y0, x1, y1, 'q');
+      for (y = y0 + 1; y < y1; y++) for (x = x0 + 1; x < x1; x++) P.put(x, y, y < y0 + (y1 - y0) * 0.45 ? 'Q' : 'O');
+      rechteck(P, x0 + 1, y0 + 1, x1 - 1, y0 + 1, 'D');
+      for (x = x0 + 1; x < x1; x++) { var t = y1 - 1 - Math.round(1 + Math.abs(Math.sin(x * 0.25)) * H * 0.06); rechteck(P, x, t, x, y1 - 1, 'M'); }
+      for (var k = 0; k < Math.round(W / 6); k++) { x = x0 + 2 + Math.floor(r() * (x1 - x0 - 4)); var hg = Math.round(H * (0.15 + r() * 0.2)); for (y = 0; y < hg; y++) P.put(Math.round(x + Math.sin(y * 0.6 + k) * 1.1), y1 - 2 - y, k % 2 ? 'K' : 'L'); }
+      for (k = 0; k < Math.round(W / 5); k++) P.put(x0 + 2 + Math.floor(r() * (x1 - x0 - 4)), y0 + 2 + Math.floor(r() * (y1 - y0) * 0.7), 'Z');
+      if (b && W >= 36) stelle(P, b.e, W * 0.3, H * 0.5, W * 0.24, H * 0.24);
+      if (c && W >= 44) stelle(P, c.e, W * 0.72, H * 0.74, W * 0.2, H * 0.2);
+      stelle(P, a.e, W * (W >= 36 ? 0.62 : 0.5), H * 0.56, W * 0.34, H * 0.3);
+      return { name: 'Aquarium with ' + a.name, bg: 'unterwasser' };
+    },
+    luft: function (P, r, i, fw) {
+      var p = pools().himmel, W = P.W, H = P.H, a = aus(p, i * 3), b = aus(p, i * 3 + 1), c = aus(p, i * 3 + 2);
+      if (!a) return null;
+      himmel(P, r, 0.9, 'ADE'); sonne(P, 0.1 + r() * 0.8, 0.14, 0.07, null);
+      for (var k = 0; k < 3; k++) wolke(P, 0.1 + r() * 0.8, 0.2 + r() * 0.45, 0.18 + r() * 0.14, 'H');
+      huegel(P, r, 1.0, 0.12, 1.2, 'I'); huegel(P, r, 1.04, 0.1, 0.9, 'L');
+      if (b && W >= 36) stelle(P, b.e, W * 0.22, H * 0.4, W * 0.22, H * 0.22);
+      if (c && W >= 44) stelle(P, c.e, W * 0.8, H * 0.3, W * 0.2, H * 0.2);
+      stelle(P, a.e, W * 0.55, H * 0.72, W * 0.4, H * 0.4);
+      return { name: a.name + ' in the sky', bg: 'himmel' };
+    }
+  };
+  var GRUPPE_LISTE = ['stillleben', 'weide', 'regal', 'aquarium', 'luft'];
+  var GRUPPE_ST = { weide: ['mittag', 'morgen', 'herbst', 'pastell'], luft: ['mittag', 'morgen', 'abend', 'pastell'], aquarium: ['meer'] };
+
+  /* ---------- Schattenriss vor Sonne oder Mond ---------- */
+  function schattenriss(P, r, ent, st) {
+    var W = P.W, H = P.H, hz = 0.8, sx = 0.4 + r() * 0.2, x, sy = st === 'nacht' ? 0.4 : 0.48, sr = 0.34;
+    himmel(P, r, hz, 'ADE');
+    if (st === 'nacht') { sterne(P, r, Math.round(W * H / 60), hz); cellKreis(P, sx * W, H * sy, H * sr, 'F'); }
+    else { cellKreis(P, sx * W, H * sy, H * (sr + 0.06), 'E'); cellKreis(P, sx * W, H * sy, H * sr, 'F'); voegel(P, r, 3, 'X'); }
+    var tops = huegel(P, r, hz + 0.06, 0.06, 0.8, 'X');
+    /* Schattenriss kleiner als die Scheibe, damit man die Umrisse (Ohren, Beine, Schwanz) vor dem hellen Kreis erkennt */
+    var z = emojiZ(P, ent.e, W * 0.42, H * 0.46);
+    if (z) setzeZ(P, z, Math.round(sx * W - z.w / 2), tops[Math.min(W - 1, Math.max(0, Math.round(sx * W)))] - z.h + 1, 'X');
+    for (x = 0; x < W; x += 2 + Math.floor(r() * 3)) { var t = tops[x]; P.put(x, t - 1, 'X'); if (r() < 0.4) P.put(x, t - 2, 'X'); }
+    var bx = sx < 0.5 ? W * (0.82 + r() * 0.1) : W * (0.08 + r() * 0.1);
+    laubbaum(P, bx, tops[Math.min(W - 1, Math.round(bx))], Math.round(H * (0.3 + r() * 0.12)), 'X', 'X');
+  }
+  /* für Schattenrisse nur Tiere mit klarem Umriss (Ohren, Hals, Beine, Schwanz) – runde, dichte Tiere wären nur ein Klecks */
+  var SILH = [['🦒', 'Giraffe'], ['🦌', 'Deer'], ['🐈', 'Cat'], ['🐎', 'Horse'], ['🐕', 'Dog'], ['🐘', 'Elephant'], ['🐇', 'Hare'], ['🦘', 'Kangaroo'],
+    ['🦕', 'Long-neck dino'], ['🦖', 'T-Rex'], ['🦩', 'Flamingo'], ['🐫', 'Camel'], ['🐓', 'Rooster'], ['🦢', 'Swan'], ['🐿️', 'Squirrel'], ['🐺', 'Wolf'],
+    ['🦙', 'Llama'], ['🐐', 'Goat'], ['🐄', 'Cow'], ['🦬', 'Bison'], ['🐊', 'Crocodile'], ['🦓', 'Zebra'], ['🦏', 'Rhino'], ['🦚', 'Peacock'], ['🐒', 'Monkey'],
+    ['🐆', 'Leopard'], ['🦤', 'Dodo'], ['🐩', 'Poodle'], ['🦃', 'Turkey'], ['🐖', 'Pig']];
+  var SILH_OK = null;
+  function silhListe() {
+    if (SILH_OK) return SILH_OK;
+    var a = [], i, p;
+    for (i = 0; i < SILH.length; i++) a.push({ e: SILH[i][0], name: SILH[i][1] });
+    p = mischen(a.length, 7177); SILH_OK = []; for (i = 0; i < p.length; i++) SILH_OK.push(a[p[i]]);
+    return SILH_OK;
+  }
+  var SILH_ST = ['abend', 'nacht', 'morgen', 'wueste'];
+  var SILH_ZU = { abend: ' at sunset', nacht: ' by moonlight', morgen: ' in the morning light', wueste: ' in the evening sun' };
+
+  /* ---------- ganz nah ---------- */
+  function nah(P, r, ent) {
+    var W = P.W, H = P.H, x, y, art = Math.floor(r() * 3), cx = W * (0.42 + r() * 0.16), cy = H * (0.5 + r() * 0.1);
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      var c = 'm';
+      if (art === 0) c = Math.floor((x + y) / Math.max(3, W / 12)) % 2 ? 'j' : 'm';
+      else if (art === 1) c = Math.floor((Math.atan2(y + 0.5 - cy, x + 0.5 - cx) + Math.PI) / (2 * Math.PI) * 16) % 2 ? 'j' : 'm';
+      else { var d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / H; c = d < 0.3 ? 'h' : (d < 0.5 ? 'j' : 'm'); }
+      P.put(x, y, c);
+    }
+    var z = emojiZ(P, ent.e, W * 1.02, H * 1.12);
+    if (!z) return false;
+    setzeZ(P, z, Math.round(cx - z.w / 2), Math.round(cy - z.h * (0.46 + r() * 0.06)));
+    return true;
+  }
+  /* für „ganz nah“: Köpfe und Dinge mit klarer Form (bei Ganzkörper-Tieren sähe man angeschnitten nur Fell) */
+  var NAH = [['🦁', 'Lion'], ['🐯', 'Tiger'], ['🐼', 'Panda'], ['🐨', 'Koala'], ['🐵', 'Little monkey'], ['🐷', 'Piglet'], ['🐻', 'Bear'], ['🐶', 'Dog'],
+    ['🐱', 'Cat'], ['🦊', 'Fox'], ['🐸', 'Frog'], ['🐮', 'Cow'], ['🐰', 'Bunny'], ['🐭', 'Mouse'], ['🐹', 'Hamster'], ['🦄', 'Unicorn'],
+    ['🐔', 'Hen'], ['🐙', 'Octopus'], ['🍓', 'Strawberry'], ['🍉', 'Melon'], ['🍊', 'Orange'], ['🍎', 'Apple'], ['🍑', 'Peach'], ['🥝', 'Kiwi'],
+    ['🍩', 'Donut'], ['🧁', 'Cupcake'], ['🌻', 'Sunflower'], ['🌺', 'Hibiscus'], ['🌹', 'Rose'], ['🍄', 'Mushroom'], ['🐞', 'Ladybug'],
+    ['🦋', 'Butterfly'], ['🐝', 'Bee'], ['🐢', 'Turtle'], ['🐠', 'Tropical fish'], ['🦉', 'Owl'], ['🐧', 'Penguin'], ['🦜', 'Parrot'],
+    ['🍔', 'Burger'], ['🍕', 'Pizza'], ['🎃', 'Pumpkin'], ['⚽', 'Soccer ball'], ['🎸', 'Guitar'], ['🐲', 'Dragon'], ['🐳', 'Whale'], ['🦀', 'Crab']];
+  var NAH_OK = null;
+  function nahListe() {
+    if (NAH_OK) return NAH_OK;
+    var E = window.AgEmoji, a = [], i, p;
+    for (i = 0; i < NAH.length; i++) if (!E || !E.geht || E.geht(NAH[i][0])) a.push({ e: NAH[i][0], name: NAH[i][1] });
+    p = mischen(a.length, 9091); NAH_OK = []; for (i = 0; i < p.length; i++) NAH_OK.push(a[p[i]]);
+    return NAH_OK;
+  }
+  /* ---------- im goldenen Medaillon ---------- */
+  function medaillon(P, r, ent) {
+    var W = P.W, H = P.H, x, y, art = Math.floor(r() * 3), cx = W / 2, cy = H * 0.53, ry = H * 0.42, rx = Math.min(W * 0.33, ry * 0.8);
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      var c = 'm';
+      if (art === 0) c = Math.floor(x / Math.max(2, Math.round(W / 16))) % 2 ? 'e' : 'm';
+      else if (art === 1) c = ((x + y) % 6 === 0 || (x - y + 600) % 6 === 0) ? 'f' : 'm';
+      else c = (x % 5 === 2 && y % 5 === 2) ? 'e' : ((x % 5 === 2 || y % 5 === 2) && (x + y) % 2 ? 'j' : 'm');
+      P.put(x, y, c);
+    }
+    rechteck(P, Math.round(cx), 0, Math.round(cx), Math.round(cy - ry), 'Y');
+    cellEll(P, cx, cy, rx + Math.max(1.5, H * 0.045), ry + Math.max(1.5, H * 0.045), 'Y');
+    cellEll(P, cx, cy, rx + Math.max(0.8, H * 0.02), ry + Math.max(0.8, H * 0.02), 'y');
+    cellEll(P, cx, cy, rx, ry, 'h');
+    cellEll(P, cx, cy - ry * 0.1, rx * 0.8, ry * 0.75, 'T');
+    var z = emojiZ(P, ent.e, rx * 1.5, ry * 1.4);
+    if (!z) return false;
+    setzeZ(P, z, Math.round(cx - z.w / 2), Math.round(cy - z.h / 2 + ry * 0.05));
+    return true;
+  }
+
+  /* ================= bisherige Emoji-Bilder und gemalte Motive in Stimmung tauchen ================= */
+  var DRAUSSEN = { wiese: ['morgen', 'abend', 'herbst', 'pastell', 'mittag'], wald: ['morgen', 'herbst', 'winter', 'mittag'], himmel: ['morgen', 'abend', 'pastell', 'mittag'],
+    strand: ['meer', 'abend', 'morgen'], schnee: ['winter'], wueste: ['wueste', 'abend'], stadt: ['abend', 'nacht', 'morgen'], nacht: ['nacht'] };
+  var DRINNEN = { tisch: 1, kueche: 1, zimmer: 1, buehne: 1 };
+  /* Grundfarbe → Stimmungsfarbe (nur die Umgebung; das Emoji selbst bleibt wie es ist) */
+  function stimmungFaerben(P, st, maske, ganz) {
+    var W = P.W, H = P.H, x, y, i, k, ch, K = function (c) { return P.key(c); }, m = {};
+    var nacht = st === 'nacht';
+    m[K('C')] = 'E'; m[K('y')] = 'F'; m[K('P')] = 'H'; m[K('g')] = 'L'; m[K('G')] = 'M'; m[K('d')] = 'K'; m[K('b')] = 'O'; m[K('a')] = 'Q';
+    m[K('s')] = 'I'; m[K('S')] = 'J'; m[K('v')] = 'I'; m[K('V')] = 'J'; m[K('k')] = 'X'; m[K('o')] = 'U';
+    if (nacht) { m[K('n')] = 'K'; m[K('t')] = 'M'; m[K('T')] = 'M'; }
+    var kc = K('c'), kw = K('w'), kB = K('B');
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      i = y * W + x; if (maske && maske[i]) continue;
+      k = P.grid[i]; ch = null;
+      if (k === kc) ch = y < H * 0.3 ? 'A' : (y < H * 0.56 ? 'D' : 'E');
+      else if (k === kw) ch = y < H * 0.55 ? 'H' : 'Z';
+      else if (k === kB) ch = y < H * 0.5 ? 'A' : 'O';
+      else if (m[k]) ch = m[k];
+      if (ch && (ganz || ch)) P.grid[i] = K(ch);
+    }
+  }
+  /* Innenräume: Wand und Tisch auf die ruhigen Töne einer Farbwelt bringen (nächstliegende Farbe) */
+  function innenFaerben(P, fw, maske) {
+    var W = P.W, H = P.H, i, k, ziel = [], zl = [], c, Lk = {}, best, bd, d, j;
+    for (i = 0; i < MUSTER_KEYS.length; i++) { c = MUSTER_KEYS.charAt(i); ziel.push(P.key(c)); zl.push(lab(P.pal[c])); }
+    var nk = P.key('n'), Nk = P.key('N');
+    for (i = 0; i < W * H; i++) {
+      if (maske && maske[i]) continue;
+      k = P.grid[i]; if (!k || k === nk || k === Nk) continue;
+      if (Lk[k] === undefined) {
+        var L = lab(P.pal[P.KEYS.charAt(k - 1)]); best = ziel[0]; bd = 1e9;
+        for (j = 0; j < ziel.length; j++) { d = dE(L, zl[j]); if (d < bd) { bd = d; best = ziel[j]; } }
+        Lk[k] = best;
+      }
+      P.grid[i] = Lk[k];
+    }
+  }
+
+  /* ================= Reihenfolge ================= */
+  var ZYKLUS = ['emoji', 'land', 'hand', 'muster', 'emoji', 'gruppe', 'land', 'silh', 'emoji', 'nah', 'hand', 'rahmen'];
+  function artVon(n) {
+    var a = ZYKLUS[(n - 15) % ZYKLUS.length];
+    if (n <= 20) { if (a === 'gruppe' || a === 'nah') a = 'land'; else if (a === 'silh' || a === 'rahmen') a = 'muster'; }
+    return a;
+  }
+  /* wie oft kam diese Art schon vor Level n? (einmal mitgezählt und gemerkt) */
+  var NRL = [], NRC = {}, NRN = 14;
+  function nummer(n) {
+    var a;
+    while (NRN < n) { NRN++; a = artVon(NRN); NRL[NRN] = NRC[a] || 0; NRC[a] = NRL[NRN] + 1; }
+    return NRL[n];
+  }
+  var CACHE = {};
+  function fuer(n, gw, helfer) {
+    if (n < 15) return null;
+    var key = n + '|' + gw;
+    if (CACHE[key]) return CACHE[key];
+    var a = artVon(n), i = nummer(n), m = null, rr = lrng(n * 4241 + 77);
+    /* kleine Bilder: Schattenriss und Medaillon wären zu grob – dafür ein Emoji-Bild bzw. ein Muster (eigene Nummern, keine Doppelten in der Nähe) */
+    if (gw < 40 && a === 'silh') { a = 'emoji'; i += 3000; }
+    else if (gw < 32 && a === 'rahmen') { a = 'muster'; i += 3; }
+    try { m = baue(a, i, n, gw, helfer, rr); } catch (e) { if (window.console) console.warn('Bildwerk', n, e); m = null; }
+    if (!m && a !== 'emoji') { try { m = helfer.emoji(i + 1000, gw); } catch (e2) { m = null; } }
+    if (m) { m.art = m.art || a; CACHE[key] = m; }
+    return m;
+  }
+  function baue(a, i, n, gw, helfer, rr) {
+    var m, st, fw, k, ent;
+    if (a === 'land') {
+      k = LAND_LISTE[i % LAND_LISTE.length]; var L = LAND[k];
+      st = L.st[Math.floor(i / LAND_LISTE.length + i * 3) % L.st.length];
+      var zu = STIMM[st].zu, nm = L.namen ? L.namen[Math.floor(i / LAND_LISTE.length) % L.namen.length] : L.name;
+      return { id: 'land_' + k + '_' + st, name: nm + (L.st.length > 1 ? zu : ''), bg: st === 'winter' ? 'schnee' : (st === 'nacht' && k !== 'weltall' ? 'abendhimmel' : LAND_BG[k]), pal: palette(st, null),
+        mal: function (P, r) { L.mal(P, r, st); entwirren(P, 11); } };
+    }
+    if (a === 'muster') {
+      k = MUSTER_LISTE[i % MUSTER_LISTE.length]; fw = FW_LISTE[(i * 3 + Math.floor(i / MUSTER_LISTE.length)) % FW_LISTE.length];
+      return { id: 'muster_' + k + '_' + fw, name: MUSTER[k].name + FARBWELT[fw].zu, bg: 'pastellhimmel', pal: palette(null, fw),
+        mal: function (P, r) { MUSTER[k].mal(P, r); entwirren(P, 10); } };
+    }
+    if (a === 'gruppe') {
+      k = GRUPPE_LISTE[i % GRUPPE_LISTE.length]; fw = FW_LISTE[(i * 2 + 1) % FW_LISTE.length];
+      var gs = GRUPPE_ST[k]; st = gs ? gs[Math.floor(i / GRUPPE_LISTE.length) % gs.length] : null;
+      var probe = { name: '', bg: 'holztisch' }, gi = Math.floor(i / GRUPPE_LISTE.length);
+      m = { id: 'gruppe_' + k + '_' + gi, name: '', bg: 'holztisch', pal: palette(st || 'mittag', fw),
+        mal: function (P, r) { var x = GRUPPE[k](P, r, gi, fw); if (x) { m.name = x.name; m.bg = x.bg; } entwirren(P, 10); } };
+      /* Name schon vorher wissen (für Level-Auswahl): die Szene einmal trocken malen */
+      try { var P0 = AB.makeP(gw, gw * 3 / 4, AB.KEYS, m.pal); var x0 = GRUPPE[k](P0, lrng(1), gi, fw); if (!x0) return null; m.name = x0.name; m.bg = x0.bg; } catch (e) { return null; }
+      return m;
+    }
+    if (a === 'silh') {
+      ent = aus(silhListe(), i); if (!ent) return null;
+      st = SILH_ST[i % SILH_ST.length];
+      return { id: 'silh_' + i, name: ent.name + SILH_ZU[st], bg: st === 'nacht' ? 'weltall' : 'abendhimmel', pal: palette(st, null),
+        mal: function (P, r) { schattenriss(P, r, ent, st); entwirren(P, 10); } };
+    }
+    if (a === 'nah') {
+      ent = aus(nahListe(), i); if (!ent) return null;
+      fw = FW_LISTE[(i * 5 + 2) % FW_LISTE.length]; if (fw === 'nachtgold') fw = 'rose';
+      return { id: 'nah_' + i, name: ent.name + ' up close', bg: 'pastellhimmel', pal: palette(null, fw),
+        mal: function (P, r) { nah(P, r, ent); entwirren(P, 10); } };
+    }
+    if (a === 'rahmen') {
+      ent = aus(pools().portraet, i); if (!ent) return null;
+      fw = FW_LISTE[(i * 4 + 3) % FW_LISTE.length];
+      return { id: 'rahmen_' + i, name: ent.name + ' in a gold frame', bg: 'kuscheldecke', pal: palette(null, fw),
+        mal: function (P, r) { medaillon(P, r, ent); entwirren(P, 10); } };
+    }
+    if (a === 'hand') {
+      var hm = helfer.hand(i); if (!hm) return null;
+      var runde = Math.floor(i / Math.max(1, helfer.handAnzahl));
+      if (runde === 0) return hm;
+      var HS = ['abend', 'nacht', 'winter', 'herbst', 'morgen', 'pastell'];
+      st = HS[(runde - 1 + i) % HS.length];
+      return { id: hm.id + '_' + st, name: hm.name + STIMM[st].zu, bg: STIMM[st].bg, pal: palette(st, null),
+        mal: function (P, r) { hm.mal(P, r); stimmungFaerben(P, st, null, true); entwirren(P, 10); } };
+    }
+    /* emoji: das bisherige Bild, aber mit Stimmung */
+    var em = helfer.emoji(i, gw); if (!em) return null;
+    var welt = em.welt;
+    if (DRAUSSEN[welt]) {
+      var opts = DRAUSSEN[welt]; st = opts[(i * 7 + Math.floor(i / 5)) % opts.length];
+      return { id: em.id + '_' + st, name: em.name + (/abend|nacht|winter|herbst|morgen/.test(st) ? STIMM[st].zu : ''), bg: em.bg, pal: palette(st, null), emoji: em.emoji, welt: welt, kat: em.kat,
+        mal: function (P, r) { em.mal(P, r); stimmungFaerben(P, st, window.AgEmoji && AgEmoji.maske ? AgEmoji.maske(P.W, P.H) : null); entwirren(P, 10); } };
+    }
+    if (DRINNEN[welt]) {
+      fw = FW_LISTE[(i * 3 + 1) % FW_LISTE.length]; if (fw === 'nachtgold') fw = 'salbei';
+      return { id: em.id + '_' + fw, name: em.name, bg: em.bg, pal: palette(null, fw), emoji: em.emoji, welt: welt, kat: em.kat,
+        mal: function (P, r) { em.mal(P, r); innenFaerben(P, fw, window.AgEmoji && AgEmoji.maske ? AgEmoji.maske(P.W, P.H) : null); entwirren(P, 10); } };
+    }
+    return em;
+  }
+
+  window.AgBildwerk = {
+    fuer: fuer, artVon: artVon, STIMM: STIMM, FARBWELT: FARBWELT, LAND: LAND, MUSTER: MUSTER, GRUPPE: GRUPPE,
+    palette: palette, entwirren: entwirren, lab: lab, dE: dE,
+    /* Prüfhilfe: zeigt für jede Stimmung/Farbwelt die Farbpaare, die sich zu ähnlich sind */
+    _pruefe: function (grenze) {
+      var aus = [], k, a, b, ks, i, j;
+      grenze = grenze || 12;
+      function teste(name, pal) { ks = Object.keys(pal); for (i = 0; i < ks.length; i++) for (j = i + 1; j < ks.length; j++) { a = lab(pal[ks[i]]); b = lab(pal[ks[j]]); if (dE(a, b) < grenze) aus.push(name + ': ' + ks[i] + '/' + ks[j] + ' ' + dE(a, b).toFixed(1)); } }
+      for (k in STIMM) teste(k, STIMM[k].pal);
+      for (k in FARBWELT) teste(k, FARBWELT[k].pal);
+      return aus;
+    }
   };
 })();
 
@@ -3138,6 +4061,11 @@
     '.ag-lupe{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:7;height:auto;min-height:40px;padding:4px 12px;font-size:15px;line-height:1.1;text-align:center}' +
     /* 09.12. ✂️ Zange als Würfel, Stacheldraht über Platz 5 */
     '.ag-zsvg{position:relative;z-index:2;width:74%;height:74%;filter:drop-shadow(0 1.5px 0 rgba(255,255,255,.7))}' +
+    /* 14.12. Werkzeug-Würfel: Bild groß, vorne steht der Name darunter */
+    '.ag-wsvg{position:relative;z-index:2;width:80%;height:80%;filter:drop-shadow(0 2px 1px rgba(0,0,0,.28))}' +
+    '.ag-wzn{display:none;position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);z-index:4;font-style:normal;font-size:10px;font-weight:900;line-height:1;padding:2px 6px 3px;border-radius:8px;white-space:nowrap;color:#fff;background:rgba(24,14,48,.84);box-shadow:0 0 0 1px rgba(255,236,170,.85);pointer-events:none}' +
+    '.ag-front .ag-wzn{display:block}' +
+    '.ag-tipbsp .ag-wzn{display:none}' +
     '.ag-draht{position:absolute;inset:0;border-radius:50%;background:rgba(70,74,80,.22);display:flex;align-items:center;justify-content:center;pointer-events:none}' +
     '.ag-draht svg{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px)}' +
     '.ag-draht b{position:relative;font-size:15px;line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}' +
@@ -3282,8 +4210,13 @@
     '.ag-picknick .ag-fav span{color:#e2483d;font-size:17px}' +
     '.ag-picknick .ag-fav.ag-on{background:#ffe1e1}' +
     /* 08.12. abends, Grafik-Stufe 1: Bilderrahmen aus Holz (Maserung, Licht oben, Kante unten), Bild liegt vertieft darin */
-    '.ag-picknick .ag-frame{padding:8px;border:2px solid #5e3519;border-radius:18px;background:repeating-linear-gradient(180deg,rgba(255,230,190,.12) 0 2px,transparent 2px 6px,rgba(80,40,12,.12) 6px 7px,transparent 7px 11px),linear-gradient(90deg,rgba(0,0,0,.06),rgba(255,255,255,.08) 50%,rgba(0,0,0,.07)),linear-gradient(#c98c54,#a6683a);box-shadow:inset 0 2px 0 rgba(255,226,184,.65),inset 0 -2px 0 rgba(60,30,8,.35),0 5px 0 #5e3519,0 10px 14px rgba(80,40,10,.28)}' +
-    '.ag-picknick .ag-board{box-shadow:0 0 0 2px #6b3f1f,0 2px 5px 2px rgba(40,20,5,.35)}' +
+    /* 14.12. (sein Wunsch „edler, mehr 3D“): Galerie-Rahmen – dunkles Nussholz mit Glanzkante und Maserung, innen eine feine
+       Goldleiste, das Bild liegt vertieft darin (Schatten nach innen) */
+    '.ag-picknick .ag-frame{padding:8px;border:1px solid #2a1408;border-radius:15px;' +
+      'background:linear-gradient(160deg,rgba(255,236,200,.22),rgba(255,236,200,0) 32%,rgba(0,0,0,0) 62%,rgba(0,0,0,.22)),' +
+      'repeating-linear-gradient(93deg,rgba(255,214,160,.06) 0 2px,rgba(0,0,0,.07) 2px 3px,rgba(255,214,160,0) 3px 7px),linear-gradient(#7a4422,#552a12 55%,#43200c);' +
+      'box-shadow:inset 0 1px 0 rgba(255,222,170,.55),inset 0 -2px 2px rgba(0,0,0,.45),inset 1px 0 0 rgba(255,222,170,.18),0 5px 0 #2a1408,0 12px 20px rgba(30,14,4,.42)}' +
+    '.ag-picknick .ag-board{box-shadow:0 0 0 1px #4a300c,0 0 0 3px #e6c66e,0 0 0 4px #9c7424,0 0 0 5px #3a1c08,0 3px 9px 4px rgba(15,6,0,.5)}' +
     '.ag-picknick .ag-hard{background:#f7c93a;color:#5a3420;border:2px solid #7a4a2a;box-shadow:0 3px 0 #7a4a2a}' +
     /* Loch mit Tiefe: aufgeworfener Erdrand, schräge Innenwand (hinten heller), dunkler Grund vorne */
     /* Hügel passend zum Hintergrund: auf Wiese/Waldboden dunkle Erde, im Schnee ein Schneehügel, im Weltall ein grauer Mondkrater,
@@ -3345,6 +4278,16 @@
     '.ag-picknick .ag-b2{background:#ffe9c7}' +
     '.ag-picknick .ag-stars{color:#f7c93a;-webkit-text-stroke:2px #7a4a2a}' +
     '.ag-picknick .ag-medal{background:#fff1bf;border:2px dashed #c79a1e}' +
+    /* 14.12. (sein Wunsch „edler“): Gewinn-Karte wie edles Papier mit Goldkante, Sterne aus Gold, Namensschild aus Messing */
+    '.ag-picknick .ag-ovwin .ag-card{background:radial-gradient(ellipse 90% 70% at 50% 0%,#fffef8,#fbf1dc 75%);border:2px solid #a9843a;' +
+      'box-shadow:inset 0 0 0 3px #fffaf0,inset 0 0 0 4px #dcbd6c,0 6px 0 #6e4a1e,0 18px 30px rgba(40,20,5,.42)}' +
+    '.ag-picknick .ag-ovwin .ag-card h2{color:#9a2f1f;text-shadow:0 1px 0 #fff,0 2px 6px rgba(200,140,40,.35)}' +
+    '.ag-picknick .ag-ovwin .ag-stars b{color:#ffd23f;-webkit-text-stroke:1.8px #8a5a12;text-shadow:0 -1px 0 #fff3b0,0 2px 0 #c08a12,0 3px 0 #8a5a12,0 0 12px rgba(255,210,80,.75)}' +
+    '.ag-schild{display:inline-block;max-width:92%;margin:0 0 4px;padding:5px 18px 6px;border-radius:7px;background:linear-gradient(#f6e3a2,#d8b155 52%,#bb9333);color:#46290a;' +
+      'font-weight:800;font-size:16px;line-height:1.2;box-shadow:inset 0 1px 0 rgba(255,252,225,.95),inset 0 -1px 0 rgba(90,60,10,.45),0 2px 0 #7a5a1c,0 5px 10px rgba(60,40,10,.3);' +
+      'text-shadow:0 1px 0 rgba(255,246,214,.8);animation:agIn .4s .45s backwards}' +
+    '.ag-schild small{display:block;font-weight:700;font-size:11px;opacity:.7;letter-spacing:.3px}' +
+    '@media (max-height:680px){.ag-schild{font-size:14px;padding:3px 14px 4px}}' +
     '.ag-picknick .ag-step b{color:#c23d2c}.ag-picknick .ag-lv{background:#ffe9c7;border:2.5px solid #7a4a2a;box-shadow:0 3px 0 #7a4a2a}' +
     '.ag-picknick .ag-lv.ag-cur{background:#e2483d;color:#fff}' +
     '.ag-picknick .ag-m1{color:#e2483d}' +
@@ -3391,11 +4334,314 @@
     '@media (max-width:379px){.ag-top,.ag-picknick .ag-top{gap:3px}.ag-heim,.ag-picknick .ag-heim{min-width:42px;padding:1px 3px 0}}';
   /* OPTIK-STUFE3 */ /* schönere Knöpfe, Joker, Plätze, Fenster – aus stufe3/optik/optik.css, per einbauen.py */
   var CSS_OPTIK = '.ag-picknick .ag-top{gap:5px}.ag-picknick .ag-pill{height:44px;margin-bottom:4px;padding:0 8px;gap:5px;border-radius:14px;border:2px solid #7a4a2a;color:#5a3420;background:linear-gradient(rgba(255,255,255,.95),rgba(255,255,255,0) 46%),linear-gradient(#fff6e0,#f1dab0);box-shadow:inset 0 1.5px 0 #fff,inset 0 -3px 0 rgba(176,120,60,.3),0 4px 0 #7a4a2a,0 6px 5px rgba(80,40,10,.3);transition:transform .07s,box-shadow .07s}.ag-picknick .ag-pill:active{transform:translateY(3px);box-shadow:inset 0 1.5px 0 #fff,inset 0 -2px 0 rgba(176,120,60,.3),0 1px 0 #7a4a2a,0 2px 2px rgba(80,40,10,.28)}.ag-picknick .ag-pill svg.ag-ic{width:20px;height:20px;flex:0 0 auto;display:block}.ag-picknick .ag-fav,.ag-picknick .ag-tempo,.ag-picknick .ag-more{flex:0 0 auto;flex-direction:column;gap:0;min-width:58px;padding:1px 7px 0;font-size:12px;line-height:1.15;overflow:visible}.ag-picknick .ag-lvl{padding:0 6px 0 10px;gap:2px;color:#fff;border-color:#8f2a22;text-shadow:0 1.5px 0 rgba(110,25,18,.65);background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,0) 46%),linear-gradient(#f4634f,#d3382e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.65),inset 0 -3px 0 rgba(120,20,15,.32),0 4px 0 #8f2a22,0 6px 5px rgba(80,40,10,.32)}.ag-picknick .ag-lvl:active{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.65),inset 0 -2px 0 rgba(120,20,15,.32),0 1px 0 #8f2a22,0 2px 2px rgba(80,40,10,.3)}.ag-picknick .ag-lvl svg.ag-ic{width:16px;height:16px}.ag-picknick .ag-fav.ag-on{background:linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,0) 46%),linear-gradient(#ffe9e6,#ffcfc8)}.ag-picknick .ag-ih{stroke:rgba(255,255,255,.85)}.ag-picknick .ag-hard{border:2px solid #7a4a2a;background:linear-gradient(rgba(255,255,255,.6),rgba(255,255,255,0) 50%),linear-gradient(#ffd95a,#f2b524);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.8),0 3px 0 #7a4a2a,0 5px 5px rgba(80,40,10,.3)}.ag-picknick .ag-slot{border-radius:50%;background:radial-gradient(circle closest-side,#e6d7b9 0,#eee1c6 55%,#d6c29c 60%,#fffdf6 63%,#fffdf6 80%,#bcd3e6 83%,#bcd3e6 88%,#fffdf6 91%,#f1e5cd 100%);box-shadow:inset 0 2px 1px #fff,inset 0 -3px 3px rgba(120,80,40,.28),0 3px 0 #cdb894,0 4px 0 rgba(122,74,42,.55),0 7px 6px rgba(80,40,10,.3)}.ag-picknick .ag-slot::before{content:"";position:absolute;inset:20%;border-radius:50%;box-shadow:inset 0 3px 4px rgba(90,50,20,.3),0 1px 0 rgba(255,255,255,.9);pointer-events:none}.ag-picknick .ag-jokers{margin:6px -8px calc(-6px - env(safe-area-inset-bottom));padding:9px 8px calc(5px + env(safe-area-inset-bottom));border-top:2px solid #5e3519;border-radius:20px 20px 0 0;background:repeating-linear-gradient(180deg,rgba(255,230,190,.13) 0 2px,transparent 2px 6px,rgba(80,40,12,.12) 6px 7px,transparent 7px 11px),linear-gradient(90deg,rgba(0,0,0,.07),rgba(255,255,255,.09) 50%,rgba(0,0,0,.08)),linear-gradient(#cd9058,#a4653a);box-shadow:inset 0 2px 0 rgba(255,226,184,.7),inset 0 5px 6px rgba(255,220,170,.12),0 -4px 10px rgba(80,40,10,.25)}.ag-picknick .ag-jok{gap:7px;min-height:64px}.ag-picknick .ag-jok:active{transform:none}.ag-picknick .ag-jok .ag-jic{width:50px;height:50px;border-radius:50%;border:2.5px solid #5e3519;color:#5a3420;--j1:#fff3d6;--j2:#ffd98a;--j3:#e9a93c;--j4:#b97d22;background:radial-gradient(60% 34% at 50% 100%,rgba(255,255,255,.5) 0,rgba(255,255,255,0) 100%),radial-gradient(circle at 36% 24%,var(--j1) 0,var(--j2) 55%,var(--j3) 100%);box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -4px 5px rgba(80,40,10,.22),0 2.5px 0 var(--j4),0 5px 0 #5e3519,0 9px 7px rgba(40,18,2,.45);transition:transform .07s,box-shadow .07s}.ag-picknick .ag-jic::before{content:"";position:absolute;left:15%;right:15%;top:4%;height:42%;border-radius:50%;background:linear-gradient(rgba(255,255,255,.85),rgba(255,255,255,.06));pointer-events:none}.ag-picknick .ag-jic>svg{position:relative;width:32px;height:32px}.ag-picknick .ag-jok:active .ag-jic{transform:translateY(4px);box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -3px 4px rgba(80,40,10,.22),0 1px 0 #5e3519,0 3px 3px rgba(40,18,2,.4)}.ag-picknick .ag-j-undo .ag-jic{background-color:#ffd95e;--j1:#fff8d0;--j2:#ffdb62;--j3:#f1b22c;--j4:#b9801c}.ag-picknick .ag-j-slot .ag-jic{background-color:#a9e07f;--j1:#ecfbd9;--j2:#aee384;--j3:#6fbc4d;--j4:#44852d}.ag-picknick .ag-j-mix .ag-jic{background-color:#9fd2f5;--j1:#e8f6ff;--j2:#a4d5f6;--j3:#62aae0;--j4:#3572a6}.ag-picknick .ag-j-bomb .ag-jic{background-color:#ffa58c;color:#43302c;--j1:#ffe6dc;--j2:#ffab93;--j3:#ea6c51;--j4:#a83f2a}.ag-picknick .ag-j-ufo .ag-jic{background-color:#cdb4f7;color:#4e3390;--j1:#f3eaff;--j2:#d0b8f8;--j3:#9f7ee1;--j4:#6444a8}.ag-picknick .ag-act .ag-jic{box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -3px 4px rgba(80,40,10,.22),0 0 0 2.5px #fff6e2,0 0 0 5px #e2483d,0 6px 6px 3px rgba(40,18,2,.4)}.ag-picknick .ag-jokers .ag-jl{color:#fff6e2;text-shadow:0 1.5px 0 rgba(60,28,6,.8),0 0 3px rgba(60,28,6,.45);letter-spacing:.1px}.ag-picknick .ag-inf{right:-8px;top:-7px;z-index:2;min-width:25px;height:19px;padding:0 3px;border-radius:10px;display:flex;align-items:center;justify-content:center;border:2px solid #fffaf0;color:#fff;line-height:1;background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,0) 50%),linear-gradient(#f4634f,#cf352b);box-shadow:0 0 0 1.5px #7a2a22,0 2px 0 1.5px #7a2a22,0 4px 3px rgba(40,18,2,.35)}.ag-picknick .ag-jic .ag-inf svg{width:16px;height:9px;display:block}.ag-picknick .ag-pick,.ag-picknick .ag-card{border:3px solid #7a4a2a;background:linear-gradient(#fffdf6,#fbecd0);box-shadow:inset 0 0 0 2px rgba(255,255,255,.8),0 6px 0 #5e3519,0 16px 26px rgba(60,30,10,.4)}.ag-picknick .ag-card{padding:12px 14px 15px}.ag-picknick .ag-card h2{margin:0 0 9px;padding:4px 10px 6px;border-radius:14px;border:2px solid #8f2a22;color:#fff;font-size:22px;text-shadow:0 2px 0 rgba(110,25,18,.6);background:linear-gradient(rgba(255,255,255,.34),rgba(255,255,255,0) 50%),linear-gradient(#f4634f,#d3382e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),0 3px 0 #8f2a22,0 5px 5px rgba(80,40,10,.25)}.ag-picknick .ag-ov.ag-soft .ag-card h2{font-size:20px;margin-bottom:8px}.ag-picknick .ag-card .ag-jl{color:#5a3420}.ag-picknick .ag-card .ag-jok{min-height:74px}.ag-picknick .ag-row{row-gap:10px}.ag-picknick .ag-btn,.ag-picknick .ag-lv{border:2.5px solid #7a4a2a;color:#5a3420;background:linear-gradient(rgba(255,255,255,.9),rgba(255,255,255,0) 48%),linear-gradient(#fff2d6,#f3d7a2);box-shadow:inset 0 1.5px 0 #fff,inset 0 -3px 0 rgba(176,120,60,.3),0 4px 0 #7a4a2a,0 6px 5px rgba(80,40,10,.24);transition:transform .07s,box-shadow .07s}.ag-picknick .ag-btn:active,.ag-picknick .ag-lv:active{transform:translateY(3px);box-shadow:inset 0 1.5px 0 #fff,inset 0 -2px 0 rgba(176,120,60,.3),0 1px 0 #7a4a2a,0 2px 2px rgba(80,40,10,.24)}.ag-picknick .ag-btn svg.ag-ic{width:22px;height:22px;flex:0 0 auto;display:block}.ag-picknick .ag-b1{color:#fff;border-color:#3f7a2a;text-shadow:0 1.5px 0 rgba(30,80,20,.6);background:linear-gradient(rgba(255,255,255,.42),rgba(255,255,255,0) 48%),linear-gradient(#8ad566,#57a639);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -3px 0 rgba(30,90,20,.3),0 5px 0 #3f7a2a,0 8px 7px rgba(40,70,20,.3)}.ag-picknick .ag-b1:active{transform:translateY(4px);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -2px 0 rgba(30,90,20,.3),0 1px 0 #3f7a2a,0 2px 2px rgba(40,70,20,.3)}.ag-picknick .ag-pre.ag-cur,.ag-picknick .ag-lv.ag-cur{color:#fff;border-color:#8f2a22;text-shadow:0 1.5px 0 rgba(110,25,18,.6);background:linear-gradient(rgba(255,255,255,.38),rgba(255,255,255,0) 48%),linear-gradient(#f4634f,#d3382e);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),inset 0 -3px 0 rgba(120,20,15,.3),0 4px 0 #8f2a22,0 6px 5px rgba(80,40,10,.28)}.ag-picknick .ag-presets{gap:10px;margin-bottom:12px}.ag-picknick .ag-chips{gap:8px 6px}.ag-picknick .ag-step b{color:#c23d2c;text-shadow:0 2px 0 #fff}.ag-picknick .ag-stars{color:#ffcf3a;-webkit-text-stroke:2px #7a4a2a;text-shadow:0 3px 0 #7a4a2a,0 6px 5px rgba(80,40,10,.3)}.ag-picknick .ag-medal{border:2px solid #c79a1e;background:linear-gradient(#fff6d0,#ffe9a0);box-shadow:inset 0 1.5px 0 #fff,0 3px 0 #c79a1e}.ag-picknick .ag-tip{border:2px solid #d9b65a;background:linear-gradient(#fff8dc,#ffefb8);box-shadow:inset 0 1.5px 0 #fff,0 2px 0 #d9b65a}.ag-picknick .ag-dot{border:2.5px solid #fffaf0;box-shadow:inset 0 2px 1px rgba(255,255,255,.7),inset 0 -4px 5px rgba(0,0,0,.2),0 0 0 2px #7a4a2a,0 4px 0 2px #7a4a2a,0 7px 5px rgba(60,30,10,.35);transition:transform .07s,box-shadow .07s}.ag-picknick .ag-dot:active{transform:translateY(3px);box-shadow:inset 0 2px 1px rgba(255,255,255,.7),inset 0 -4px 5px rgba(0,0,0,.2),0 0 0 2px #7a4a2a,0 1px 0 2px #7a4a2a,0 2px 2px rgba(60,30,10,.35)}.ag-picknick .ag-dots{gap:9px 8px;margin:10px 0 10px}.ag-picknick .ag-range::-webkit-slider-runnable-track{background:linear-gradient(#e2c690,#f3dfb6);border:2px solid #7a4a2a;box-shadow:inset 0 2px 2px rgba(90,50,20,.3)}.ag-picknick .ag-range::-webkit-slider-thumb{border:2.5px solid #8f2a22;background:radial-gradient(circle at 36% 26%,#ffb3a4 0,#f4634f 45%,#cf352b 100%);box-shadow:inset 0 2px 1px rgba(255,255,255,.6),0 3px 0 #8f2a22,0 5px 4px rgba(80,40,10,.3)}.ag-picknick .ag-range::-moz-range-track{background:linear-gradient(#e2c690,#f3dfb6);border:2px solid #7a4a2a}.ag-picknick .ag-range::-moz-range-thumb{border:2.5px solid #8f2a22;background:radial-gradient(circle at 36% 26%,#ffb3a4 0,#f4634f 45%,#cf352b 100%);box-shadow:0 3px 0 #8f2a22}.ag-picknick .ag-hint{border:2.5px solid #7a4a2a;background:linear-gradient(#fffdf6,#fbe9c6);box-shadow:inset 0 1.5px 0 #fff,0 4px 0 #7a4a2a,0 7px 6px rgba(80,40,10,.28)}.ag-picknick .ag-hint::after{bottom:-13px}.ag-picknick .ag-toast{border:2px solid #3d2212;border-radius:16px;color:#fff6e2;text-shadow:0 1px 0 rgba(30,12,2,.6);background:linear-gradient(rgba(255,220,170,.16),rgba(255,220,170,0) 50%),linear-gradient(#70432a,#55301c);box-shadow:inset 0 1.5px 0 rgba(255,220,170,.4),0 4px 0 #3d2212,0 10px 14px rgba(50,25,5,.4)}';
+  /* 14.12. (sein Wunsch „optisch einmal neu, die ganze App runder – Kern und Bedienung bleiben“): Optik „Glas & Gold“.
+     Hinter allem leuchtet die Kulisse aus den Farben des Bildes (kulisse()). Darauf: Knöpfe oben aus getöntem Glas,
+     das Level als Goldplakette, das Bild in einem schlanken Goldrahmen, Plätze als Glasmulden mit Goldring, Würfel wie
+     Glasur-Steine (hintere Reihen versinken ins Dunkle = Tiefe), Joker auf einer Glasleiste, Fenster hell wie Porzellan
+     mit königsblauem Titelband. Nur Aussehen – Aufbau, Größen und Bedienung bleiben genau wie vorher. */
+  var G_TXT = 'text-shadow:0 1px 2px rgba(0,0,0,.55)';
+  var G_GLAS = 'background:linear-gradient(rgba(255,255,255,.26),rgba(255,255,255,.06) 55%,rgba(255,255,255,.1)),rgba(16,10,32,.36);';
+  var G_ROYAL = 'background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,0) 50%),linear-gradient(135deg,#7f66ff,#5a3fd9 55%,#4529bd);';
+  var G_GOLD = 'background:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,0) 50%),linear-gradient(#ffe27e,#f6b931 60%,#df941a);';
+  /* 14.12. abends: Bausteine für die Bonbon-Tasten unten (Deckfläche, Seitenwände, Schatten) */
+  /* 14.12. ~17:30 sein Wunsch „Farben unten nicht mehr richtig erkennbar, zu viel Highlights“: die Deckfläche zeigt jetzt fast
+     genau die Bildfarbe (var(--c)) – nur ein Hauch Licht oben und Schatten unten, kein Glanzfleck, kein Lichtpunkt */
+  var W_DECKE = 'background:linear-gradient(rgba(255,255,255,.07),rgba(255,255,255,0) 35%,rgba(0,0,0,0) 70%,rgba(0,0,0,.04)),var(--c);';
+  var W_DECKE_SH = 'box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),inset 0 -1.5px 2px rgba(0,0,0,.1),0 1.5px 1.5px rgba(0,0,0,.2)';
+  var W_WAND = 'background:linear-gradient(90deg,rgba(255,255,255,.26),rgba(255,255,255,0) 14%,rgba(0,0,0,0) 86%,rgba(0,0,0,.26)),linear-gradient(var(--cd) 40%,var(--cx));';
+  var W_SH = 'inset 0 -1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(0,0,0,.22),0 1px 2px rgba(0,0,0,.35),0 4px 7px rgba(4,2,12,.36)';   /* flach (hintere Reihen) */
+  var W_SH_HOCH = 'inset 0 -1.5px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(0,0,0,.22),0 2px 2px rgba(0,0,0,.4),0 7px 6px -1px rgba(4,2,12,.45),0 16px 22px rgba(4,2,12,.5)';   /* hoch (vordere Reihe) */
+  var W_ZIFFER = 'text-shadow:1.5px 0 0 var(--cx),-1.5px 0 0 var(--cx),0 1.5px 0 var(--cx),0 -1.5px 0 var(--cx),1.1px 1.1px 0 var(--cx),-1.1px 1.1px 0 var(--cx),1.1px -1.1px 0 var(--cx),-1.1px -1.1px 0 var(--cx),0 2.8px 0 var(--cx),1.1px 2.6px 0 var(--cx),-1.1px 2.6px 0 var(--cx),0 4px 4px rgba(0,0,0,.3)';
+  var CSS_GLAS =
+    '.ag-glas{--ink:#2a1f3d;--dim:rgba(12,8,28,.56);--veil:#0b0718;color:var(--ink);background-color:#2c2346}' +
+    /* Leiste oben */
+    '.ag-glas .ag-pill{color:#fff;border:1px solid rgba(255,255,255,.42);border-radius:17px;' + G_GLAS + G_TXT + ';' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.2),0 6px 14px rgba(6,3,18,.32)}' +
+    '.ag-glas .ag-pill:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 2px 5px rgba(6,3,18,.3)}' +
+    '.ag-glas .ag-lvl{color:#4a2800;border:1px solid #fff2b8;text-shadow:0 1px 0 rgba(255,246,205,.85);' + G_GOLD +
+      'box-shadow:inset 0 1px 0 #fff9dc,inset 0 -2px 0 rgba(150,80,0,.32),0 3px 0 #a5620b,0 8px 16px rgba(40,20,0,.38)}' +
+    '.ag-glas .ag-lvl:active{box-shadow:inset 0 1px 0 #fff9dc,0 1px 0 #a5620b,0 3px 6px rgba(40,20,0,.3)}' +
+    '.ag-glas .ag-fav span{color:#ff9cbc}' +
+    '.ag-glas .ag-fav.ag-on{background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,.05)),rgba(226,58,110,.55)}' +
+    '.ag-glas .ag-hard{color:#4a2800;border:1px solid #fff2b8;' + G_GOLD + 'box-shadow:inset 0 1px 0 #fff9dc,0 3px 0 #a5620b,0 6px 12px rgba(40,20,0,.35)}' +
+    /* Bild im schlanken Goldrahmen, der Rahmen wirft Schatten und einen hellen Schein */
+    '.ag-glas .ag-frame{padding:8px;border:1px solid rgba(70,40,0,.7);border-radius:18px;' +
+      'background:linear-gradient(150deg,#fff8da 0%,#f1d277 13%,#bb8b2f 33%,#f7de8f 51%,#c9972f 69%,#8c6119 87%,#dcb65a 100%);' +
+      'box-shadow:inset 0 1px 1px rgba(255,255,255,.9),inset 0 -2px 2px rgba(80,45,0,.45),0 22px 44px rgba(5,2,15,.52),0 0 70px rgba(255,236,190,.24)}' +
+    '.ag-glas .ag-board{border-radius:10px;box-shadow:0 0 0 1.5px rgba(70,42,6,.85),0 0 0 3px rgba(255,244,205,.5),0 2px 8px 2px rgba(20,10,0,.45)}' +
+    /* 14.12.: andere Rahmen-Materialien (je Level fest) */
+    '.ag-glas[data-rahmen=silber] .ag-frame{border-color:rgba(40,46,56,.7);background:linear-gradient(150deg,#ffffff 0%,#dfe4eb 13%,#8d97a5 33%,#f2f4f7 51%,#a4adb9 69%,#5e6774 87%,#cfd5dd 100%);box-shadow:inset 0 1px 1px #fff,inset 0 -2px 2px rgba(30,36,46,.45),0 22px 44px rgba(5,2,15,.52),0 0 70px rgba(220,232,255,.24)}' +
+    '.ag-glas[data-rahmen=silber] .ag-board{box-shadow:0 0 0 1.5px rgba(40,46,56,.85),0 0 0 3px rgba(240,245,255,.55),0 2px 8px 2px rgba(10,10,20,.45)}' +
+    '.ag-glas[data-rahmen=rose] .ag-frame{border-color:rgba(90,40,34,.7);background:linear-gradient(150deg,#fff3ee 0%,#f5c8b9 13%,#b8766a 33%,#f9d9ce 51%,#ca8c7d 69%,#8a4f45 87%,#e6b0a1 100%);box-shadow:inset 0 1px 1px #fff,inset 0 -2px 2px rgba(90,40,34,.45),0 22px 44px rgba(5,2,15,.52),0 0 70px rgba(255,210,200,.26)}' +
+    '.ag-glas[data-rahmen=rose] .ag-board{box-shadow:0 0 0 1.5px rgba(90,40,34,.85),0 0 0 3px rgba(255,232,224,.55),0 2px 8px 2px rgba(30,10,10,.45)}' +
+    '.ag-glas[data-rahmen=bronze] .ag-frame{border-color:rgba(60,32,8,.75);background:linear-gradient(150deg,#ffe9c9 0%,#e0a96a 13%,#8b5623 33%,#ecbd86 51%,#a66a33 69%,#5c3612 87%,#cc9152 100%);box-shadow:inset 0 1px 1px rgba(255,240,215,.95),inset 0 -2px 2px rgba(60,32,8,.5),0 22px 44px rgba(5,2,15,.52),0 0 70px rgba(255,200,140,.22)}' +
+    '.ag-glas[data-rahmen=ebenholz] .ag-frame{border-color:#e2bd62;background:repeating-linear-gradient(100deg,rgba(255,255,255,.03) 0 3px,rgba(0,0,0,.08) 3px 5px,rgba(255,255,255,0) 5px 11px),linear-gradient(150deg,#6e5c55 0%,#3b2d28 20%,#1d1411 45%,#4b3933 62%,#201610 85%,#5c4741 100%);box-shadow:inset 0 0 0 2px rgba(226,189,98,.85),inset 0 1px 1px rgba(255,255,255,.35),0 22px 44px rgba(5,2,15,.55),0 0 70px rgba(255,226,170,.2)}' +
+    '.ag-glas[data-rahmen=ebenholz] .ag-board{box-shadow:0 0 0 1.5px #1d1411,0 0 0 3px #e2bd62,0 2px 8px 2px rgba(0,0,0,.5)}' +
+    '.ag-glas[data-rahmen=jade] .ag-frame{border-color:rgba(16,60,40,.75);background:linear-gradient(150deg,#f0fff7 0%,#a8e2c4 13%,#3c8c67 33%,#c6f1db 51%,#55a481 69%,#1f5a41 87%,#8ed0af 100%);box-shadow:inset 0 1px 1px #fff,inset 0 -2px 2px rgba(16,60,40,.45),0 22px 44px rgba(5,2,15,.52),0 0 70px rgba(190,255,220,.22)}' +
+    '.ag-glas[data-rahmen=jade] .ag-board{box-shadow:0 0 0 1.5px rgba(16,60,40,.85),0 0 0 3px rgba(225,255,240,.55),0 2px 8px 2px rgba(0,20,10,.45)}' +
+    '.ag-glas[data-bg] .ag-hole{filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}' +
+    /* Plätze: Glasmulden mit Goldring */
+    '.ag-glas .ag-slot{border-radius:50%;background:radial-gradient(circle at 50% 38%,rgba(6,3,16,.46),rgba(6,3,16,.24) 64%,rgba(255,255,255,.1) 66%,rgba(255,255,255,.05) 100%);' +
+      'box-shadow:inset 0 4px 8px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.28),0 0 0 2px rgba(255,224,140,.8),0 0 0 3.5px rgba(80,50,6,.35),0 6px 12px rgba(0,0,0,.3)}' +
+    '.ag-glas .ag-slot::before{display:none}' +
+    /* Würfel wie Glasur-Steine: weißer Glanzrand, tiefer Schatten; vorne ein heller Ring, hinten versinken sie ins Dunkle */
+    '.ag-glas .ag-tile{border-radius:15px;box-shadow:inset 0 1.5px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,255,255,.3),inset 0 -3px 4px rgba(0,0,0,.16),' +
+      '0 3px 0 var(--cd),0 6px 0 var(--cx),0 11px 14px rgba(4,2,12,.48)}' +
+    '.ag-glas .ag-front{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,255,255,.3),inset 0 -3px 4px rgba(0,0,0,.16),' +
+      '0 0 0 2.5px rgba(255,255,255,.96),0 3px 0 2.5px var(--cd),0 6px 0 2.5px var(--cx),0 13px 16px rgba(4,2,12,.52),0 0 20px rgba(255,255,255,.2)}' +
+    '.ag-glas .ag-tile:not(.ag-front)::after{opacity:calc(.05 + var(--i,1)*.07)}' +
+    /* 14.12. Werkzeug-Würfel tragen einen Goldring – man sieht sofort: das ist etwas Besonderes */
+    '.ag-glas .ag-wz{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.85),inset 0 -3px 4px rgba(0,0,0,.16),0 0 0 2px #ffd965,0 3px 0 2px var(--cd),0 6px 0 2px var(--cx),0 11px 14px rgba(4,2,12,.48)}' +
+    '.ag-glas .ag-wz.ag-front{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.85),inset 0 -3px 4px rgba(0,0,0,.16),0 0 0 3px #ffe27e,0 3px 0 3px var(--cd),0 6px 0 3px var(--cx),0 13px 16px rgba(4,2,12,.52),0 0 24px rgba(255,222,110,.6)}' +
+    /* Joker auf einer Glasleiste, Juwel-Knöpfe mit weißem Rand */
+    '.ag-glas .ag-jokers{border-top:1px solid rgba(255,255,255,.42);border-radius:26px 26px 0 0;' +
+      'background:linear-gradient(rgba(255,255,255,.17),rgba(255,255,255,.03) 42%),rgba(14,9,30,.52);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 -10px 26px rgba(4,2,12,.35)}' +
+    '.ag-glas .ag-jokers .ag-jl{color:#fff;' + G_TXT + '}' +
+    '.ag-glas .ag-jok .ag-jic{border:2px solid rgba(255,255,255,.8);box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -4px 6px rgba(0,0,0,.22),0 3px 0 var(--j4),0 9px 14px rgba(0,0,0,.42)}' +
+    '.ag-glas .ag-jok:active .ag-jic{transform:translateY(3px);box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -3px 5px rgba(0,0,0,.22),0 0 0 var(--j4),0 3px 6px rgba(0,0,0,.4)}' +
+    '.ag-glas .ag-act .ag-jic{box-shadow:inset 0 2px 1px rgba(255,255,255,.95),inset 0 -3px 5px rgba(0,0,0,.22),0 0 0 3px #fff,0 0 0 6px #ffc93c,0 0 20px 4px rgba(255,205,80,.75)}' +
+    '.ag-glas .ag-inf{border-color:#fff}' +
+    '.ag-glas .ag-card .ag-jl{color:var(--ink);text-shadow:none}' +
+    /* Fenster: hell wie Porzellan, Titel als königsblaues Band */
+    '.ag-glas .ag-pick,.ag-glas .ag-card{color:var(--ink);border:1px solid #fff;border-radius:26px;background:linear-gradient(#ffffff,#f5f2fc 70%,#ece8f7);' +
+      'box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 3px rgba(226,190,96,.6),0 0 0 1px rgba(40,25,90,.14),0 24px 50px rgba(6,3,20,.52)}' +
+    '.ag-glas .ag-card h2{color:#fff;border:1px solid #f1cf74;border-radius:16px;' + G_ROYAL + 'text-shadow:0 1.5px 0 rgba(30,10,90,.55);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 1px rgba(120,80,10,.25),0 3px 0 #38218f,0 8px 16px rgba(60,40,150,.3)}' +
+    '.ag-glas .ag-btn,.ag-glas .ag-lv{color:var(--ink);border:1px solid rgba(60,40,120,.18);border-radius:16px;background:linear-gradient(#ffffff,#eeebf8);' +
+      'box-shadow:inset 0 1px 0 #fff,inset 0 -2px 0 rgba(90,70,160,.1),0 3px 0 #cdc6e8,0 7px 12px rgba(30,20,70,.16)}' +
+    '.ag-glas .ag-btn:active,.ag-glas .ag-lv:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #fff,0 1px 0 #cdc6e8,0 2px 4px rgba(30,20,70,.16)}' +
+    '.ag-glas .ag-b2{background:linear-gradient(#ffffff,#eeebf8)}' +
+    '.ag-glas .ag-b1{color:#fff;border:1px solid rgba(255,255,255,.45);text-shadow:0 1.5px 0 rgba(8,70,30,.55);' +
+      'background:linear-gradient(rgba(255,255,255,.36),rgba(255,255,255,0) 50%),linear-gradient(#62de82,#2fb45b 55%,#1f9549);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 4px 0 #16723a,0 11px 20px rgba(20,120,60,.35)}' +
+    '.ag-glas .ag-b1:active{transform:translateY(3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 0 #16723a,0 3px 6px rgba(20,120,60,.3)}' +
+    '.ag-glas .ag-lv.ag-cur,.ag-glas .ag-pre.ag-cur{color:#fff;border:1px solid rgba(255,255,255,.4);' + G_ROYAL + 'text-shadow:0 1px 0 rgba(30,10,90,.55);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 3px 0 #38218f,0 7px 12px rgba(60,40,150,.3)}' +
+    '.ag-glas .ag-step b{color:#5a3fd9;text-shadow:0 2px 0 #fff}' +
+    '.ag-glas .ag-tip{border:1px solid #d9cfff;background:linear-gradient(#f8f6ff,#ede7ff);box-shadow:inset 0 1px 0 #fff}' +
+    '.ag-glas .ag-tip b,.ag-glas .ag-spl,.ag-glas .ag-hilfe h3{color:#5a3fd9}' +
+    '.ag-glas .ag-hfuss{background:linear-gradient(rgba(240,236,250,0),#efebf8 26%)}' +
+    '.ag-glas .ag-medal{color:#5a3300;border:1px solid #f1c95a;background:linear-gradient(#fff7d4,#ffe590);box-shadow:inset 0 1px 0 #fff,0 3px 0 #d9a52a}' +
+    '.ag-glas .ag-vor{border:3px solid #e4ba52;border-radius:9px;box-shadow:0 0 0 1px #8c6119,0 8px 16px rgba(20,10,50,.3)}' +
+    '.ag-glas .ag-fit .ag-fbtn{border:1px solid rgba(60,40,120,.18);background:#fff;color:var(--ink);box-shadow:0 3px 0 #cdc6e8,0 7px 12px rgba(30,20,70,.14)}' +
+    '.ag-glas .ag-fit .ag-fdel{border:1px solid rgba(60,40,120,.2);box-shadow:0 2px 0 #cdc6e8,0 4px 8px rgba(30,20,70,.2)}' +
+    '.ag-glas .ag-fzbox{border:3px solid #e4ba52}' +
+    '.ag-glas .ag-fhol{background:#f3efff}' +
+    '.ag-glas .ag-dot{border:2.5px solid #fff;box-shadow:inset 0 2px 1px rgba(255,255,255,.7),inset 0 -4px 5px rgba(0,0,0,.2),0 3px 0 rgba(40,25,90,.35),0 7px 10px rgba(20,10,50,.3)}' +
+    '.ag-glas .ag-range::-webkit-slider-runnable-track{background:linear-gradient(#dcd5f5,#efebfb);border:1px solid rgba(60,40,120,.25);box-shadow:inset 0 2px 2px rgba(40,25,90,.2)}' +
+    '.ag-glas .ag-range::-webkit-slider-thumb{border:2px solid #fff;' + G_ROYAL + 'box-shadow:0 3px 0 #38218f,0 5px 8px rgba(40,25,90,.35)}' +
+    '.ag-glas .ag-range::-moz-range-track{background:#e3ddf8;border:1px solid rgba(60,40,120,.25)}' +
+    '.ag-glas .ag-range::-moz-range-thumb{border:2px solid #fff;background:#5a3fd9}' +
+    /* Hinweise, Meldungen, Level-Schild */
+    '.ag-glas .ag-hint{color:var(--ink);border:1px solid #fff;background:linear-gradient(#fff,#f1eefb);box-shadow:0 0 0 2px rgba(255,214,110,.9),0 10px 20px rgba(6,3,20,.35)}' +
+    '.ag-glas .ag-toast{color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:18px;' + G_TXT + ';' +
+      'background:linear-gradient(rgba(255,255,255,.14),rgba(255,255,255,.02)),rgba(16,10,34,.86);box-shadow:0 12px 28px rgba(0,0,0,.42)}' +
+    '.ag-glas .ag-lvban{color:var(--ink);border:1px solid #fff;border-radius:20px;background:linear-gradient(#ffffff,#f1edfb);' +
+      'box-shadow:0 0 0 2.5px rgba(240,200,90,.95),0 18px 36px rgba(6,3,20,.5)}' +
+    '.ag-glas .ag-lvban b{color:#5a3fd9;text-shadow:0 1px 0 #fff}' +
+    /* Geschafft-Karte: Porzellan mit Goldlinie, Titel auf Goldband, Messing-Namensschild */
+    '.ag-glas .ag-ov.ag-ovwin{background:linear-gradient(180deg,rgba(12,8,28,0) 0%,rgba(12,8,28,.06) 36%,var(--dim) 60%)}' +
+    '.ag-glas .ag-ovwin .ag-card{background:radial-gradient(ellipse 90% 70% at 50% 0%,#fffef9,#f6f1fb 75%);border:1px solid #fff;' +
+      'box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 4px #e6c467,0 24px 50px rgba(6,3,20,.52)}' +
+    '.ag-glas .ag-ovwin .ag-card h2{color:#4a2800;border:1px solid #fff2b8;' + G_GOLD + 'text-shadow:0 1px 0 rgba(255,246,205,.9);' +
+      'box-shadow:inset 0 1px 0 #fff9dc,0 3px 0 #a5620b,0 8px 16px rgba(160,100,10,.3)}' +
+    /* ===== 14.12. (sein Wunsch „Menü und Knöpfe alles edel, oben zeitgemäßer, Level-Schild in die Mitte, unten die Leiste weg,
+       Würfel nicht so dicht“) ===== */
+    /* Kopfleiste: links Start, Mitte Level-Plakette, rechts Tempo + Mehr – die Plakette steht genau in der Mitte */
+    '.ag-glas .ag-top2{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;flex:0 0 58px;height:58px}' +
+    '.ag-glas .ag-tl,.ag-glas .ag-tr{display:flex;align-items:center;gap:6px;min-width:0}' +
+    '.ag-glas .ag-tr{justify-content:flex-end}' +
+    '.ag-glas .ag-top2 .ag-heim,.ag-glas .ag-top2 .ag-tempo,.ag-glas .ag-top2 .ag-more{flex:0 0 auto;flex-direction:column;gap:3px;width:52px;min-width:0;height:50px;margin:0;padding:4px 2px 0;' +
+      'border-radius:17px;font-size:11px;font-weight:800;line-height:1;letter-spacing:.1px;overflow:hidden;' +
+      'background:linear-gradient(160deg,rgba(255,255,255,.34),rgba(255,255,255,.08) 48%,rgba(255,255,255,.02) 52%,rgba(255,255,255,.12)),rgba(16,10,32,.42);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -2px 0 rgba(0,0,0,.22),0 3px 0 rgba(8,4,22,.45),0 8px 16px rgba(6,3,18,.35)}' +
+    '.ag-glas .ag-top2 .ag-heim:active,.ag-glas .ag-top2 .ag-tempo:active,.ag-glas .ag-top2 .ag-more:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 0 rgba(8,4,22,.45),0 3px 6px rgba(6,3,18,.3)}' +
+    '.ag-glas .ag-top2 .ag-pill svg.ag-ic{width:23px;height:23px;display:block;flex:0 0 auto;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}' +
+    '.ag-glas .ag-top2 .ag-pill span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}' +
+    '.ag-glas .ag-hops{animation:agHops .28s cubic-bezier(.2,1.6,.4,1)}' +
+    '@keyframes agHops{0%{transform:scale(.9)}60%{transform:scale(1.1)}100%{transform:none}}' +
+    /* Level-Plakette: Gold, oben klein „LEVEL“, darunter groß die Zahl, links eine Niete, rechts der Pfeil; Herz = gemerkt */
+    '.ag-glas .ag-top2 .ag-lvl{position:relative;flex-direction:column;gap:1px;height:52px;min-width:112px;margin:0;padding:2px 26px 2px 24px;border-radius:19px;line-height:1;overflow:visible;' +
+      'border:1px solid #fff4c2;box-shadow:inset 0 1px 0 #fffbe6,inset 0 -3px 0 rgba(150,80,0,.3),inset 0 0 0 3px rgba(255,255,255,.18),0 0 0 2px rgba(120,70,0,.55),0 4px 0 2px #8c520a,0 12px 20px rgba(30,15,0,.45),0 0 26px rgba(255,214,110,.35)}' +
+    '.ag-glas .ag-top2 .ag-lvl:active{transform:translateY(3px);box-shadow:inset 0 1px 0 #fffbe6,0 0 0 2px rgba(120,70,0,.55),0 1px 0 2px #8c520a,0 4px 8px rgba(30,15,0,.4)}' +
+    '.ag-glas .ag-lvk{font-size:10px;font-weight:900;letter-spacing:1.8px;text-transform:uppercase;opacity:.78}' +
+    '.ag-glas .ag-lvl b{font-size:25px;font-weight:900;letter-spacing:.3px;font-variant-numeric:tabular-nums}' +
+    '.ag-glas .ag-lvl.ag-lang b{font-size:20px}' +
+    '.ag-glas .ag-top2 .ag-lvl svg.ag-ic{position:absolute;right:8px;top:50%;width:15px;height:15px;margin-top:-7px;opacity:.75}' +
+    '.ag-glas .ag-top2 .ag-lvl::before{content:"";position:absolute;left:9px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;' +
+      'background:radial-gradient(circle at 35% 30%,#fffbe6,#e0a52a 55%,#8c520a);box-shadow:0 0 0 1px rgba(110,60,0,.45),0 1px 0 rgba(255,255,255,.6)}' +
+    '.ag-glas .ag-lvh{position:absolute;right:-8px;top:-9px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}' +
+    '.ag-glas .ag-top2 .ag-lvh svg.ag-ic{position:static;width:17px;height:17px;margin:0;opacity:1}' +
+    '@media (max-width:359px){.ag-glas .ag-top2{gap:4px}.ag-glas .ag-tr{gap:4px}.ag-glas .ag-top2 .ag-heim,.ag-glas .ag-top2 .ag-tempo,.ag-glas .ag-top2 .ag-more{width:48px}.ag-glas .ag-top2 .ag-lvl{min-width:100px;padding:2px 22px 2px 20px}}' +
+    /* Joker: keine Leiste mehr dahinter – nur die 3D-Kugeln mit ihrem Namen auf einem kleinen Glas-Schildchen */
+    '.ag-glas .ag-jokers{margin-top:4px;padding:2px 0 2px;border:0;border-radius:0;background:none;box-shadow:none}' +
+    '.ag-glas .ag-jok{gap:6px;min-height:72px}' +
+    '.ag-glas .ag-jok .ag-jic{width:54px;height:54px;border-radius:50%;border:2px solid rgba(255,255,255,.9);' +
+      'box-shadow:inset 0 3px 2px rgba(255,255,255,.95),inset 0 -6px 8px rgba(0,0,0,.25),0 0 0 1px rgba(0,0,0,.25),0 4px 0 var(--j4),0 12px 18px rgba(0,0,0,.5)}' +
+    '.ag-glas .ag-jok:active .ag-jic{transform:translateY(4px);box-shadow:inset 0 3px 2px rgba(255,255,255,.95),inset 0 -4px 6px rgba(0,0,0,.25),0 0 0 1px rgba(0,0,0,.25),0 0 0 var(--j4),0 4px 8px rgba(0,0,0,.45)}' +
+    '.ag-glas .ag-act .ag-jic{box-shadow:inset 0 3px 2px rgba(255,255,255,.95),inset 0 -4px 6px rgba(0,0,0,.25),0 0 0 3px #fff,0 0 0 6px #ffc93c,0 0 22px 5px rgba(255,205,80,.75)}' +
+    '.ag-glas .ag-jokers .ag-jl{padding:3px 8px 4px;border-radius:10px;font-size:11.5px;color:#fff;background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.02)),rgba(14,9,30,.58);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 1px rgba(255,255,255,.16)}' +
+    /* Würfel: mehr Luft zwischen den Reihen und übereinander */
+    '.ag-glas .ag-queues{gap:16px;padding-top:12px}' +
+    '.ag-glas .ag-col{flex:0 1 62px;gap:13px}' +
+    '.ag-glas .ag-up .ag-tile{animation:agUp2 .17s ease-out}' +
+    '@keyframes agUp2{from{transform:translateY(calc(var(--th,46px) + 13px))}to{transform:none}}' +
+    /* Level-Fenster */
+    '.ag-glas .ag-jetzt{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 8px 8px 14px;border-radius:18px;text-align:left;font-size:13px;line-height:1.25;' +
+      'background:linear-gradient(#fbf9ff,#f0ecfa);box-shadow:inset 0 0 0 1px rgba(90,63,217,.16),inset 0 1px 0 #fff}' +
+    '.ag-glas .ag-jetzt b{font-size:18px;color:#5a3fd9}' +
+    '.ag-glas .ag-jetzt .ag-btn{flex:0 0 auto;height:46px;padding:0 14px;gap:6px}' +
+    '.ag-glas .ag-favb.ag-on{color:#fff;border:1px solid rgba(255,255,255,.4);text-shadow:0 1px 0 rgba(120,10,40,.5);background:linear-gradient(rgba(255,255,255,.3),rgba(255,255,255,0) 50%),linear-gradient(#ff7aa2,#e23a6e);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 3px 0 #9c1f48,0 7px 12px rgba(160,30,70,.3)}' +
+    '.ag-glas .ag-lvwahl{flex:1 1 auto;min-width:0;position:relative;display:flex;align-items:center;justify-content:center}' +
+    '.ag-glas .ag-lvin{width:100%;min-width:0;height:52px;border:1px solid rgba(90,63,217,.28);border-radius:16px;text-align:center;font:inherit;font-size:28px;font-weight:900;color:#5a3fd9;' +
+      'background:linear-gradient(#ffffff,#f4f1fd);box-shadow:inset 0 2px 4px rgba(40,25,90,.12),0 1px 0 #fff;outline:none;padding:0 4px;-webkit-appearance:none;appearance:none}' +
+    '.ag-glas .ag-lvin:focus{border-color:#5a3fd9;box-shadow:0 0 0 3px rgba(90,63,217,.25)}' +
+    '.ag-glas .ag-lvwahl i{position:absolute;right:6px;top:-6px;font-style:normal;font-size:15px}' +
+    '.ag-glas .ag-lvmenu .ag-chips .ag-lv{min-width:66px;height:44px;font-size:16px}' +
+    /* „Mehr“-Fenster: Kacheln mit Juwel-Symbol */
+    '.ag-glas .ag-mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 10px}' +
+    '.ag-glas .ag-mk,.ag-glas .ag-mzeile{position:relative;display:flex;align-items:center;color:var(--ink);border:1px solid rgba(60,40,120,.16);border-radius:20px;background:linear-gradient(#ffffff,#f1eefa);' +
+      'box-shadow:inset 0 1px 0 #fff,inset 0 -2px 0 rgba(90,70,160,.08),0 3px 0 #d3cdea,0 8px 14px rgba(30,20,70,.14)}' +
+    '.ag-glas .ag-mk{flex-direction:column;justify-content:center;gap:7px;height:98px;font-size:15px;line-height:1.1}' +
+    '.ag-glas .ag-mk:active,.ag-glas .ag-mzeile:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #fff,0 1px 0 #d3cdea,0 3px 6px rgba(30,20,70,.14)}' +
+    '.ag-glas .ag-mi{flex:0 0 auto;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:23px;line-height:1;border:2px solid #fff;' +
+      'background:radial-gradient(circle at 35% 26%,var(--k1),var(--k2) 58%,var(--k3));box-shadow:inset 0 2px 1px rgba(255,255,255,.75),inset 0 -4px 6px rgba(0,0,0,.2),0 3px 0 var(--k3),0 7px 10px rgba(30,20,70,.22)}' +
+    '.ag-glas .ag-sch{position:absolute;right:9px;top:9px;padding:2px 7px 3px;border-radius:9px;font-style:normal;font-size:11px;font-weight:900;line-height:1.1;color:#6b6385;background:#e6e1f3}' +
+    '.ag-glas .ag-sch.ag-an{color:#fff;background:linear-gradient(#4fd17a,#22a650);box-shadow:0 1px 0 #157a38}' +
+    '.ag-glas .ag-mzeile{width:100%;gap:12px;padding:9px 14px 9px 10px;text-align:left;font-size:15.5px;line-height:1.2}' +
+    '.ag-glas .ag-mzeile .ag-mt{flex:1 1 auto;min-width:0}' +
+    '.ag-glas .ag-mzeile small{display:block;margin-top:2px;font-size:12px;font-weight:700;opacity:.7}' +
+    '.ag-glas .ag-mpf{font-size:28px;line-height:1;color:#a99fd0}' +
+    '.ag-glas .ag-lvmenu .ag-lvf{padding:0 12px}' +
+    /* ===== 14.12. abends (sein Wunsch „die Blöcke unten schöner, haptisch, mehr 3D – und auf dem Sockel soll es auch geil sein“) =====
+       Würfel = dicke Bonbon-Tasten: oben eine gewölbte Deckfläche (::before) mit Glanzkappe, Lichtpunkt und Durchscheinen unten,
+       ringsum sichtbar die Seitenwände (links heller, rechts dunkler, unten die dicke Kante mit Reflexlicht).
+       Antippen drückt die Taste spürbar ein. Zahl/Bild sitzen mittig auf der Deckfläche. */
+    '.ag-glas .ag-tile{border-radius:16px;' + W_WAND + 'box-shadow:' + W_SH + '}' +
+    /* fast quadratisch wie echte Klötze (vorher breit und flach), dafür mehr Luft zwischen den Reihen */
+    /* 14.12. ~17:30 sein Wunsch „die Blöcke sollen mehr Breite nutzen“: Spalten füllen die Breite (höchstens 96 breit, z. B. am Tablet) */
+    '.ag-glas .ag-queues{gap:12px;padding-left:10px;padding-right:10px}' +
+    /* … und dann „einen Zahn schmaler, in Relation – auch wenn ein sechster Platz dazukommt“: die 4 Spalten zusammen sind genau so breit
+       wie 6 Plätze (6×50 + 5×9 = 345), bei 5 Plätzen stehen sie links und rechts ein Stück über – das wirkt ruhig und passt zu beidem */
+    '.ag-glas .ag-col{flex:0 1 77px;max-width:none}' +
+    /* sein Wunsch (14.12. ~17 Uhr, Bild aus dem Original): KEIN Lichtrahmen – die vordere Reihe steht als hoher 3D-Klotz da,
+       die Reihen dahinter liegen flach und etwas tiefer („leicht drunter“), dunkler, Zahl blasser.
+       Grundform = flacher Stein (hintere Reihen); .ag-front = hoher Klotz mit dicker Kante, leicht angehoben (translate, stört die
+       Rutsch-Animation auf transform nicht). Antippen drückt den hohen Klotz flach – wie eine Taste. */
+    /* Rundungen, Kanten und Zahl wachsen mit der Würfelgröße (--th) mit – feste 16px machten kleine Würfel am Handy zu Pillen */
+    '.ag-glas .ag-tile{border-radius:calc(var(--th,46px)*.27);font-size:calc(var(--th,46px)*.56)}' +
+    '.ag-glas .ag-tile::before{left:2px;right:2px;top:2px;bottom:calc(var(--th,46px)*.09);height:auto;border-radius:calc(var(--th,46px)*.22);' + W_DECKE + W_DECKE_SH + ';transition:top .07s,bottom .07s}' +
+    '.ag-glas .ag-tile>span,.ag-glas .ag-tile>svg{top:calc(var(--th,46px)*-.035)}' +
+    /* Zahlen wie Spielzeug-Ziffern: runde, dicke Spielschrift, weiß, mit Kontur in der dunklen Farbe des Würfels und Schatten nach unten */
+    '.ag-glas .ag-tile>span,.ag-glas .ag-chip>span{color:#fff;font-family:"SpielSchrift",ui-rounded,"Nunito",system-ui,sans-serif;font-weight:400;letter-spacing:.3px;' + W_ZIFFER + '}' +
+    '.ag-glas .ag-tile.ag-front{scale:1.04;translate:0 -3px;box-shadow:' + W_SH_HOCH + '}' +
+    '.ag-glas .ag-tile.ag-front::before{left:3px;right:3px;top:1px;bottom:calc(var(--th,46px)*.22);border-radius:calc(var(--th,46px)*.2)}' +
+    '.ag-glas .ag-tile.ag-front>span,.ag-glas .ag-tile.ag-front>svg{top:calc(var(--th,46px)*-.105)}' +
+    /* hintere Reihen nur leicht abgedunkelt – die Farbe muss erkennbar bleiben */
+    /* 14.12. abends: kein Grauschleier mehr hinten – der hat Weiß wie Grau aussehen lassen. Tiefe kommt nur noch über Höhe und Schatten. */
+    '.ag-glas .ag-tile:not(.ag-front)::after{opacity:0}' +
+    '.ag-glas .ag-tile.ag-front:active{transform:scale(.97);translate:0 4px;box-shadow:' + W_SH + '}' +
+    '.ag-glas .ag-tile.ag-front:active::before{top:3px;bottom:3px}' +
+    '.ag-glas .ag-tile.ag-front:active>span,.ag-glas .ag-tile.ag-front:active>svg{top:0}' +
+    /* verdeckte Würfel: Perlmutt mit feinen Streifen und eingeprägtem „?“ */
+    '.ag-glas .ag-tile.ag-hid{--cl:#f6f2ff;--c:#d3c9f1;--cd:#9d91cf;--cx:#5f5396;--ct:#5d4f9c;--cs:rgba(255,255,255,.75);' + W_WAND + 'color:var(--ct)}' +
+    '.ag-glas .ag-tile.ag-hid::before{background:repeating-linear-gradient(45deg,rgba(255,255,255,.22) 0 3px,rgba(255,255,255,0) 3px 8px),' +
+      'linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,0) 50%,rgba(0,0,0,.06)),var(--c)}' +
+    /* Schacht-Würfel: Stahlring statt Weißring */
+    '.ag-glas .ag-tile.ag-lid{box-shadow:0 0 0 3px #b9c0c8,0 0 0 4px #5f656c,' + W_SH + '}' +
+    '.ag-glas .ag-tile.ag-lid.ag-front{box-shadow:0 0 0 3px #b9c0c8,0 0 0 4px #5f656c,' + W_SH_HOCH + '}' +
+    /* Werkzeug-Würfel: schmale Goldkante (kein Leuchten) – man sieht trotzdem: etwas Besonderes */
+    '.ag-glas .ag-tile.ag-wz{box-shadow:0 0 0 2px #ffd965,' + W_SH + '}' +
+    '.ag-glas .ag-tile.ag-wz.ag-front{box-shadow:0 0 0 2px #ffd965,' + W_SH_HOCH + '}' +
+    /* Plätze = Goldsockel: polierter Goldring (Licht läuft rundherum), dunkle Samtmulde, darunter sichtbar der Sockel */
+    /* 14.12. ~17:45 sein Wunsch „Sockel kleiner, die goldenen Ringe sind hässlich“: schlichte, kleinere Mulden, ins Glas gedrückt */
+    /* … und danach „na so klein und unscheinbar auch nicht“: 50 groß, eine richtige Schale aus Milchglas – heller Rand mit Lichtkante,
+       dunkle Mulde mit innerem Ring, darunter eine Lippe und ein Schatten. Ohne Gold. */
+    '.ag-glas .ag-slots{height:58px;gap:9px}' +
+    '.ag-glas .ag-slot{flex:0 1 50px;border-radius:50%;' +
+      'background:radial-gradient(circle,rgba(8,4,20,.62) 0,rgba(8,4,20,.5) 52%,rgba(255,255,255,.3) 56%,rgba(255,255,255,.16) 70%,rgba(255,255,255,.26) 100%);' +
+      'box-shadow:inset 0 1.5px 0 rgba(255,255,255,.7),inset 0 -2px 3px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.22),0 3px 0 rgba(255,255,255,.14),0 4px 0 rgba(0,0,0,.22),0 9px 14px rgba(4,2,12,.4)}' +
+    '.ag-glas .ag-slot::before{display:block;content:"";position:absolute;inset:22%;border-radius:50%;pointer-events:none;box-shadow:inset 0 3px 5px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.3)}' +
+    /* der Stein auf dem Sockel: dicke Glanz-Münze mit Kante, Glanzkappe und Licht von unten */
+    '.ag-glas .ag-chip{inset:3px 3px 4px;font-size:21px;border-radius:50%;font-weight:900;color:var(--ct);text-shadow:0 1.5px 0 var(--cs),0 0 5px var(--cs);' +
+      /* gleiche Farbe wie der Würfel (fast reine Bildfarbe), nur sanft gewölbt – kein Glanzfleck */
+      'background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.06),rgba(255,255,255,0) 55%),radial-gradient(circle at 50% 45%,var(--c) 80%,var(--cd) 100%);' +
+      'box-shadow:inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -2px 3px rgba(0,0,0,.18),0 0 0 1px var(--cx),0 3px 0 0 var(--cd),0 3px 0 1px var(--cx),0 7px 8px rgba(0,0,0,.5)}' +
+    '.ag-glas .ag-chip>span{position:relative;top:-1px}' +
+    '.ag-glas .ag-many .ag-chip{font-size:17px}' +
+    '.ag-glas .ag-chip.ag-c3{font-size:15px}' +
+    /* Landen: plumpst auf den Sockel, federt, ein Goldring blitzt einmal auf (nur beim Ankommen, keine Dauer-Bewegung) */
+    '.ag-glas .ag-chip.ag-in{animation:agPlopp .36s .13s ease-out backwards}' +
+    '@keyframes agPlopp{0%{transform:translateY(-18px) scale(.55);opacity:0}45%{transform:translateY(0) scale(1.14,.86);opacity:1}72%{transform:scale(.95,1.06)}100%{transform:none}}' +
+    '.ag-glas .ag-chip.ag-in::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 10px rgba(255,255,255,.6);pointer-events:none;opacity:0;animation:agRing .5s .28s ease-out}' +
+    '@keyframes agRing{0%{opacity:1;transform:scale(.82)}100%{opacity:0;transform:scale(1.38)}}' +
+    '@media (prefers-reduced-motion:reduce){.ag-glas .ag-chip.ag-in{animation:none}.ag-glas .ag-chip.ag-in::after{animation:none}}' +
+    /* ===== 14.12. abends: Gewinn-Fenster ganz neu (sein Wunsch „das ist noch im alten Design – komplett neu“) =====
+       dunkles Glas mit Goldkante wie die Kopfleiste, oben ein Goldband mit Schwalbenschwänzen, drei facettierte Goldsterne vor
+       einem Strahlenkranz, Museums-Schild mit Nieten, Glas-Knöpfe und ein dicker grüner „Weiter“-Knopf. Die Texte bleiben gleich. */
+    '.ag-glas .ag-ov.ag-ovwin{background:linear-gradient(180deg,rgba(10,6,24,0) 0%,rgba(10,6,24,.12) 32%,rgba(10,6,24,.74) 62%)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-card{position:relative;overflow:visible;max-width:360px;margin-top:30px;padding:40px 16px 16px;border:0;border-radius:28px;color:#fff;' +
+      'background:radial-gradient(ellipse 85% 48% at 50% 0%,rgba(255,206,110,.3),rgba(255,206,110,0) 72%),linear-gradient(rgba(255,255,255,.15),rgba(255,255,255,.03) 36%,rgba(0,0,0,.14)),#261a47;' +
+      'box-shadow:inset 0 0 0 1.5px rgba(255,226,140,.9),inset 0 0 0 3.5px rgba(30,14,0,.35),inset 0 0 0 4.5px rgba(255,226,140,.28),0 0 0 1px rgba(90,55,5,.7),0 28px 54px rgba(4,2,14,.62),0 0 70px rgba(255,206,110,.2)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-card h2{position:absolute;top:-27px;left:0;right:0;width:fit-content;max-width:calc(100% - 40px);margin:0 auto;padding:9px 30px 12px;border:0;border-radius:14px;' +
+      'font-family:"SpielSchrift",ui-rounded,"Nunito",system-ui,sans-serif;font-weight:400;font-size:31px;line-height:1;letter-spacing:.5px;white-space:nowrap;color:#fff;' +
+      'text-shadow:2px 0 0 #8a4a00,-2px 0 0 #8a4a00,0 2px 0 #8a4a00,0 -2px 0 #8a4a00,1.4px 1.4px 0 #8a4a00,-1.4px 1.4px 0 #8a4a00,1.4px -1.4px 0 #8a4a00,-1.4px -1.4px 0 #8a4a00,0 4px 0 #6a3600,0 6px 6px rgba(0,0,0,.3);' +
+      'background:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,0) 48%),linear-gradient(#ffe48a,#f8bb2e 58%,#e39417);' +
+      'box-shadow:inset 0 2px 0 rgba(255,251,226,.95),inset 0 -3px 0 rgba(150,80,0,.32),0 0 0 1.5px #8a5410,0 5px 0 #8a5410,0 14px 22px rgba(30,15,0,.5);animation:agBand .5s cubic-bezier(.2,1.5,.4,1) backwards}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-card h2::before,.ag-glas .ag-ov.ag-ovwin .ag-card h2::after{content:"";position:absolute;z-index:-1;top:13px;width:34px;height:calc(100% - 4px);' +
+      'background:linear-gradient(#e7a428,#b8700e);box-shadow:inset 0 2px 0 rgba(255,236,170,.6)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-card h2::before{left:-24px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,30% 50%)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-card h2::after{right:-24px;clip-path:polygon(0 0,100% 0,70% 50%,100% 100%,0 100%)}' +
+    '@keyframes agBand{0%{opacity:0;transform:scale(.4)}100%{opacity:1;transform:none}}' +
+    /* Sterne: der mittlere größer und höher, hinter ihnen ein stiller Strahlenkranz */
+    '.ag-glas .ag-ov.ag-ovwin .ag-stars{position:relative;display:flex;justify-content:center;align-items:flex-end;gap:2px;height:84px;margin:0 0 6px;font-size:0;letter-spacing:0}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-stars::before{content:"";position:absolute;z-index:-1;left:50%;top:52%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;pointer-events:none;' +
+      'background:radial-gradient(circle,rgba(255,226,140,.42),rgba(255,226,140,0) 34%),repeating-conic-gradient(rgba(255,228,150,.2) 0 8deg,rgba(255,228,150,0) 8deg 20deg);' +
+      '-webkit-mask:radial-gradient(circle,#000 16%,rgba(0,0,0,0) 62%);mask:radial-gradient(circle,#000 16%,rgba(0,0,0,0) 62%);animation:agStrahl 1s .2s ease-out backwards}' +
+    '@keyframes agStrahl{0%{opacity:0;transform:scale(.5) rotate(-25deg)}100%{opacity:1;transform:none}}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-stars b{display:block;width:62px;height:62px;color:inherit;-webkit-text-stroke:0;text-shadow:none;transform:rotate(-12deg);' +
+      'filter:drop-shadow(0 5px 6px rgba(40,18,0,.45)) drop-shadow(0 0 10px rgba(255,206,90,.45));animation:agStern .55s .3s cubic-bezier(.2,1.6,.4,1) backwards}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-stars b:nth-child(2){width:82px;height:82px;margin-bottom:12px;transform:none;animation-delay:.5s}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-stars b:nth-child(3){transform:rotate(12deg);animation-delay:.7s}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-stars b svg{display:block;width:100%;height:100%}' +
+    '@keyframes agStern{0%{opacity:0;scale:.2;rotate:-70deg}70%{opacity:1;scale:1.18;rotate:6deg}100%{scale:1;rotate:0deg}}' +
+    /* Museums-Schild mit zwei Nieten */
+    '.ag-glas .ag-ov.ag-ovwin .ag-schild{position:relative;margin:0 0 8px;padding:6px 26px 7px;border-radius:9px;color:#43260a;font-size:17px;' +
+      'background:linear-gradient(rgba(255,255,255,.5),rgba(255,255,255,0) 46%),linear-gradient(#f7e2a0,#ddb457 55%,#c0943a);' +
+      'box-shadow:inset 0 1px 0 #fffbe6,inset 0 -2px 0 rgba(100,60,8,.35),0 0 0 1px #7a5212,0 3px 0 #7a5212,0 8px 14px rgba(0,0,0,.4)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-schild::before,.ag-glas .ag-ov.ag-ovwin .ag-schild::after{content:"";position:absolute;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;' +
+      'background:radial-gradient(circle at 35% 30%,#fff8d8,#b88a2c 60%,#6e4a10);box-shadow:0 1px 0 rgba(255,255,255,.5)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-schild::before{left:9px}.ag-glas .ag-ov.ag-ovwin .ag-schild::after{right:9px}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-card p{margin:2px 0 10px;color:rgba(255,255,255,.94);font-size:15px;' + G_TXT + '}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-medal{margin:0 0 12px;padding:6px 16px;border-radius:999px;color:#ffe7a0;border:1.5px solid #f1cd6a;font-weight:800;' +
+      'background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.02)),rgba(255,196,70,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 16px rgba(255,200,80,.25);' + G_TXT + '}' +
+    /* Knöpfe: Merken/Nochmal aus Glas wie oben, Weiter als dicker grüner Bonbon-Knopf */
+    '.ag-glas .ag-ov.ag-ovwin .ag-row{gap:10px;margin-bottom:12px}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-b2{min-height:50px;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:16px;font-weight:800;' + G_TXT + ';' +
+      'background:linear-gradient(160deg,rgba(255,255,255,.3),rgba(255,255,255,.08) 48%,rgba(255,255,255,.02) 52%,rgba(255,255,255,.1)),rgba(255,255,255,.06);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,.6),inset 0 -2px 0 rgba(0,0,0,.2),0 3px 0 rgba(6,3,18,.55),0 8px 14px rgba(4,2,12,.35)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-b2:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 1px 0 rgba(6,3,18,.55),0 3px 6px rgba(4,2,12,.3)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-b1{position:relative;overflow:hidden;width:100%;min-height:60px;border-radius:20px;font-family:"SpielSchrift",ui-rounded,"Nunito",system-ui,sans-serif;font-weight:400;font-size:27px;letter-spacing:.5px;' +
+      'text-shadow:1.6px 0 0 #137036,-1.6px 0 0 #137036,0 1.6px 0 #137036,0 -1.6px 0 #137036,1.1px 1.1px 0 #137036,-1.1px 1.1px 0 #137036,1.1px -1.1px 0 #137036,-1.1px -1.1px 0 #137036,0 3px 0 #0d5528;' +
+      'background:linear-gradient(rgba(255,255,255,.42),rgba(255,255,255,0) 50%),linear-gradient(#6fe68d,#30b85d 55%,#1f9549);' +
+      'box-shadow:inset 0 2px 0 rgba(255,255,255,.7),inset 0 -3px 0 rgba(0,60,20,.25),0 0 0 1.5px #136a33,0 5px 0 #136a33,0 14px 24px rgba(10,90,40,.42)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-b1:active{transform:translateY(4px);box-shadow:inset 0 2px 0 rgba(255,255,255,.7),0 0 0 1.5px #136a33,0 1px 0 #136a33,0 4px 8px rgba(10,90,40,.35)}' +
+    '.ag-glas .ag-ov.ag-ovwin .ag-b1::after{content:"";position:absolute;top:0;bottom:0;left:-40%;width:30%;pointer-events:none;transform:skewX(-20deg);' +
+      'background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.55),rgba(255,255,255,0));animation:agGlanz 1.1s 1.3s ease-in-out backwards}' +
+    '@keyframes agGlanz{0%{left:-40%}100%{left:120%}}' +
+    '@media (max-height:700px){.ag-glas .ag-ov.ag-ovwin .ag-card{padding-top:34px;padding-bottom:12px}.ag-glas .ag-ov.ag-ovwin .ag-stars{height:66px;margin-bottom:4px}' +
+      '.ag-glas .ag-ov.ag-ovwin .ag-stars b{width:50px;height:50px}.ag-glas .ag-ov.ag-ovwin .ag-stars b:nth-child(2){width:64px;height:64px;margin-bottom:8px}' +
+      '.ag-glas .ag-ov.ag-ovwin .ag-card h2{font-size:26px;top:-23px}.ag-glas .ag-ov.ag-ovwin .ag-card p{font-size:13.5px;margin-bottom:7px}' +
+      '.ag-glas .ag-ov.ag-ovwin .ag-medal{margin-bottom:8px;padding:4px 12px}.ag-glas .ag-ov.ag-ovwin .ag-b1{min-height:54px;font-size:24px}.ag-glas .ag-ov.ag-ovwin .ag-b2{min-height:46px}}' +
+    '@media (prefers-reduced-motion:reduce){.ag-glas .ag-ov.ag-ovwin .ag-card h2,.ag-glas .ag-ov.ag-ovwin .ag-stars::before,.ag-glas .ag-ov.ag-ovwin .ag-stars b,.ag-glas .ag-ov.ag-ovwin .ag-b1::after{animation:none}}';
   function addStyle() {
     if (document.getElementById('ag-style')) return;
+    /* 14.12. abends: die runde Spielschrift (eingebettet im gemeinsamen Startbildschirm) auch für die Zahlen auf den Würfeln */
+    if (window.SpielStartbild && SpielStartbild.schriftLaden) try { SpielStartbild.schriftLaden(); } catch (e) {}
     var st = document.createElement('style');
     st.id = 'ag-style';
-    st.appendChild(document.createTextNode(CSS + AgStufe2.css + CSS_OPTIK + CSS_HEIM));   /* Stufe 2: Kacheln mit dickerer Kante, Kugeln mit Reflex */
+    st.appendChild(document.createTextNode(CSS + AgStufe2.css + CSS_OPTIK + CSS_HEIM + CSS_GLAS));   /* Stufe 2: Kacheln mit dickerer Kante, Kugeln mit Reflex */
     (document.head || document.documentElement).appendChild(st);
   }
   function start(container, opts) {
@@ -3475,6 +4721,60 @@ var TH = {
     ctx.font = '900 ' + Math.round(s * 0.62) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255,250,235,.6)'; ctx.fillText('?', s / 2 + Math.max(1, s * 0.04), s * 0.56 + Math.max(1, s * 0.04));
     ctx.fillStyle = 'rgba(112,78,40,.78)'; ctx.fillText('?', s / 2, s * 0.56);
+  },
+  /* 14.12. (sein Wunsch „viel mehr 3D und schöner“): „3D-Mosaik“. Die Oberseite bleibt eine ruhige, flache Farbe (das Bild bleibt
+     gut lesbar, sein Wunsch vom 08.12.), aber jede Farbfläche ist ein dicker Stein: wo darunter frei ist (Bildrand oder schon
+     gefressen), sieht man seine Vorderkante; die Kanten sind weich gerundet. fd = unten frei. In Löchern liegt Schatten (lochSchatten). */
+  blockD: function (ctx, s, col, m, rc, fd) {
+    var N = m & 1, E = m & 2, D = m & 4, W = m & 8, L = lum(col.m), lt = L > 0.78, dk = L < 0.22, g;
+    var hd = FUGE_HANDY(), f = Math.max(1, Math.round(s * 0.06), hd ? Math.min(Math.round(dpr * 0.75), Math.round(s * 0.12)) : 0);
+    if (s < 6) fd = 0;
+    var o = Math.max(1, Math.round(s * (lt ? 0.06 : 0.05))), h = fd ? Math.max(1, Math.round(s * (s >= 9 ? 0.22 : 0.16))) : 0, e = Math.max(1, Math.round(s * 0.1)), R = s * 0.26;
+    var x0 = W ? 0 : o, y0 = N ? 0 : o, x1 = s - (E ? 0 : o), y1 = s - (D ? 0 : (fd ? h : o)), r2 = Math.max(0, R - o);
+    if (rc === undefined) rc = ((!N && !W) ? 1 : 0) | ((!N && !E) ? 2 : 0) | ((!D && !E) ? 4 : 0) | ((!D && !W) ? 8 : 0);
+    function pfad(ax, ay, bx, by, rad, ec) {
+      var tl = (ec & 1) ? rad : 0, tr = (ec & 2) ? rad : 0, br = (ec & 4) ? rad : 0, bl = (ec & 8) ? rad : 0;
+      ctx.beginPath(); ctx.moveTo(ax + tl, ay);
+      ctx.lineTo(bx - tr, ay); if (tr) ctx.arcTo(bx, ay, bx, ay + tr, tr);
+      ctx.lineTo(bx, by - br); if (br) ctx.arcTo(bx, by, bx - br, by, br);
+      ctx.lineTo(ax + bl, by); if (bl) ctx.arcTo(ax, by, ax, by - bl, bl);
+      ctx.lineTo(ax, ay + tl); if (tl) ctx.arcTo(ax, ay, ax + tl, ay, tl);
+      ctx.closePath();
+    }
+    /* Vorderkante des Steins (zuerst, die Oberseite liegt darüber) */
+    if (fd) {
+      pfad(0, Math.max(0, y1 - R), s, s, R, rc);
+      g = ctx.createLinearGradient(0, y1, 0, s);
+      g.addColorStop(0, mix(col.m, 0, dk ? 0.3 : (lt ? 0.3 : 0.26))); g.addColorStop(1, mix(col.m, 0, dk ? 0.55 : 0.5));
+      ctx.fillStyle = g; ctx.fill();
+    }
+    /* Saum zu anderen Farben, dann die Oberseite */
+    pfad(0, 0, s, fd ? y1 + 1 : s, R, fd ? rc & 3 : rc); ctx.fillStyle = mix(col.m, 0, lt ? 0.4 : (dk ? 0.55 : 0.34)); ctx.fill();
+    ctx.save(); pfad(x0, y0, x1, y1, r2, rc); ctx.clip();
+    ctx.fillStyle = col.m; ctx.fillRect(0, 0, s, s);
+    if (!N) { ctx.fillStyle = mix(col.m, 255, dk ? 0.3 : 0.4); ctx.fillRect(0, y0, s, e); }
+    if (!W) { ctx.fillStyle = mix(col.m, 255, dk ? 0.15 : 0.2); ctx.fillRect(x0, 0, e, s); }
+    if (!D) { ctx.fillStyle = mix(col.m, 0, lt ? 0.1 : 0.14); ctx.fillRect(0, y1 - e, s, e); }
+    if (!E) { ctx.fillStyle = mix(col.m, 0, lt ? 0.08 : 0.1); ctx.fillRect(x1 - e, 0, e, s); }
+    ctx.fillStyle = mix(col.m, 0, hd ? (lt ? 0.3 : (dk ? 0.5 : 0.38)) : (lt ? 0.16 : 0.2));
+    if (N) ctx.fillRect(0, 0, s, f);
+    if (W) ctx.fillRect(0, 0, f, s);
+    if (!N && !W && s >= 10) { ctx.fillStyle = 'rgba(255,255,255,' + (dk ? 0.35 : 0.6) + ')'; ctx.beginPath(); ctx.arc(x0 + e * 1.6, y0 + e * 1.5, Math.max(0.8, s * 0.055), 0, TAU); ctx.fill(); }
+    ctx.restore();
+  },
+  qblockD: function (ctx, s, m, rc, fd) {
+    TH.blockD(ctx, s, { m: '#d5ba8b' }, m, rc, fd);
+    var dy = fd && s >= 6 ? -s * 0.1 : 0;
+    ctx.font = '900 ' + Math.round(s * 0.58) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,250,235,.6)'; ctx.fillText('?', s / 2 + Math.max(1, s * 0.04), s * 0.56 + dy + Math.max(1, s * 0.04));
+    ctx.fillStyle = 'rgba(112,78,40,.78)'; ctx.fillText('?', s / 2, s * 0.56 + dy);
+  },
+  /* Schatten in einem gefressenen Feld: von den Steinen darüber (kräftig) und links (zart) – so wirken die Löcher tief */
+  lochSchatten: function (ctx, s, k) {
+    var t = s * 0.62, g;
+    if (k & 1) { g = ctx.createLinearGradient(0, 0, 0, t); g.addColorStop(0, 'rgba(45,25,8,.42)'); g.addColorStop(1, 'rgba(45,25,8,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, s, t); }
+    if (k & 2) { g = ctx.createLinearGradient(0, 0, t * 0.7, 0); g.addColorStop(0, 'rgba(45,25,8,.24)'); g.addColorStop(1, 'rgba(45,25,8,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, t * 0.7, s); }
+    if ((k & 4) && !(k & 3)) { g = ctx.createRadialGradient(0, 0, 0, 0, 0, t * 0.8); g.addColorStop(0, 'rgba(45,25,8,.3)'); g.addColorStop(1, 'rgba(45,25,8,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, t, t); }
   },
   qblock: function (ctx, s) {
     var p = s * 0.04, w = s - 2 * p;
@@ -3789,11 +5089,19 @@ S.speed = store.speed >= 0.15 && store.speed <= 3 ? +store.speed : 0.47;
 S.vib = store.vib !== 0;
 S.ton = store.ton === 1;
 /* Bild-Klötzchen: 'v' verbunden (Nachtschicht 08.12., neuer Standard), 'f' flach, 'p' plastisch (Stufe 2) – unter ☰ Mehr umschaltbar */
-S.stil = store.stil === 'f' || store.stil === 'p' || store.stil === 'v' ? store.stil : (store.plast === 1 ? 'p' : 'v');
+/* 14.12. (sein Wunsch „viel mehr 3D“): neuer Standard 'd' = 3D-Mosaik. Wer bisher „verbunden“ hatte, bekommt einmalig 3D –
+   „flach“ und „plastisch“ bleiben, wenn man sie selbst gewählt hat. */
+if (!store.d3) { store.d3 = 1; if (store.stil === 'v') store.stil = 'd'; }
+S.stil = store.stil === 'f' || store.stil === 'p' || store.stil === 'v' || store.stil === 'd' ? store.stil : (store.plast === 1 ? 'p' : 'd');
 S.plast = S.stil === 'p';
 function later(fn, ms) { var id = setTimeout(function () { if (!dead) fn(); }, ms); timers.push(id); if (timers.length > 60) timers.splice(0, 30); return id; }
 function nearSpeed(v) { var i, b = SPEEDS[0], bd = 1e9, d; for (i = 0; i < SPEEDS.length; i++) { d = Math.abs(Math.log(v / SPEEDS[i].v)); if (d < bd) { bd = d; b = SPEEDS[i]; } } return b; }
 function isHard(n) { return n % 9 === 4 || n % 9 === 8; }
+/* 14.12. (sein Wunsch „mehr Abwechslung“): der Bilderrahmen ist mal Gold, Silber, Rosé, Bronze, Ebenholz oder Jade */
+var RAHMEN = ['gold', 'gold', 'silber', 'rose', 'bronze', 'ebenholz', 'jade'];
+/* 14.12. (seine Frage „ein Levelgenerator, der unendlich ausspuckt?“): jedes Level baut der Rechner aus seiner Nummer –
+   die Grenze liegt jetzt bei 999 999 (bei 100 Level am Tag reicht das über 27 Jahre) */
+var LV_MAX = 999999;
 /* 08.12. (sein Wunsch): Neues kommt einzeln und mit Abstand (mal nach 6, mal nach 15 Level), nie zwei Neuheiten auf einmal
    und nie in einem schweren Level. Im Einführungs-Level gibt es NUR das Neue. Danach tauchen die bekannten Sonderteile
    zufällig auf – aber nicht in jedem Level (normal: gut jedes dritte ganz ohne, höchstens zwei; schwer: eins bis drei). */
@@ -3857,18 +5165,23 @@ function icoTacho(i) {
 }
 var ICO_MEHR = OSK.replace('2.400', '2.800') + '<path d="M5 7h14M5 12h14M5 17h14"/></svg>';
 var ICO_AUF = OSK.replace('2.400', '3') + '<path d="M7 10l5 5 5-5"/></svg>';
+var ICO_HAUS = OSK + '<path d="M4 11.200 12 4.500l8 6.700" /><path d="M6.300 9.800V19.500h11.400V9.800" fill="rgba(255,255,255,.75)"/><path d="M10.200 19.500v-5h3.600v5" stroke-width="2"/></svg>';
 function jokHtml(k) { return '<button type="button" class="ag-jok ag-j-' + k + '" data-a="' + k + '"><span class="ag-jic">' + ICON[k] + '<i class="ag-inf">' + ICO_INF + '</i></span><span class="ag-jl">' + LABEL[k] + '</span></button>'; }
 
-var root = el('div', 'ag ag-' + TH.id);
+var root = el('div', 'ag ag-' + TH.id + ' ag-glas');   /* 14.12.: neue Optik „Glas & Gold“ (CSS_GLAS) */
 root.innerHTML =
-  '<div class="ag-top">' +
+  /* 14.12. (sein Wunsch „das Schild mit dem Level oben in die Mitte, Merken und Levelwahl hinter einen Klick aufs Level,
+     Tempo ohne Fenster – je Klick eine Stufe“): links Start, in der Mitte die Level-Plakette, rechts Tempo und Mehr */
+  '<div class="ag-top ag-top2">' +
+    '<div class="ag-tl">' +
     /* 12.12.: sichtbarer Weg zum Startbildschirm („Zurück“ unten ist ein Turbo) */
-    (startDa() ? '<button type="button" class="ag-pill ag-heim" data-a="zumstart" title="To the start screen – keep playing or pick something else there"><span class="ag-hi">🏠</span>Start</button>' : '') +
-    '<button type="button" class="ag-pill ag-lvl" data-a="levels"></button>' +
-    '<button type="button" class="ag-pill ag-fav" data-a="fav"></button>' +
-    '<span class="ag-sp"></span>' +
-    '<button type="button" class="ag-pill ag-tempo" data-a="tempo"></button>' +
-    '<button type="button" class="ag-pill ag-more" data-a="mehr">' + ICO_MEHR + ' More</button>' +
+    (startDa() ? '<button type="button" class="ag-pill ag-heim" data-a="zumstart" title="To the start screen – keep playing or pick something else there">' + ICO_HAUS + '<span>Start</span></button>' : '') +
+    '</div>' +
+    '<button type="button" class="ag-pill ag-lvl" data-a="levels" title="Choose and save levels"></button>' +
+    '<div class="ag-tr">' +
+    '<button type="button" class="ag-pill ag-tempo" data-a="tempo" title="Speed: every tap one step faster, after Turbo back to very slow"></button>' +
+    '<button type="button" class="ag-pill ag-more" data-a="mehr">' + ICO_MEHR + '<span>More</span></button>' +
+    '</div>' +
   '</div>' +
   '<div class="ag-boardwrap"><div class="ag-frame"><canvas class="ag-board"></canvas><div class="ag-hard">Hard level 💪</div><div class="ag-lvban" aria-hidden="true"><b></b><span></span></div></div></div>' +
   '<div class="ag-field"><div class="ag-hole"></div><div class="ag-hint" hidden>👇 Tap a front cube down below</div>' +
@@ -3887,7 +5200,7 @@ function $(s) { return root.querySelector(s); }
 var boardC = $('.ag-board'), bctx = boardC.getContext('2d'), fxC = $('.ag-fx'), fx = fxC.getContext('2d');
 var frameEl = $('.ag-frame'), fieldEl = $('.ag-field'), holeEl = $('.ag-hole'), slotsEl = $('.ag-slots'), queuesEl = $('.ag-queues');
 var colEls = [].slice.call(root.querySelectorAll('.ag-col')), jokEl = $('.ag-jokers'), pickEl = $('.ag-pick'), toastEl = $('.ag-toast'), ovEl = $('.ag-ov');
-var lvlEl = $('.ag-lvl'), favEl = $('.ag-fav'), tempoEl = $('.ag-tempo'), hintEl = $('.ag-hint'), lupeEl = $('.ag-lupe');
+var lvlEl = $('.ag-lvl'), tempoEl = $('.ag-tempo'), hintEl = $('.ag-hint'), lupeEl = $('.ag-lupe');
 
 /* ---- Ton + Vibration ---- */
 /* 08.12. nachts (sein Wunsch: „Krabbeln zu metallisch, Rest wie C64 – gern cooler, mit ein bissi mehr Trara“):
@@ -4139,6 +5452,10 @@ function snd(k) {
       tnRausch(t, 0.01, 0.3, 0.16, 'bandpass', 4200, 6500, 0.9);
       for (i = 0; i < 6; i++) tnRausch(t + 0.02 + i * 0.045 + Math.random() * 0.02, 0.001, 0.008, 0.12, 'bandpass', 2500 + Math.random() * 2500, 3000, 2); return;
     }
+    if (k === 'summ') {            /* 14.12. Glückskäfer: leises Flügel-Schwirren, beim Landen ein heller Kling */
+      for (i = 0; i < 16; i++) tnRausch(t + i * 0.045, 0.004, 0.03, 0.045, 'bandpass', 900 + i * 30, 1500, 3);
+      tnKling(1568, t + 0.76, 0.05, 0.35, 0, tnWet); tnKling(2093, t + 0.84, 0.05, 0.4, 0, tnWet); return;
+    }
     if (k === 'joker') {           /* magisches „Wusch“ mit Glitzer am Ende */
       tnRausch(t, 0.26, 0.42, 0.09, 'bandpass', 350, 3800, 1.6, tnWet);
       tnTon('sine', 330, 1320, t, 0.2, 0.36, 0.05, tnWet);
@@ -4247,9 +5564,21 @@ function motivFuer(n) {
   if (n <= ERSTE.length) return motivIds[ERSTE[n - 1]] || motivHand[permH[(n - 1) % H]];
   k = n - ERSTE.length - 1;
   if (!permE.length) return motivHand[permH[k % H]];
+  /* 14.12.: Bildwerk – neun Bildarten im Wechsel (Landschaften, Muster, Szenen, Schattenrisse, Medaillons …), jede in eigener
+     Farbstimmung. Vorher kam nur „gemaltes Motiv“ oder „ein Emoji in der Mitte“ – das fühlte sich nach denselben Leveln an. */
+  if (window.AgBildwerk) {
+    HELFER.handAnzahl = H;
+    try { var mb = AgBildwerk.fuer(n, GW, HELFER); if (mb) return mb; } catch (e) { if (window.console) console.warn('Bildwerk', e); }
+  }
   if (k % 3 === 0) return motivHand[permH[Math.floor(k / 3) % H]];
+  return emojiMotiv(k - Math.floor(k / 3) - 1);
+}
+var HELFER = { handAnzahl: 1, hand: function (i) { return motivHand[permH[i % motivHand.length]]; }, emoji: function (i) { return emojiMotiv(i); } };
+/* das i-te Emoji-Bild der festen Reihenfolge (kleine Bilder nehmen nur gut erkennbare Emoji) */
+function emojiMotiv(i) {
+  var E = window.AgEmoji;
   try {
-    i = (k - Math.floor(k / 3) - 1) % permE.length;
+    i = ((i % permE.length) + permE.length) % permE.length;
     /* kleine Bilder (bis 24 Klötzchen breit): nur Emoji, die auch grob noch klar erkennbar sind (Fable-Empfehlung) */
     /* Nachtschicht 08.12.: vorher hieß es „sonst das nächste einfache“ – dabei konnten zwei Level auf demselben Emoji landen,
        und am Handy kamen in Level 19 und 20 zwei Smileys hintereinander. Jetzt eine eigene Reihe einfacher Emoji vom Ende der
@@ -4267,14 +5596,14 @@ function motivFuer(n) {
       for (var t2 = 0; t2 < permE.length && !E.einfach(permE[i]); t2++) i = (i + 1) % permE.length;
     }
     return E.motiv(permE[i]);
-  } catch (e) { return motivHand[permH[k % H]]; }
+  } catch (e) { return motivHand[permH[i % motivHand.length]]; }
 }
 /* Motiv ins Raster malen. Nur wenn es wirklich ein Bild ergibt (mindestens 3 Farben), sonst false → altes Motiv */
 function malMotiv(m, r) {
   var P, i, used = {}, nf = 0;
   if (!m || typeof m.mal !== 'function') return false;
   try {
-    P = AgBild.makeP(GW, GH, KEYS, TH.pal); P.bg('c'); m.mal(P, r);
+    P = AgBild.makeP(GW, GH, KEYS, m.pal || TH.pal); P.bg('c'); m.mal(P, r);   /* 14.12.: Bildwerk-Bilder bringen eigene Farben mit */
     for (i = 0; i < P.grid.length; i++) if (!used[P.grid[i]]) { used[P.grid[i]] = 1; nf++; }
     if (nf < 3) return false;
     PG.set(P.grid);
@@ -4293,7 +5622,10 @@ function buildGrid(n) {
   if (S.eigen) {   /* 09.12. 📷 eigenes Foto: Raster und Farben kommen fertig aus fotoRechnen() */
     S.scene = 0; S.motiv = { name: S.eigen.name }; S.bgThema = null;
     pal = [mkCol(TH.neutral)];
-    for (i = 0; i < S.eigen.pal.length; i++) pal.push(mkCol(S.eigen.pal[i]));
+    var ew = []; for (i = 0; i <= S.eigen.pal.length; i++) ew.push(0);
+    for (i = 0; i < S.eigen.g.length; i++) ew[S.eigen.g[i]]++;
+    var ep = farbenSpreizen(S.eigen.pal, ew.slice(1));
+    for (i = 0; i < ep.length; i++) pal.push(mkCol(ep[i]));
     grid.set(S.eigen.g); PG.set(S.eigen.g);
     cnt = []; lists = []; rp = [];
     for (i = 0; i < pal.length; i++) { cnt.push(0); lists.push([]); rp.push(0); }
@@ -4312,19 +5644,72 @@ function buildGrid(n) {
   for (i = 1; i <= KEYS.length; i++) if (used[i] > 0) order.push(i);
   order.sort(function (p, q) { return used[q] - used[p]; });
   K = clamp(8 + Math.floor((n - 1) / 6), 8, 12); minCnt = Math.max(3, Math.round(GW * GH * 0.004));
-  for (i = 0; i < order.length; i++) if (i < 2 || (i < K && used[order[i]] >= minCnt)) keep.push(order[i]);
+  var FP = (S.motiv && S.motiv.pal) || TH.pal;   /* 14.12.: Farben des Bildes (Bildwerk) oder die normale Palette */
+  var fw = farbWahl(order, used, FP, K, minCnt);
   pal = [mkCol(TH.neutral)];
-  for (i = 0; i < keep.length; i++) { map[keep[i]] = pal.length; pal.push(mkCol(TH.pal[KEYS.charAt(keep[i] - 1)])); }
-  for (i = 0; i < order.length; i++) {
-    k = order[i]; if (map[k]) continue;
-    a = hex2rgb(TH.pal[KEYS.charAt(k - 1)]); best = keep[0]; bd = 1e9;
-    for (t = 0; t < keep.length; t++) { b = hex2rgb(TH.pal[KEYS.charAt(keep[t] - 1)]); d = (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]); if (d < bd) { bd = d; best = keep[t]; } }
-    map[k] = map[best];
-  }
-  for (i = 0; i < PG.length; i++) grid[i] = map[PG[i]];
+  for (i = 0; i < fw.hx.length; i++) pal.push(mkCol(fw.hx[i]));
+  for (i = 0; i < PG.length; i++) grid[i] = fw.map[PG[i]];
   cnt = []; lists = []; rp = [];
   for (i = 0; i < pal.length; i++) { cnt.push(0); lists.push([]); rp.push(0); }
   recount();
+}
+/* 14.12. abends („Wie soll man die Graustufen auseinanderhalten?“): welche Farben ein Bild als eigene Würfel-Farben bekommt.
+   1. Nach Häufigkeit; eine Farbe, die einer schon gewählten fast gleicht (Lab-Abstand < FARB_MISCH), wird keine eigene.
+   2. Zu ähnliche Farben auseinanderziehen (farbenSpreizen) – große Flächen wie Himmel und Boden bleiben dabei fast wie gemalt.
+   3. Was danach immer noch zu ähnlich ist (< FARB_MIN), geht in der häufigeren auf.
+   4. Übrige Farben gehen in der ähnlichsten auf (Lab, nicht RGB – sonst wurde Creme zu Rosa statt zu Weiß).
+   Spiel und Vorschaubild rechnen beide hiermit, Bild und Würfel benutzen dieselbe Liste → sehen immer gleich aus. */
+var FARB_MISCH = 12, FARB_ZIEL = 20, FARB_MIN = 14, FARB_MAXL = 9;
+function labVon(h) { var a = hex2rgb(h); return zuLab(a[0], a[1], a[2]); }
+function labAbst(p, q) { return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }
+function farbWahl(order, used, FP, K, minCnt) {
+  var keep = [], lab = [], i, t, la, hx = [], w, L2, map = [], fertig, best, bd, d;
+  for (i = 0; i < order.length; i++) {
+    if (!(i < 2 || (keep.length < K && used[order[i]] >= minCnt))) continue;
+    la = labVon(FP[KEYS.charAt(order[i] - 1)]);
+    for (t = 0; t < lab.length; t++) if (labAbst(la, lab[t]) < FARB_MISCH) break;
+    if (t < lab.length) continue;
+    keep.push(order[i]); lab.push(la);
+  }
+  if (keep.length < 2 && order.length > 1 && keep.indexOf(order[1]) < 0) { keep.push(order[1]); lab.push(labVon(FP[KEYS.charAt(order[1] - 1)])); }
+  do {
+    hx = []; w = [];
+    for (i = 0; i < keep.length; i++) { hx.push(FP[KEYS.charAt(keep[i] - 1)]); w.push(used[keep[i]]); }
+    hx = farbenSpreizen(hx, w); L2 = hx.map(labVon); fertig = true;
+    for (i = 0; i < keep.length && fertig && keep.length > 2; i++)
+      for (t = i + 1; t < keep.length; t++) if (labAbst(L2[i], L2[t]) < FARB_MIN) { keep.splice(t, 1); lab.splice(t, 1); fertig = false; break; }
+  } while (!fertig);
+  for (i = 0; i < keep.length; i++) map[keep[i]] = i + 1;
+  for (i = 0; i < order.length; i++) {
+    if (map[order[i]]) continue;
+    la = labVon(FP[KEYS.charAt(order[i] - 1)]); best = 0; bd = 1e9;
+    for (t = 0; t < keep.length; t++) { d = labAbst(la, lab[t]); if (d < bd) { bd = d; best = t; } }
+    map[order[i]] = best + 1;
+  }
+  return { keep: keep, hx: hx, map: map };
+}
+/* zieht zu ähnliche Farben auseinander: die hellere wird heller, die dunklere dunkler (Farbton bleibt). Die seltenere Farbe gibt
+   mehr nach (w = Anzahl Klötzchen), keine wandert weiter als FARB_MAXL – so behält das Bild seine Stimmung. */
+function farbenSpreizen(hx, w) {
+  var n = hx.length, L0 = [], L = [], it, i, j, d, p, q, need, wp, np, nq, bewegt, aus = [], cap = [], sum = 0;
+  for (i = 0; i < n; i++) { L0.push(labVon(hx[i])); L.push(L0[i].slice()); sum += w ? w[i] : 0; }
+  for (i = 0; i < n; i++) cap.push(w && sum > 0 && w[i] / sum >= 0.15 ? 3 : FARB_MAXL);   /* große Flächen (Himmel, Boden) rücken kaum */
+  for (it = 0; it < 30; it++) {
+    bewegt = false;
+    for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) {
+      d = labAbst(L[i], L[j]); if (d >= FARB_ZIEL) continue;
+      if (L[i][0] >= L[j][0]) { p = i; q = j; } else { p = j; q = i; }
+      wp = w && (w[p] + w[q]) > 0 ? w[q] / (w[p] + w[q]) : 0.5;
+      need = Math.min(3, (FARB_ZIEL - d) * 0.5);
+      np = clamp(L[p][0] + need * wp * 2, Math.max(6, L0[p][0] - cap[p]), Math.min(97, L0[p][0] + cap[p]));
+      nq = clamp(L[q][0] - need * (1 - wp) * 2, Math.max(6, L0[q][0] - cap[q]), Math.min(97, L0[q][0] + cap[q]));
+      if (Math.abs(np - L[p][0]) + Math.abs(nq - L[q][0]) > 0.01) bewegt = true;
+      L[p][0] = np; L[q][0] = nq;
+    }
+    if (!bewegt) break;
+  }
+  for (i = 0; i < n; i++) aus.push(Math.abs(L[i][0] - L0[i][0]) < 0.5 ? hx[i] : ausLab(L[i][0], L[i][1], L[i][2]));
+  return aus;
 }
 function recount() { var i; for (i = 0; i < cnt.length; i++) cnt[i] = 0; S.left = 0; for (i = 0; i < grid.length; i++) if (grid[i]) { cnt[grid[i]]++; S.left++; } }
 function makeMask() {
@@ -5291,6 +6676,7 @@ function renderQueues(am) {
     for (i = 0; i < q.length && i < 9; i++) {
       t = q[i];
       if (t.zange) { h += '<div class="ag-tile ag-zange' + (i === 0 ? ' ag-front' : '') + '" data-c="' + c + '" style="' + colStyle(ZANGE_K) + ';--i:' + i + '" title="Pliers: tap them to free slot 5">' + ZANGE_SVG + '</div>'; continue; }
+      if (t.wz) { h += wzHtml(t, c, i); continue; }
       if (i === 0 && t.hid) { t.hid = false; t.rev = true; }
       if (t.hid) { h += '<div class="ag-tile ag-hid" data-c="' + c + '" style="--i:' + i + '"><span>?</span></div>'; continue; }
       K = pal[t.c]; cls = 'ag-tile' + (i === 0 ? ' ag-front' : '') + (t.rev ? ' ag-rev' : '');
@@ -5327,6 +6713,148 @@ var DRAHT_HTML = '<div class="ag-draht" title="Barbed wire – use the pliers fr
   '<path d="M4 18 Q16 10 30 18 T56 18 M4 42 Q16 34 30 42 T56 42 M10 6 L50 54 M50 6 L10 54" stroke="#b9c1ca" stroke-width="1.8"/>' +
   '<path d="M14 9 l6 8 m0 -8 l-6 8 M40 9 l6 8 m0 -8 l-6 8 M14 35 l6 8 m0 -8 l-6 8 M40 35 l6 8 m0 -8 l-6 8 M27 22 l6 8 m0 -8 l-6 8" stroke="#2c3036" stroke-width="2.6"/>' +
   '</g></svg><b>🔒</b></div>';
+/* ===== 14.12. (sein Wunsch „die Hämmer für die Kisten in die Blöcke unten einreihen, Spinnen-Klötze für die Netze,
+   und einfach mal zufällig was Cooles“): Werkzeug-Würfel. Sie liegen unten zwischen den Würfeln wie die Zange,
+   brauchen keinen Platz oben und zählen nicht als Zug (die Schiebetüren bleiben im Takt) – antippen genügt:
+   🔨 hammer  haut bis zu drei Holzkisten auf einmal auf (Schloss-Kisten bleiben zu)
+   🧹 besen   fegt bis zu drei Spinnennetze weg
+   🐞 kaefer  Glückskäfer: fliegt ins Bild und knabbert eine runde Stelle weg (eine kleine, sanfte Bombe)
+   🎁 paket   Überraschung: Käfer, Flinke Füße (Ameisen 15 Sekunden doppelt so schnell), Hammer oder Besen
+   Weil sie keinen Platz brauchen, bleibt jedes Level genauso lösbar wie vorher – sie helfen nur. */
+var WZ_SVG0 = '<svg class="ag-wsvg" viewBox="0 0 64 64" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round">';
+var WZ = {
+  hammer: { K: { m: '#ffd27e', d: '#e29a2c', l: '#fff1cf', txt: '#5a3407', sh: 'rgba(255,255,255,.8)', dd: '#97560e' }, n: 'Hammer',
+    tip: 'Hammer: tap it and the wooden crates burst open',
+    svg: WZ_SVG0 + '<path d="M21 55 L39 23" stroke="#5c3213" stroke-width="10"/><path d="M21 55 L39 23" stroke="#cf9257" stroke-width="6"/><path d="M23 50 L36 27" stroke="rgba(255,236,200,.7)" stroke-width="1.6"/>' +
+      '<g transform="rotate(30 40 19)"><rect x="23" y="11" width="34" height="16" rx="3.5" fill="#8f99a6" stroke="#353a41" stroke-width="2.4"/><rect x="25" y="12.5" width="30" height="4.5" rx="2.2" fill="rgba(255,255,255,.65)"/>' +
+      '<rect x="52" y="8.5" width="7" height="21" rx="2.5" fill="#6c7581" stroke="#353a41" stroke-width="2.2"/></g></g></svg>' },
+  besen: { K: { m: '#a9edd9', d: '#43b796', l: '#e8fff7', txt: '#134a3c', sh: 'rgba(255,255,255,.8)', dd: '#1d7860' }, n: 'Broom',
+    tip: 'Broom: tap it and the spider webs are gone',
+    svg: WZ_SVG0 + '<path d="M46 5 L31 36" stroke="#5c3213" stroke-width="8"/><path d="M46 5 L31 36" stroke="#d9a062" stroke-width="4.6"/>' +
+      '<path d="M20 36 L39 44 L31 61 Q19 61 10 54 Z" fill="#f6d36a" stroke="#86600f" stroke-width="2.4"/><path d="M23 42 L15 55 M28.5 44 L22 59 M34 46 L28.5 60" stroke="#b88b26" stroke-width="1.8"/>' +
+      '<path d="M22 33 L40 41" stroke="#7d1d16" stroke-width="7.5"/><path d="M22 33 L40 41" stroke="#d8443a" stroke-width="4.5"/></g></svg>' },
+  kaefer: { K: { m: '#c4ee8a', d: '#74c23a', l: '#f0ffdc', txt: '#2c4d10', sh: 'rgba(255,255,255,.8)', dd: '#3f7a17' }, n: 'Ladybug',
+    tip: 'Ladybug: tap it and it nibbles a piece off the picture',
+    svg: WZ_SVG0 + '<path d="M19 27 L8 22 M18 36 L6 37 M20 45 L10 52 M45 27 L56 22 M46 36 L58 37 M44 45 L54 52" stroke="#231a1c" stroke-width="3.2"/>' +
+      '<path d="M28 11 Q24 3 19 5 M36 11 Q40 3 45 5" stroke="#231a1c" stroke-width="2.6" fill="none"/><circle cx="32" cy="17" r="9.5" fill="#2a2326"/>' +
+      '<circle cx="28.3" cy="14.6" r="2.3" fill="#fff"/><circle cx="35.7" cy="14.6" r="2.3" fill="#fff"/>' +
+      '<ellipse cx="32" cy="38" rx="19.5" ry="20" fill="#e5352b" stroke="#6e120d" stroke-width="2.4"/><path d="M32 19 V57.5" stroke="#3a0f0d" stroke-width="2.4"/>' +
+      '<g fill="#221a1c"><circle cx="23" cy="30" r="4.2"/><circle cx="41" cy="30" r="4.2"/><circle cx="21.5" cy="43" r="3.6"/><circle cx="42.5" cy="43" r="3.6"/><circle cx="27.5" cy="52" r="2.7"/><circle cx="36.5" cy="52" r="2.7"/></g>' +
+      '<ellipse cx="24" cy="25" rx="5.5" ry="2.8" fill="rgba(255,255,255,.6)" transform="rotate(-32 24 25)"/></g></svg>' },
+  paket: { K: { m: '#e6caff', d: '#a874ea', l: '#f8f0ff', txt: '#4a2475', sh: 'rgba(255,255,255,.8)', dd: '#6b3db0' }, n: 'Surprise',
+    tip: 'Surprise: tap it and see what\'s inside',
+    svg: WZ_SVG0 + '<rect x="12" y="29" width="40" height="28" rx="4" fill="#e8467c" stroke="#741634" stroke-width="2.4"/><rect x="9" y="20" width="46" height="12" rx="3.5" fill="#ff76a2" stroke="#741634" stroke-width="2.4"/>' +
+      '<rect x="28" y="20" width="8" height="37" fill="#ffd84d" stroke="#9a6a00" stroke-width="1.8"/><path d="M32 20 C24 7 13 11 19.5 19.5 Z M32 20 C40 7 51 11 44.5 19.5 Z" fill="#ffd84d" stroke="#9a6a00" stroke-width="2.2"/>' +
+      '<rect x="14" y="22" width="11" height="3" rx="1.5" fill="rgba(255,255,255,.6)"/><rect x="15" y="33" width="9" height="3" rx="1.5" fill="rgba(255,255,255,.45)"/></g></svg>' }
+};
+function wzHtml(t, c, i) {
+  var w = WZ[t.wz];
+  return '<div class="ag-tile ag-wz ag-wz-' + t.wz + (i === 0 ? ' ag-front' : '') + '" data-c="' + c + '" style="' + colStyle(w.K) + ';--i:' + i + '" title="' + w.tip + '">' + w.svg + '<i class="ag-wzn">' + w.n + '</i></div>';
+}
+function wzBild(k) {   /* dasselbe Bild als Grafik für die Leinwand (fliegender Käfer, schwingender Hammer, fegender Besen) */
+  var w = WZ[k];
+  if (!w.img) { w.img = new Image(); w.img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(w.svg.replace('<svg class="ag-wsvg"', '<svg xmlns="http://www.w3.org/2000/svg"')); }
+  return w.img;
+}
+function kistenAuf() { var k, n = 0; for (k = 0; k < crates.length; k++) if (!crates[k].schloss && !crates[k].kill) n++; return n; }
+/* Welche Werkzeuge in dieses Level kommen – je Level fest (eigener Zufall, damit der Bild-Zufall gleich bleibt) */
+function wzPlan(n) {
+  var r = lrng(n * 977 + 31), L = [], F = S.F, a = r(), b = r(), c = r(), d = r();
+  if (S.eigen || n < 8 || F.intro) return L;
+  if (kistenAuf() && n > 37 && a < 0.6) L.push('hammer');
+  if (spiders.length && n > 65 && b < 0.6) L.push('besen');
+  if (c < (S.hard ? 0.4 : 0.3)) L.push(d < 0.6 ? 'kaefer' : 'paket');
+  return L;
+}
+/* in die Reihen einsortieren: als 2. bis 4. Würfel, jedes Werkzeug in eine andere Reihe */
+function wzEinreihen(qs, L, vorn) {
+  var cols = [0, 1, 2, 3], j, k, i, t;
+  for (j = 3; j > 0; j--) { k = Math.floor(rnd() * (j + 1)); t = cols[j]; cols[j] = cols[k]; cols[k] = t; }
+  for (j = 0; j < L.length; j++) {
+    k = cols[j % 4];
+    i = Math.min(qs[k].length, vorn ? Math.floor(rnd() * 2) : 1 + Math.floor(rnd() * 3));
+    if (qs[k][i] && qs[k][i].lk) i = 0;   /* nie zwischen ein Pärchen */
+    qs[k].splice(i, 0, { id: ++S.uid, c: 0, n: 0, hid: false, lid: false, ph: 0, lk: 0, mg: false, wz: L[j] });
+    wzBild(L[j]);
+    if (L[j] === 'paket') { wzBild('kaefer'); wzBild('hammer'); wzBild('besen'); }
+  }
+}
+function wzTap(c, t) {
+  var e0 = colEls[c].firstElementChild, r = root.getBoundingClientRect(), b = e0 ? e0.getBoundingClientRect() : null,
+    x0 = b ? b.left - r.left + b.width / 2 : (Wc || 360) / 2, y0 = b ? b.top - r.top + b.height / 2 : (Hc || 640) * 0.8, art = t.wz, k, z;
+  pushUndo(); stuckOff(); S.queues[c].shift();
+  if (!hintEl.hidden) { hintEl.hidden = true; root.classList.remove('ag-zeig'); }
+  parts.push({ k: 'ring', x: x0, y: y0, t: 0, life: 0.4, s: 44, col: WZ[art].K.m });
+  sparkle(x0, y0, 8, 26);
+  if (art === 'paket') {   /* das Geschenk geht auf – drin ist, was gerade am meisten hilft (mit etwas Zufall) */
+    var drin = ['kaefer', 'kaefer', 'flink'];
+    if (kistenAuf()) drin.push('hammer', 'hammer');
+    if (spiders.length) drin.push('besen', 'besen');
+    art = drin[Math.floor(Math.random() * drin.length)];
+    for (k = 0; k < 14; k++) { z = Math.random() * TAU; parts.push({ k: 'conf', x: x0, y: y0, vx: Math.cos(z) * 110, vy: Math.sin(z) * 110 - 120, t: 0, life: 0.9, s: 7, r: z, vr: 8, col: TH.confetti[k % TH.confetti.length] }); }
+    snd('pop');
+  }
+  renderQueues(1 << c);
+  if (art === 'flink') {
+    S.flink = 15; snd('rush'); vib([10, 30, 10]);
+    toast('⚡ Quick feet! For 15 seconds the ants dash twice as fast.', 2600);
+    return;
+  }
+  if (art === 'kaefer') {
+    var g = kaeferZiel();
+    if (g < 0) { toast('🐞 The ladybug can\'t find anything left to nibble.', 1800); return; }
+    var gx = (g % GW) + 0.5, gy = ((g / GW) | 0) + 0.5;
+    S.busy = true; snd('summ');
+    parts.push({ k: 'kaefer', x0: x0, y0: y0, x1: bx + (gx + 1) * cell, y1: by + (gy + 1) * cell, t: 0, life: 0.8, gx: gx, gy: gy, s: 40 });
+    toast('🐞 Here comes the ladybug to help nibble!', 1800);
+    return;
+  }
+  if (art === 'hammer') {
+    var L = wzWahl(crates, function (q) { return !q.schloss && !q.kill; }, function (q) { return { x: q.x, y: q.y, s: q.s }; });
+    if (!L.length) { toast('🔨 No wooden crates left – the hammer takes a break.', 1800); return; }
+    for (k = 0; k < L.length; k++) { z = crateCenter(L[k]); parts.push({ k: 'wzb', img: 'hammer', x: z.x + L[k].s * cell * 0.55, y: z.y + L[k].s * cell * 0.3, t: -0.12 * k, life: 0.48, s: Math.max(50, L[k].s * cell * 0.9), schwung: 1 }); }
+    snd('knock'); vib([15, 30, 25]);
+    later(function () { for (var j = 0; j < L.length; j++) L[j].kill = true; sweep(); boardDirty = true; }, 200 + 120 * (L.length - 1));
+    toast(L.length === 1 ? '🔨 Crash! The crate is open.' : '🔨 Crash, crash! The crates are open.', 2000);
+    return;
+  }
+  if (art === 'besen') {
+    var Ls = wzWahl(spiders, function (q) { return !q.kill; }, function (q) { return { x: q.x - q.r, y: q.y - q.r, s: q.r * 2 }; });
+    if (!Ls.length) { toast('🧹 No spider webs left – all clean.', 1800); return; }
+    for (k = 0; k < Ls.length; k++) parts.push({ k: 'wzb', img: 'besen', x: bx + (Ls[k].x + 1.2) * cell, y: by + (Ls[k].y + 1.2) * cell, t: -0.12 * k, life: 0.55, s: Math.max(50, Ls[k].r * cell * 1.4), schwung: 2 });
+    snd('spinne'); vib([10, 20, 10]);
+    later(function () { for (var j = 0; j < Ls.length; j++) Ls[j].kill = true; sweep(); boardDirty = true; }, 220 + 120 * (Ls.length - 1));
+    toast(Ls.length === 1 ? '🧹 Swoosh! The spider web is gone.' : '🧹 Swoosh, swoosh! The spider webs are gone.', 2000);
+  }
+}
+/* bis zu drei Kisten/Netze: zuerst die, an die die Ameisen schon fast herankommen (viel Freiraum drumherum) */
+function wzWahl(liste, ok, box) {
+  var a = [], k, q, bb, x, y, frei, i;
+  for (k = 0; k < liste.length; k++) {
+    q = liste[k]; if (!ok(q)) continue; bb = box(q); frei = 0;
+    for (y = Math.floor(bb.y) - 1; y <= Math.ceil(bb.y + bb.s); y++) for (x = Math.floor(bb.x) - 1; x <= Math.ceil(bb.x + bb.s); x++) {
+      if (x < 0 || y < 0 || x >= GW || y >= GH) { frei++; continue; }
+      i = y * GW + x; if (!grid[i]) frei++;
+    }
+    a.push({ q: q, f: frei });
+  }
+  a.sort(function (u, v) { return v.f - u.f; });
+  return a.slice(0, 3).map(function (u) { return u.q; });
+}
+function kaeferR() { return Math.max(2.2, GW / 15); }
+function kaeferZiel() {   /* eine Stelle mit möglichst viel Bild drumherum – am liebsten dort, wo die Ameisen noch nicht hinkommen */
+  var best = -1, bs = -1, t, i, x, y, dx, dy, s, R = kaeferR(), r2 = R * R, ri = Math.ceil(R), j, mitR = reach && reach.length === grid.length;
+  for (t = 0; t < 80; t++) {
+    i = Math.floor(Math.random() * GW * GH); if (!grid[i]) continue;
+    x = i % GW; y = (i / GW) | 0; s = 0;
+    for (dy = -ri; dy <= ri; dy++) for (dx = -ri; dx <= ri; dx++) {
+      if (dx * dx + dy * dy > r2 || x + dx < 0 || y + dy < 0 || x + dx >= GW || y + dy >= GH) continue;
+      j = (y + dy) * GW + x + dx; if (grid[j]) s += mitR && reach[j] < 0 ? 1.5 : 1;
+    }
+    if (s > bs) { bs = s; best = i; }
+  }
+  return best;
+}
 function updateSlot(i, fresh) {
   var e = slotsEl.children[i], s = S.slots[i];
   if (!e) return;
@@ -5349,12 +6877,12 @@ function setNum(s) {
   if (!RUHIG && s.numEl.animate) { try { s.numEl.animate([{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' }); } catch (e) {} }
 }
 function renderTop() {
-  lvlEl.innerHTML = '<span>' + (S.eigen ? '📷 Photo' : (S.level > 999 ? 'Lvl ' : 'Level ') + S.level) + '</span>' + ICO_AUF;
-  favEl.innerHTML = store.fav[S.level] ? icoHerz(true) + ' Saved' : icoHerz(false) + ' Save';
-  favEl.className = 'ag-pill ag-fav' + (store.fav[S.level] ? ' ag-on' : '');
-  favEl.style.visibility = S.eigen ? 'hidden' : '';   /* Foto-Puzzles sind schon gemerkt (unter 📷 Foto-Puzzle) */
+  /* 14.12.: Plakette in der Mitte – oben klein „Level“, darunter groß die Zahl; ein Herz zeigt „gemerkt“ */
+  lvlEl.innerHTML = S.eigen ? '<span class="ag-lvk">Puzzle</span><b>📷 Photo</b>' + ICO_AUF :
+    '<span class="ag-lvk">' + (S.hard ? 'Level 💪' : 'Level') + '</span><b>' + S.level + '</b>' + ICO_AUF + (store.fav[S.level] ? '<i class="ag-lvh">' + icoHerz(true) + '</i>' : '');
+  lvlEl.classList.toggle('ag-lang', String(S.level).length > 4);
   var sp = nearSpeed(S.speed);
-  tempoEl.innerHTML = icoTacho(SPEEDS.indexOf(sp)) + ' ' + sp.k;
+  tempoEl.innerHTML = icoTacho(SPEEDS.indexOf(sp)) + '<span>' + sp.k + '</span>';
   root.classList.toggle('ag-ishard', S.hard);
   hintEl.hidden = !(S.level === 1 && S.moves === 0 && !S.won);
   root.classList.toggle('ag-zeig', !hintEl.hidden);
@@ -5371,7 +6899,9 @@ function buildSprites(zoom) {
   blockSprV = [];
   if (mitAmeisen) { antSpr = []; crumbSpr = []; }
   for (i = 0; i < pal.length; i++) {
-    if (S.stil === 'v') {   /* verbunden: Formen je nach Nachbarn werden erst bei Bedarf gemalt (cellSpr); einzeln auch für fliegende Klötzchen */
+    if (S.stil === 'd') {   /* 14.12. 3D-Mosaik: wie verbunden; das einzelne (fliegende) Klötzchen ist ein Stein mit Vorderkante */
+      blockSprV.push({}); c = mkCanvas(s, s); TH.blockD(c.getContext('2d'), s, pal[i], 0, undefined, 1); blockSpr.push(c);
+    } else if (S.stil === 'v') {   /* verbunden: Formen je nach Nachbarn werden erst bei Bedarf gemalt (cellSpr); einzeln auch für fliegende Klötzchen */
       blockSprV.push({}); c = mkCanvas(s, s); TH.blockV(c.getContext('2d'), s, pal[i], 0); blockSpr.push(c);
     } else { c = mkCanvas(s, s); TH.block(c.getContext('2d'), s, pal[i]); blockSpr.push(c); }
     if (!mitAmeisen) continue;
@@ -5381,7 +6911,7 @@ function buildSprites(zoom) {
     c = mkCanvas(cp, cp); AgStufe2.crumb(c.getContext('2d'), cp, pal[i]); crumbSpr.push(c);   /* getragenes Klötzchen als kleiner Würfel */
   }
   if (mitAmeisen) { antShadow = mkCanvas(ap, ap); TH.antShadow(antShadow.getContext('2d'), ap); }
-  qSpr = mkCanvas(s, s); x = qSpr.getContext('2d'); TH.qblock(x, s); qSprV = {};
+  qSpr = mkCanvas(s, s); x = qSpr.getContext('2d'); TH.qblock(x, s); qSprV = {}; lochSpr = [];
   crateSpr = [null];
   for (i = 1; i <= 9; i++) { c = mkCanvas(crateSize() * s, crateSize() * s); drawCrate(c.getContext('2d'), crateSize() * s, i); crateSpr.push(c); }
   /* 09.12.: Eiswürfel (heil / mit Sprung) und Schloss-Kiste */
@@ -5410,8 +6940,11 @@ function layout() {
   if (W !== Wc || H !== Hc || fxC.width !== Math.round(W * dpr)) {
     Wc = W; Hc = H; fxC.width = Math.round(W * dpr); fxC.height = Math.round(H * dpr);
   }
-  var hq = queuesEl.clientHeight, rows = hq >= 320 ? 6 : (hq >= 255 ? 5 : 4);
-  root.style.setProperty('--th', clamp(Math.floor((hq - 24 - (rows - 1) * 8) / rows), 34, 50) + 'px');
+  /* 14.12.: Abstand übereinander 13 statt 8 Punkte (sein Wunsch „nicht so dicht“) */
+  /* 14.12. abends: am Handy in der App (Kopfzeile oben) blieben nur ~185 Punkte – 4 Reihen ergaben Mini-Würfel (34 hoch, „Pillen“).
+     Jetzt lieber 3 große Reihen (die 4. schaut unten angeschnitten raus), Würfel bis 54 hoch. */
+  var hq = queuesEl.clientHeight, rows = hq >= 340 ? 6 : (hq >= 270 ? 5 : (hq >= 226 ? 4 : 3));
+  root.style.setProperty('--th', clamp(Math.floor((hq - 27 - (rows - 1) * 13) / rows), 34, 54) + 'px');
   posDirty = true;
 }
 /* 08.12. abends: Bild genau auf die Bildschirm-Punkte legen. Liegt es um einen halben Punkt versetzt (z. B. beim Zentrieren
@@ -5568,7 +7101,7 @@ function snapshot() {
   return { grid: g, mask: new Uint8Array(mask), moves: S.moves, draht: S.draht,
     crates: crates.map(function (c) { return { id: c.id, x: c.x, y: c.y, s: c.s, n: c.n, sh: 0, kill: false, eis: c.eis, schloss: c.schloss }; }),
     spiders: spiders.map(function (p) { return { x: p.x, y: p.y, r: p.r, cells: p.cells.slice(0), ph: p.ph, kill: false }; }),
-    q: S.queues.map(function (q) { return q.map(function (t) { return { id: t.id, c: t.c, n: t.n, hid: t.hid, lid: t.lid, ph: t.ph, lk: t.lk, mg: t.mg, zange: t.zange }; }); }),
+    q: S.queues.map(function (q) { return q.map(function (t) { return { id: t.id, c: t.c, n: t.n, hid: t.hid, lid: t.lid, ph: t.ph, lk: t.lk, mg: t.mg, zange: t.zange, wz: t.wz }; }); }),
     slots: S.slots.map(function (s) { return s ? { id: s.id, c: s.c, n: s.n } : null; }) };
 }
 function pushUndo() { S.undo.push(snapshot()); if (S.undo.length > 40) S.undo.shift(); }
@@ -5612,6 +7145,7 @@ function tapTile(c) {
     if (!hintEl.hidden) { hintEl.hidden = true; root.classList.remove('ag-zeig'); }
     return;
   }
+  if (t.wz) { wzTap(c, t); return; }   /* 14.12. Werkzeug-Würfel */
   if (t.lid && lidClosed(t)) {
     wig(e0); vib([8, 40, 8]); snd('no');
     for (k = 0; k < 4; k++) if (k !== c && playable(k, false)) other = true;
@@ -5663,7 +7197,7 @@ function doMerge(c, t, ia, ib) {
 function playable(c, lidOk) {
   var t = S.queues[c][0], pp, need = 1;
   if (!t) return false;
-  if (t.zange) return true;
+  if (t.zange || t.wz) return true;
   if (t.lid && lidClosed(t) && !lidOk) return false;
   if (t.mg && sameSlots(t.c).length >= 2) return true;
   if (t.lk) { pp = partnerPos(t); if (pp) { if (pp.i !== 0) return false; need = 2; } }
@@ -5701,8 +7235,10 @@ function doShuffle() {
   var g = new Uint8Array(grid), i, s, ded = {};
   for (i = 0; i < g.length; i++) if (res[i]) g[i] = 0;
   for (i = 0; i < S.slots.length; i++) { s = S.slots[i]; if (s) ded[s.c] = (ded[s.c] || 0) + Math.max(0, s.n - s.pend); }
-  var rem = 0; for (i = 0; i < g.length; i++) if (g[i]) rem++;
+  var rem = 0, wzAlt = []; for (i = 0; i < g.length; i++) if (g[i]) rem++;
+  S.queues.forEach(function (q) { q.forEach(function (t) { if (t.wz) wzAlt.push(t.wz); }); });   /* 14.12.: Werkzeuge bleiben beim Mischen erhalten */
   S.queues = genQueues(g, ded, 2, Math.max(4, Math.round(rem / S.avg)), S.F.hid ? (S.hard ? 0.28 : 0.1) : 0, { link: S.F.link, lid: S.F.lid, merge: S.F.merge, hard: S.hard }, S.avg);
+  if (wzAlt.length) wzEinreihen(S.queues, wzAlt, true);
   bfsDirty = true; renderQueues(15); stuckOff(); snd('mischen'); vib(25);
 }
 function deductTiles(c, k) {
@@ -5716,10 +7252,11 @@ function deductTiles(c, k) {
     for (q = 0; q < 4 && k > 0; q++) { t = S.queues[q][j]; if (!t) continue; any = true; if (t.c === c) { d = Math.min(k, t.n); t.n -= d; k -= d; } }
     if (!any) break;
   }
-  for (q = 0; q < 4; q++) S.queues[q] = S.queues[q].filter(function (t) { return t.n > 0 || t.zange; });
+  for (q = 0; q < 4; q++) S.queues[q] = S.queues[q].filter(function (t) { return t.n > 0 || t.zange || t.wz; });
 }
-function explode(gx, gy) {
-  var R = Math.max(2.7, GW / 11), x, y, i, c, dx, dy, removed = {}, px = bx + (gx + 1) * cell, py = by + (gy + 1) * cell, a, v, k;
+/* sanft = 14.12. Glückskäfer: kleinerer Kreis, kein Knall – die Klötzchen hüpfen nur weg, dazu goldenes Funkeln */
+function explode(gx, gy, sanft) {
+  var R = sanft ? kaeferR() : Math.max(2.7, GW / 11), x, y, i, c, dx, dy, removed = {}, px = bx + (gx + 1) * cell, py = by + (gy + 1) * cell, a, v, k;
   for (y = Math.max(0, Math.floor(gy - R)); y <= Math.min(GH - 1, Math.ceil(gy + R)); y++)
     for (x = Math.max(0, Math.floor(gx - R)); x <= Math.min(GW - 1, Math.ceil(gx + R)); x++) {
       dx = x + 0.5 - gx; dy = y + 0.5 - gy;
@@ -5730,7 +7267,7 @@ function explode(gx, gy) {
       c = grid[i]; if (!c) continue;
       grid[i] = 0; mask[i] = 0; S.left--; cnt[c]--;
       if (!res[i]) removed[c] = (removed[c] || 0) + 1;
-      a = Math.atan2(dy, dx) + (rnd() - 0.5) * 0.6; v = (90 + rnd() * 200) * cell / 12;
+      a = Math.atan2(dy, dx) + (rnd() - 0.5) * 0.6; v = (90 + rnd() * 200) * cell / 12 * (sanft ? 0.45 : 1);
       parts.push({ k: 'deb', x: bx + (x + 1.5) * cell, y: by + (y + 1.5) * cell, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, t: 0, life: 0.65 + rnd() * 0.4, c: c, s: cell, r: rnd() * 6, vr: (rnd() - 0.5) * 16 });
     }
   for (c in removed) deductTiles(+c, removed[c]);
@@ -5744,6 +7281,13 @@ function explode(gx, gy) {
     if (gone.length) fenceFall(gone);
   }
   fixLinks(); sweep();
+  if (sanft) {
+    sparkle(px, py, 18, R * cell * 1.2); sparkle(px, py, 8, R * cell * 0.8, '#ffffff');
+    parts.push({ k: 'ring', x: px, y: py, t: 0, life: 0.5, s: R * cell * 2.2, col: '#ffe27e' });
+    parts.push({ k: 'wzb', img: 'kaefer', x: px, y: py, t: 0, life: 0.9, s: 40, schwung: 3 });
+    bfsDirty = true; boardDirty = true; renderQueues(0); S.busy = false; snd('merge'); vib([12, 25, 12]);
+    return;
+  }
   parts.push({ k: 'flash', x: px, y: py, t: 0, life: 0.24, s: R * cell * 1.3 });
   /* Nachtschicht 08.12.: echter Knall – Feuerball, Funken mit Schweif, Rauch steigt auf (Zufall nur fürs Aussehen) */
   parts.push({ k: 'feuer', x: px, y: py, t: 0, life: 0.42, s: R * cell * 1.15 });
@@ -5859,9 +7403,14 @@ var TIPS = {
   seil: ['🪢 Rope with a colored ring', 'A rope blocks the way. At the end of the rope there’s a block with a colored ring. When the ants fetch exactly that block, the rope comes off.'],
   draht: ['✂️ Barbed wire and pliers', 'The 5th slot at the top is blocked with barbed wire. Down among the cubes there’s a pair of pliers: tap them – snip, the slot is free.'],
   tunnel: ['🕳️ Tunnels', 'Two holes with rings of the same color are connected underground. The ants crawl into one hole and pop out of the other – that way they reach spots that would otherwise still be closed off.'],
-  pfeil: ['➡️ Arrow blocks', 'The ants can only fetch an arrow block by walking toward it in the arrow’s direction – so from the side the arrow comes from.']
+  pfeil: ['➡️ Arrow blocks', 'The ants can only fetch an arrow block by walking toward it in the arrow’s direction – so from the side the arrow comes from.'],
+  /* 14.12.: Werkzeug-Würfel */
+  hammer: ['🔨 Hammer cube', 'Down among the cubes there\'s a hammer. Tap it – crash, up to three wooden crates burst open at once. It doesn\'t need a slot up top.'],
+  besen: ['🧹 Broom cube', 'Down among the cubes there\'s a broom. Tap it – swoosh, up to three spider webs are gone. It doesn\'t need a slot up top.'],
+  kaefer: ['🐞 Ladybug', 'Sometimes a ladybug sits down below. Tap it – it flies into the picture and nibbles away a round piece. It doesn\'t need a slot up top.'],
+  paket: ['🎁 Surprise', 'Sometimes there\'s a present down below. Tap it and see what\'s inside: a ladybug, quick ants, a hammer or a broom.']
 };
-var TIP_ORDER = ['hid', 'lid', 'link', 'mask', 'crate', 'merge', 'spider', 'fence', 'wand', 'eis', 'honig', 'schloss', 'seil', 'draht', 'tunnel', 'pfeil'];
+var TIP_ORDER = ['hid', 'lid', 'link', 'mask', 'crate', 'merge', 'spider', 'fence', 'wand', 'eis', 'honig', 'schloss', 'seil', 'draht', 'tunnel', 'pfeil', 'hammer', 'besen', 'kaefer', 'paket'];
 /* Nachtschicht 08.12.: Beispiel-Würfel zum Tipp (nur für die Würfel unten; die Klötzchen im Bild sieht man ja oben) */
 function tipBsp(k) {
   var a = pal[1] || pal[0], b = pal[2] || a;
@@ -5873,6 +7422,7 @@ function tipBsp(k) {
   if (k === 'link') return '<div class="ag-tipbsp">' + f('<div class="ag-lk2">' + w(a, ' ag-lk ag-lkR', '<span>8</span><i class="ag-chain">🔗</i><i class="ag-bar ag-barR"></i>', ';--lkc:' + LKC[0]) + w(b, ' ag-lk ag-lkL', '<span>9</span><i class="ag-chain">🔗</i><i class="ag-bar ag-barL"></i>', ';--lkc:' + LKC[0]) + '</div>', 'linked by a chain =<br>a pair') + '</div>';
   if (k === 'merge') return '<div class="ag-tipbsp">' + f(w(a, ' ag-mgt', '<span>9</span><i class="ag-mg"></i>'), 'two bars =<br>merges') + '</div>';
   if (k === 'draht') return '<div class="ag-tipbsp">' + f('<div class="ag-slot ag-tipslot">' + DRAHT_HTML + '</div>', 'slot 5:<br>blocked') + f(w(ZANGE_K, ' ag-zange', ZANGE_SVG), 'pliers:<br>tap them') + '</div>';
+  if (WZ[k]) return '<div class="ag-tipbsp">' + f(w(WZ[k].K, ' ag-wz ag-wz-' + k, WZ[k].svg), WZ[k].n + ':<br>tap it') + '</div>';
   return '';
 }
 function showTips() {
@@ -5900,6 +7450,10 @@ function showTempo(keep) {
 }
 function onRange(e) {
   var t = e.target, cur, b, i;
+  if (t && t.classList && t.classList.contains('ag-lvin')) {   /* 14.12. Level-Nummer eingetippt */
+    if (e.type === 'change') { S.pick = clamp(parseInt(t.value, 10) || S.pick || 1, 1, LV_MAX); showLevels(true); }
+    return;
+  }
   if (!t || !t.classList || !t.classList.contains('ag-range')) return;
   S.speed = clamp(posToSpeed(+t.value), 0.15, 3); store.speed = S.speed; cur = nearSpeed(S.speed);
   b = root.querySelector('.ag-spl'); if (b) b.textContent = cur.e + ' ' + cur.n;
@@ -5916,6 +7470,29 @@ function showStuck() {
     '<div class="ag-row" style="margin:0"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Play again</button><button type="button" class="ag-btn ag-b2" data-a="close">👀 Let me look</button></div></div>';
   ovEl.hidden = false; vib([15, 50, 15]); snd('fest');
 }
+/* 14.12. abends: facettierter Goldstern für das Gewinn-Fenster – jede Zacke hat eine helle und eine dunkle Seite (Licht von links oben),
+   darunter eine dunkle Kante, oben ein Glanzpunkt. Wird nach dem Aufbau in die ★ gesetzt, damit die Texte (und Übersetzungen) gleich bleiben. */
+var STERN_SVG = (function () {
+  var p = [], i, a, r, cx = 50, cy = 53, s, q1, q2, mx, my, len, dot, f = function (n) { return n.toFixed(1); };
+  for (i = 0; i < 10; i++) { a = -Math.PI / 2 + i * Math.PI / 5; r = i % 2 ? 21 : 47; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+  var pts = p.map(function (q) { return f(q[0]) + ',' + f(q[1]); }).join(' ');
+  s = '<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="agSternV" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#fff3ad"/><stop offset=".42" stop-color="#ffcc2e"/><stop offset="1" stop-color="#f0890c"/></linearGradient></defs>' +
+    '<polygon points="' + pts + '" fill="#9a5806" stroke="#9a5806" stroke-width="5" stroke-linejoin="round" transform="translate(0 4.5)"/>' +
+    '<polygon points="' + pts + '" fill="url(#agSternV)"/>';
+  for (i = 0; i < 10; i++) {
+    q1 = p[i]; q2 = p[(i + 1) % 10]; mx = (q1[0] + q2[0]) / 2 - cx; my = (q1[1] + q2[1]) / 2 - cy; len = Math.hypot(mx, my) || 1;
+    dot = (-0.55 * mx - 0.83 * my) / len + (i % 2 ? -0.35 : 0.35);
+    s += '<polygon points="' + cx + ',' + cy + ' ' + f(q1[0]) + ',' + f(q1[1]) + ' ' + f(q2[0]) + ',' + f(q2[1]) + '" fill="' +
+      (dot > 0 ? 'rgba(255,255,235,' + f(Math.min(0.55, dot * 0.38)) + ')' : 'rgba(150,62,0,' + f(Math.min(0.42, -dot * 0.3)) + ')') + '"/>';
+  }
+  return s + '<polygon points="' + pts + '" fill="none" stroke="#8a4c04" stroke-width="3.2" stroke-linejoin="round"/>' +
+    '<ellipse cx="38" cy="32" rx="7" ry="4.5" fill="rgba(255,255,255,.75)" transform="rotate(-35 38 32)"/></svg>';
+})();
+function winSchmuck() {
+  var b = ovEl.querySelectorAll('.ag-stars b'), i;
+  for (i = 0; i < b.length; i++) b[i].innerHTML = STERN_SVG;
+}
 function showWin() {
   var pure = !S.jok;
   if (S.eigen) {   /* 09.12. 📷 Foto-Puzzle geschafft: der Level-Stand bleibt, wie er war */
@@ -5924,18 +7501,20 @@ function showWin() {
       '<p>Your photo “' + esc(S.eigen.name) + '” got gobbled up – every last crumb! 🐜</p>' + (pure ? '<div class="ag-medal">done without power-ups 🏅</div>' : '') +
       '<div class="ag-row"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Play again</button><button type="button" class="ag-btn ag-b2" data-a="fotos">📷 Photo puzzles</button></div>' +
       '<button type="button" class="ag-btn ag-big ag-b1" data-a="next">On to level ' + store.level + ' ▶</button></div>';
-    ovEl.hidden = false; snd('sterne'); return;
+    winSchmuck(); ovEl.hidden = false; snd('sterne'); return;
   }
   if (pure) store.pure[S.level] = 1;
   store.level = S.level + 1; if (store.level > store.max) store.max = store.level;
   save(); S.ov = 'win';
   ovEl.className = 'ag-ov ag-ovwin';   /* Nachtschicht 08.12.: Karte unten, oben kaum abgedunkelt – das fertige Bild bleibt zu sehen */
+  /* 14.12. (sein Wunsch „edler“): das fertige Bild bekommt ein goldenes Namensschild wie im Museum */
   ovEl.innerHTML = '<div class="ag-card"><h2>You did it! 🎉</h2><div class="ag-stars"><b>★</b><b>★</b><b>★</b></div>' +
-    '<p>' + (S.motiv && S.motiv.name ? 'Level ' + S.level + ': The ants gobbled up “' + String(S.motiv.name).replace(/[&<>"]/g, '') + '” – every last crumb! 🐜' : 'Level ' + S.level + ': gobbled up – every last crumb! 🐜') + '</p>' +
+    (S.motiv && S.motiv.name ? '<div class="ag-schild">' + '“' + String(S.motiv.name).replace(/[&<>"]/g, '') + '”<small>Level ' + S.level + '</small></div>' +
+      '<p>' + 'The ants gobbled up every last crumb! 🐜' + '</p>' : '<p>' + 'Level ' + S.level + ': gobbled up – every last crumb! 🐜' + '</p>') +
     (pure ? '<div class="ag-medal">done without power-ups 🏅</div>' : '') +
     '<div class="ag-row"><button type="button" class="ag-btn ag-b2 ag-favb" data-a="fav">' + favTxt() + '</button><button type="button" class="ag-btn ag-b2" data-a="again">↻ Play again</button></div>' +
     '<button type="button" class="ag-btn ag-big ag-b1" data-a="next">Continue ▶</button></div>';
-  ovEl.hidden = false; snd('sterne');
+  winSchmuck(); ovEl.hidden = false; snd('sterne');
 }
 function favTxt() { return store.fav[S.level] ? icoHerz(true) + ' Saved' : icoHerz(false) + ' Save'; }
 /* Nachtschicht 08.12.: in der Level-Auswahl steht, welches Bild kommt („Hirsch · 48 × 36 Klötzchen“) – hilft beim Wiederfinden
@@ -5957,23 +7536,17 @@ function vorschauMalen(cv, n) {
   if (!cv || !m || typeof m.mal !== 'function' || !window.AgBild) return false;
   try {
     r(); r(); if (n > TH.order.length) r();   /* derselbe Zufall wie in buildGrid */
-    P = AgBild.makeP(gw, gh, KEYS, TH.pal); P.bg('c'); m.mal(P, r);
+    P = AgBild.makeP(gw, gh, KEYS, m.pal || TH.pal); P.bg('c'); m.mal(P, r);
   } catch (e) { return false; }
+  var FP = m.pal || TH.pal;
   for (i = 0; i <= KEYS.length; i++) used[i] = 0;
   for (i = 0; i < P.grid.length; i++) used[P.grid[i]]++;
   for (i = 1; i <= KEYS.length; i++) if (used[i] > 0) order.push(i);
   if (order.length < 3) return false;
   order.sort(function (p, q) { return used[q] - used[p]; });
   K = clamp(8 + Math.floor((n - 1) / 6), 8, 12); minCnt = Math.max(3, Math.round(gw * gh * 0.004));
-  for (i = 0; i < order.length; i++) if (i < 2 || (i < K && used[order[i]] >= minCnt)) keep.push(order[i]);
-  for (i = 0; i < keep.length; i++) map[keep[i]] = keep[i];
-  for (i = 0; i < order.length; i++) {
-    k = order[i]; if (map[k]) continue;
-    a = hex2rgb(TH.pal[KEYS.charAt(k - 1)]); best = keep[0]; bd = 1e9;
-    for (j = 0; j < keep.length; j++) { b = hex2rgb(TH.pal[KEYS.charAt(keep[j] - 1)]); d = (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]); if (d < bd) { bd = d; best = keep[j]; } }
-    map[k] = best;
-  }
-  for (i = 1; i <= KEYS.length; i++) if (map[i]) col[i] = TH.pal[KEYS.charAt(map[i] - 1)];
+  var fw = farbWahl(order, used, FP, K, minCnt);   /* 14.12. abends: dieselbe Farbwahl wie im Spiel */
+  for (i = 1; i <= KEYS.length; i++) if (fw.map[i]) col[i] = fw.hx[fw.map[i] - 1];
   z = Math.max(2, Math.round(104 * Math.min(3, window.devicePixelRatio || 1) / gw));   /* Bildpunkte je Klötzchen */
   cv.width = gw * z; cv.height = gh * z; ctx = cv.getContext('2d');
   for (y = 0; y < gh; y++) for (x = 0; x < gw; x++) { ctx.fillStyle = col[P.grid[y * gw + x]] || '#fff'; ctx.fillRect(x * z, y * z, z, z); }
@@ -5985,11 +7558,15 @@ function vorschauMalen(cv, n) {
   return true;
 }
 function showLevels(keep) {
-  var i, n = S.pick || S.level, favs = [], k, q = [1, 10, 50, 100, 500, 1000, 1500], hard = isHard(n), gw = gridSize(n, hard), mn = motivName(n, gw);
+  var i, n = S.pick || S.level, favs = [], k, q = [1, 50, 100, 500, 1000, 5000, 10000], hard = isHard(n), gw = gridSize(n, hard), mn = motivName(n, gw);
   S.pick = n; S.ov = 'menu';
-  var h = '<div class="ag-card' + (keep ? ' ag-noanim' : '') + '"><h2>Choose a level</h2>' +
+  var h = '<div class="ag-card ag-lvmenu' + (keep ? ' ag-noanim' : '') + '"><h2>Level</h2>' +
+    /* 14.12. (sein Wunsch „das Merken hinter einen Klick aufs Level“): Merken wohnt jetzt hier, ganz oben */
+    (S.eigen ? '' : '<div class="ag-jetzt"><span>You\'re playing<br><b>Level ' + S.level + '</b></span>' +
+      '<button type="button" class="ag-btn ag-b2 ag-favb' + (store.fav[S.level] ? ' ag-on' : '') + '" data-a="fav">' + favTxt() + '</button></div>') +
     '<div class="ag-step"><button type="button" class="ag-btn ag-b2" data-a="pl" data-d="-10">−10</button><button type="button" class="ag-btn ag-b2" data-a="pl" data-d="-1">−1</button>' +
-    '<b>' + n + (hard ? ' 💪' : '') + '</b>' +
+    /* die Zahl kann man auch direkt eintippen (Level ohne Ende) */
+    '<label class="ag-lvwahl"><input class="ag-lvin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="' + n + '" style="font-size:' + [28, 28, 28, 28, 28, 23, 19][String(n).length] + 'px" aria-label="Type a level number">' + (hard ? '<i>💪</i>' : '') + '</label>' +
     '<button type="button" class="ag-btn ag-b2" data-a="pl" data-d="1">+1</button><button type="button" class="ag-btn ag-b2" data-a="pl" data-d="10">+10</button></div>' +
     '<div class="ag-vorz"><canvas class="ag-vor" width="4" height="3"></canvas><p class="ag-leg">' + (mn === 'Picture with ' ? mn : mn.replace(/ · $/, '') + '<br>') + gw + ' × ' + (gw * 3 / 4) + ' blocks' + (store.pure[n] ? '<br>🏅 done without power-ups' : '') + '</p></div><div class="ag-chips">';
   for (i = 0; i < q.length; i++) h += '<button type="button" class="ag-lv" data-a="jump" data-n="' + q[i] + '">' + q[i] + '</button>';
@@ -6011,15 +7588,22 @@ function showLevels(keep) {
 }
 /* „Mehr“: So geht's, Einstellungen, Level neu starten */
 function showMehr(keep) {
-  var h = '<div class="ag-card' + (keep ? ' ag-noanim' : '') + '"><h2>More</h2>' +
-    '<button type="button" class="ag-btn ag-big ag-b1" data-a="hilfe">❓ How to play</button>' +
-    '<button type="button" class="ag-btn ag-big ag-b2" data-a="fotos" style="margin-top:10px">📷 Photo puzzle from your own picture</button>' +
-    '<div class="ag-row" style="margin-top:12px"><button type="button" class="ag-btn ag-b2" data-a="ton">' + (S.ton ? '🔊 Sound: on' : '🔇 Sound: off') + '</button>' +
-    '<button type="button" class="ag-btn ag-b2" data-a="vib">' + (S.vib ? '📳 Vibration: on' : '📴 Vibration: off') + '</button></div>' +
-    '<div class="ag-row" style="margin:0"><button type="button" class="ag-btn ag-b2" data-a="plast"><span>' + ({ v: '🧩 Picture: joined', f: '🟦 Picture: flat', p: '🧊 Picture: 3D' }[S.stil] || '🧩 Picture: joined') +
+  /* 14.12. (sein Wunsch „auch das Menü, die Knöpfe – alles edel“): vier Kacheln mit Juwel-Symbol, darunter die Bild-Art
+     und die Zeile mit Neu starten / Schließen. Ton und Vibration zeigen ihr „an/aus“ als kleines Schildchen. */
+  function kach(a, sym, txt, k, an) {
+    return '<button type="button" class="ag-mk" data-a="' + a + '" style="--k1:' + k[0] + ';--k2:' + k[1] + ';--k3:' + k[2] + '"><span class="ag-mi">' + sym + '</span><span class="ag-mt">' + txt + '</span>' +
+      (an === undefined ? '' : '<i class="ag-sch' + (an ? ' ag-an' : '') + '">' + (an ? 'on' : 'off') + '</i>') + '</button>';
+  }
+  var h = '<div class="ag-card ag-mehr' + (keep ? ' ag-noanim' : '') + '"><h2>More</h2><div class="ag-mgrid">' +
+    kach('hilfe', '❓', 'How to play', ['#ffd0cc', '#ff6f66', '#c2332b']) +
+    kach('fotos', '📷', 'Photo puzzle', ['#fff0b8', '#ffc53d', '#c98a00']) +
+    kach('ton', S.ton ? '🔊' : '🔇', 'Sound', ['#d6f5ff', '#5cc8f0', '#1f86b8'], S.ton) +
+    kach('vib', S.vib ? '📳' : '📴', 'Vibration', ['#e8dcff', '#a184f0', '#6545c4'], S.vib) + '</div>' +
+    '<button type="button" class="ag-mzeile" data-a="plast"><span class="ag-mi" style="--k1:#ddfff1;--k2:#4fd6a0;--k3:#169768">' + ({ d: '💎', v: '🧩', f: '🟦', p: '🧊' }[S.stil] || '💎') + '</span><span class="ag-mt">' +
+      ({ d: 'Picture: 3D mosaic', v: 'Picture: joined', f: 'Picture: flat', p: 'Picture: raised' }[S.stil] || 'Picture: 3D mosaic') +
       /* Nachtschicht 08.12.: in einfachen Worten dazu, wie es gerade aussieht */
-      '<br><small>(' + ({ v: 'colors as areas', f: 'single blocks', p: 'little cubes' }[S.stil] || 'colors as areas') + ' · tap to switch)</small></span></button></div>' +
-    '<div class="ag-row" style="margin:0"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Restart level</button><button type="button" class="ag-btn ag-b2" data-a="close">✕ Close</button></div>' +
+      '<small>' + ({ d: 'thick stones with edges', v: 'colors as areas', f: 'single blocks', p: 'little cubes' }[S.stil] || 'thick stones with edges') + ' · tap = switch</small></span><b class="ag-mpf">›</b></button>' +
+    '<div class="ag-row" style="margin:10px 0 0"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Restart level</button><button type="button" class="ag-btn ag-b2" data-a="close">✕ Close</button></div>' +
     (startDa() ? '<button type="button" class="ag-btn ag-big ag-b1" data-a="zumstart" style="margin-top:10px">🏠 Start screen</button>' : '') + '</div>';
   S.ov = 'mehr'; ovEl.className = 'ag-ov'; ovEl.innerHTML = h; ovEl.hidden = false;
 }
@@ -6482,8 +8066,24 @@ function bgPaint(b, seed) {
     }
   }
   b.p(r, put, T, BGM);
+  /* 14.12. (sein Wunsch „edler, mehr 3D“): das Muster liegt wie mit Tiefenschärfe ganz leicht unscharf und etwas zurückgenommen
+     hinter dem Bild – ruhiger, und das Spielfeld wirkt davor. Nahtlos: erst 3×3 nebeneinander weichzeichnen, dann die Mitte nehmen. */
+  try {
+    var TK = T * k, big = document.createElement('canvas'), bc, out = document.createElement('canvas'), oc, dx, dy;
+    big.width = big.height = TK * 3; bc = big.getContext('2d');
+    if (bc && 'filter' in bc) {
+      bc.filter = 'blur(' + (1.5 * k).toFixed(1) + 'px)';
+      for (dx = 0; dx < 3; dx++) for (dy = 0; dy < 3; dy++) bc.drawImage(cv, dx * TK, dy * TK);
+      out.width = out.height = TK; oc = out.getContext('2d'); oc.globalAlpha = 0.72;
+      oc.drawImage(big, TK, TK, TK, TK, 0, 0, TK, TK);
+      return out.toDataURL('image/png');
+    }
+  } catch (e2) {}
   try { return cv.toDataURL('image/png'); } catch (e) { return ''; }
 }
+/* Licht und Tiefe über dem Hintergrund: heller Schein hinter dem Bild, Ränder leicht abgedunkelt (Vignette) */
+var BG_LICHT = ['radial-gradient(ellipse 85% 42% at 50% 30%,rgba(255,252,240,.34),rgba(255,252,240,0) 72%)',
+  'radial-gradient(ellipse 130% 95% at 50% 38%,rgba(20,10,0,0) 58%,rgba(20,10,0,.26))'];
 var BG = [
   /* 0 Hund: Hundewiese mit Knochen */
   { T: 210, g: ['linear-gradient(#edf6cf,#d3e8a9)'], p: function (r, put, T) {
@@ -6580,20 +8180,110 @@ function setBg(si) {
   if (!b) { st.backgroundImage = ''; st.backgroundSize = ''; return; }
   url = bgCache[si];
   if (url === undefined) { try { url = bgPaint(b, typeof si === 'number' ? 4243 + si * 97 : bgSeed(si)); } catch (e) { url = ''; } bgCache[si] = url; }
-  st.backgroundImage = (url ? 'url(' + url + '),' : '') + b.g.join(',');
-  st.backgroundSize = (url ? b.T + 'px ' + b.T + 'px,' : '') + b.g.map(function () { return '100% 100%'; }).join(',');
+  st.backgroundImage = BG_LICHT.join(',') + ',' + (url ? 'url(' + url + '),' : '') + b.g.join(',');
+  st.backgroundSize = '100% 100%,100% 100%,' + (url ? b.T + 'px ' + b.T + 'px,' : '') + b.g.map(function () { return '100% 100%'; }).join(',');
+}
+/* 14.12. (sein Wunsch „optisch einmal neu – der Hintergrund um alles darf auch wechseln“): Kulisse aus dem Bild selbst.
+   Die Farben des Levels verlaufen ganz weich über den Bildschirm – wie Licht, das vom Bild ausgeht –, werden auf eine
+   gleiche Helligkeit gebracht (Knöpfe und Würfel leuchten davor immer gut), dazu ein Schein hinter dem Bild, feine
+   Lichtstrahlen von oben, ein paar weiche Lichtpunkte und ein dunkler Rand. Einmal je Level gemalt (Akku), stillstehend
+   (Spielfeld ruhig) – und weil jedes Bild andere Farben hat, wechselt die Kulisse mit jedem Level. */
+var kulCache = {};
+function kulisse(src) {
+  var cw = root.clientWidth || 375, ch = root.clientHeight || 700, SW = 6, SH = 10, OW, OH, sm, sc, mid, mc, out, oc, img, d,
+    x, y, i, j, x0, x1, y0, y1, r, g, b, n, k, p, L, f, sum, rr, key, url, gr, cols = [];
+  if (!src || !pal || !GW || !GH || src.length !== GW * GH) return false;
+  key = S.level + '|' + (S.eigen ? S.eigen.name : '') + '|' + GW + '|' + Math.round(cw / 60) + 'x' + Math.round(ch / 60);
+  url = kulCache[key];
+  if (!url) {
+    try {
+      /* 1) die Hauptfarben des Bildes finden: häufig UND kräftig zählt (Mittelwerte gäben nur Matsch) */
+      var hsl = function (c) {
+        var R = c[0] / 255, G = c[1] / 255, B = c[2] / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), h = 0, s = 0, l = (mx + mn) / 2, dd = mx - mn;
+        if (dd > 0.0001) { s = dd / (1 - Math.abs(2 * l - 1)); h = mx === R ? ((G - B) / dd + 6) % 6 : (mx === G ? (B - R) / dd + 2 : (R - G) / dd + 4); h *= 60; }
+        return [h, s, l];
+      };
+      var farbe = function (h, s, l, a) { return 'hsla(' + Math.round(h) + ',' + Math.round(s * 100) + '%,' + Math.round(l * 100) + '%,' + a + ')'; };
+      var cand = [], wahl = [], q, z, ok;
+      for (i = 1; i < pal.length; i++) if (pal[i] && cnt[i] > 0) {
+        q = hsl(pal[i].rgb); cols.push(pal[i]);
+        cand.push({ h: q[0], s: q[1], l: q[2], w: Math.sqrt(cnt[i]) * (0.25 + q[1]) * (q[2] > 0.92 || q[2] < 0.08 ? 0.4 : 1) });
+      }
+      cand.sort(function (u, v) { return v.w - u.w; });
+      for (i = 0; i < cand.length && wahl.length < 4; i++) {
+        ok = true;
+        for (z = 0; z < wahl.length; z++) if (Math.min(Math.abs(cand[i].h - wahl[z].h), 360 - Math.abs(cand[i].h - wahl[z].h)) < 22 && Math.abs(cand[i].l - wahl[z].l) < 0.2) ok = false;
+        if (ok) wahl.push(cand[i]);
+      }
+      if (!wahl.length) wahl.push({ h: 255, s: 0.4, l: 0.5 });
+      while (wahl.length < 4) wahl.push(wahl[wahl.length % Math.max(1, wahl.length)]);
+      /* kräftig, aber nicht grell; Grau/Weiß bekommt einen Hauch Farbe von der Hauptfarbe */
+      for (z = 0; z < 4; z++) {
+        q = wahl[z];
+        wahl[z] = { h: q.s < 0.1 ? wahl[0].h : q.h, s: q.s < 0.1 ? Math.max(0.18, wahl[0].s * 0.5) : Math.min(0.82, Math.max(0.42, q.s * 1.15)), l: Math.min(0.58, Math.max(0.36, q.l)) };
+      }
+      cols.sort(function (u, v) { return lum(v.m) - lum(u.m); });
+      OW = Math.max(48, Math.round(cw / 5)); OH = Math.max(80, Math.round(ch / 5));
+      out = document.createElement('canvas'); out.width = OW; out.height = OH; oc = out.getContext('2d');
+      rr = lrng(S.level * 131 + 7);
+      /* 2) tiefer Grund in der Hauptfarbe, darüber große weiche Farbwolken (oben links/rechts, Mitte, unten) */
+      oc.fillStyle = farbe(wahl[0].h, wahl[0].s * 0.8, 0.16, 1); oc.fillRect(0, 0, OW, OH);
+      var WO = [[0.12, 0.1, 0.95, 0], [0.92, 0.24, 0.85, 1], [0.08, 0.62, 0.8, 2], [0.9, 0.7, 0.8, 3], [0.5, 0.4, 0.7, 0], [0.45, 1.02, 0.85, 1]];
+      for (z = 0; z < WO.length; z++) {
+        q = wahl[WO[z][3]]; var bx = OW * (WO[z][0] + (rr() - 0.5) * 0.12), by = OH * (WO[z][1] + (rr() - 0.5) * 0.06), br = OW * WO[z][2];
+        gr = oc.createRadialGradient(bx, by, 0, bx, by, br);
+        gr.addColorStop(0, farbe(q.h, q.s, q.l, 0.92)); gr.addColorStop(0.55, farbe(q.h, q.s, q.l * 0.8, 0.45)); gr.addColorStop(1, farbe(q.h, q.s, q.l * 0.6, 0));
+        oc.fillStyle = gr; oc.fillRect(0, 0, OW, OH);
+      }
+      /* 4) nach unten dunkler (dort liegen Würfel und Joker), Schein hinter dem Bild, Lichtstrahlen */
+      gr = oc.createLinearGradient(0, 0, 0, OH);
+      gr.addColorStop(0, 'rgba(8,5,22,.08)'); gr.addColorStop(0.42, 'rgba(8,5,22,.16)'); gr.addColorStop(1, 'rgba(8,5,22,.58)');
+      oc.fillStyle = gr; oc.fillRect(0, 0, OW, OH);
+      oc.globalCompositeOperation = 'screen';
+      gr = oc.createRadialGradient(OW * 0.5, OH * 0.27, 0, OW * 0.5, OH * 0.27, OW * 0.78);
+      gr.addColorStop(0, 'rgba(255,248,230,.42)'); gr.addColorStop(0.5, 'rgba(255,240,215,.12)'); gr.addColorStop(1, 'rgba(255,240,215,0)');
+      oc.fillStyle = gr; oc.fillRect(0, 0, OW, OH);
+      for (i = 0; i < 5; i++) {
+        var ax = OW * (0.18 + i * 0.16 + (rr() - 0.5) * 0.06), w0 = OW * (0.025 + rr() * 0.03);
+        gr = oc.createLinearGradient(0, 0, 0, OH * 0.62);
+        gr.addColorStop(0, 'rgba(255,250,235,' + (0.07 + rr() * 0.06).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,250,235,0)');
+        oc.fillStyle = gr; oc.beginPath(); oc.moveTo(OW * 0.5 - w0 * 0.3, -2); oc.lineTo(OW * 0.5 + w0 * 0.3, -2);
+        oc.lineTo(ax + w0 * 2.2 + (ax - OW * 0.5) * 0.4, OH * 0.62); oc.lineTo(ax - w0 * 2.2 + (ax - OW * 0.5) * 0.4, OH * 0.62); oc.closePath(); oc.fill();
+      }
+      /* 5) weiche Lichtpunkte in den hellen Farben des Bildes (wie unscharfe Lichter im Hintergrund eines Fotos) */
+      for (i = 0; i < 13; i++) {
+        var px = rr() * OW, py = OH * (0.05 + rr() * 0.9), pr = OW * (0.02 + rr() * 0.06), pc = cols.length ? cols[Math.floor(rr() * Math.min(4, cols.length))].rgb : [255, 240, 210];
+        gr = oc.createRadialGradient(px, py, 0, px, py, pr);
+        gr.addColorStop(0, 'rgba(' + Math.min(255, pc[0] + 70) + ',' + Math.min(255, pc[1] + 70) + ',' + Math.min(255, pc[2] + 70) + ',' + (0.22 + rr() * 0.3).toFixed(2) + ')');
+        gr.addColorStop(0.7, 'rgba(' + pc[0] + ',' + pc[1] + ',' + pc[2] + ',.08)'); gr.addColorStop(1, 'rgba(' + pc[0] + ',' + pc[1] + ',' + pc[2] + ',0)');
+        oc.fillStyle = gr; oc.beginPath(); oc.arc(px, py, pr, 0, 6.2832); oc.fill();
+      }
+      /* 6) dunkler Rand (Vignette) */
+      oc.globalCompositeOperation = 'source-over';
+      gr = oc.createRadialGradient(OW * 0.5, OH * 0.4, Math.min(OW, OH) * 0.35, OW * 0.5, OH * 0.45, Math.max(OW, OH) * 0.78);
+      gr.addColorStop(0, 'rgba(6,3,16,0)'); gr.addColorStop(1, 'rgba(6,3,16,.5)');
+      oc.fillStyle = gr; oc.fillRect(0, 0, OW, OH);
+      url = out.toDataURL('image/png');
+      kulCache[key] = url;
+    } catch (e) { return false; }
+  }
+  root.style.backgroundImage = 'url(' + url + ')';
+  root.style.backgroundSize = '100% 100%';
+  root.setAttribute('data-bg', 'kulisse'); bgNow = -1;
+  return true;
 }
 
 /* ---- Level starten ---- */
 function startLevel(n, eigen) {
   var m, i;
-  n = clamp(Math.floor(+n) || 1, 1, 9999);
+  n = clamp(Math.floor(+n) || 1, 1, LV_MAX);
   /* 09.12. 📷 eigen = Foto-Puzzle: ohne Hindernisse, zählt nicht als Level (der Level-Stand bleibt, wie er ist) */
   S.eigen = eigen || null;
   S.tok++; S.level = n; S.hard = eigen ? false : isHard(n);
   S.F = featuresFor(eigen ? 0 : n, S.hard);
   if (!eigen) { store.level = n; if (n > store.max) store.max = n; save(); }
-  buildGrid(n); setBg(S.bgThema || S.scene);
+  buildGrid(n); if (!kulisse(grid)) setBg(S.bgThema || S.scene);
+  root.setAttribute('data-rahmen', S.eigen ? 'gold' : RAHMEN[Math.floor(lrng(n * 53 + 11)() * RAHMEN.length)]);   /* 14.12. Rahmen wechselt das Material */
   S.total = S.left; S.target = Math.round(Math.min(22 + S.total / 90, 10 + S.total / 30) * (S.hard ? 1.2 : 1) * (n > 200 ? 1.1 : 1)); S.avg = S.total / S.target;
   SPAWN = clamp(0.075 * Math.sqrt(768 / S.total), 0.03, 0.075); dirty.length = 0; boardDirty = true;
   makeMask(); makeObstacles(n); makeFence();
@@ -6602,6 +8292,8 @@ function startLevel(n, eigen) {
   S.slots = [null, null, null, null, null]; S.undo = []; S.moves = 0; S.jok = false; S.won = false; S.busy = false; S.stuckShown = false; S.rush = 0; S.rushShown = false; S.fenceToast = false; S.honigToast = false;
   ants.length = 0; parts.length = 0; ufo = null;
   S.queues = genQueues(grid, {}, S.hard ? 3 : 2, S.target, S.F.hid ? (S.hard ? 0.3 : 0.15) : 0, S.F, S.avg);
+  S.flink = 0; S.wzL = wzPlan(n); wzEinreihen(S.queues, S.wzL, false);   /* 14.12. Werkzeug-Würfel */
+  for (var wk = 0; wk < S.wzL.length; wk++) S.F[S.wzL[wk]] = true;   /* damit beim ersten Mal der Tipp dazu kommt */
   bfsDirty = true; S.s = 0;
   setMode(null); hideOv(); layout(); renderSlots(); renderQueues(15); renderTop();
   toastEl.classList.remove('ag-on');
@@ -6621,12 +8313,19 @@ function levelBanner() {   /* Nachtschicht 08.12.: kurzer Auftakt – blockiert 
 
 /* ---- Eingaben ---- */
 function act(a, t) {
-  if (a === 'tempo') { setMode(null); showTempo(false); vib(8); return; }
+  /* 14.12. (sein Wunsch): kein Fenster mehr – jedes Antippen eine Stufe schneller, nach Turbo wieder ganz langsam */
+  if (a === 'tempo') {
+    var ti = SPEEDS.indexOf(nearSpeed(S.speed)), tn = SPEEDS[(ti + 1) % SPEEDS.length];
+    S.speed = tn.v; store.speed = S.speed; save(); renderTop();
+    tempoEl.classList.remove('ag-hops'); void tempoEl.offsetWidth; tempoEl.classList.add('ag-hops');
+    snd('tap'); vib(8); return;
+  }
   if (a === 'sp') { S.speed = +t.getAttribute('data-v') || 0.47; store.speed = S.speed; save(); renderTop(); showTempo(true); vib(10); return; }
   if (a === 'fav') {
     if (store.fav[S.level]) delete store.fav[S.level]; else store.fav[S.level] = 1;
     save(); renderTop(); vib(15);
-    var fb = root.querySelector('.ag-favb'); if (fb) fb.innerHTML = favTxt();
+    if (S.ov === 'menu' && !ovEl.hidden) showLevels(true);   /* 14.12.: Merken sitzt jetzt im Level-Fenster */
+    var fb = root.querySelector('.ag-favb'); if (fb) { fb.innerHTML = favTxt(); fb.classList.toggle('ag-on', !!store.fav[S.level]); }
     toast(store.fav[S.level] ? 'Level ' + S.level + ' saved ♥ – you’ll find it up top under “Level”.' : 'Removed from saved levels.');
     return;
   }
@@ -6640,10 +8339,10 @@ function act(a, t) {
   if (a === 'mehr') { setMode(null); showMehr(false); vib(8); return; }
   if (a === 'hilfe') { showHilfe(); vib(8); return; }
   if (a === 'zumstart') { if (!zumStart()) hideOv(); vib(8); return; }
-  if (a === 'plast') {   /* Bild-Klötzchen: verbunden → flach → plastisch → verbunden … – sofort neu gemalt */
-    S.stil = { v: 'f', f: 'p', p: 'v' }[S.stil] || 'v'; S.plast = S.stil === 'p';
+  if (a === 'plast') {   /* Bild-Klötzchen: 3D-Mosaik → verbunden → flach → plastisch → 3D-Mosaik … – sofort neu gemalt */
+    S.stil = { d: 'v', v: 'f', f: 'p', p: 'd' }[S.stil] || 'd'; S.plast = S.stil === 'p';
     store.stil = S.stil; store.plast = S.plast ? 1 : 0; save();
-    toast({ v: 'Picture: joined – matching colors grow together into areas.', f: 'Picture: flat – every block on its own.', p: 'Picture: 3D – little cubes.' }[S.stil], 1800);
+    toast({ d: 'Picture: 3D mosaic – thick stones with shadows in the gaps.', v: 'Picture: joined – matching colors grow together into areas.', f: 'Picture: flat – every block on its own.', p: 'Picture: 3D – little cubes.' }[S.stil], 1800);
     if (S.s) { buildSprites(); boardDirty = true; startLoop(); }
     showMehr(true); vib(10); return;
   }
@@ -6661,7 +8360,7 @@ function act(a, t) {
   if (a === 'fweg') { fotoWeg(+t.getAttribute('data-i')); vib(15); return; }
   if (a === 'fholen') { fotoHolen(); vib(15); return; }
   if (a === 'levels') { setMode(null); S.pick = S.level; showLevels(false); return; }
-  if (a === 'pl') { S.pick = clamp((S.pick || S.level) + (+t.getAttribute('data-d')), 1, 9999); showLevels(true); vib(8); return; }
+  if (a === 'pl') { S.pick = clamp((S.pick || S.level) + (+t.getAttribute('data-d')), 1, LV_MAX); showLevels(true); vib(8); return; }
   if (a === 'jump') { S.pick = +t.getAttribute('data-n'); showLevels(true); vib(8); return; }
   if (a === 'go') { startLevel(S.pick || S.level); return; }
   if (a === 'close') { hideOv(); return; }
@@ -6832,7 +8531,8 @@ function update(dt) {
   S.rush = rush ? Math.min(1, (S.rush || 0) + dt * 1.6) : 0;
   if (rush && !S.rushShown) { S.rushShown = true; toast('🏁 Final sprint – full speed ahead!', 1800); snd('rush'); }
   crawlSound(dt);
-  var g = dt * (S.speed + Math.max(0, 4 - S.speed) * S.rush), i, s, guard, tg, a, v, p, k, u, ts, tt, cx, hy, e, ex, ey;
+  if (S.flink > 0) { S.flink -= dt; if (S.flink <= 0 && !S.won) toast('⚡ The ants are back to normal speed.', 1400); }
+  var g = dt * (S.speed * (S.flink > 0 ? 2 : 1) + Math.max(0, 4 - S.speed) * S.rush), i, s, guard, tg, a, v, p, k, u, ts, tt, cx, hy, e, ex, ey;
   if (posDirty) measure();
   if (camAni) camStep(dt);
   S.uhr = (S.uhr || 0) + dt;
@@ -6867,6 +8567,7 @@ function update(dt) {
     p = parts[i]; p.t += dt;
     if (p.t >= p.life) {
       if (p.k === 'bomb') explode(p.gx, p.gy);
+      else if (p.k === 'kaefer') explode(p.gx, p.gy, true);
       parts[i] = parts[parts.length - 1]; parts.pop(); continue;
     }
     if (p.t < 0) continue;
@@ -6943,7 +8644,7 @@ function drawBoard() {
   malBg(bctx, s, cam.x, cam.y, boardC.width, boardC.height);
   for (y = Math.max(0, v.y0 - 1); y <= Math.min(GH - 1, v.y1 - 1); y++)
     for (x = Math.max(0, v.x0 - 1), i = y * GW + x; x <= Math.min(GW - 1, v.x1 - 1); x++, i++) {
-      c = grid[i]; if (!c) continue;
+      c = grid[i]; if (!c) { if (S.stil === 'd') malLoch(bctx, i, (x + 1) * s, (y + 1) * s, s); continue; }
       bctx.drawImage(cellSpr(i), (x + 1) * s, (y + 1) * s);
       if (pfeil && pfeil[i]) drawPfeil(bctx, (x + 1) * s, (y + 1) * s, s, pfeil[i] - 1);   /* 09.12. ➡️ */
     }
@@ -6978,8 +8679,8 @@ function frei(da, j) { return !da || !grid[j]; }
 function qAt(i, j) { return !!mask[j] && !!grid[j]; }
 function cellSpr(i) {
   var c = grid[i], x, m, rc, up, dn, lf, rt, k, sp, cv, q = !!mask[i], gl = q ? qAt : sameAt;
-  if (q && S.stil !== 'v') return qSpr;
-  if (!q && (S.stil !== 'v' || !blockSprV[c])) return blockSpr[c];
+  if (q && !verbunden()) return qSpr;
+  if (!q && (!verbunden() || !blockSprV[c])) return blockSpr[c];
   x = i % GW; m = 0; up = i >= GW; dn = i < GW * (GH - 1); lf = x > 0; rt = x < GW - 1;
   if (up && gl(i, i - GW)) m |= 1;
   if (rt && gl(i, i + 1)) m |= 2;
@@ -6992,10 +8693,34 @@ function cellSpr(i) {
   if (frei(up, i - GW) && frei(rt, i + 1) && frei(up && rt, i - GW + 1)) rc |= 2;
   if (frei(dn, i + GW) && frei(rt, i + 1) && frei(dn && rt, i + GW + 1)) rc |= 4;
   if (frei(dn, i + GW) && frei(lf, i - 1) && frei(dn && lf, i + GW - 1)) rc |= 8;
-  k = m | (rc << 4); sp = q ? qSprV : blockSprV[c];
-  if (!sp[k]) { cv = mkCanvas(S.s, S.s); if (q) TH.qblockV(cv.getContext('2d'), S.s, m, rc); else TH.blockV(cv.getContext('2d'), S.s, pal[c], m, rc); sp[k] = cv; }
+  /* 14.12. 3D-Mosaik: ist unter dem Stein frei (Bildrand oder gefressen)? Dann sieht man seine Vorderkante */
+  var fd = S.stil === 'd' && frei(dn, i + GW) ? 1 : 0;
+  k = m | (rc << 4) | (fd << 8); sp = q ? qSprV : blockSprV[c];
+  if (!sp[k]) {
+    cv = mkCanvas(S.s, S.s);
+    if (S.stil === 'd') { if (q) TH.qblockD(cv.getContext('2d'), S.s, m, rc, fd); else TH.blockD(cv.getContext('2d'), S.s, pal[c], m, rc, fd); }
+    else if (q) TH.qblockV(cv.getContext('2d'), S.s, m, rc); else TH.blockV(cv.getContext('2d'), S.s, pal[c], m, rc);
+    sp[k] = cv;
+  }
   return sp[k];
 }
+/* 14.12. 3D-Mosaik: Schatten in einem leeren Feld (1 = Stein darüber, 2 = links, 4 = schräg links oben) */
+var lochSpr = [];
+function lochAt(i) {
+  var x = i % GW, k = 0;
+  if (i >= GW && grid[i - GW]) k |= 1;
+  if (x > 0 && grid[i - 1]) k |= 2;
+  if (x > 0 && i >= GW && grid[i - GW - 1]) k |= 4;
+  return k;
+}
+function malLoch(c, i, X, Y, s) {
+  var k = lochAt(i), cv;
+  if (!k || (!(k & 3) && s < 8)) return;
+  cv = lochSpr[k];
+  if (!cv || cv.width !== s) { cv = mkCanvas(s, s); TH.lochSchatten(cv.getContext('2d'), s, k); lochSpr[k] = cv; }
+  c.drawImage(cv, X, Y);
+}
+function verbunden() { return S.stil === 'v' || S.stil === 'd'; }
 function drawAntAt(x, y, ang, c, leg, carry, sc, lift) {
   var co = Math.cos(ang) * dpr * sc, si = Math.sin(ang) * dpr * sc, m;
   /* Nachtschicht 08.12.: lift = Freudenhüpfer (Pixel nach oben). Der Schatten bleibt am Boden und wird blasser, die Ameise
@@ -7069,7 +8794,7 @@ function draw() {
     var s0 = S.s, gi, gx, gy, nb, q, k0 = S.s0 / s0, VW = boardC.width, VH = boardC.height;
     bctx.setTransform(1, 0, 0, 1, -cam.x, -cam.y);
     /* verbunden: auch die Nachbarn neu malen (ihre Kante zur gefressenen Stelle ändert sich) – jedes Feld nur einmal */
-    if (S.stil === 'v') {
+    if (verbunden()) {
       if (!cellStamp || cellStamp.length !== grid.length) { cellStamp = new Uint32Array(grid.length); cellTick = 0; }
       cellTick++; nb = [];
       for (i = 0; i < dirty.length; i++) {
@@ -7086,6 +8811,7 @@ function draw() {
       if (gx + s0 <= cam.x || gy + s0 <= cam.y || gx >= cam.x + VW || gy >= cam.y + VH) continue;   /* nicht im Bild-Fenster */
       bctx.clearRect(gx, gy, s0, s0); bctx.drawImage(bgC, gx * k0, gy * k0, s0 * k0, s0 * k0, gx, gy, s0, s0);
       if (grid[gi]) { bctx.drawImage(cellSpr(gi), gx, gy); if (pfeil && pfeil[gi]) drawPfeil(bctx, gx, gy, s0, pfeil[gi] - 1); }
+      else if (S.stil === 'd') malLoch(bctx, gi, gx, gy, s0);
       if (fence) { q = (((gi / GW) | 0) + 1) * RW + gi % GW + 1; if (fence[q]) drawFenceCell(q); }   /* Zaun liegt über dem Feld */
     }
     dirty.length = 0;
@@ -7146,6 +8872,30 @@ function draw() {
       fx.fillStyle = '#8a5230'; fx.fillRect(-p.s * 0.07, -p.s, p.s * 0.14, p.s);
       fx.fillStyle = '#6f7a86'; fx.fillRect(-p.s * 0.32, -p.s * 1.14, p.s * 0.64, p.s * 0.32);
       fx.fillStyle = 'rgba(255,255,255,.45)'; fx.fillRect(-p.s * 0.32, -p.s * 1.14, p.s * 0.64, p.s * 0.08);
+    } else if (p.k === 'wzb' || p.k === 'kaefer') {   /* 14.12. Werkzeug-Würfel: Käfer fliegt ein, Hammer schwingt, Besen fegt */
+      if (p.t < 0) continue;
+      var wi = wzBild(p.k === 'kaefer' ? 'kaefer' : p.img), wx, wy, wr, ws = p.s;
+      if (!wi.complete || !wi.naturalWidth) continue;
+      fx.setTransform(dpr, 0, 0, dpr, 0, 0); fx.save();
+      if (p.k === 'kaefer') {
+        var e3 = f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f), hb = Math.min(130, Math.abs(p.y1 - p.y0) * 0.45 + 50), fl = 0.55 + 0.45 * Math.abs(Math.sin(p.t * 60));
+        wx = p.x0 + (p.x1 - p.x0) * e3; wy = p.y0 + (p.y1 - p.y0) * e3 - Math.sin(e3 * PI) * hb;
+        wr = Math.atan2(p.y1 - p.y0 - Math.cos(e3 * PI) * PI * hb, p.x1 - p.x0) + PI / 2; ws = p.s * (1 - 0.2 * f);
+        fx.globalAlpha = 1; fx.translate(wx, wy); fx.rotate(wr);
+        fx.fillStyle = 'rgba(40,20,0,.22)'; fx.beginPath(); fx.ellipse(ws * 0.08, ws * 0.42, ws * 0.42, ws * 0.14, 0, 0, TAU); fx.fill();
+        fx.fillStyle = 'rgba(235,245,255,.6)'; fx.beginPath(); fx.ellipse(-ws * 0.32, ws * 0.02, ws * 0.34 * fl, ws * 0.15, -0.5, 0, TAU); fx.fill();
+        fx.beginPath(); fx.ellipse(ws * 0.32, ws * 0.02, ws * 0.34 * fl, ws * 0.15, 0.5, 0, TAU); fx.fill();
+        fx.drawImage(wi, -ws / 2, -ws / 2, ws, ws);
+      } else if (p.schwung === 1) {
+        var eh = Math.min(1, f / 0.45); wr = 0.5 - 1.7 * (1 - (1 - eh) * (1 - eh)) + (f > 0.45 ? (f - 0.45) * 0.5 : 0);
+        fx.globalAlpha = f > 0.75 ? (1 - f) / 0.25 : 1; fx.translate(p.x, p.y); fx.rotate(wr); fx.drawImage(wi, -ws * 0.33, -ws * 0.86, ws, ws);
+      } else if (p.schwung === 2) {
+        fx.globalAlpha = f > 0.75 ? (1 - f) / 0.25 : 1; fx.translate(p.x + Math.sin(f * PI * 2) * ws * 0.4, p.y); fx.rotate(Math.sin(f * PI * 3) * 0.45);
+        fx.drawImage(wi, -ws * 0.5, -ws * 0.75, ws, ws);
+      } else {
+        fx.globalAlpha = 1 - f; fx.translate(p.x + f * 70, p.y - f * f * 160); fx.rotate(0.5); fx.drawImage(wi, -ws / 2, -ws / 2, ws, ws);
+      }
+      fx.restore();
     } else if (p.k === 'spi') {
       fx.setTransform(dpr, 0, 0, dpr, 0, 0); fx.globalAlpha = f > 0.6 ? (1 - f) / 0.4 : 1;
       drawSpider(p.x + p.a * f * 150, p.y - f * 70 + Math.sin(p.t * 30) * 2, p.s, p.t * 30);
@@ -7258,17 +9008,18 @@ function zeigeStartbild() {
   root.classList.add('ag-imstart');
   startBild = window.SpielStartbild.zeige(root, {
     hintergrund: 'demo', z: 30, klasse: 'sb-ameisen', css: START_CSS,
-    welt: { a: '#3f8f2a', b: '#1f3a12', c: '#c4f07a', h: '#eaffc8', g: ['#ffe680', '#ffae1b'], l: ['#ffb04a', '#ff7a1a', '#b4470a'] },
+    /* 14.12. Optik „Glas & Gold“: tiefes Königsblau statt Wiesengrün, goldener Schein, smaragdgrüner Spielen-Knopf */
+    welt: { a: '#4a3596', b: '#1a1236', c: '#ffd36e', h: '#fff1c4', g: ['#ffe680', '#ffae1b'], l: ['#62de82', '#25a654', '#146b33'] },
     titel: 'Ant|Feast'.split('|'), titelGroesse: [56, 60],
     figurHtml: AMEISE_SVG,
     unter: 'The ants munch the picture away color by color – help them out!',
     pillen: [{ sym: '⛳', wert: 'Level ' + store.max, titel: 'How far you’ve come' }],
     haupt: { text: S.moves > 0 && !S.won ? 'Keep playing' : 'Play', unter: 'Level ' + S.level + (nm ? ' · ' + nm : '') },
     kacheln: [
-      { sym: '🎚️', text: 'Choose a level', unter: 'over 1,000 levels', fn: function () { showLevels(false); }, farbe: ['#7ed957', '#3fae2c', '#1f6a14'], titel: 'Pick a different level' },
+      { sym: '🎚️', text: 'Choose a level', unter: 'Endless levels', fn: function () { showLevels(false); }, farbe: ['#b39dff', '#6a4de0', '#3a2296'], titel: 'Pick a different level' },
       { sym: '📷', text: 'Photo puzzle', unter: 'from your own picture', fn: function () { showFotos(false); }, farbe: ['#ffd166', '#f0a81a', '#8a5a00'], titel: 'Make a puzzle from your own photo' },
-      { sym: cur.e, text: 'Speed', unter: cur.n, fn: function () { showTempo(false); }, farbe: ['#9be15d', '#5cb82c', '#2e6a14'], titel: 'How fast the ants go' },
-      { sym: '❓', text: 'How to play', unter: 'quick guide', fn: function () { showHilfe(); }, farbe: ['#ffb04a', '#f0801a', '#8a3a00'], titel: 'How to play Ant Feast' }
+      { sym: cur.e, text: 'Speed', unter: cur.n, fn: function () { showTempo(false); }, farbe: ['#7ae6dc', '#1fb3a6', '#0d6b63'], titel: 'How fast the ants go' },
+      { sym: '❓', text: 'How to play', unter: 'quick guide', fn: function () { showHilfe(); }, farbe: ['#ff9c94', '#e0453d', '#8a1f1a'], titel: 'How to play Ant Feast' }
     ],
     beimZu: function () {
       startBild = null; startSperre = false; root.classList.remove('ag-imstart');
@@ -7290,10 +9041,14 @@ function zumStart() {
 var START_CSS = '' +
   /* das Spiel dahinter: nur das Bild bleibt sichtbar, alles Bedienbare wartet */
   '.ag-imstart .ag-top,.ag-imstart .ag-field,.ag-imstart .ag-slots,.ag-imstart .ag-queues,.ag-imstart .ag-jokers,.ag-imstart .ag-lvban,.ag-imstart .ag-ov,.ag-imstart .ag-toast,.ag-imstart .ag-hard{visibility:hidden}' +
-  /* Blatt-Knöpfe mit Blattader */
-  '.sb-ameisen .sb-kachel{border-radius:26px 8px 26px 8px}' +
-  '.sb-ameisen .sb-kachel::before{left:6px;right:6px;border-radius:22px 6px 22px 6px}' +
-  '.sb-ameisen .sb-ks{border-radius:50% 12px 50% 12px}' +
+  /* 14.12. Optik „Glas & Gold“: Kacheln aus getöntem Glas mit weißem Rand, das Symbol sitzt auf einer farbigen Juwel-Plakette */
+  '.sb-ameisen .sb-kachel{border-radius:20px;border:1px solid rgba(255,255,255,.42);background:linear-gradient(rgba(255,255,255,.24),rgba(255,255,255,.05) 55%,rgba(255,255,255,.09)),rgba(18,10,38,.46);' +
+    'box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 3px 0 rgba(10,5,25,.45),0 10px 18px rgba(0,0,0,.32)}' +
+  '.sb-ameisen .sb-kachel:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 1px 0 rgba(10,5,25,.45)}' +
+  '.sb-ameisen .sb-kachel::before{left:6px;right:6px;border-radius:16px 16px 40% 40%/16px 16px 10px 10px;background:linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,0))}' +
+  '.sb-ameisen .sb-ks{border-radius:50%;background:radial-gradient(circle at 36% 28%,rgba(255,255,255,.75) 0,rgba(255,255,255,0) 38%),linear-gradient(var(--k1),var(--k2));' +
+    'border:1.5px solid rgba(255,255,255,.8);box-shadow:inset 0 -3px 4px rgba(0,0,0,.2),0 3px 0 var(--k3),0 5px 8px rgba(0,0,0,.3)}' +
+  '.sb-ameisen .sb-los{border:1px solid rgba(255,255,255,.5)}' +
   '.sb-ameisen .sb-figur svg{width:160px;height:149px}' +
   '.sb-ameisen .sb-maskott{width:160px;height:150px}' +
   '.sb-kurz.sb-ameisen .sb-figur svg{width:118px;height:110px}' +
