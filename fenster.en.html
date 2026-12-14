@@ -12,7 +12,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=51">
+<link rel="stylesheet" href="schale.css?v=52">
+<style>
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB, dieselbe Datei wie Loch Nimmersatt) – danach liegt sie auf dem Gerät */
+  #spiel.fb-hg { background: radial-gradient(130% 90% at 50% 0%, #fffaf0 0%, #f3e3c8 55%, #d8b88a 100%); color: #4a3524; }
+  .fb-balken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(120, 80, 30, .16); overflow: hidden; box-shadow: inset 0 2px 4px rgba(80, 50, 10, .25); }
+  .fb-balken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #8fd06a, #3aa05a); transition: width .2s; }
+  .fb-lade-klein { font-size: 15px; font-weight: 600; opacity: .8; max-width: 320px; }
+</style>
 </head>
 <body class="se-spielseite se-ohne-kopf" style="background:#f7efe2">
 <!-- Fensterbank nutzt die ganze Breite (am PC und Tablet quer: Bestellungen links, Fensterbank in der Mitte) -->
@@ -21,34 +28,78 @@
     <button type="button" class="se-heim" onclick="location.href='index.en.html'">🏠 All games</button>
     <div class="se-titel">🌷 Windowsill Garden</div>
   </div>
-  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🌷</b>Watering the plants …</div></div>
+  <div class="se-spiel fb-hg" id="spiel"><div class="se-laden" id="laden"><b>🌷</b><span id="laden-text">Watering the plants …</span><div class="fb-balken"><i id="laden-balken"></i></div><span class="fb-lade-klein" id="laden-klein">The first time, the 3D world loads (about 2 MB) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=51"></script>
-<script src="startbild.en.js?v=51"></script>
-<script src="fenster-spiel.en.js?v=51"></script>
+<script src="schale.en.js?v=52"></script>
+<script src="startbild.en.js?v=52"></script>
 <script>
 (function () {
   'use strict';
   var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* von den großen Bibliotheken braucht die Fensterbank nur das 3D-Bild (liegt es schon da – z. B. von Loch Nimmersatt –, geht es sofort) */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < BIB.length; i++) gesamt += BIB[i].g;
+
   function fehler() { laden.innerHTML = '<b>😕</b>The game couldn’t start.<br>Please open the page again.'; }
-  try {
-    if (!window.Fensterbank) return fehler();
-    laden.parentNode.removeChild(laden);
-    spiel = window.Fensterbank.start(platz, {
-      heim: function () { location.href = 'index.en.html'; },
-      /* bei jeder neuen Gärtner-Stufe kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
-      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'The 3D world is on its way … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { nein(new Error(src)); };
+      document.body.appendChild(s);
     });
-  } catch (e) { return fehler(); }
-  /* Zurück-Taste am Handy: erst Fenster bzw. Album/Gärtnerei schließen – erst danach die Seite verlassen (alles ist vorher gespeichert) */
-  try {
-    history.pushState({ fenster: 1 }, '');
-    window.addEventListener('popstate', function () {
-      var genommen = false;
-      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
-      if (genommen) history.pushState({ fenster: 1 }, ''); else history.back();
-    });
-  } catch (e) {}
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + V;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.Fensterbank) return fehler();
+      laden.parentNode.removeChild(laden); platz.classList.remove('fb-hg');
+      spiel = window.Fensterbank.start(platz, {
+        heim: function () { location.href = 'index.en.html'; },
+        /* bei jeder neuen Gärtner-Stufe kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler(); }
+    /* Zurück-Taste am Handy: erst Fenster bzw. Album/Gärtnerei schließen – erst danach die Seite verlassen (alles ist vorher gespeichert) */
+    try {
+      history.pushState({ fenster: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ fenster: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  /* Nichts kann kaputtgehen: Klappt das 3D-Bild nicht (z. B. beim ersten Mal ohne Internet), startet die Fensterbank im einfachen Look */
+  var dreiD = Promise.all(BIB.map(hole)).then(function () {
+    text.textContent = 'Watering the plants …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
+    return kette;
+  }).catch(function () { /* ohne 3D weiter */ });
+  dreiD.then(function () { return skript('fenster-spiel.en.js?v=52'); }).then(los, fehler);
 })();
 </script>
 </body>
