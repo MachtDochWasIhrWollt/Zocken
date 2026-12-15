@@ -371,6 +371,10 @@ window.KK = window.KK || {};
   }
 
   Held.prototype.laufen = function (an, tempo) { this.laufZiel = an ? 1 : 0; if (tempo) this.tempo = tempo; };
+  // Gang aus dem Spiel (14.12., sein „in der Bewegung noch ein bissi besser“): echtes Tempo in m/s, Drehung (rad/s) und
+  // Beschleunigung (m/s²). Damit passen Schrittlänge und Takt zum Tempo (die Füße rutschen nicht mehr), schnell = Rennen
+  // mit mehr Vorlage, in Kurven legt er sich hinein, beim Anlaufen/Bremsen verlagert er das Gewicht.
+  Held.prototype.gang = function (v, kurve, beschl) { this.v = v; this.kurveZiel = kurve || 0; this.beschlZiel = beschl || 0; };
   Held.prototype.mampfen = function () { this.mampfT = 0; };
   Held.prototype.treffer = function () { this.trefferT = 0; };
   Held.prototype.schlag = function (sei) { if (this.schlagT[sei] < 0) this.schlagT[sei] = 0; };
@@ -384,13 +388,34 @@ window.KK = window.KK || {};
     var K = this.knochen, t = (this.zeit += dt), S = Math.sin, PI = Math.PI;
     this.lauf += (this.laufZiel - this.lauf) * Math.min(1, dt * 6);
     var L = this.lauf;
-    this.phase += dt * (4.4 + 1.2 * this.tempo) * (0.25 + 0.75 * L);
+    // Schritt-Takt und Schrittweite: der Fuß am Boden wandert (gemessen, mit Knien) etwa 0,145·Weite·Takt m/s nach hinten.
+    // Takt wächst langsamer als das Tempo, die Schritte werden dafür länger – wie bei einem schweren Kerl, der ins Rennen kommt.
+    var gangW = 4.4 + 1.2 * this.tempo, gangA = 0.5, renn = 0, vorlage = 0, kurvLehn = 0;
+    if (this.v !== undefined) {
+      var gv = Math.max(0, this.v);
+      renn = weich((gv - 1.5) / 1.3);   // ab gut 1,5 m/s wird aus Gehen langsam Rennen
+      // Rennen (sein „in schnell besser aussehen“): kurzer kräftiger Abdruck am Boden, langer Schwung nach vorn, dazwischen kurz
+      // in der Luft – dadurch greift der Fuß am Boden schneller (fussC höher) und die Beine wirbeln nicht hektisch.
+      var fussC = 0.145 * (1 - 0.1 * renn) * (1 + 0.42 * renn);
+      gangW = Math.max(9, 12.9 * Math.pow(Math.max(0.3, gv) / 1.2, 0.3));
+      gangA = gv / (fussC * gangW);
+      if (gangA > 0.86) { gangA = 0.86; gangW = gv / (fussC * gangA); }
+      gangA = Math.max(0.32, gangA);
+      this.kurve = (this.kurve || 0) + ((this.kurveZiel || 0) - (this.kurve || 0)) * Math.min(1, dt * 6);
+      this.beschl = (this.beschl || 0) + ((this.beschlZiel || 0) - (this.beschl || 0)) * Math.min(1, dt * 5);
+      kurvLehn = Math.max(-0.11, Math.min(0.11, -this.kurve * gv * 0.022)) * L;            // in die Kurve hinein (oben zur Kurvenmitte)
+      vorlage = Math.max(-0.05, Math.min(0.07, this.beschl * 0.012)) + 0.12 * renn * L;     // anlaufen = vor, bremsen = zurück, rennen = deutlich vorgebeugt
+    }
+    this.gangA = gangA; this.renn = renn;
+    this.phase += dt * gangW * (0.25 + 0.75 * L);
     var ph = this.phase;
+    // je Bein eigener Takt: beim Rennen läuft der Abschnitt am Boden schneller durch als der Schwung (Gehen: wie bisher)
+    var wk = 0.42 * renn * L, wL = ph + wk * S(ph), wR = ph + PI - wk * S(ph);
     var atem = S(t * 1.55) * (1 - L * 0.5);   // schwerer Körper atmet langsam und tief (vorher 1.9)
     // Schritt: wenn ein Fuß aufsetzt (Beinschwung kehrt um), darf die Welt das spüren (Staub, leichtes Beben)
     var fussS = S(ph) >= 0; if (this._fussS !== undefined && fussS !== this._fussS && L > 0.5 && this.beiSchritt) this.beiSchritt(fussS ? 'R' : 'L', L); this._fussS = fussS;
     K.brust.scale.set(1 + 0.02 * atem, 1 + 0.01 * atem, 1 + 0.026 * atem);
-    K.wurzel.position.y = K.wurzel.userData.p.y + Math.abs(S(ph)) * 0.05 * L - 0.008 * (1 - L);
+    K.wurzel.position.y = K.wurzel.userData.p.y + Math.abs(S(ph)) * (0.05 + 0.035 * renn) * L - 0.008 * (1 - L);   // rennt er, hebt er zwischen den Schritten kurz ab
     // Ruhehaltung nicht steif: Gewicht auf einem Bein (Hüfte gekippt, verlagert sich langsam), Körper leicht eingedreht
     // Gewicht wechselt alle gut 20 s langsam aufs andere Bein (vorher stand er immer auf demselben), dazwischen leichtes Pendeln
     var ruhe = 1 - L, gewichtS = Math.tanh(2.2 * S(t * 0.13 + 0.6)), gewicht = 0.04 * gewichtS + 0.008 * S(t * 0.31), schlagGewicht = 0, schlagKopf = 0, lehnSumme = 0;
@@ -398,7 +423,7 @@ window.KK = window.KK || {};
     var kampfZiel = this.schlagT.L >= 0 || this.schlagT.R >= 0 || this.ziehT >= 0 || this.ruckT >= 0 || this.trefferT >= 0 ? 1 : 0;
     this.kampf = (this.kampf || 0) + (kampfZiel - (this.kampf || 0)) * Math.min(1, dt * 9);
     gewicht = gewicht * (1 - this.kampf) + 0.035 * this.kampf;
-    K.koerper.rotation.set(0.04 * L, S(ph) * 0.06 * L + 0.05 * ruhe, S(ph) * 0.09 * L + gewicht * ruhe);
+    K.koerper.rotation.set(0.04 * L + vorlage, S(ph) * (0.06 + 0.03 * renn) * L + 0.05 * ruhe, S(ph) * 0.09 * L * (1 - 0.3 * renn) + gewicht * ruhe + kurvLehn);
     var dreh = 0, armVorL = -0.03 * ruhe, armVorR = 0.06 * ruhe, unterL = 0.04 * L, unterR = 0.1, vorbeug = 0, sacken = 0, self = this;   // rechte Faust mit dem Hackebeil leicht bereit (Arme bleiben unten)
     ['L', 'R'].forEach(function (sei) {
       var s = self.schlagT[sei]; if (s < 0) return;
@@ -478,9 +503,11 @@ window.KK = window.KK || {};
     // VORSCHAU MIT KNIEN: Oberschenkel, Unterschenkel (Knie) und Fuß getrennt. Beim Vorschwingen beugt das Knie stark,
     // im Stand sind beide Knie locker gebeugt (das entlastete etwas mehr, wechselt langsam), Füße stehen etwas breiter
     // und bleiben flach auf dem Boden. Beim Einschlag/Treffer federt er in den Knien statt nur abzusacken.
-    var aL = S(ph) * 0.5 * L, aR = -S(ph) * 0.5 * L, cph = Math.cos(ph), wechsel = -gewichtS;   // das entlastete Bein (tiefere Hüftseite) ist stärker gebeugt
-    var kL = L * (0.12 + 0.62 * Math.max(0, -cph)) + ruhe * (0.12 + 0.07 * wechsel) + 0.8 * sacken;
-    var kR = L * (0.12 + 0.62 * Math.max(0, cph)) + ruhe * (0.12 - 0.07 * wechsel) + 0.8 * sacken;
+    // Schrittweite gangA kommt aus dem Tempo (14.12.): beim Rennen schwingt das Knie weiter durch
+    // je Bein eigener Takt wL/wR (beim Rennen kurzer Abdruck, langer Schwung); im Schwung zieht das Knie beim Rennen hoch an
+    var aL = S(wL) * this.gangA * L, aR = S(wR) * this.gangA * L, wechsel = -gewichtS, kSchw = 0.62 + 0.45 * this.renn;   // das entlastete Bein (tiefere Hüftseite) ist stärker gebeugt
+    var kL = L * (0.12 + 0.06 * this.renn + kSchw * Math.max(0, -Math.cos(wL))) + ruhe * (0.12 + 0.07 * wechsel) + 0.8 * sacken;
+    var kR = L * (0.12 + 0.06 * this.renn + kSchw * Math.max(0, -Math.cos(wR))) + ruhe * (0.12 - 0.07 * wechsel) + 0.8 * sacken;
     var hL = aL - kL * 0.5, hR = aR - kR * 0.5, breit = 0.035 * ruhe;
     K.beinL.rotation.set(hL, 0, breit - 0.03); K.beinR.rotation.set(hR, 0, -breit + 0.03);
     if (K.schienbeinL) {
@@ -492,12 +519,14 @@ window.KK = window.KK || {};
     }
     var pendel = S(t * 1.2) * 0.03;
     armVorL += lehnSumme; armVorR += lehnSumme;   // Hineinlehnen beim Nachschwung: die Arme gleichen es aus, sie hängen weiter senkrecht (nie nach vorn-oben)
-    K.armL.rotation.set(-S(ph) * 0.28 * L + pendel - armVorL, -dreh * 0.3, 0.06 + 0.05 * L);
-    K.armR.rotation.set(S(ph) * 0.28 * L - pendel - armVorR, -dreh * 0.3, -0.06 - 0.05 * L);
-    K.unterarmL.rotation.set(-0.1 - unterL - 0.1 * L * Math.max(0, S(ph)) - 0.24 * L * Math.max(0, -S(ph)), 0, 0);   // auch beim Rückschwung leicht angewinkelt: Waffe bleibt über dem Boden
-    K.unterarmR.rotation.set(-0.1 - unterR - 0.1 * L * Math.max(0, -S(ph)) - 0.32 * L * Math.max(0, S(ph)), 0, 0);
+    var armSchw = (0.28 + 0.08 * this.renn) * L;   // rennen: Arme schwingen kräftiger (nach vorn höchstens ~0,36 rad, bleiben unten)
+    K.armL.rotation.set(-S(wL) * armSchw + pendel - armVorL, -dreh * 0.3, 0.06 + 0.05 * L);
+    K.armR.rotation.set(-S(wR) * armSchw - pendel - armVorR, -dreh * 0.3, -0.06 - 0.05 * L);
+    var ellRenn = 0.28 * this.renn * L;   // rennen: Ellbogen kräftig angewinkelt wie ein Läufer (Fäuste bleiben in Bauchhöhe)
+    K.unterarmL.rotation.set(-0.1 - unterL - ellRenn - 0.1 * L * Math.max(0, S(wL)) - 0.24 * L * Math.max(0, -S(wL)), 0, 0);   // auch beim Rückschwung leicht angewinkelt: Waffe bleibt über dem Boden
+    K.unterarmR.rotation.set(-0.1 - unterR - ellRenn - 0.1 * L * Math.max(0, S(wR)) - 0.32 * L * Math.max(0, -S(wR)), 0, 0);
     K.kopf.rotation.set(0.0 + S(ph * 2) * 0.04 * L - 0.09 * schnaufAuf + 0.05 * schnaufAus, S(t * 0.37) * 0.2 * (1 - L) * (1 - Math.abs(umschauY) / 0.62) - dreh * 0.4 - 0.04 * ruhe + umschauY, S(t * 0.29) * 0.035 - gewicht * 0.7 * ruhe + nackenZ + 0.08 * rueck);   // Kopf gleicht die Hüfte aus
-    K.kopf.rotation.x += 0.03 * rueck + 0.06 * zorn + 0.05 * schlagKopf;   // Treffer: der Oberkörper fängt den Stoß ab, der Kopf bleibt fast waagerecht (zurückgeworfen knickte der Hals sichtbar ab, Prüfer 14); beim Schnauben senkt er ihn wie ein Stier
+    K.kopf.rotation.x += 0.03 * rueck + 0.06 * zorn + 0.05 * schlagKopf - 0.6 * vorlage;   // vorgebeugt rennen: Blick bleibt nach vorn   // Treffer: der Oberkörper fängt den Stoß ab, der Kopf bleibt fast waagerecht (zurückgeworfen knickte der Hals sichtbar ab, Prüfer 14); beim Schnauben senkt er ihn wie ein Stier
     this.knurrT -= dt;
     if (this.knurrT < 0) { this.knurrT = 3 + Math.random() * 4; this.knurr = 1; }
     this.knurr = Math.max(0, this.knurr - dt * 1.6);
@@ -714,12 +743,15 @@ window.KK = window.KK || {};
     var gliedMat = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5f5b55, metalness: 0.8, roughness: 0.55 }), 'eisen', 0.0025, 0.5, 0.7);   // matte Patina
     this.ketten = [];
     var anzGlieder = 0;
+    // 📏 Lange Ketten (Werkstatt, Nachtschicht 14./15.12.): reichPlus = so viele Meter mehr gibt die Winde beim Angriff (und im Wirbel) her.
+    // Glieder werden für die längste Kette angelegt; nicht gebrauchte stecken unsichtbar in der Winde.
+    this.reichPlus = 0; var reichMax = opts.reichMax || 1.6;
     (pl.ketten || []).forEach(function (i) {
       var name = ANORDNUNG.ketten[i], len = KETTEN_LAENGE[i], n = 12;
       var anker = held.punkte.anker[i];
       var w = waffeBauen(name); self.welt.add(w);
-      var g = Math.round(len * (AUSL[name] || 1) / 0.03);   // Glieder für die ganz ausgerollte Kette (Winde gibt beim Angriff nach)
-      self.ketten.push({ i: i, name: name, anker: anker, n: n, seg: len / n, w: w, p: [], v: [], gl: g, masse: GEWICHT[name] || 5,
+      var g = Math.round((len * (AUSL[name] || 1) + reichMax) / 0.03);   // Glieder für die ganz ausgerollte Kette (Winde gibt beim Angriff nach)
+      self.ketten.push({ i: i, name: name, anker: anker, n: n, seg: len / n, len: len, gl0: len / 0.03, w: w, p: [], v: [], gl: g, masse: GEWICHT[name] || 5,
                          vorn: new T.Vector3(0, 0, 1), start: anzGlieder, wirbelPhase: i * Math.PI / 2, ausl: 1 });
       anzGlieder += g;
     });
@@ -733,6 +765,7 @@ window.KK = window.KK || {};
       gc.setRGB(hv * (1 + 0.25 * ro), hv * (1 - 0.1 * ro), hv * (1 - 0.35 * ro)); this.glieder.setColorAt(gi, gc);
     }
     if (this.glieder.instanceColor) this.glieder.instanceColor.needsUpdate = true;
+    this._gliedFarbe = this.glieder.instanceColor ? new Float32Array(this.glieder.instanceColor.array) : null;   // feste Farbe je Glied (gezeichnet werden nur die abgerollten, dicht hintereinander)
     this._gliedDreh = []; for (gi = 0; gi < anzGlieder; gi++) this._gliedDreh.push((zufallG() - 0.5) * 0.6);   // jedes Glied leicht verdreht: geschmiedet, nicht gestanzt
     this.angriffe = []; this.wirbelAn = false; this.folgeT = -1; this._kontakte = [];
     this.effekte = new Effekte(szene); this.beiAufprall = opts.beiAufprall || null;
@@ -898,8 +931,10 @@ window.KK = window.KK || {};
         var bh = k.bh || 0;
         // Winde am Gestell: beim Angriff rollt sie Kette ab (Waffe reicht weiter), danach spult sie langsamer wieder auf
         var greift = self.angriffe.some(function (an) { return an.k === k && an.t < (STIL[k.name] || STIL.stachelkugel).ende + an.aus; });
-        var soll = greift ? (AUSL[k.name] || 1) : 1;
-        k.ausl += Math.max(-0.9 * h, Math.min(5 * h, soll - k.ausl));
+        var rp = self.reichPlus / k.len;   // Lange Ketten: zusätzliche Länge im Verhältnis zur Kette
+        var soll = greift ? (AUSL[k.name] || 1) + rp : (self.wirbelAn ? 1 + 0.7 * rp : 1);
+        var wf = 1 + 0.6 * rp;   // lange Ketten spulen entsprechend schneller ab und auf
+        k.ausl += Math.max(-0.9 * h * wf, Math.min(5 * h * wf, soll - k.ausl));
         var segL = k.seg * k.ausl;
         // in Ruhe schiebt der (leicht schwankende) Körper die Waffen nur weg, ohne ihnen Schwung zu geben – sonst hüpfen sie hoch
         var ruhig = !self.wirbelAn && (k.kampfT || 0) <= 0 && !self.angriffe.some(function (an) { return an.k === k; });
@@ -969,7 +1004,7 @@ window.KK = window.KK || {};
           var r = rel.length() || 0.001; rel.divideScalar(r);
           // Grollo dreht sich dabei selbst: die Ketten nehmen den Schwung vom Gestell mit und fliegen nach außen.
           // Kein eigenes Herumziehen mehr – das überholte seine Drehung und wickelte die Ketten um Hals und Schultern.
-          kraft.addScaledVector(rel, Math.max(0, 1.3 - r) * 45).y += (0.78 + 0.14 * Math.sin(k.wirbelPhase) - hoehe) * 16 + 6;
+          kraft.addScaledVector(rel, Math.max(0, 1.3 + 0.9 * self.reichPlus - r) * 45).y += (0.78 + 0.14 * Math.sin(k.wirbelPhase) - hoehe) * 16 + 6;
         }
         for (j = 1; j <= n; j++) {
           p = k.p[j]; v = k.v[j];
@@ -1086,9 +1121,11 @@ window.KK = window.KK || {};
     this.angriffe.forEach(function (an) { an.t += dt; });
     this.angriffe = this.angriffe.filter(function (an) { return an.t < 0.6 + an.aus; });
     // zeichnen: Glieder entlang der Kette, abwechselnd um 90° gedreht; Waffe hängt am Ende
-    var Y = new T.Vector3(0, 1, 0), tw = new T.Quaternion();
+    var Y = new T.Vector3(0, 1, 0), tw = new T.Quaternion(), idx = 0, farbNeu = false, ic = this.glieder.instanceColor;
     this.ketten.forEach(function (k) {
-      var gl = Math.min(k.gl, Math.max(4, Math.round(k.gl * k.ausl / (AUSL[k.name] || 1)))), j = 0;   // aufgespulte Glieder stecken in der Winde
+      var gl = Math.min(k.gl, Math.max(4, Math.round(k.gl0 * k.ausl))), j = 0;   // aufgespulte Glieder stecken in der Winde
+      // Akku: nur abgerollte Glieder zeichnen, dicht hintereinander (die Farbe wandert mit, wenn sich die Reihe verschiebt)
+      if (ic && self._gliedFarbe && (k.glAlt !== gl || k.idxAlt !== idx)) { ic.array.set(self._gliedFarbe.subarray(k.start * 3, (k.start + gl) * 3), idx * 3); k.glAlt = gl; k.idxAlt = idx; farbNeu = true; }
       // Längen der Abschnitte
       var lens = [], summe = 0;
       for (j = 0; j < k.n; j++) { var l = k.p[j].distanceTo(k.p[j + 1]); lens.push(l); summe += l; }
@@ -1102,10 +1139,9 @@ window.KK = window.KK || {};
         tw.setFromAxisAngle(Y, (i % 2) * Math.PI / 2 + 0.3 + self._gliedDreh[k.start + i]);
         H.q.multiply(tw);
         H.m.compose(H.a, H.q, H.s);
-        self.glieder.setMatrixAt(k.start + i, H.m);
+        self.glieder.setMatrixAt(idx + i, H.m);
       }
-      H.m.makeScale(0, 0, 0);
-      for (i = gl; i < k.gl; i++) self.glieder.setMatrixAt(k.start + i, H.m);
+      idx += gl;
       // Waffe: Öse am letzten Punkt, hängt entlang der Kette, Vorderseite folgt der Bewegung
       var ende = k.p[k.n], vor = k.p[k.n - 1];
       var oben = H.b.copy(vor).sub(ende).normalize();
@@ -1119,7 +1155,9 @@ window.KK = window.KK || {};
       k.w.quaternion.setFromRotationMatrix(H.m);
       k.w.position.copy(ende);
     });
+    this.glieder.count = idx;
     this.glieder.instanceMatrix.needsUpdate = true;
+    if (farbNeu) ic.needsUpdate = true;
   };
 
   /* ---------- Aufprall: Staubwolke, Funken, Druckring ---------- */
@@ -1221,7 +1259,23 @@ window.KK = window.KK || {};
       else if (art === 'strand') { var bs2 = 0.008 + Math.random() * 0.012; sp.gr.set(bs2, bs2 * 0.7, bs2); var ds2 = 0.42 + Math.random() * 0.16; H.c.setRGB(ds2, ds2 * 0.86, ds2 * 0.64); sp.dauer = 0.5 + Math.random() * 0.4; }   // heller Strandsand
       else if (art === 'gischt') { var bw = 0.01 + Math.random() * 0.018; sp.gr.set(bw, bw, bw); var dw = 0.6 + Math.random() * 0.25; H.c.setRGB(dw * 0.86, dw * 0.96, dw); sp.dauer = 0.45 + Math.random() * 0.35; }   // Schaum und Spritzer: weiß-bläulich, kurz
       else if (art === 'kokos') { var bko = 0.016 + Math.random() * 0.026; sp.gr.set(bko, bko * 0.45, bko * (0.7 + Math.random() * 0.5)); if (Math.random() < 0.35) H.c.setRGB(0.72, 0.68, 0.6); else { var dko = 0.07 + Math.random() * 0.05; H.c.setRGB(dko * 1.5, dko, dko * 0.55); } sp.dauer = 1.4 + Math.random() * 0.8; }   // Kokos-Schale (braun) und weißes Fruchtfleisch
-      else if (art === 'scherbe') { var bk = 0.02 + Math.random() * 0.03; sp.gr.set(bk, 0.006, bk * (0.6 + Math.random() * 0.5)); var dk = 0.3 + Math.random() * 0.12; H.c.setRGB(dk, dk * 0.42, dk * 0.2); sp.dauer = 1.6 + Math.random() * 0.8; }   // Tonscherben: flach, rotbraun
+      else if (art === 'frucht') { var bfr = 0.014 + Math.random() * 0.024; sp.gr.set(bfr, bfr * 0.5, bfr * (0.7 + Math.random() * 0.5)); if (Math.random() < 0.45) H.c.setRGB(0.95, 0.62, 0.05); else { var dfr = 0.12 + Math.random() * 0.08; H.c.setRGB(dfr * 0.7, dfr * 1.4, dfr * 0.2); } sp.dauer = 1.2 + Math.random() * 0.7; }   // Stachelfrucht: grüne Schale, gelbes Fruchtfleisch
+      else if (art === 'gift') { var bgi = 0.01 + Math.random() * 0.018; sp.gr.set(bgi, bgi, bgi); H.c.setRGB(0.25 + Math.random() * 0.2, 0.9, 0.08); sp.dauer = 0.5 + Math.random() * 0.4; }   // Giftspritzer: giftgrün
+      else if (art === 'laub') { var bla = 0.012 + Math.random() * 0.022; if (Math.random() < 0.45) { sp.gr.set(bla * 1.6, 0.003, bla); var dla = 0.05 + Math.random() * 0.06; H.c.setRGB(dla * 0.5, dla * 1.3, dla * 0.25); } else { sp.gr.set(bla, bla * 0.7, bla); var dle = 0.03 + Math.random() * 0.03; H.c.setRGB(dle * 1.25, dle, dle * 0.65); } sp.dauer = 1.0 + Math.random() * 0.7; }   // Dschungelboden: Blattstückchen und dunkle Erde
+      else if (art === 'pfirsich') { var bpf = 0.014 + Math.random() * 0.024; sp.gr.set(bpf, bpf * 0.55, bpf * (0.7 + Math.random() * 0.5)); var rpf = Math.random(); if (rpf < 0.5) H.c.setRGB(0.98, 0.55, 0.12); else if (rpf < 0.8) H.c.setRGB(0.85, 0.18, 0.08); else H.c.setRGB(0.98, 0.82, 0.35); sp.dauer = 1.1 + Math.random() * 0.7; }   // Pfirsich: oranges Fruchtfleisch, rote Haut, gelber Saft
+      else if (art === 'bluete') { var bbl = 0.012 + Math.random() * 0.018; if (Math.random() < 0.6) { sp.gr.set(bbl * 1.2, 0.002, bbl); var rbl = 0.8 + Math.random() * 0.2; H.c.setRGB(rbl, rbl * (0.42 + Math.random() * 0.3), rbl * (0.55 + Math.random() * 0.25)); sp.dauer = 1.6 + Math.random() * 1.0; } else { sp.gr.set(bbl, bbl * 0.7, bbl); var dbl = 0.03 + Math.random() * 0.03; H.c.setRGB(dbl * 1.2, dbl, dbl * 0.65); sp.dauer = 0.9 + Math.random() * 0.6; } }   // Kirschblütental: rosa Blütenblätter und etwas Erde
+      else if (art === 'steppe') { var bst = 0.012 + Math.random() * 0.02; if (Math.random() < 0.55) { sp.gr.set(0.003, 0.03 + Math.random() * 0.04, 0.003); var rst = 0.45 + Math.random() * 0.25; H.c.setRGB(rst, rst * 0.72, rst * 0.3); } else { sp.gr.set(bst, bst * 0.7, bst); var dst = 0.04 + Math.random() * 0.03; H.c.setRGB(dst * 1.3, dst, dst * 0.6); } sp.dauer = 1.0 + Math.random() * 0.7; }   // Steppe: goldene Halme und trockene Erde
+      else if (art === 'fjord') { var bfj = 0.012 + Math.random() * 0.02; if (Math.random() < 0.55) { sp.gr.set(0.003, 0.03 + Math.random() * 0.04, 0.003); var rfj = 0.16 + Math.random() * 0.14; H.c.setRGB(rfj * 0.55, rfj * 1.25, rfj * 0.35); } else { sp.gr.set(bfj, bfj * 0.7, bfj); var dfj = 0.035 + Math.random() * 0.03; H.c.setRGB(dfj * 1.1, dfj, dfj * 0.8); } sp.dauer = 1.0 + Math.random() * 0.7; }   // Fjord: sattgrüne Halme und dunkle, feuchte Erde
+      else if (art === 'mangrove') { var bmg = 0.014 + Math.random() * 0.022; if (Math.random() < 0.3) { sp.gr.set(bmg * 1.4, 0.004, bmg); var rmg = 0.1 + Math.random() * 0.1; H.c.setRGB(rmg * 0.7, rmg * 1.2, rmg * 0.4); } else { sp.gr.set(bmg, bmg * 0.55, bmg); var dmg = 0.05 + Math.random() * 0.04; H.c.setRGB(dmg * 1.35, dmg * 1.05, dmg * 0.6); } sp.dauer = 0.9 + Math.random() * 0.6; }   // Mangroven: nasse, glänzende Schlammklumpen und ein paar grüne Blätter
+      else if (art === 'savanne') { var bsv = 0.012 + Math.random() * 0.02; if (Math.random() < 0.5) { sp.gr.set(0.003, 0.035 + Math.random() * 0.045, 0.003); var rsv = 0.5 + Math.random() * 0.25; H.c.setRGB(rsv, rsv * 0.78, rsv * 0.4); } else { sp.gr.set(bsv, bsv * 0.65, bsv); var dsv = 0.08 + Math.random() * 0.05; H.c.setRGB(dsv * 1.9, dsv * 0.95, dsv * 0.55); } sp.dauer = 1.0 + Math.random() * 0.7; }   // Savanne: strohgelbe Halme und rote Erde
+      else if (art === 'ei') { var bei = 0.014 + Math.random() * 0.02; if (Math.random() < 0.55) { sp.gr.set(bei, 0.004, bei * (0.7 + Math.random() * 0.5)); var wei = 0.75 + Math.random() * 0.15; H.c.setRGB(wei, wei * 0.95, wei * 0.84); } else { sp.gr.set(bei * 0.9, bei * 0.6, bei * 0.9); H.c.setRGB(0.95, 0.62, 0.05); } sp.dauer = 0.9 + Math.random() * 0.5; }   // Straußenei: weiße Schalenstücke und gelber Dotter
+      else if (art === 'canyon') { var bcy = 0.012 + Math.random() * 0.022; if (Math.random() < 0.45) { sp.gr.set(bcy * 1.2, bcy * 0.8, bcy); var rcy = 0.32 + Math.random() * 0.2; H.c.setRGB(rcy * 1.5, rcy * 0.62, rcy * 0.32); } else { sp.gr.set(bcy * 0.8, bcy * 0.5, bcy * 0.8); var dcy = 0.22 + Math.random() * 0.12; H.c.setRGB(dcy * 1.6, dcy * 0.85, dcy * 0.5); } sp.dauer = 1.0 + Math.random() * 0.7; }   // Canyon: rote Sandsteinsplitter und orangeroter Sand
+      else if (art === 'feige') { var bfg = 0.012 + Math.random() * 0.018, zfg = Math.random(); if (zfg < 0.55) { sp.gr.set(bfg, bfg * 0.6, bfg); H.c.setRGB(0.62 + Math.random() * 0.15, 0.04, 0.2 + Math.random() * 0.08); } else if (zfg < 0.8) { sp.gr.set(bfg * 0.5, bfg * 0.4, bfg * 0.5); H.c.setRGB(0.05, 0.03, 0.02); } else { sp.gr.set(bfg * 1.3, 0.004, bfg); H.c.setRGB(0.2, 0.36, 0.1); } sp.dauer = 0.9 + Math.random() * 0.5; }   // Kaktusfeige: magenta Saft, dunkle Kerne, grüne Schalenstücke
+      else if (art === 'lavendel') { var blv = 0.01 + Math.random() * 0.016, zlv = Math.random(); if (zlv < 0.5) { sp.gr.set(blv * 0.6, blv * 1.4, blv * 0.6); H.c.setRGB(0.36 + Math.random() * 0.12, 0.2 + Math.random() * 0.08, 0.62 + Math.random() * 0.15); } else if (zlv < 0.75) { sp.gr.set(0.003, 0.03 + Math.random() * 0.03, 0.003); H.c.setRGB(0.3, 0.38, 0.22); } else { sp.gr.set(blv, blv * 0.7, blv); var elv = 0.14 + Math.random() * 0.08; H.c.setRGB(elv * 1.5, elv * 1.05, elv * 0.7); } sp.dauer = 1.0 + Math.random() * 0.7; }   // Lavendel: lila Blütenstücke, graugrüne Stängel, braune Erde
+      else if (art === 'tomate') { var btm = 0.012 + Math.random() * 0.018, ztm = Math.random(); if (ztm < 0.6) { sp.gr.set(btm, btm * 0.55, btm); H.c.setRGB(0.72 + Math.random() * 0.18, 0.05 + Math.random() * 0.05, 0.03); } else if (ztm < 0.85) { sp.gr.set(btm * 0.45, btm * 0.35, btm * 0.45); H.c.setRGB(0.85, 0.72, 0.3); } else { sp.gr.set(btm * 1.2, 0.004, btm * 0.6); H.c.setRGB(0.12, 0.3, 0.08); } sp.dauer = 0.9 + Math.random() * 0.5; }   // Tomate: roter Saft, gelbe Kerne, grüne Stielchen
+      else if (art === 'tee') { var bte = 0.014 + Math.random() * 0.02, zte = Math.random(); if (zte < 0.6) { sp.gr.set(bte * 1.3, 0.003, bte * 0.6); H.c.setRGB(0.08 + Math.random() * 0.08, 0.26 + Math.random() * 0.14, 0.04); } else if (zte < 0.8) { sp.gr.set(bte * 0.9, 0.0025, bte * 0.45); H.c.setRGB(0.36, 0.5, 0.12); } else { sp.gr.set(bte, bte * 0.7, bte); H.c.setRGB(0.34, 0.15, 0.07); } sp.dauer = 1.1 + Math.random() * 0.6; }   // Teeberg: frische, glänzende Teeblätter (dunkel- und hellgrün) und rote Erde
+      else if (art === 'mango') { var bmg = 0.012 + Math.random() * 0.018, zmg = Math.random(); if (zmg < 0.6) { sp.gr.set(bmg, bmg * 0.55, bmg); H.c.setRGB(0.95, 0.5 + Math.random() * 0.15, 0.04); } else if (zmg < 0.85) { sp.gr.set(bmg * 0.6, bmg * 0.4, bmg * 0.6); H.c.setRGB(0.98, 0.78, 0.2); } else { sp.gr.set(bmg * 1.2, 0.004, bmg * 0.7); H.c.setRGB(0.3, 0.42, 0.08); } sp.dauer = 0.9 + Math.random() * 0.5; }   // Mango: orangefarbener Saft, gelbes Fruchtfleisch, grün-rote Schalenstücke
+      else if (art === 'scherbe') { var bk =0.02 + Math.random() * 0.03; sp.gr.set(bk, 0.006, bk * (0.6 + Math.random() * 0.5)); var dk = 0.3 + Math.random() * 0.12; H.c.setRGB(dk, dk * 0.42, dk * 0.2); sp.dauer = 1.6 + Math.random() * 0.8; }   // Tonscherben: flach, rotbraun
       else { var b = 0.012 + Math.random() * 0.02; sp.gr.set(b, b * (0.6 + Math.random() * 0.5), b * (0.8 + Math.random() * 0.4)); var d = 0.03 + Math.random() * 0.025; H.c.setRGB(d * 1.3, d, d * 0.75); sp.dauer = 0.9 + Math.random() * 0.6; }
       this.splitterMesh.setColorAt(i, H.c);
     }
@@ -1344,6 +1398,7 @@ window.KK = window.KK || {};
   };
 
   KK.Ausruestung = Ausruestung;
+  KK.waffeBauen = function (name) { T = window.THREE; return waffeBauen(name); };   // einzelne Waffe (z. B. für Bilder der Waffen-Meisterschaft)
 })();
 /* Kettenkrach – Übungspuppe aus Stroh (nur für die Helden-Probe): Holzpfahl, Strohleib mit Seilen, Sackkopf.
    Wackelt bei Treffern federnd zurück.  KK.Puppe(szene, x, z) -> { gruppe, ziel: { p, r, treffer() }, tick(dt) } */
@@ -1488,9 +1543,13 @@ window.KK = window.KK || {};
       horn: P({ color: 0xffffff, roughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.6 }),
       horn_stier: KK.mitRelief(P({ color: 0xffffff, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.4 }), 'eisen', 0.0016, 0.25, 0.3),
       zahn: P({ color: 0xffffff, roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.4 }),
+      stange: KK.mitRelief(P({ color: 0xffffff, roughness: 0.5, clearcoat: 0.18, clearcoatRoughness: 0.55 }), 'grob', 0.0014, 0.45, 0.3),   // Hirschgeweih
       auge: P({ color: 0xffffff, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04 }),
       nase: KK.mitRelief(P({ color: 0xffffff, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.25 }), 'leder', 0.0012, 0.4, 0.3),
       messing: P({ color: 0xffffff, metalness: 0.9, roughness: 0.32 }),
+      haut: KK.mitRelief(P({ color: 0xffffff, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.45, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new T.Color(0.3, 0.22, 0.2) }), 'leder', 0.0028, 0.3, 0.3),   // Walross: dicke, faltige, leicht feuchte Haut
+      panzer: KK.mitRelief(P({ color: 0xffffff, roughness: 0.46, clearcoat: 0.55, clearcoatRoughness: 0.32 }), 'leder', 0.0034, 0.42, 0.34),   // Krokodil: harte, nasse Schuppenhaut, glänzt im Licht
+      dickhaut: KK.mitRelief(P({ color: 0xffffff, roughness: 0.84, sheen: 0.18, sheenRoughness: 0.7, sheenColor: new T.Color(0.3, 0.28, 0.25) }), 'leder', 0.0042, 0.55, 0.36),   // Nashorn: dicke, trockene, rissige Haut, matt vom Staub
       hut: KK.mitRelief(new T.MeshStandardMaterial({ color: 0x9a8150, roughness: 0.92 }), 'stroh', 0.0035, 0.9, 0.3),
       band: new T.MeshStandardMaterial({ color: 0x5a2a1c, roughness: 0.85 }),
       gabel: KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5e5a55, metalness: 0.6, roughness: 0.6 }), 'eisen', 0.003, 0.5, 0.6)
@@ -1499,26 +1558,145 @@ window.KK = window.KK || {};
   }
 
   var FELL_FARBIG = {};
-  function fellFuer(art, farbe) {   // eigenes Fell je Art (Rotkeiler rostrot, Alter Eber grau gesprenkelt) – Relief wie beim normalen Fell
+  /* Jaguar-Rosetten (je Pixel, im Modellraum – laufen über alle Teile durch): dunkle, unterbrochene Ringe, innen etwas dunkler
+     als das Fell; auf Kopf und Beinen kleinere volle Tupfen; der Bauch bleibt hell */
+  var ROSETTEN = [
+    'vec3 kkC = kkP * vec3( 15.0, 15.0, 11.0 ); vec3 kkI = floor( kkC ), kkF = fract( kkC ); float kkD = 9.0; vec3 kkO = vec3( 0.0 );',
+    'for ( int kx = -1; kx <= 1; kx++ ) for ( int ky = -1; ky <= 1; ky++ ) for ( int kz = -1; kz <= 1; kz++ ) {',
+    '  vec3 kkG = vec3( float( kx ), float( ky ), float( kz ) ), kkQ = kkI + kkG;',
+    '  vec3 kkR = fract( sin( vec3( dot( kkQ, vec3( 127.1, 311.7, 74.7 ) ), dot( kkQ, vec3( 269.5, 183.3, 246.1 ) ), dot( kkQ, vec3( 113.5, 271.9, 124.6 ) ) ) ) * 43758.5453 );',
+    '  float kkDd = length( kkG + 0.15 + kkR * 0.7 - kkF ); if ( kkDd < kkD ) { kkD = kkDd; kkO = kkR; } }',
+    'float kkKlein = smoothstep( 0.42, 0.3, kkP.y ) + smoothstep( 0.0, 0.25, kkP.z - 0.35 );',
+    'float kkRing = smoothstep( 0.2, 0.26, kkD ) * ( 1.0 - smoothstep( 0.36, 0.43, kkD ) ) * step( 0.32, kkN3( kkP * 70.0 + kkO * 13.0 ) );',
+    'float kkTupf = 1.0 - smoothstep( 0.2, 0.27, kkD );',
+    'float kkBauch = smoothstep( 0.42, 0.55, kkP.y );',
+    'float kkDunkel = mix( kkRing * 0.9 + kkTupf * 0.22, kkTupf * 0.85, clamp( kkKlein, 0.0, 1.0 ) ) * mix( 0.25, 1.0, kkBauch );',
+    'diffuseColor.rgb *= 1.0 - 0.86 * kkDunkel;'
+  ].join('\n');
+  /* Tiger-Streifen (Löwen-Körper im Modellraum: Rumpf über 0,6 m, Kopf ab z 0,65, Schwanz ab z −0,62): am Rücken breite,
+     zum Bauch hin schmaler werdende dunkle Streifen, an den Beinen Querstreifen, am Kopf feine Linien, am Schwanz Ringe;
+     Bauch, Schnauze und Wangen hell */
+  var STREIFEN = [
+    'float kkB = smoothstep( 0.55, 0.66, kkP.y ), kkKo = smoothstep( 0.62, 0.74, kkP.z ), kkSw = smoothstep( -0.62, -0.72, kkP.z );',
+    'float kkS = kkP.z * 9.0 + sin( kkP.y * 7.0 + kkP.z * 3.0 ) * 0.3 + ( kkN3( kkP * vec3( 4.0, 6.0, 4.0 ) ) - 0.5 ) * 1.4;',
+    'float kkDi = mix( 0.84, 0.6, smoothstep( 0.62, 1.0, kkP.y ) );',
+    'float kkSt = smoothstep( kkDi, kkDi + 0.07, abs( fract( kkS ) - 0.5 ) * 2.0 ) * kkB * ( 1.0 - kkKo ) * ( 1.0 - kkSw );',
+    'float kkS2 = kkP.y * 15.0 + ( kkN3( kkP * 7.0 + 2.0 ) - 0.5 ) * 1.2;',
+    'kkSt = max( kkSt, smoothstep( 0.8, 0.88, abs( fract( kkS2 ) - 0.5 ) * 2.0 ) * ( 1.0 - kkB ) * step( 0.12, kkP.y ) * ( 1.0 - kkKo ) );',
+    'float kkS3 = abs( kkP.x ) * 16.0 + kkP.y * 6.0 + ( kkN3( kkP * 9.0 ) - 0.5 ) * 0.8;',
+    'kkSt = max( kkSt, smoothstep( 0.78, 0.86, abs( fract( kkS3 ) - 0.5 ) * 2.0 ) * kkKo * step( 0.86, kkP.y ) );',
+    'kkSt = max( kkSt, smoothstep( 0.66, 0.76, abs( fract( kkP.z * 12.0 ) - 0.5 ) * 2.0 ) * kkSw );',
+    'float kkW = smoothstep( 0.68, 0.58, kkP.y ) * smoothstep( 0.42, 0.52, kkP.y ) * smoothstep( 0.2, 0.1, abs( kkP.x ) ) * smoothstep( 0.62, 0.45, abs( kkP.z ) );',
+    'kkW = max( kkW, smoothstep( 0.94, 1.04, kkP.z ) * smoothstep( 0.92, 0.84, kkP.y ) );',
+    'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.72, 0.68, 0.6 ), kkW * 0.9 );',
+    'diffuseColor.rgb *= 1.0 - 0.88 * kkSt * ( 1.0 - kkW );'
+  ].join('\n');
+  /* Kragenbär (Bären-Körper im Modellraum: Brust vorn bei z 0,5–0,8, Schnauze ab z 1,05): helles „V“ auf der Brust, hellbraune Schnauze */
+  var KRAGEN = [
+    'float kkV = abs( kkP.y - ( 0.5 + abs( kkP.x ) * 0.85 ) );',
+    'float kkVm = smoothstep( 0.05, 0.025, kkV ) * smoothstep( 0.3, 0.2, abs( kkP.x ) ) * smoothstep( 0.45, 0.6, kkP.z ) * smoothstep( 0.86, 0.74, kkP.z );',
+    'float kkSn = smoothstep( 1.04, 1.14, kkP.z );',
+    'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.7, 0.66, 0.56 ), kkVm );',
+    'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.3, 0.2, 0.12 ), kkSn * ( 1.0 - kkVm ) );'
+  ].join('\n');
+  /* Säbelzahntiger (Löwen-Körper): sandfarben, auf dem Rücken verwaschene dunkle Tupfen und ein dunkler Aalstrich, Bauch und Schnauze hell */
+  var SAEBEL = [
+    'float kkB = smoothstep( 0.6, 0.72, kkP.y ) * ( 1.0 - smoothstep( 0.66, 0.76, kkP.z ) );',
+    'float kkFl = smoothstep( 0.56, 0.74, kkN3( kkP * 11.0 ) ) * kkB;',
+    'float kkRs = smoothstep( 0.09, 0.0, abs( kkP.x ) ) * smoothstep( 0.8, 0.9, kkP.y ) * smoothstep( 0.62, 0.45, kkP.z ) * smoothstep( -0.6, -0.45, kkP.z );',
+    'float kkW = smoothstep( 0.62, 0.5, kkP.y ) * smoothstep( 0.42, 0.52, kkP.y ) * smoothstep( 0.2, 0.1, abs( kkP.x ) ) * smoothstep( 0.62, 0.45, abs( kkP.z ) );',
+    'kkW = max( kkW, smoothstep( 0.94, 1.04, kkP.z ) * smoothstep( 0.92, 0.84, kkP.y ) );',
+    'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.74, 0.66, 0.52 ), kkW * 0.85 );',
+    'diffuseColor.rgb *= 1.0 - ( 0.42 * kkFl + 0.38 * kkRs ) * ( 1.0 - kkW );'
+  ].join('\n');
+  var MUSTER = { streifen: STREIFEN, kragen: KRAGEN, saebel: SAEBEL };
+  function fellFuer(art, farbe, muster) {   // eigenes Fell je Art (Rotkeiler rostrot, Alter Eber grau gesprenkelt) – Relief wie beim normalen Fell; muster = GLSL (Rosetten, Streifen, Brust-V)
     if (!FELL_FARBIG[art]) {
-      var P = new T.MeshPhysicalMaterial({ vertexColors: true, color: new T.Color(farbe[0], farbe[1], farbe[2]), roughness: 0.78, sheen: 0.55, sheenRoughness: 0.5, sheenColor: new T.Color(0.36, 0.31, 0.26) });
-      FELL_FARBIG[art] = KK.mitRelief(P, 'fell', 0.0018, 0.38, 0.3);
+      var hell = Math.min(1, (farbe[0] + farbe[1] + farbe[2]) / 3 * 2.5 + 0.1);   // dunkles Fell (Kragenbär): Samtglanz schwächer und dunkler, sonst wirkt es grau
+      var P = new T.MeshPhysicalMaterial({ vertexColors: true, color: new T.Color(farbe[0], farbe[1], farbe[2]), roughness: 0.78, sheen: 0.55 * hell, sheenRoughness: 0.5, sheenColor: hell < 0.3 ? new T.Color(0.13, 0.14, 0.17) : new T.Color(0.36 * hell, 0.31 * hell, 0.26 * hell) });   // schwarzes Fell (Panther): kühler, bläulicher Glanz statt braun
+      FELL_FARBIG[art] = KK.mitRelief(P, 'fell', 0.0018, 0.38, 0.3, muster || null);
     }
     return FELL_FARBIG[art];
+  }
+  var PANZER_FARBIG = {};
+  function panzerFuer(art, farbe, M) {   // Kaiman & Co.: dieselbe Krokodilhaut, nur anders getönt
+    if (!PANZER_FARBIG[art]) { var p = M.panzer.clone(); p.color = new T.Color(farbe[0], farbe[1], farbe[2]); PANZER_FARBIG[art] = p; }
+    return PANZER_FARBIG[art];
   }
   function tierModell(name, art, A) {
     var d = KK_MODELLE.tiere[name], M = mats(), wurzel = new T.Group(), koerper = new T.Group(), teile = {};
     wurzel.add(koerper);
-    var fell = A && A.farbe ? fellFuer(art, A.farbe) : null;
+    var fell = A && A.farbe ? fellFuer(art, A.farbe, A.flecken ? ROSETTEN : MUSTER[A.muster]) : null;
     Object.keys(d.teile).forEach(function (tn) {
       var m = d.marken[tn] || [0, 0, 0], piv = new T.Group(); piv.position.fromArray(m);
       d.teile[tn].forEach(function (t) {
-        var mat = (name === 'stier' && t.m === 'fell') ? M.fellSchwarz : ((fell && t.m === 'fell') ? fell : (M[t.m] || M.fell));
+        if (A && A.ohneMaehne && t.m === 'maehne') return;   // Jaguar: Löwen-Körper ohne Mähne und ohne Schwanzquaste
+        if (A && (A.geweih || A.widder) && (t.m === 'horn_stier' || t.m === 'messing')) return;   // Elch: Stier-Körper ohne Hörner und ohne Nasenring – er bekommt ein Schaufelgeweih
+        if (A && A.ohneRing && t.m === 'messing') return;   // Gnu: Stier-Körper ohne Nasenring
+        if (A && A.ohneGeweih && (t.m === 'stange' || t.m === 'haar')) return;   // Hirschkuh: Hirsch-Körper ohne Geweih und ohne Mähne
+        var mat = (name === 'stier' && t.m === 'fell' && !fell) ? M.fellSchwarz : ((fell && t.m === 'fell') ? fell : (M[t.m] || M.fell));
+        if (name === 'krokodil' && t.m === 'haut') mat = A && A.farbe ? panzerFuer(art, A.farbe, M) : M.panzer;
         var o = new T.Mesh(KK.heldGeo(t, d.Q), mat); o.position.set(-m[0], -m[1], -m[2]);
         o.castShadow = true; o.receiveShadow = true; piv.add(o);
       });
       koerper.add(piv); teile[tn] = piv;
     });
+    if (teile.kiefer && teile.kopf && d.marken.kiefer && d.marken.kopf) {   // Krokodil: der Unterkiefer hängt am Kopf (dreht mit ihm) und klappt um sein eigenes Gelenk auf
+      var mkK = d.marken.kopf, mjK = d.marken.kiefer; koerper.remove(teile.kiefer);
+      teile.kiefer.position.set(mjK[0] - mkK[0], mjK[1] - mkK[1], mjK[2] - mkK[2]); teile.kopf.add(teile.kiefer);
+    }
+    ['ohrL', 'ohrR'].forEach(function (on) {   // Elefant: die Ohren hängen am Kopf (drehen mit ihm) und fächern um ihre Wurzel auf
+      if (!teile[on] || !teile.kopf || !d.marken[on] || !d.marken.kopf) return;
+      var mkO = d.marken.kopf, mjO = d.marken[on]; koerper.remove(teile[on]);
+      teile[on].position.set(mjO[0] - mkO[0], mjO[1] - mkO[1], mjO[2] - mkO[2]); teile.kopf.add(teile[on]);
+    });
+    if (A && A.zaehne && teile.kopf && d.marken.maul) {   // Säbelzahntiger: zwei lange, leicht nach hinten gebogene Eckzähne aus dem Oberkiefer
+      var km = d.marken.kopf, mm = d.marken.maul;
+      if (!M.saebelG) { var sg = new T.ConeGeometry(0.026, 0.25, 9, 5), spa = sg.attributes.position, scf = []; for (var si = 0; si < spa.count; si++) { var sy = spa.getY(si); spa.setZ(si, spa.getZ(si) - 0.07 * Math.pow((0.125 - sy) / 0.25, 2) + 0.012); var st = (sy + 0.125) / 0.25; scf.push(0.7 + 0.25 * st, 0.58 + 0.33 * st, 0.38 + 0.45 * st); } sg.setAttribute('color', new T.Float32BufferAttribute(scf, 3)); sg.computeVertexNormals(); sg.rotateX(Math.PI); M.saebelG = sg; }
+      [-1, 1].forEach(function (s) {
+        var z_ = new T.Mesh(M.saebelG, M.zahn); z_.position.set(s * 0.04 - km[0], mm[1] - 0.115 - km[1], mm[2] - 0.05 - km[2]); z_.rotation.z = s * 0.06; z_.castShadow = true; teile.kopf.add(z_);
+      });
+    }
+    if (A && A.pinsel && teile.kopf) {   // Luchs: schwarze Haarpinsel oben auf den Ohren und ein kurzer Stummelschwanz
+      var kmP = d.marken.kopf;
+      if (!M.pinsel) { M.pinselG = new T.ConeGeometry(0.013, 0.08, 6); M.pinsel = new T.MeshStandardMaterial({ color: 0x15120f, roughness: 0.9 }); }
+      [-1, 1].forEach(function (s) { var pz = new T.Mesh(M.pinselG, M.pinsel); pz.position.set(s * A.pinsel[0] - kmP[0], A.pinsel[1] - kmP[1], A.pinsel[2] - kmP[2]); pz.rotation.z = -s * 0.12; teile.kopf.add(pz); });
+      if (teile.schwanz) teile.schwanz.scale.setScalar(0.32);
+    }
+    if (A && A.geweih && teile.kopf) {   // Elch: breite Geweih-Schaufeln mit Zacken am Rand, sitzen oben auf dem Kopf und gehen zur Seite
+      if (!M.geweihG) {
+        var gs = new T.Shape(), GP = [[0, -0.03], [0.07, -0.045], [0.13, -0.065], [0.2, -0.06], [0.235, -0.11], [0.25, -0.05], [0.29, -0.03], [0.33, 0.0], [0.29, 0.03], [0.3, 0.1], [0.27, 0.06], [0.245, 0.135], [0.22, 0.075], [0.19, 0.15], [0.17, 0.08], [0.14, 0.14], [0.12, 0.07], [0.09, 0.115], [0.07, 0.05], [0, 0.03]];
+        gs.moveTo(GP[0][0], GP[0][1]); for (var gi = 1; gi < GP.length; gi++) gs.lineTo(GP[gi][0], GP[gi][1]);
+        var gg = new T.ExtrudeGeometry(gs, { depth: 0.014, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.005, bevelSegments: 1 });
+        gg.translate(0, 0, -0.007); M.geweihG = gg;
+        M.geweih = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xb49a74, roughness: 0.72, side: T.DoubleSide }), 'grob', 0.0015, 0.5, 0.3);
+      }
+      var kmG = d.marken.kopf, gb = A.geweih === true ? [0.08, 0.98, 0.84] : A.geweih;
+      [-1, 1].forEach(function (s) {
+        var halter = new T.Group(); halter.position.set(s * gb[0] - kmG[0], gb[1] - kmG[1], gb[2] - kmG[2]); halter.rotation.set(-0.75, 0, s * 0.32);
+        var stange = new T.Mesh(new T.CylinderGeometry(0.03, 0.04, 0.14, 8), M.geweih); stange.rotation.z = -s * Math.PI / 2; stange.position.x = s * 0.06; stange.castShadow = true; halter.add(stange);
+        var schaufel = new T.Mesh(M.geweihG, M.geweih); schaufel.position.x = s * 0.11; schaufel.scale.set(s * 2.2, 2.2, 1.7); schaufel.castShadow = true; halter.add(schaufel);
+        teile.kopf.add(halter);
+      });
+    }
+    if (A && A.widder && teile.kopf) {   // Dickhornschaf: mächtige, geriefte Hörner – vom Scheitel nach hinten, unten und wieder nach vorn um die Ohren geschneckt
+      if (!M.widderG) {
+        var wpts = [];
+        for (var wi = 0; wi <= 28; wi++) { var wt = wi / 28, phi = wt * 1.75 * Math.PI, wR = 0.19 * (1 - 0.35 * wt); wpts.push(new T.Vector3(0.012 + 0.1 * wt, -0.18 + wR * Math.cos(phi), -0.04 - wR * Math.sin(phi))); }
+        var wk = new T.CatmullRomCurve3(wpts), NT = 40, NQ = 10, wg = new T.TubeGeometry(wk, NT, 0.058, NQ, false), wpa = wg.attributes.position, wv = new T.Vector3(), wc = [];
+        for (var wj = 0; wj <= NT; wj++) {
+          var tt = wj / NT, mp = wk.getPointAt(tt), riefe = 1 + 0.07 * Math.sin(tt * 70), dick = (1 - 0.78 * tt) * riefe;
+          for (var wq = 0; wq <= NQ; wq++) {
+            var ki = wj * (NQ + 1) + wq; wv.fromBufferAttribute(wpa, ki).sub(mp).multiplyScalar(dick); wpa.setXYZ(ki, mp.x + wv.x, mp.y + wv.y, mp.z + wv.z);
+            var hellW = 0.55 + 0.35 * tt, rf = Math.sin(tt * 70) > 0.6 ? 0.78 : 1; wc.push(hellW * 1.1 * rf, hellW * 0.95 * rf, hellW * 0.72 * rf);
+          }
+        }
+        wg.setAttribute('color', new T.Float32BufferAttribute(wc, 3)); wg.computeVertexNormals(); M.widderG = wg;
+        M.widderHorn = KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, color: 0xb8a284, roughness: 0.62 }), 'grob', 0.0015, 0.5, 0.3);
+      }
+      var kmW = d.marken.kopf, wb = [0.07, 0.97, 0.86];
+      [-1, 1].forEach(function (s) { var hw = new T.Mesh(M.widderG, M.widderHorn); hw.position.set(s * wb[0] - kmW[0], wb[1] - kmW[1], wb[2] - kmW[2]); hw.scale.set(s, 1, 1); hw.castShadow = true; teile.kopf.add(hw); });
+    }
     return { wurzel: wurzel, koerper: koerper, teile: teile, marken: d.marken };
   }
 
@@ -1567,9 +1745,79 @@ window.KK = window.KK || {};
     kokoswerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'pirat', werfer: { weit: 5.3, nah: 2.2 }, korb: 'kokos' },
     strandkrabbe: { leben: 1.3, schaden: 1.2, tempo: 1.25, sicht: 4.8, reich: 0.62, radius: 0.42, pause: 1.4, stoff: 'fell', masse: 1.6, sturm: 3.6, modell: 'krabbe', skala: 0.62, farbe: [0.2, 2.6, 1.4], zielR: 0.34, laut: 'klack' },
     rotkrabbe: { leben: 0.6, schaden: 0.75, tempo: 1.7, sicht: 5.2, reich: 0.42, radius: 0.25, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'krabbe', skala: 0.36, farbe: [1.3, 1.15, 1.0], zielR: 0.2, laut: 'klack' },
-    kaeptnKnack: { leben: 5.8, schaden: 1.22, tempo: 1.0, sicht: 6.8, reich: 0.95, radius: 0.86, pause: 1.65, stoff: 'fell', masse: 8, sturm: 3.4, boss: true, modell: 'krabbe', skala: 1.25, zielR: 0.62, laut: 'klackTief' }
+    kaeptnKnack: { leben: 5.8, schaden: 1.22, tempo: 1.0, sicht: 6.8, reich: 0.95, radius: 0.86, pause: 1.65, stoff: 'fell', masse: 8, sturm: 3.4, boss: true, modell: 'krabbe', skala: 1.25, zielR: 0.62, laut: 'klackTief' },
+    // Insel 8: Der Dschungeltempel – Tempelwichte (geschnitzte Holzmaske, Blätterkrone, Speer), Fruchtwerfer (Stachelfrüchte),
+    // Jaguare (stürmen, gefleckt), ein Trupp Pfeilgiftfrösche (knallblau und gelb), Endgegner die Tempelschlange (Riesenkobra mit Goldreif)
+    tempelwicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'tempel' },
+    fruchtwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'tempel', werfer: { weit: 5.3, nah: 2.2 }, korb: 'frucht' },
+    jaguar: { leben: 1.3, schaden: 1.22, tempo: 1.45, sicht: 5.3, reich: 0.52, radius: 0.34, pause: 1.3, stoff: 'fell', masse: 1.5, sturm: 3.9, modell: 'loewe', skala: 0.8, farbe: [1.3, 0.92, 0.5], ohneMaehne: true, flecken: true, zielR: 0.48, laut: 'knurr' },
+    giftfrosch: { leben: 0.62, schaden: 0.78, tempo: 1.7, sicht: 5.2, reich: 0.42, radius: 0.22, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'kroete', skala: 0.34, gift: true, zielR: 0.2, laut: 'quak' },
+    tempelschlange: { leben: 6.0, schaden: 1.25, tempo: 1.05, sicht: 7.0, reich: 1.0, radius: 0.8, pause: 1.6, stoff: 'fell', masse: 8.5, sturm: 3.6, boss: true, modell: 'schlange', zielR: 0.6, laut: 'zischTief' },
+    // Insel 9: Das Kirschblütental – Bambus-Wichte (Stirnband, Weste, Bambusstab), Pfirsich-Werfer, Tiger (stürmen, gestreift),
+    // Kragenbären (schwarz mit hellem Brust-V), ein Rudel Rothunde, Endgegner der Wolkendrache (langer roter Drache mit goldener Mähne)
+    bambuswicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.55, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'bambus' },
+    pfirsichwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'bambus', werfer: { weit: 5.3, nah: 2.2 }, korb: 'pfirsich' },
+    tiger: { leben: 1.35, schaden: 1.25, tempo: 1.45, sicht: 5.4, reich: 0.55, radius: 0.36, pause: 1.3, stoff: 'fell', masse: 1.7, sturm: 4.0, modell: 'loewe', skala: 0.88, farbe: [1.55, 0.78, 0.32], ohneMaehne: true, muster: 'streifen', zielR: 0.5, laut: 'knurr' },
+    kragenbaer: { leben: 1.6, schaden: 1.3, tempo: 1.15, sicht: 5.0, reich: 0.6, radius: 0.46, pause: 1.5, stoff: 'fell', masse: 2.6, sturm: 3.5, modell: 'baer', skala: 0.72, farbe: [0.03, 0.027, 0.025], muster: 'kragen', zielR: 0.42, laut: 'bruell' },
+    rothund: { leben: 0.62, schaden: 0.78, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.24, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.68, farbe: [1.5, 0.78, 0.45], zielR: 0.22, laut: 'knurr' },
+    wolkendrache: { leben: 6.2, schaden: 1.28, tempo: 1.05, sicht: 7.0, reich: 1.0, radius: 0.85, pause: 1.6, stoff: 'fell', masse: 9, sturm: 3.6, boss: true, modell: 'drache', zielR: 0.62, laut: 'drachenGrollen' },
+    // Insel 10: Das Urzeittal – Urzeit-Wichte (Fellumhang mit Kapuze, Knochenkeule), Steinwerfer, Säbelzahntiger (stürmen),
+    // Höhlenbären (groß, dunkelbraun), ein Rudel Steppenwölfe, Endgegner das Mammut (stampft, schleudert Felsen, stürmt mit den Stoßzähnen)
+    urzeitwicht: { leben: 1.15, schaden: 1.12, tempo: 1.0, sicht: 4.3, reich: 0.55, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'fell' },
+    steinwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'fell', werfer: { weit: 5.3, nah: 2.2 }, korb: 'stein' },
+    saebelzahn: { leben: 1.38, schaden: 1.28, tempo: 1.4, sicht: 5.4, reich: 0.55, radius: 0.38, pause: 1.3, stoff: 'fell', masse: 1.9, sturm: 4.0, modell: 'loewe', skala: 0.95, farbe: [1.25, 0.95, 0.6], ohneMaehne: true, muster: 'saebel', zaehne: true, zielR: 0.52, laut: 'knurr' },
+    hoehlenbaer: { leben: 1.65, schaden: 1.32, tempo: 1.1, sicht: 5.0, reich: 0.62, radius: 0.5, pause: 1.5, stoff: 'fell', masse: 2.9, sturm: 3.5, modell: 'baer', skala: 0.82, farbe: [0.22, 0.13, 0.07], zielR: 0.45, laut: 'bruell' },
+    steppenwolf: { leben: 0.62, schaden: 0.78, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.24, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.7, farbe: [1.05, 0.95, 0.8], zielR: 0.22, laut: 'knurr' },
+    mammut: { leben: 6.4, schaden: 1.3, tempo: 1.0, sicht: 7.2, reich: 1.15, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 11, sturm: 3.5, boss: true, modell: 'mammut', zielR: 0.8, laut: 'troete' },
+    // Insel 11: Der Fjord – Wikinger-Wichte (runder Eisenhelm mit Nasenschutz – KEINE Hörner –, Rundschild auf dem Rücken, roter Zopfbart, Bartaxt),
+    // Heringswerfer, Luchse (stürmen, gefleckt), Elche (Schaufelgeweih), ein Rudel Polarfüchse, Endgegner das Walross (Wasserstrahl, Bauchplatscher mit Welle)
+    wikingerwicht: { leben: 1.18, schaden: 1.14, tempo: 1.0, sicht: 4.3, reich: 0.55, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'wikinger' },
+    heringswerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'wikinger', werfer: { weit: 5.3, nah: 2.2 }, korb: 'hering' },
+    luchs: { leben: 1.4, schaden: 1.3, tempo: 1.45, sicht: 5.4, reich: 0.55, radius: 0.34, pause: 1.3, stoff: 'fell', masse: 1.6, sturm: 4.0, modell: 'loewe', skala: 0.78, farbe: [0.8, 0.74, 0.72], ohneMaehne: true, flecken: true, pinsel: [0.099, 1.16, 0.875], zielR: 0.46, laut: 'knurr' },
+    elch: { leben: 1.7, schaden: 1.34, tempo: 1.1, sicht: 5.0, reich: 0.65, radius: 0.5, pause: 1.5, stoff: 'fell', masse: 3.2, sturm: 3.6, modell: 'stier', skala: 0.92, farbe: [3.4, 2.3, 1.45], geweih: true, zielR: 0.46, laut: 'roehr' },
+    polarfuchs: { leben: 0.62, schaden: 0.8, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.24, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.6, farbe: [1.75, 1.75, 1.8], zielR: 0.2, laut: 'knurr' },
+    walross: { leben: 6.6, schaden: 1.32, tempo: 0.95, sicht: 7.2, reich: 1.15, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 12, sturm: 3.4, boss: true, modell: 'walross', robbe: true, zielR: 0.8, laut: 'walross' },
+    // Insel 12: Die Mangroven – Sumpf-Wichte (breiter Schilfhut, Fischernetz über der Schulter, Paddel), Muschelwerfer, Schwarze Panther (stürmen),
+    // Kaimane (kleine Krokodile, kriechen), ein Trupp Winkerkrabben, Endgegner das Krokodil (taucht ab und schnappt aus dem Schlamm zu, peitscht mit dem Schwanz)
+    sumpfwicht: { leben: 1.2, schaden: 1.16, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'sumpf' },
+    muschelwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'sumpf', werfer: { weit: 5.3, nah: 2.2 }, korb: 'muschel' },
+    panther: { leben: 1.42, schaden: 1.32, tempo: 1.5, sicht: 5.4, reich: 0.55, radius: 0.36, pause: 1.3, stoff: 'fell', masse: 1.7, sturm: 4.1, modell: 'loewe', skala: 0.84, farbe: [0.034, 0.032, 0.04], ohneMaehne: true, flecken: true, zielR: 0.48, laut: 'knurr' },
+    kaiman: { leben: 1.75, schaden: 1.36, tempo: 1.0, sicht: 4.8, reich: 0.62, radius: 0.46, pause: 1.5, stoff: 'fell', masse: 3.0, sturm: 3.4, modell: 'krokodil', skala: 0.38, farbe: [1.0, 0.92, 0.72], echse: true, zielR: 0.3, laut: 'kroko' },
+    winkerkrabbe: { leben: 0.62, schaden: 0.8, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.25, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'krabbe', skala: 0.36, farbe: [1.55, 7.0, 1.2], zielR: 0.2, laut: 'klack' },
+    krokodil: { leben: 6.8, schaden: 1.34, tempo: 0.95, sicht: 7.4, reich: 1.3, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 13, sturm: 3.5, boss: true, modell: 'krokodil', skala: 0.9, echse: true, zielR: 0.7, laut: 'kroko' },
+    // Insel 13: Die Savanne – Safari-Wichte (Tropenhelm, Khakihemd, Fernglas, Wanderstock), Eierwerfer (Straußeneier), Tüpfelhyänen (stürmen, gefleckt),
+    // Gnus (grau, mit Hörnern), eine Rotte Warzenschweine, Endgegner das Nashorn (stürmt, ruft eine Gnu-Herde, schleudert Erdbrocken mit dem Horn)
+    safariwicht: { leben: 1.22, schaden: 1.18, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'safari' },
+    eierwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'safari', werfer: { weit: 5.3, nah: 2.2 }, korb: 'ei' },
+    hyaene: { leben: 1.44, schaden: 1.34, tempo: 1.5, sicht: 5.4, reich: 0.55, radius: 0.36, pause: 1.3, stoff: 'fell', masse: 1.7, sturm: 4.1, modell: 'wolf', skala: 0.95, farbe: [1.32, 1.08, 0.78], flecken: true, zielR: 0.46, laut: 'knurr' },
+    gnu: { leben: 1.78, schaden: 1.38, tempo: 1.15, sicht: 5.0, reich: 0.65, radius: 0.5, pause: 1.5, stoff: 'fell', masse: 3.2, sturm: 3.8, modell: 'stier', skala: 0.7, farbe: [2.7, 2.55, 2.5], ohneRing: true, zielR: 0.44, laut: 'muh' },
+    warzenschwein: { leben: 0.64, schaden: 0.82, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.25, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'keiler', skala: 0.68, farbe: [0.85, 0.74, 0.7], zielR: 0.22 },
+    nashorn: { leben: 7.0, schaden: 1.38, tempo: 1.0, sicht: 7.4, reich: 1.25, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 14, sturm: 3.8, boss: true, modell: 'nashorn', skala: 0.95, zielR: 0.75, laut: 'nashorn' },
+    // Insel 14: Der Canyon – Goldgräber-Wichte (zerbeulter Filzhut, blaues Hemd mit Hosenträgern, Goldbeutel, Spitzhacke), Kaktusfeigen-Werfer, Pumas (stürmen),
+    // Dickhornschafe (geschneckte Hörner), ein Rudel Kojoten, Endgegner der Bison (stürmt, reißt mit den Hufen Erdspalten auf, wirbelt Windhosen auf)
+    goldgraeber: { leben: 1.24, schaden: 1.2, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'goldgraeber' },
+    feigenwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'goldgraeber', werfer: { weit: 5.3, nah: 2.2 }, korb: 'feige' },
+    puma: { leben: 1.46, schaden: 1.36, tempo: 1.5, sicht: 5.4, reich: 0.55, radius: 0.36, pause: 1.3, stoff: 'fell', masse: 1.7, sturm: 4.1, modell: 'loewe', skala: 0.84, farbe: [0.84, 0.8, 0.9], ohneMaehne: true, zielR: 0.48, laut: 'knurr' },
+    dickhornschaf: { leben: 1.82, schaden: 1.42, tempo: 1.15, sicht: 5.0, reich: 0.62, radius: 0.48, pause: 1.5, stoff: 'fell', masse: 3.0, sturm: 3.9, modell: 'stier', skala: 0.6, farbe: [8.0, 6.3, 4.7], widder: true, zielR: 0.42, laut: 'bloek' },
+    kojote: { leben: 0.66, schaden: 0.84, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.25, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.64, farbe: [1.3, 1.1, 0.86], zielR: 0.21, laut: 'knurr' },
+    bison: { leben: 7.2, schaden: 1.42, tempo: 1.0, sicht: 7.4, reich: 1.2, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 15, sturm: 3.9, boss: true, modell: 'bison', skala: 1.0, zielR: 0.75, laut: 'bison' },
+    // Insel 15: Die Lavendelhügel
+    lavendelwicht: { leben: 1.26, schaden: 1.22, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'baske' },
+    tomatenwerfer: { leben: 0.96, schaden: 1.02, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'baske', werfer: { weit: 5.3, nah: 2.2 }, korb: 'tomate' },
+    wildschwein: { leben: 1.48, schaden: 1.38, tempo: 1.25, sicht: 5.0, reich: 0.5, radius: 0.38, pause: 1.4, stoff: 'fell', masse: 1.9, sturm: 3.6, modell: 'keiler', skala: 1.18, farbe: [0.72, 0.62, 0.54], zielR: 0.3 },
+    hirschkuh: { leben: 1.84, schaden: 1.44, tempo: 1.3, sicht: 5.2, reich: 0.6, radius: 0.42, pause: 1.45, stoff: 'fell', masse: 2.4, sturm: 4.0, modell: 'hirsch', skala: 0.62, farbe: [1.1, 1.04, 0.98], ohneGeweih: true, zielR: 0.36, laut: 'fiep' },
+    rotfuchs: { leben: 0.68, schaden: 0.86, tempo: 1.8, sicht: 5.4, reich: 0.42, radius: 0.24, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.6, farbe: [2.2, 1.0, 0.42], zielR: 0.2, laut: 'knurr' },
+    hirsch: { leben: 7.4, schaden: 1.46, tempo: 1.05, sicht: 7.4, reich: 1.2, radius: 0.95, pause: 1.7, stoff: 'fell', masse: 12, sturm: 4.0, boss: true, modell: 'hirsch', skala: 1.0, zielR: 0.7, laut: 'hirsch' },
+    // Insel 16 (Der Teeberg): Tee-Wichte mit Hacken, Mangowerfer, Leoparden, Wasserbüffel, ein Rudel Mungos – und der Elefant
+    teewicht: { leben: 1.28, schaden: 1.24, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'tee' },
+    mangowerfer: { leben: 0.97, schaden: 1.03, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'tee', werfer: { weit: 5.3, nah: 2.2 }, korb: 'mango' },
+    leopard: { leben: 1.5, schaden: 1.3, tempo: 1.45, sicht: 5.4, reich: 0.55, radius: 0.36, pause: 1.3, stoff: 'fell', masse: 1.7, sturm: 4.0, modell: 'loewe', skala: 0.8, farbe: [1.62, 1.2, 0.62], ohneMaehne: true, flecken: true, zielR: 0.46, laut: 'knurr' },
+    wasserbueffel: { leben: 1.86, schaden: 1.46, tempo: 1.1, sicht: 5.0, reich: 0.65, radius: 0.52, pause: 1.5, stoff: 'fell', masse: 3.4, sturm: 3.9, modell: 'stier', skala: 0.86, farbe: [1.25, 1.25, 1.32], ohneRing: true, zielR: 0.46, laut: 'muh' },
+    mungo: { leben: 0.7, schaden: 0.8, tempo: 1.8, sicht: 5.2, reich: 0.4, radius: 0.22, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'fennek', farbe: [0.92, 0.84, 0.7], zielR: 0.18, laut: 'knurr' },
+    elefant: { leben: 7.6, schaden: 1.5, tempo: 0.95, sicht: 7.6, reich: 1.35, radius: 1.1, pause: 1.8, stoff: 'fell', masse: 18, sturm: 3.8, boss: true, modell: 'elefant', skala: 1.0, zielR: 0.8, laut: 'elefant' }
   };
   KK.GEGNER_ARTEN = ARTEN;
+  KK.tierModell = function (art) { var A = ARTEN[art]; return tierModell(A.modell || art, art, A); };   // nur das Modell (z. B. für die Gnu-Herde des Nashorns)
 
   function Gegner(szene, art, x, z, staerke, opts) {
     T = window.THREE; this.opts = opts || {};
@@ -1769,6 +2017,236 @@ window.KK = window.KK || {};
         var band = new T.Mesh(new T.TorusGeometry(0.104, 0.004, 4, 28), M.klappe); band.position.set(0, 0.925, 0); band.rotation.set(Math.PI / 2 + 0.28, 0.25, 0); wpi.add(band);
         M.ohrring = M.ohrring || new T.MeshStandardMaterial({ color: 0xe8b028, metalness: 0.9, roughness: 0.25, emissive: 0x3a2200, emissiveIntensity: 0.4 });
         var ring_ = new T.Mesh(new T.TorusGeometry(0.016, 0.004, 6, 14), M.ohrring); ring_.position.set(-0.1, 0.87, 0.02); ring_.rotation.y = Math.PI / 2; wpi.add(ring_);   // goldener Ohrring
+      } else if (A.hut === 'tempel') {   // Tempelwicht: bemoostes Stroh, geschnitzte Holzmaske (rot-weiß bemalt, Jade-Augen), Krone aus großen Blättern (hängen zur Seite, nie nach oben), Perlenkette
+        var wte = this.puppe.wackel;
+        wte.traverse(function (o) {
+          if (!o.isMesh || !o.material || o.material.userData.kkMoos) return;
+          var fm = M['moos_' + o.material.uuid];
+          if (!fm) {
+            var alt = o.material; fm = M['moos_' + alt.uuid] = alt.clone(); fm.userData.kkMoos = true;
+            fm.onBeforeCompile = alt.onBeforeCompile; if (Object.prototype.hasOwnProperty.call(alt, 'customProgramCacheKey')) fm.customProgramCacheKey = alt.customProgramCacheKey;
+            if (fm.color) fm.color.multiply(new T.Color(0.74, 0.82, 0.56));
+          }
+          o.material = fm;
+        });
+        if (!M.maskeG) {
+          var mgeo = new T.SphereGeometry(0.1, 26, 16, -Math.PI / 2, Math.PI, 0, Math.PI), mpa2 = mgeo.attributes.position, mcol2 = [];
+          for (var mi2 = 0; mi2 < mpa2.count; mi2++) {
+            var mx2 = mpa2.getX(mi2), my2 = mpa2.getY(mi2), maug = Math.hypot((Math.abs(mx2) - 0.036) / 0.022, (my2 - 0.012) / 0.014) < 1;
+            var mrot = Math.abs(my2 - 0.012) < 0.024 && !maug, mweiss = Math.abs(my2 + 0.035 - 0.01 * Math.sin(mx2 * 160)) < 0.007, mholz = 0.24 + 0.05 * Math.sin(my2 * 300 + mx2 * 40);
+            mcol2.push(maug ? 0.02 : mrot ? 0.5 : mweiss ? 0.75 : mholz, maug ? 0.015 : mrot ? 0.06 : mweiss ? 0.72 : mholz * 0.62, maug ? 0.01 : mrot ? 0.03 : mweiss ? 0.62 : mholz * 0.34);
+          }
+          mgeo.setAttribute('color', new T.Float32BufferAttribute(mcol2, 3)); mgeo.scale(1, 1.3, 0.42); M.maskeG = mgeo;
+          M.maske = KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 'holz', 0.003, 0.4, 0.3);
+          var lgeo = new T.SphereGeometry(1, 12, 6), lpa = lgeo.attributes.position, lcol = [];
+          for (var li = 0; li < lpa.count; li++) { var lz = lpa.getZ(li), lx = lpa.getX(li), rippe = Math.abs(lx) < 0.12 ? 1.5 : 1; lcol.push(0.05 * rippe, (0.2 + 0.07 * lz) * rippe, 0.04 * rippe); }
+          lgeo.setAttribute('color', new T.Float32BufferAttribute(lcol, 3)); lgeo.scale(0.045, 0.007, 0.125); lgeo.translate(0, 0, 0.11); M.blattG = lgeo;
+          M.blattM = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide });
+          M.jade = new T.MeshStandardMaterial({ color: 0x0a3a2a, emissive: 0x3affc0, emissiveIntensity: 1.6, roughness: 0.3 });
+          M.perle = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
+        }
+        var maske = new T.Mesh(M.maskeG, M.maske); maske.position.set(0, 0.915, 0.075); maske.castShadow = true; wte.add(maske);
+        [-1, 1].forEach(function (s) { var au = new T.Mesh(new T.SphereGeometry(0.011, 10, 8), M.jade); au.position.set(s * 0.036, 0.931, 0.112); au.scale.set(1.4, 0.8, 0.5); wte.add(au); });
+        var mund = new T.Mesh(new T.BoxGeometry(0.05, 0.012, 0.01), M.klappe || (M.klappe = new T.MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.6, side: T.DoubleSide }))); mund.position.set(0, 0.872, 0.116); wte.add(mund);
+        for (var bi = 0; bi < 9; bi++) {   // Blätterkrone: große Blätter rundum, nach außen und leicht nach unten hängend
+          var ba_ = bi / 9 * 6.283 + 0.3, bl_ = new T.Mesh(M.blattG, M.blattM), bs_ = 0.85 + 0.35 * ((bi * 5) % 9) / 9;
+          bl_.position.set(Math.sin(ba_) * 0.06, 0.985, Math.cos(ba_) * 0.06 - 0.01); bl_.rotation.set(0.32 + 0.08 * (bi % 2), ba_, 0, 'YXZ'); bl_.scale.setScalar(bs_); bl_.castShadow = true; wte.add(bl_);
+        }
+        var knoten_ = new T.Mesh(new T.SphereGeometry(0.06, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.blattM); knoten_.position.set(0, 0.97, -0.01); knoten_.scale.set(1, 0.6, 1); wte.add(knoten_);
+        if (!M.perlenG) {   // Kette aus roten, gelben und weißen Perlen um den Hals
+          var pt = [];
+          for (var pi_ = 0; pi_ < 16; pi_++) { var pa_ = pi_ / 16 * 6.283, pg_ = new T.SphereGeometry(0.012, 8, 6), pf_ = [[0.55, 0.04, 0.03], [0.85, 0.6, 0.06], [0.8, 0.78, 0.7]][pi_ % 3]; var pn = pg_.attributes.position.count, pcol = []; for (var pc = 0; pc < pn; pc++) pcol.push(pf_[0], pf_[1], pf_[2]); pg_.setAttribute('color', new T.Float32BufferAttribute(pcol, 3)); pg_.translate(Math.sin(pa_) * 0.085, -0.025 * Math.max(0, Math.cos(pa_)), Math.cos(pa_) * 0.09); pt.push({ g: pg_, m: null }); }
+          M.perlenG = KK.WELT.zusammen(pt);
+        }
+        var perlen = new T.Mesh(M.perlenG, M.perle); perlen.position.set(0, 0.8, 0.01); wte.add(perlen);
+      } else if (A.hut === 'bambus') {   // Bambus-Wicht: indigoblaues Stirnband (Knoten hinten, Enden hängen herab), Weste in Indigo mit hellem Saum, rote Schärpe
+        var wba = this.puppe.wackel;
+        if (!M.indigo) {
+          M.indigo = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x1c2a5a, roughness: 0.88, side: T.DoubleSide }), 'stroh', 0.0015, 1.6, 0.4);
+          M.saum = new T.MeshStandardMaterial({ color: 0xd8ccb0, roughness: 0.9, side: T.DoubleSide });
+          M.schaerpe = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x9a1a14, roughness: 0.8, side: T.DoubleSide }), 'stroh', 0.0015, 1.6, 0.4);
+        }
+        var stirn = new T.Mesh(new T.TorusGeometry(0.104, 0.014, 6, 28), M.indigo); stirn.rotation.x = Math.PI / 2; stirn.position.set(0, 0.955, 0); stirn.scale.set(1, 1, 1.4); stirn.castShadow = true; wba.add(stirn);
+        var kn = new T.Mesh(new T.SphereGeometry(0.022, 10, 8), M.indigo); kn.position.set(0, 0.955, -0.108); wba.add(kn);
+        [[-0.02, 0.18], [0.022, -0.22]].forEach(function (q) { var en = new T.Mesh(new T.BoxGeometry(0.026, 0.13, 0.006), M.indigo); en.position.set(q[0], 0.89, -0.115); en.rotation.set(-0.15, 0, q[1]); en.castShadow = true; wba.add(en); });   // Enden hängen nach unten
+        var weste = new T.Mesh(new T.CylinderGeometry(0.152, 0.172, 0.26, 20, 1, true, 0.42, Math.PI * 2 - 0.84), M.indigo); weste.position.set(0, 0.73, 0.004); weste.castShadow = true; wba.add(weste);   // vorn offen
+        [-1, 1].forEach(function (s) { var sm = new T.Mesh(new T.BoxGeometry(0.018, 0.26, 0.012), M.saum); sm.position.set(Math.sin(s * 0.42) * 0.163, 0.73, Math.cos(0.42) * 0.163); sm.rotation.y = s * 0.42; wba.add(sm); });
+        var sch = new T.Mesh(new T.TorusGeometry(0.166, 0.022, 6, 26), M.schaerpe); sch.rotation.x = Math.PI / 2; sch.position.set(0, 0.6, 0); sch.castShadow = true; wba.add(sch);
+        var schE = new T.Mesh(new T.BoxGeometry(0.04, 0.16, 0.01), M.schaerpe); schE.position.set(0.12, 0.52, 0.11); schE.rotation.set(0.1, 0.6, 0.15); wba.add(schE);   // Schärpen-Ende hängt seitlich herab
+      } else if (A.hut === 'fell') {   // Urzeit-Wicht: Wolfsfell als Kapuze (Schnauze über der Stirn, kleine Ohren), zotteliger Umhang, Kette aus Zähnen, Ockerstriche im Gesicht
+        var wfe = this.puppe.wackel;
+        if (!M.pelz) {
+          M.pelz = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5e4028, roughness: 0.95, side: T.DoubleSide }), 'fell', 0.004, 1.2, 0.4);
+          M.pelzDunkel = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.95, side: T.DoubleSide }), 'fell', 0.004, 1.2, 0.4);
+          M.ocker = new T.MeshStandardMaterial({ color: 0xb04418, roughness: 0.8 });
+          M.zahnK = new T.MeshStandardMaterial({ color: 0xece2c8, roughness: 0.45 });
+          var ug = new T.CylinderGeometry(0.135, 0.205, 0.34, 26, 4, true, 0.5, Math.PI * 2 - 1.0), upa = ug.attributes.position;
+          for (var ui = 0; ui < upa.count; ui++) { var uy = upa.getY(ui), ua = Math.atan2(upa.getX(ui), upa.getZ(ui)); if (uy < -0.16) upa.setY(ui, uy - 0.035 * (0.5 + 0.5 * Math.sin(ua * 13))); }   // Saum: zottelige Fellzipfel
+          ug.computeVertexNormals(); M.umhangG = ug;
+        }
+        var kapO = new T.Mesh(new T.SphereGeometry(0.122, 24, 8, 0, Math.PI * 2, 0, 0.95), M.pelz); kapO.position.set(0, 0.93, -0.008); kapO.castShadow = true; wfe.add(kapO);   // Kapuze oben
+        var kapS = new T.Mesh(new T.SphereGeometry(0.125, 24, 10, Math.PI / 2 + 0.8, Math.PI * 2 - 1.6, 0.55, 1.5), M.pelz); kapS.position.set(0, 0.93, -0.008); kapS.castShadow = true; wfe.add(kapS);   // Seiten und Nacken (das Gesicht bleibt frei)
+        var schn = new T.Mesh(new T.ConeGeometry(0.04, 0.12, 10), M.pelzDunkel); schn.rotation.x = Math.PI / 2 - 0.25; schn.position.set(0, 1.035, 0.085); schn.castShadow = true; wfe.add(schn);   // Wolfsschnauze über der Stirn
+        var nas = new T.Mesh(new T.SphereGeometry(0.014, 8, 6), M.klappe || (M.klappe = new T.MeshStandardMaterial({ color: 0x0c0a08, roughness: 0.6, side: T.DoubleSide }))); nas.position.set(0, 1.02, 0.145); wfe.add(nas);
+        [-1, 1].forEach(function (s) { var oh = new T.Mesh(new T.ConeGeometry(0.026, 0.06, 6), M.pelzDunkel); oh.position.set(s * 0.06, 1.05, -0.015); oh.rotation.z = -s * 0.35; wfe.add(oh); });   // kleine Wolfsohren
+        var umh = new T.Mesh(M.umhangG, M.pelz); umh.position.set(0, 0.74, -0.004); umh.castShadow = true; wfe.add(umh);
+        var schnur = new T.Mesh(new T.TorusGeometry(0.122, 0.003, 4, 30), M.pelzDunkel); schnur.rotation.x = Math.PI / 2 - 0.12; schnur.position.set(0, 0.835, 0.01); wfe.add(schnur);
+        for (var zk = 0; zk < 9; zk++) {   // Zähne an der Schnur, vorn
+          var za = -0.85 + zk * 0.2125, zz_ = new T.Mesh(new T.ConeGeometry(0.008, 0.036, 5), M.zahnK);
+          zz_.position.set(Math.sin(za) * 0.123, 0.815 - 0.01 * Math.cos(za), Math.cos(za) * 0.123 + 0.012); zz_.rotation.x = Math.PI; wfe.add(zz_);
+        }
+        [-1, 1].forEach(function (s) { for (var sk = 0; sk < 2; sk++) { var st_ = new T.Mesh(new T.BoxGeometry(0.032, 0.007, 0.006), M.ocker); st_.position.set(s * 0.05, 0.912 - sk * 0.016, 0.098); st_.rotation.y = s * 0.48; wfe.add(st_); } });   // Ockerstriche auf den Wangen
+      } else if (A.hut === 'wikinger') {   // Wikinger-Wicht: runder Eisenhelm mit Nasenschutz (KEINE Hörner), roter Zopfbart, blaue Wolltunika mit Ledergürtel, Rundschild auf dem Rücken
+        var wwi = this.puppe.wackel;
+        if (!M.eisen) {
+          M.eisen = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x6a6e74, metalness: 0.75, roughness: 0.42 }), 'grob', 0.0012, 0.5, 0.25);
+          M.bart = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xb4602a, roughness: 0.9 }), 'fell', 0.003, 1.4, 0.4);
+          M.wolle = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x2e4a6e, roughness: 0.92, side: T.DoubleSide }), 'stroh', 0.0015, 1.6, 0.4);
+          M.leder = new T.MeshStandardMaterial({ color: 0x4a2c16, roughness: 0.7 });
+          M.schildRot = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xa8281c, roughness: 0.75 }), 'holz', 0.0015, 0.5, 0.3);
+          M.schildHell = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.78 }), 'holz', 0.0015, 0.5, 0.3);
+        }
+        var helm = new T.Mesh(new T.SphereGeometry(0.126, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.eisen); helm.position.set(0, 0.95, 0); helm.scale.set(1, 1.12, 1.06); helm.castShadow = true; wwi.add(helm);
+        var hrand = new T.Mesh(new T.TorusGeometry(0.127, 0.011, 6, 30), M.eisen); hrand.rotation.x = Math.PI / 2; hrand.position.set(0, 0.95, 0); hrand.scale.set(1, 1.06, 1); wwi.add(hrand);
+        [0, Math.PI / 2].forEach(function (r) { var bg = new T.Mesh(new T.TorusGeometry(0.136, 0.007, 4, 18, Math.PI), M.eisen); bg.position.set(0, 0.95, 0); bg.rotation.y = r; bg.scale.set(1, 1.04, 1); wwi.add(bg); });   // Kreuzbänder über den Helm
+        var nasen = new T.Mesh(new T.BoxGeometry(0.022, 0.085, 0.012), M.eisen); nasen.position.set(0, 0.92, 0.133); nasen.rotation.x = 0.08; nasen.castShadow = true; wwi.add(nasen);   // Nasenschutz
+        var bart = new T.Mesh(new T.ConeGeometry(0.075, 0.13, 12), M.bart); bart.rotation.x = Math.PI + 0.25; bart.position.set(0, 0.83, 0.085); bart.castShadow = true; wwi.add(bart);
+        [-1, 1].forEach(function (s) {   // zwei Bartzöpfe mit Eisenringen
+          var zopf = new T.Mesh(new T.CylinderGeometry(0.014, 0.009, 0.11, 7), M.bart); zopf.position.set(s * 0.04, 0.76, 0.1); zopf.rotation.x = 0.2; wwi.add(zopf);
+          var ring = new T.Mesh(new T.TorusGeometry(0.014, 0.004, 4, 10), M.eisen); ring.rotation.x = Math.PI / 2; ring.position.set(s * 0.04, 0.72, 0.108); wwi.add(ring);
+        });
+        var tunika = new T.Mesh(new T.CylinderGeometry(0.15, 0.19, 0.3, 22, 1, true), M.wolle); tunika.position.set(0, 0.7, 0); tunika.castShadow = true; wwi.add(tunika);
+        var guertel = new T.Mesh(new T.TorusGeometry(0.168, 0.014, 5, 26), M.leder); guertel.rotation.x = Math.PI / 2; guertel.position.set(0, 0.64, 0); wwi.add(guertel);
+        var schnalle = new T.Mesh(new T.BoxGeometry(0.04, 0.03, 0.01), M.eisen); schnalle.position.set(0, 0.64, 0.178); wwi.add(schnalle);
+        if (!A.korb) {   // Rundschild auf dem Rücken: rot-weiß geviertelt, Eisenbuckel in der Mitte, Eisenrand
+          var schild = new T.Group(); schild.position.set(0, 0.7, -0.17); schild.rotation.x = 0.12;
+          for (var sq = 0; sq < 4; sq++) { var vt = new T.Mesh(new T.CylinderGeometry(0.17, 0.17, 0.016, 8, 1, false, sq * Math.PI / 2, Math.PI / 2), sq % 2 ? M.schildHell : M.schildRot); vt.rotation.x = Math.PI / 2; vt.castShadow = true; schild.add(vt); }
+          var srand = new T.Mesh(new T.TorusGeometry(0.17, 0.01, 5, 28), M.eisen); schild.add(srand);
+          var buckel = new T.Mesh(new T.SphereGeometry(0.04, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.eisen); buckel.rotation.x = -Math.PI / 2; buckel.position.z = -0.008; schild.add(buckel);
+          wwi.add(schild);
+        }
+      } else if (A.hut === 'sumpf') {   // Sumpf-Wicht: breiter, flacher Schilfhut mit ausgefranstem Rand und grünem Band, Fischernetz mit Korkschwimmern über der Schulter, Muschelkette
+        var wsu = this.puppe.wackel;
+        if (!M.sumpfHutG) {   // eigene Namen: M.schilf gehört schon dem Moorwicht
+          M.schilfHut = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xa89458, roughness: 0.92, side: T.DoubleSide }), 'stroh', 0.004, 1.1, 0.35);
+          M.schilfBand = new T.MeshStandardMaterial({ color: 0x3a5a2a, roughness: 0.85 });
+          M.netz = new T.MeshStandardMaterial({ color: 0x6a5a3e, roughness: 0.95 });
+          M.kork = new T.MeshStandardMaterial({ color: 0xc8823a, roughness: 0.8 });
+          M.muschelS = new T.MeshStandardMaterial({ color: 0xece4d4, roughness: 0.4 });
+          var kg = new T.CylinderGeometry(0.05, 0.235, 0.07, 30, 2, true), kpa = kg.attributes.position;
+          for (var ki = 0; ki < kpa.count; ki++) { var ky_ = kpa.getY(ki), ka = Math.atan2(kpa.getX(ki), kpa.getZ(ki)); if (ky_ < -0.03) { kpa.setY(ki, ky_ - 0.012 * (0.5 + 0.5 * Math.sin(ka * 23)) - 0.01 * Math.sin(ka * 3)); } }   // Rand: ausgefranst und leicht gewellt
+          kg.computeVertexNormals(); M.sumpfHutG = kg;
+        }
+        var shut = new T.Group(); shut.position.set(0, 1.055, -0.02); shut.rotation.set(-0.22, 0, 0.08);   // sitzt oben auf dem Kopf, nach hinten gekippt: das Gesicht bleibt frei
+        var dach = new T.Mesh(M.sumpfHutG, M.schilfHut); dach.castShadow = true; shut.add(dach);
+        var spitz = new T.Mesh(new T.ConeGeometry(0.05, 0.05, 12), M.schilfHut); spitz.position.y = 0.06; spitz.castShadow = true; shut.add(spitz);
+        var sband = new T.Mesh(new T.TorusGeometry(0.085, 0.009, 5, 22), M.schilfBand); sband.rotation.x = Math.PI / 2; sband.position.y = 0.012; shut.add(sband);
+        for (var hh = 0; hh < 3; hh++) { var halm = new T.Mesh(new T.CylinderGeometry(0.003, 0.004, 0.2, 4), M.schilfHut); halm.position.set(0.05 + hh * 0.012, 0.08, -0.03); halm.rotation.set(-0.5, 0, -0.35 - hh * 0.2); shut.add(halm); }   // ein paar Schilfhalme stecken im Band, schräg nach hinten
+        wsu.add(shut);
+        var netz = new T.Group(); netz.position.set(0.05, 0.74, 0.0); netz.rotation.set(0, 0, -0.55);   // Netz hängt schräg über Schulter und Brust
+        for (var nk = 0; nk < 7; nk++) {
+          var r1 = new T.Mesh(new T.TorusGeometry(0.175, 0.0035, 3, 28, Math.PI * 1.1), M.netz); r1.rotation.set(0, nk * 0.06 - 0.18, 0); r1.position.z = 0; r1.scale.set(1, 1, 1.25); netz.add(r1);
+        }
+        for (var nq = 0; nq < 5; nq++) { var q1 = new T.Mesh(new T.CylinderGeometry(0.003, 0.003, 0.12, 3), M.netz); var qa = 0.3 + nq * 0.5; q1.position.set(Math.cos(qa) * 0.175, Math.sin(qa) * 0.175, 0.04); q1.rotation.set(Math.PI / 2, 0, qa); netz.add(q1); }
+        for (var kk = 0; kk < 4; kk++) { var ka2 = 0.5 + kk * 0.6, ko = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, 0.03, 8), M.kork); ko.position.set(Math.cos(ka2) * 0.18, Math.sin(ka2) * 0.18, 0.05); ko.rotation.z = ka2; netz.add(ko); }   // Korkschwimmer
+        wsu.add(netz);
+        for (var mk_ = 0; mk_ < 7; mk_++) {   // Muschelkette um den Hals
+          var ma_ = -0.9 + mk_ * 0.3, mu_ = new T.Mesh(new T.SphereGeometry(0.014, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.muschelS);
+          mu_.scale.set(1, 0.5, 1.25); mu_.position.set(Math.sin(ma_) * 0.12, 0.83 - 0.012 * Math.cos(ma_), Math.cos(ma_) * 0.12 + 0.01); mu_.rotation.x = Math.PI / 2 + 0.3; wsu.add(mu_);
+        }
+      } else if (A.hut === 'safari') {   // Safari-Wicht: Tropenhelm (Kuppel mit Krempe und Band), Khakihemd mit Brusttaschen, rotes Halstuch, Fernglas am Riemen
+        var wsa = this.puppe.wackel;
+        if (!M.khaki) {
+          M.khaki = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xc8b07a, roughness: 0.9, side: T.DoubleSide }), 'stroh', 0.0012, 1.4, 0.35);
+          M.helm = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xe2d2a4, roughness: 0.7 }), 'leder', 0.001, 0.4, 0.3);
+          M.helmBand = new T.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 0.8 });
+          M.halstuchR = new T.MeshStandardMaterial({ color: 0xb02a1c, roughness: 0.8 });
+          M.glas = new T.MeshStandardMaterial({ color: 0x1e1e20, metalness: 0.5, roughness: 0.35 });
+          M.linse = new T.MeshStandardMaterial({ color: 0x3a6a8a, metalness: 0.2, roughness: 0.08, emissive: 0x0a1a24, emissiveIntensity: 0.5 });
+        }
+        var helmG = new T.Group(); helmG.position.set(0, 1.035, -0.01); helmG.rotation.set(-0.12, 0, 0.06);
+        var kuppel = new T.Mesh(new T.SphereGeometry(0.13, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.helm); kuppel.scale.set(1, 0.95, 1.12); kuppel.castShadow = true; helmG.add(kuppel);
+        var krempeS = new T.Mesh(new T.CylinderGeometry(0.2, 0.21, 0.012, 28, 1), M.helm); krempeS.scale.set(1, 1, 1.12); krempeS.position.y = -0.004; krempeS.castShadow = true; helmG.add(krempeS);
+        var bandS = new T.Mesh(new T.CylinderGeometry(0.133, 0.133, 0.025, 24, 1, true), M.helmBand); bandS.scale.set(1, 1, 1.12); bandS.position.y = 0.016; helmG.add(bandS);
+        var knopfS = new T.Mesh(new T.SphereGeometry(0.016, 8, 6), M.helm); knopfS.position.y = 0.124; helmG.add(knopfS);
+        wsa.add(helmG);
+        var hemd = new T.Mesh(new T.CylinderGeometry(0.15, 0.185, 0.3, 22, 1, true), M.khaki); hemd.position.set(0, 0.7, 0); hemd.castShadow = true; wsa.add(hemd);
+        [-1, 1].forEach(function (s) { var tasche = new T.Mesh(new T.BoxGeometry(0.06, 0.06, 0.012), M.khaki); tasche.position.set(s * 0.06, 0.74, 0.158); tasche.rotation.x = -0.12; wsa.add(tasche); var lasche = new T.Mesh(new T.BoxGeometry(0.064, 0.018, 0.014), M.helmBand); lasche.position.set(s * 0.06, 0.772, 0.162); wsa.add(lasche); });
+        var tuchS = new T.Mesh(new T.ConeGeometry(0.08, 0.09, 16, 1, true), M.halstuchR); tuchS.position.set(0, 0.8, 0.04); tuchS.rotation.x = Math.PI - 0.3; wsa.add(tuchS);
+        var fern = new T.Group(); fern.position.set(0.0, 0.66, 0.2); fern.rotation.x = -0.25;   // Fernglas hängt vor dem Bauch
+        [-1, 1].forEach(function (s) { var rohr = new T.Mesh(new T.CylinderGeometry(0.022, 0.025, 0.07, 10), M.glas); rohr.rotation.x = Math.PI / 2; rohr.position.x = s * 0.028; fern.add(rohr); var li = new T.Mesh(new T.CircleGeometry(0.018, 10), M.linse); li.position.set(s * 0.028, 0, 0.036); fern.add(li); });
+        var steg = new T.Mesh(new T.BoxGeometry(0.03, 0.012, 0.03), M.glas); fern.add(steg); wsa.add(fern);
+        var riemen = new T.Mesh(new T.TorusGeometry(0.15, 0.006, 4, 24, Math.PI), M.helmBand); riemen.position.set(0, 0.73, 0.03); riemen.rotation.set(-0.35, 0, Math.PI); wsa.add(riemen);
+      } else if (A.hut === 'goldgraeber') {   // Goldgräber-Wicht: breiter, zerbeulter Filzhut, blaues Hemd mit Hosenträgern, rotes Halstuch, Lederbeutel fürs Gold am Gürtel
+        var wgg = this.puppe.wackel;
+        if (!M.filz) {
+          M.filz = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5a3e26, roughness: 0.95 }), 'leder', 0.0012, 0.8, 0.3);
+          M.hemdBlau = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x3a4e72, roughness: 0.9, side: T.DoubleSide }), 'stroh', 0.0012, 1.4, 0.35);
+          M.traeger = new T.MeshStandardMaterial({ color: 0x4a2c18, roughness: 0.8 });
+          M.tuchRot = M.halstuchR || new T.MeshStandardMaterial({ color: 0xb02a1c, roughness: 0.8 });
+          M.beutel = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.85 }), 'leder', 0.001, 0.6, 0.3);
+          var kgg = new T.CylinderGeometry(0.235, 0.24, 0.012, 32, 1, false), kgp = kgg.attributes.position;
+          for (var kv2 = 0; kv2 < kgp.count; kv2++) { var kxv = kgp.getX(kv2), kzv = kgp.getZ(kv2), rr2 = Math.hypot(kxv, kzv), wa2 = Math.atan2(kzv, kxv), aussen = Math.max(0, (rr2 - 0.12) / 0.12); kgp.setY(kv2, kgp.getY(kv2) + aussen * aussen * (0.05 * Math.cos(wa2) * Math.cos(wa2) - 0.025 * Math.sin(wa2) * Math.sin(wa2))); }   // Krempe: an den Seiten hochgebogen, vorn und hinten hängend
+          kgg.computeVertexNormals(); M.krempeG = kgg;
+        }
+        var hutG = new T.Group(); hutG.position.set(0, 1.04, -0.01); hutG.rotation.set(-0.1, 0, -0.08);
+        var krempeG = new T.Mesh(M.krempeG, M.filz); krempeG.castShadow = true; hutG.add(krempeG);
+        var kopfT = new T.Mesh(new T.CylinderGeometry(0.1, 0.12, 0.13, 22, 1), M.filz); kopfT.position.y = 0.065; kopfT.scale.set(1, 1, 1.08); kopfT.castShadow = true; hutG.add(kopfT);
+        var delle = new T.Mesh(new T.SphereGeometry(0.1, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.filz); delle.scale.set(1, 0.35, 1.08); delle.position.y = 0.128; hutG.add(delle);
+        var bandG = new T.Mesh(new T.CylinderGeometry(0.121, 0.121, 0.024, 22, 1, true), M.traeger); bandG.position.y = 0.02; bandG.scale.set(1, 1, 1.08); hutG.add(bandG);
+        wgg.add(hutG);
+        var hemdB = new T.Mesh(new T.CylinderGeometry(0.15, 0.185, 0.3, 22, 1, true), M.hemdBlau); hemdB.position.set(0, 0.7, 0); hemdB.castShadow = true; wgg.add(hemdB);
+        [-1, 1].forEach(function (s) { [-1, 1].forEach(function (v) { var tr = new T.Mesh(new T.BoxGeometry(0.026, 0.32, 0.01), M.traeger); tr.position.set(s * 0.065, 0.7, v * 0.172); tr.rotation.x = -v * 0.12; wgg.add(tr); }); });   // Hosenträger vorn und hinten
+        var tuchG = new T.Mesh(new T.ConeGeometry(0.08, 0.09, 16, 1, true), M.tuchRot); tuchG.position.set(0, 0.8, 0.04); tuchG.rotation.x = Math.PI - 0.3; wgg.add(tuchG);
+        var beut = new T.Mesh(new T.SphereGeometry(0.05, 10, 8), M.beutel); beut.scale.set(1, 1.2, 0.8); beut.position.set(0.17, 0.52, 0.06); wgg.add(beut);
+        var schn = new T.Mesh(new T.TorusGeometry(0.025, 0.005, 4, 10), M.traeger); schn.position.set(0.17, 0.585, 0.06); schn.rotation.x = Math.PI / 2; wgg.add(schn);
+      } else if (A.hut === 'baske') {   // Lavendel-Wicht: schwarze Baskenmütze (schräg), blau-weiß geringeltes Hemd, rotes Halstuch, ein Lavendelsträußchen am Hemd
+        var wbk = this.puppe.wackel;
+        if (!M.baske) {
+          M.baske = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x1c1e26, roughness: 0.95 }), 'leder', 0.0012, 0.9, 0.3);
+          var scv = document.createElement('canvas'); scv.width = 8; scv.height = 64; var sgx = scv.getContext('2d');
+          for (var si2 = 0; si2 < 8; si2++) { sgx.fillStyle = si2 % 2 ? '#f2efe6' : '#24387a'; sgx.fillRect(0, si2 * 8, 8, 8); }
+          var stx = new T.CanvasTexture(scv); stx.magFilter = T.NearestFilter; stx.colorSpace = T.SRGBColorSpace;
+          M.ringel = new T.MeshStandardMaterial({ map: stx, roughness: 0.9, side: T.DoubleSide });
+          M.tuchRot = M.tuchRot || M.halstuchR || new T.MeshStandardMaterial({ color: 0xb02a1c, roughness: 0.8 });
+          M.lavBluete = new T.MeshStandardMaterial({ color: 0x8a62c8, roughness: 0.7 });
+          M.lavStiel = new T.MeshStandardMaterial({ color: 0x6a7a4a, roughness: 0.8 });
+        }
+        var mue = new T.Group(); mue.position.set(0.015, 1.05, -0.01); mue.rotation.set(-0.08, 0, -0.22);
+        var mk = new T.Mesh(new T.SphereGeometry(0.135, 22, 10), M.baske); mk.scale.set(1, 0.32, 1.02); mk.castShadow = true; mue.add(mk);
+        var mr = new T.Mesh(new T.TorusGeometry(0.105, 0.012, 6, 24), M.baske); mr.rotation.x = Math.PI / 2; mr.position.y = -0.012; mue.add(mr);
+        var mz = new T.Mesh(new T.CylinderGeometry(0.004, 0.006, 0.025, 5), M.baske); mz.position.y = 0.05; mue.add(mz);   // das kleine Zipfelchen oben
+        wbk.add(mue);
+        var hemdR = new T.Mesh(new T.CylinderGeometry(0.15, 0.185, 0.3, 22, 1, true), M.ringel); hemdR.position.set(0, 0.7, 0); hemdR.castShadow = true; wbk.add(hemdR);
+        var tuchB = new T.Mesh(new T.ConeGeometry(0.08, 0.09, 16, 1, true), M.tuchRot); tuchB.position.set(0, 0.8, 0.04); tuchB.rotation.x = Math.PI - 0.3; wbk.add(tuchB);
+        for (var lv = 0; lv < 3; lv++) {   // Lavendelsträußchen an der Brust (zeigt nach unten-außen, nie nach oben)
+          var lst = new T.Mesh(new T.CylinderGeometry(0.003, 0.003, 0.1, 4), M.lavStiel); lst.position.set(-0.08 + lv * 0.012, 0.71, 0.16); lst.rotation.set(0.25, 0, 0.5 + lv * 0.15); wbk.add(lst);
+          var lbl = new T.Mesh(new T.CylinderGeometry(0.007, 0.004, 0.04, 5), M.lavBluete); lbl.position.set(-0.105 + lv * 0.006, 0.75, 0.17); lbl.rotation.set(0.25, 0, 0.5 + lv * 0.15); wbk.add(lbl);
+        }
+      } else if (A.hut === 'tee') {   // Tee-Wicht: gewickeltes Kopftuch, bunte Weste über der Puppe, grüne Schürze, ein Flechtkorb voller Teeblätter auf dem Rücken
+        var wte = this.puppe.wackel;
+        if (!M.kopftuch) {
+          M.kopftuch = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xe07a1c, roughness: 0.85, side: T.DoubleSide }), 'stroh', 0.0012, 1.6, 0.35);
+          M.weste = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xb0244a, roughness: 0.85, side: T.DoubleSide }), 'stroh', 0.0012, 1.4, 0.35);
+          M.schuerze = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x3e6a2a, roughness: 0.9, side: T.DoubleSide }), 'stroh', 0.0012, 1.4, 0.35);
+          M.teeBlatt = new T.MeshStandardMaterial({ color: 0x3a7a22, roughness: 0.55, side: T.DoubleSide });
+          M.teeKorb = M.korb || (M.korb = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.9 }), 'stroh', 0.003, 0.8, 0.5));
+          M.teeGurt = new T.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 0.85 });
+        }
+        var tuchK = new T.Group(); tuchK.position.set(0, 1.03, -0.01); tuchK.rotation.set(-0.06, 0, 0.06);
+        var wulst = new T.Mesh(new T.TorusGeometry(0.105, 0.04, 10, 26), M.kopftuch); wulst.rotation.x = Math.PI / 2; wulst.scale.set(1, 1.05, 1.15); wulst.castShadow = true; tuchK.add(wulst);
+        var kappe = new T.Mesh(new T.SphereGeometry(0.115, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.kopftuch); kappe.scale.set(1, 0.6, 1.05); kappe.position.y = 0.01; kappe.castShadow = true; tuchK.add(kappe);
+        var zipfel = new T.Mesh(new T.ConeGeometry(0.04, 0.16, 8, 1, true), M.kopftuch); zipfel.position.set(0.03, -0.07, -0.13); zipfel.rotation.set(Math.PI - 0.35, 0, 0.2); tuchK.add(zipfel);   // hängt hinten herab
+        wte.add(tuchK);
+        var westeT = new T.Mesh(new T.CylinderGeometry(0.15, 0.18, 0.28, 22, 1, true, 0.5, Math.PI * 2 - 1.0), M.weste); westeT.position.set(0, 0.71, 0); westeT.castShadow = true; wte.add(westeT);   // vorn offen
+        var schuerzeT = new T.Mesh(new T.CylinderGeometry(0.19, 0.23, 0.2, 18, 1, true, -0.9, 1.8), M.schuerze); schuerzeT.position.set(0, 0.5, 0.005); wte.add(schuerzeT);
+        if (!A.korb) {   // Teekorb auf dem Rücken, oben quellen frische Blätter heraus
+          var tk = new T.Mesh(new T.CylinderGeometry(0.115, 0.08, 0.24, 14, 1, true), M.teeKorb); tk.position.set(0, 0.7, -0.16); tk.rotation.x = -0.16; tk.castShadow = true;
+          var tkb = new T.Mesh(new T.CircleGeometry(0.08, 14), M.teeKorb); tkb.rotation.x = Math.PI / 2; tkb.position.y = -0.12; tk.add(tkb);
+          for (var tb2 = 0; tb2 < 9; tb2++) { var tbl = new T.Mesh(new T.SphereGeometry(0.035, 6, 4), M.teeBlatt); tbl.scale.set(1, 0.3, 1.7); var ta2 = tb2 / 9 * 6.283; tbl.position.set(Math.cos(ta2) * 0.06, 0.12 + (tb2 % 3) * 0.012, Math.sin(ta2) * 0.06); tbl.rotation.set(0.6 * Math.sin(ta2), ta2, 0.4); tk.add(tbl); }
+          var gurt = new T.Mesh(new T.TorusGeometry(0.15, 0.007, 4, 20, Math.PI), M.teeGurt); gurt.position.set(0, 0.8, -0.02); gurt.rotation.set(-0.3, 0, Math.PI); wte.add(gurt);
+          wte.add(tk);
+        }
       } else {
       // ausgefranster Strohhut + rotes Halstuch: lebendige Vogelscheuche statt Übungspuppe
       var krempe = new T.Mesh(new T.CylinderGeometry(0.17, 0.185, 0.018, 28, 1), M.hut); krempe.castShadow = true; hut.add(krempe);
@@ -1787,10 +2265,24 @@ window.KK = window.KK || {};
           : A.korb === 'glut' ? (M.glutK || (M.glutK = new T.MeshStandardMaterial({ color: 0x2a0a02, emissive: 0xff5a10, emissiveIntensity: 1.6, roughness: 0.7 })))
           : A.korb === 'schlamm' ? (M.schlammK || (M.schlammK = new T.MeshStandardMaterial({ color: 0x3a2412, roughness: 0.3 })))
           : A.korb === 'kokos' ? (M.kokosK || (M.kokosK = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5a3a1e, roughness: 0.95 }), 'fell', 0.003, 1.2, 0.35)))
+          : A.korb === 'frucht' ? (M.fruchtK || (M.fruchtK = new T.MeshStandardMaterial({ color: 0x6a8a1a, roughness: 0.6, flatShading: true })))
+          : A.korb === 'pfirsich' ? (M.pfirsichK || (M.pfirsichK = new T.MeshStandardMaterial({ color: 0xf08a50, roughness: 0.55, emissive: 0x3a0a04, emissiveIntensity: 0.25 })))
+          : A.korb === 'stein' ? (M.steinK || (M.steinK = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.85, flatShading: true }), 'grob', 0.003, 0.5, 0.3)))
+          : A.korb === 'hering' ? (M.heringK || (M.heringK = new T.MeshStandardMaterial({ color: 0xaab8c4, metalness: 0.7, roughness: 0.28 })))
+          : A.korb === 'muschel' ? (M.muschelK || (M.muschelK = new T.MeshStandardMaterial({ color: 0x1e2434, metalness: 0.35, roughness: 0.3 })))
+          : A.korb === 'ei' ? (M.eiK || (M.eiK = KK.mitRelief(new T.MeshStandardMaterial({ color: 0xf0e8d4, roughness: 0.5 }), 'grob', 0.0006, 0.3, 0.2)))
+          : A.korb === 'feige' ? (M.feigeK || (M.feigeK = new T.MeshStandardMaterial({ color: 0xa81a40, roughness: 0.5 })))
+          : A.korb === 'tomate' ? (M.tomateK || (M.tomateK = new T.MeshStandardMaterial({ color: 0xd0241a, roughness: 0.35 })))
+          : A.korb === 'mango' ? (M.mangoK || (M.mangoK = new T.MeshStandardMaterial({ color: 0xf0a020, roughness: 0.45, emissive: 0x401000, emissiveIntensity: 0.2 })))
           : (M.zapfenK || (M.zapfenK = new T.MeshStandardMaterial({ color: 0x6a4222, roughness: 0.85 })));
         for (var ri = 0; ri < 4; ri++) {
-          var ra = ri / 4 * 6.283 + 0.4, rb = new T.Mesh(A.korb === 'ruebe' || A.korb === 'kokos' ? new T.SphereGeometry(A.korb === 'kokos' ? 0.05 : 0.045, 10, 8) : (A.korb === 'schneeball' || A.korb === 'schlamm' ? new T.IcosahedronGeometry(0.045, 1) : A.korb === 'glut' ? new T.DodecahedronGeometry(0.042, 0) : (A.korb === 'krug' ? new T.CylinderGeometry(0.026, 0.04, 0.1, 9) : new T.ConeGeometry(0.035, 0.09, 8))), inhaltM);
+          var ra = ri / 4 * 6.283 + 0.4, rb = new T.Mesh(A.korb === 'ruebe' || A.korb === 'kokos' || A.korb === 'pfirsich' || A.korb === 'muschel' || A.korb === 'ei' || A.korb === 'feige' || A.korb === 'tomate' ? new T.SphereGeometry(A.korb === 'ruebe' ? 0.045 : 0.05, 10, 8) : (A.korb === 'schneeball' || A.korb === 'schlamm' ? new T.IcosahedronGeometry(0.045, 1) : A.korb === 'glut' || A.korb === 'frucht' || A.korb === 'stein' ? new T.DodecahedronGeometry(A.korb === 'frucht' || A.korb === 'stein' ? 0.05 : 0.042, 0) : (A.korb === 'krug' ? new T.CylinderGeometry(0.026, 0.04, 0.1, 9) : new T.ConeGeometry(0.035, 0.09, 8))), inhaltM);
           rb.position.set(Math.cos(ra) * 0.05, 0.12, Math.sin(ra) * 0.05); rb.rotation.set(Math.sin(ra) * 0.4, 0, Math.cos(ra) * 0.4); korb.add(rb);
+          if (A.korb === 'hering') { rb.scale.set(0.7, 1.7, 0.4); rb.position.y = 0.15; }
+          if (A.korb === 'muschel') rb.scale.set(0.7, 0.42, 1.2);
+          if (A.korb === 'ei') { rb.scale.set(0.95, 1.25, 0.95); rb.position.y = 0.14; }
+          if (A.korb === 'feige') rb.scale.set(0.8, 1.15, 0.8);
+          if (A.korb === 'tomate') rb.scale.set(1.05, 0.88, 1.05);   // Straußeneier stehen hochkant im Korb   // flache, blauschwarze Miesmuscheln   // Heringe stecken mit dem Kopf nach oben im Korb
           if (A.korb === 'ruebe') { var blatt = new T.Mesh(new T.ConeGeometry(0.014, 0.08, 5), M.tuchGruen || (M.tuchGruen = new T.MeshStandardMaterial({ color: 0x3e5a22, roughness: 0.85 }))); blatt.position.set(rb.position.x, 0.19, rb.position.z); korb.add(blatt); }
         }
         this.puppe.wackel.add(korb);
@@ -1809,6 +2301,59 @@ window.KK = window.KK || {};
         var griff = new T.Mesh(new T.CylinderGeometry(0.013, 0.013, 0.11, 8), this.puppe.wackel.children[0].material); griff.rotation.x = Math.PI / 2; griff.castShadow = true; gabel.add(griff);
         var korbS = new T.Mesh(new T.SphereGeometry(0.036, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.messing); korbS.rotation.x = Math.PI / 2; korbS.position.z = 0.055; gabel.add(korbS);
         var klinge = new T.Mesh(M.klingeG, M.saebel); klinge.position.z = 0.06; klinge.castShadow = true; gabel.add(klinge);
+      } else if (A.hut === 'tempel') {   // Tempelwicht: Holzspeer mit Steinspitze (mit Bast festgebunden), zeigt nach vorn und leicht nach unten
+        M.feuerstein = M.feuerstein || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.35, flatShading: true }), 'grob', 0.002, 0.5, 0.3);
+        M.bast = M.bast || new T.MeshStandardMaterial({ color: 0x9a7a3a, roughness: 0.95 });
+        var schaft = new T.Mesh(new T.CylinderGeometry(0.011, 0.013, 0.66, 8), this.puppe.wackel.children[0].material); schaft.rotation.x = Math.PI / 2; schaft.position.z = 0.13; schaft.castShadow = true; gabel.add(schaft);
+        var spitze = new T.Mesh(new T.OctahedronGeometry(0.03, 0), M.feuerstein); spitze.scale.set(0.7, 0.35, 2.4); spitze.position.z = 0.5; spitze.castShadow = true; gabel.add(spitze);
+        var wick = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, 0.04, 8), M.bast); wick.rotation.x = Math.PI / 2; wick.position.z = 0.445; gabel.add(wick);
+      } else if (A.hut === 'bambus') {   // Bambus-Wicht: langer Bambusstab mit Knoten, zeigt nach vorn und leicht nach unten
+        M.bambusRohr = M.bambusRohr || KK.mitRelief(new T.MeshStandardMaterial({ color: 0xa89a4a, roughness: 0.45 }), 'holz', 0.0015, 0.4, 0.3);
+        var rohr = new T.Mesh(new T.CylinderGeometry(0.015, 0.017, 0.8, 9), M.bambusRohr); rohr.rotation.x = Math.PI / 2; rohr.position.z = 0.18; rohr.castShadow = true; gabel.add(rohr);
+        for (var bk = 0; bk < 4; bk++) { var kno = new T.Mesh(new T.TorusGeometry(0.0165, 0.004, 5, 12), M.bambusRohr); kno.position.z = -0.12 + bk * 0.2; gabel.add(kno); }
+      } else if (A.hut === 'fell') {   // Urzeit-Wicht: Keule aus einem großen Knochen (vorn das dicke Gelenk), zeigt nach vorn und leicht nach unten
+        M.knochen = M.knochen || KK.mitRelief(new T.MeshStandardMaterial({ color: 0xd8c8a2, roughness: 0.6 }), 'grob', 0.0015, 0.4, 0.25);
+        var schaftK = new T.Mesh(new T.CylinderGeometry(0.026, 0.016, 0.46, 10), M.knochen); schaftK.rotation.x = Math.PI / 2; schaftK.position.z = 0.19; schaftK.castShadow = true; gabel.add(schaftK);
+        [-1, 1].forEach(function (s) { var gk = new T.Mesh(new T.SphereGeometry(0.04, 12, 9), M.knochen); gk.position.set(s * 0.026, 0, 0.44); gk.scale.set(1, 0.9, 1.1); gk.castShadow = true; gabel.add(gk); });   // dickes Gelenkende
+        var hk_ = new T.Mesh(new T.SphereGeometry(0.024, 10, 8), M.knochen); hk_.position.z = -0.045; gabel.add(hk_);
+        var griffW = new T.Mesh(new T.CylinderGeometry(0.021, 0.021, 0.09, 10), M.pelzDunkel || M.band); griffW.rotation.x = Math.PI / 2; griffW.position.z = 0.02; gabel.add(griffW);   // mit Fell umwickelter Griff
+      } else if (A.hut === 'wikinger') {   // Wikinger-Wicht: Bartaxt – Holzstiel, eiserne Klinge hängt nach unten (Schneide nach vorn), zeigt nach vorn und leicht nach unten
+        if (!M.axtG) {
+          var ax = new T.Shape(), AP = [[-0.025, 0.022], [0.022, 0.022], [0.026, -0.025], [0.05, -0.1], [0.055, -0.135], [0.01, -0.128], [-0.06, -0.118], [-0.075, -0.104], [-0.045, -0.085], [-0.024, -0.028]];
+          ax.moveTo(AP[0][0], AP[0][1]); for (var ai = 1; ai < AP.length; ai++) ax.lineTo(AP[ai][0], AP[ai][1]);
+          var axg = new T.ExtrudeGeometry(ax, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 });
+          axg.translate(0, 0, -0.004); axg.rotateY(-Math.PI / 2); M.axtG = axg;
+        }
+        var stielA = new T.Mesh(new T.CylinderGeometry(0.012, 0.014, 0.6, 8), this.puppe.wackel.children[0].material); stielA.rotation.x = Math.PI / 2; stielA.position.z = 0.15; stielA.castShadow = true; gabel.add(stielA);
+        var klingeA = new T.Mesh(M.axtG, M.eisen || M.gabel); klingeA.position.z = 0.42; klingeA.castShadow = true; gabel.add(klingeA);
+        var wickA = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, 0.08, 8), M.leder || M.band); wickA.rotation.x = Math.PI / 2; wickA.position.z = -0.08; gabel.add(wickA);   // Ledergriff (die Schneide der Klinge zeigt nach unten)
+      } else if (A.hut === 'sumpf') {   // Sumpf-Wicht: Holzpaddel mit breitem, blattförmigem Blatt, zeigt nach vorn und leicht nach unten
+        M.paddel = M.paddel || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6438, roughness: 0.75 }), 'holz', 0.0015, 0.5, 0.3);
+        if (!M.paddelG) { var pg = new T.SphereGeometry(0.06, 14, 8), ppa = pg.attributes.position; for (var pv = 0; pv < ppa.count; pv++) { var pz = ppa.getZ(pv); ppa.setXYZ(pv, ppa.getX(pv) * (1 - 0.35 * Math.max(0, pz / 0.06)), ppa.getY(pv) * 0.12, pz * 2.4); } pg.computeVertexNormals(); M.paddelG = pg; }
+        var schaftP = new T.Mesh(new T.CylinderGeometry(0.012, 0.013, 0.5, 8), M.paddel); schaftP.rotation.x = Math.PI / 2; schaftP.position.z = 0.1; schaftP.castShadow = true; gabel.add(schaftP);
+        var blattP = new T.Mesh(M.paddelG, M.paddel); blattP.position.z = 0.48; blattP.castShadow = true; gabel.add(blattP);
+        var knauf = new T.Mesh(new T.SphereGeometry(0.02, 8, 6), M.paddel); knauf.position.z = -0.15; gabel.add(knauf);
+      } else if (A.hut === 'goldgraeber') {   // Goldgräber-Wicht: Spitzhacke – Holzstiel, vorn der eiserne Kopf quer (beide Spitzen zeigen zur Seite, nie nach oben)
+        M.stielH = M.stielH || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6438, roughness: 0.75 }), 'holz', 0.0015, 0.5, 0.3);
+        if (!M.hackeG) { var hkg = new T.CylinderGeometry(0.017, 0.017, 0.44, 8, 8), hkp = hkg.attributes.position; for (var hv = 0; hv < hkp.count; hv++) { var hyv = hkp.getY(hv) / 0.22, schm = 1 - 0.8 * Math.abs(hyv); hkp.setX(hv, hkp.getX(hv) * schm); hkp.setZ(hv, hkp.getZ(hv) * schm + 0.035 * (1 - hyv * hyv)); } hkg.computeVertexNormals(); hkg.rotateZ(Math.PI / 2); M.hackeG = hkg; }
+        var stielH = new T.Mesh(new T.CylinderGeometry(0.013, 0.016, 0.6, 8), M.stielH); stielH.rotation.x = Math.PI / 2; stielH.position.z = 0.13; stielH.castShadow = true; gabel.add(stielH);
+        var kopfH = new T.Mesh(M.hackeG, M.eisen || M.gabel); kopfH.position.z = 0.42; kopfH.castShadow = true; gabel.add(kopfH);
+        var ringH = new T.Mesh(new T.CylinderGeometry(0.024, 0.024, 0.05, 8), M.eisen || M.gabel); ringH.rotation.x = Math.PI / 2; ringH.position.z = 0.42; gabel.add(ringH);
+      } else if (A.hut === 'baske') {   // Lavendel-Wicht: Erntesichel – kurzer Holzgriff, vorn die gebogene Klinge (liegt flach, die Spitze zeigt zur Seite)
+        M.stielH = M.stielH || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6438, roughness: 0.75 }), 'holz', 0.0015, 0.5, 0.3);
+        if (!M.sichelG) { var scg = new T.TorusGeometry(0.13, 0.014, 4, 18, Math.PI * 1.05), scp = scg.attributes.position; for (var sv = 0; sv < scp.count; sv++) scp.setZ(sv, scp.getZ(sv) * 0.3); scg.rotateX(Math.PI / 2); scg.computeVertexNormals(); M.sichelG = scg; }
+        var griffS = new T.Mesh(new T.CylinderGeometry(0.016, 0.018, 0.22, 8), M.stielH); griffS.rotation.x = Math.PI / 2; griffS.position.z = 0.02; griffS.castShadow = true; gabel.add(griffS);
+        var klingeS = new T.Mesh(M.sichelG, M.eisen || M.gabel); klingeS.position.set(-0.13, 0, 0.13); klingeS.castShadow = true; gabel.add(klingeS);
+      } else if (A.hut === 'tee') {   // Tee-Wicht: Jäthacke – langer Holzstiel, vorn ein flaches, breites Eisenblatt, das nach unten zeigt
+        M.stielH = M.stielH || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6438, roughness: 0.75 }), 'holz', 0.0015, 0.5, 0.3);
+        var stielJ = new T.Mesh(new T.CylinderGeometry(0.012, 0.015, 0.62, 8), M.stielH); stielJ.rotation.x = Math.PI / 2; stielJ.position.z = 0.13; stielJ.castShadow = true; gabel.add(stielJ);
+        var blattJ = new T.Mesh(new T.BoxGeometry(0.11, 0.1, 0.01), M.eisen || M.gabel); blattJ.position.set(0, -0.045, 0.44); blattJ.rotation.x = -0.25; blattJ.castShadow = true; gabel.add(blattJ);
+        var halsJ = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.05, 6), M.eisen || M.gabel); halsJ.position.set(0, -0.005, 0.44); gabel.add(halsJ);
+      } else if (A.hut === 'safari') {   // Safari-Wicht: Wanderstock aus hellem Holz mit Metallspitze, zeigt nach vorn und leicht nach unten
+        M.stock = M.stock || KK.mitRelief(new T.MeshStandardMaterial({ color: 0xa07a48, roughness: 0.7 }), 'holz', 0.0015, 0.5, 0.3);
+        var stockS = new T.Mesh(new T.CylinderGeometry(0.011, 0.014, 0.66, 8), M.stock); stockS.rotation.x = Math.PI / 2; stockS.position.z = 0.14; stockS.castShadow = true; gabel.add(stockS);
+        var spitzeS = new T.Mesh(new T.ConeGeometry(0.012, 0.05, 8), M.gabel); spitzeS.rotation.x = Math.PI / 2; spitzeS.position.z = 0.49; gabel.add(spitzeS);
+        var knaufS = new T.Mesh(new T.SphereGeometry(0.024, 10, 8), M.helmBand || M.band); knaufS.position.z = -0.19; gabel.add(knaufS);
       } else {
       var stiel = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.62, 8), this.puppe.wackel.children[0].material); stiel.rotation.x = Math.PI / 2; stiel.position.z = 0.12; stiel.castShadow = true; gabel.add(stiel);
       [-0.03, 0, 0.03].forEach(function (dx) { var z_ = new T.Mesh(new T.ConeGeometry(0.006, 0.15, 6), M.gabel); z_.rotation.x = Math.PI / 2; z_.position.set(dx, 0, 0.5); z_.castShadow = true; gabel.add(z_); });
@@ -1820,7 +2365,7 @@ window.KK = window.KK || {};
       this.ziel = { p: new T.Vector3(x, this.mitteY, z), r: 0.17 * gr, halb: [0.3 * gr, 0.3 * gr], aktiv: true, stoff: 'stroh' };
     } else {
       // eigene Modelle aus dem Code (nicht aus Blender): Magmawurm ohne Beine (kette-wurm.js), Kröten (kette-kroete.js)
-      this.eigenM = A.modell === 'wurm' ? KK.WURM : (A.modell === 'kroete' ? KK.KROETE : (A.modell === 'krabbe' ? KK.KRABBE : null)) || null;
+      this.eigenM = A.modell === 'wurm' ? KK.WURM : (A.modell === 'kroete' ? KK.KROETE : (A.modell === 'krabbe' ? KK.KRABBE : (A.modell === 'schlange' ? KK.SCHLANGE : (A.modell === 'drache' ? KK.DRACHE : null)))) || null;
       this.wurm = A.modell === 'wurm' && !!this.eigenM;
       this.modell = this.eigenM ? this.eigenM.bauen(T, A) : tierModell(A.modell || art, art, A);
       if (this.modell.bodenGlut) this.gruppe.add(this.modell.bodenGlut);
@@ -1978,7 +2523,7 @@ window.KK = window.KK || {};
     // nicht in Grollo hinein und nicht ineinander
     var nx = p.x + sx, nz = p.z + sz;
     var hx = nx - u.held.x, hz = nz - u.held.z, hl = Math.hypot(hx, hz), minH = this.radius + (u.heldR || 0.4) - 0.04;
-    if (hl < minH && hl > 1e-4 && !(this.hubY > 0.3)) { nx = u.held.x + hx / hl * minH; nz = u.held.z + hz / hl * minH; }
+    if (hl < minH && hl > 1e-4 && !(this.hubY > 0.3) && !this.taucht) { nx = u.held.x + hx / hl * minH; nz = u.held.z + hz / hl * minH; }
     var andere = u.andere || [];   // schlichte Schleife, Weit-Entfernte sofort aussortieren (Akku: lief vorher für jeden Gegner über alle 60)
     for (var j = 0; j < andere.length; j++) {
       var o = andere[j]; if (o === self) continue;
@@ -2024,7 +2569,7 @@ window.KK = window.KK || {};
     if (this.eigenM) { this.eigenM.zeigen(this, dt, u); return; }
     var m = this.modell, k = m.koerper, t = m.teile, ph = this.ph, lauf = Math.min(1, this.tempoJetzt / Math.max(0.5, this.A.tempo));
     var sturm = this.zustand === 'sturm', vor = this.zustand === 'sturmVor', angr = this.zustand === 'angriff';
-    var amp = (sturm ? 0.75 : 0.5) * lauf;
+    var robbe = this.A.robbe, amp = (sturm ? 0.75 : 0.5) * lauf * (robbe ? 0.6 : 1);
     for (var i = 0; i < 4; i++) { var b = this.beine[i]; if (!b) continue; b.rotation.x = Math.sin(ph + (i < 2 ? 0 : Math.PI)) * amp; }
     if (vor && t.beinVR) t.beinVR.rotation.x = -0.35 + Math.sin(u.zeit * 16) * 0.45;   // scharrt mit dem Vorderhuf
     k.position.y = Math.abs(Math.sin(ph)) * 0.018 * lauf * (this.boss ? 1.8 : 1);   // Körper wippt beim Laufen – jedes Bild neu gesetzt (sonst addiert sich das Aufbäumen auf!)
@@ -2044,10 +2589,38 @@ window.KK = window.KK || {};
       if (t.kopf) t.kopf.rotation.x = -0.25 * bh;
     }
     k.rotation.set(-0.04 * lauf + (vor ? 0.05 : 0) - 0.5 * bh, 0, this.zuck * 0.14 * this.zuckS);
-    if (bh) { k.position.y += 0.2 * bh; k.position.z = -0.07 * bh; } else k.position.z = 0;
+    if (robbe) {   // Walross robbt: der schwere Leib wogt – vorn hoch, wenn die Vorderflossen sich stemmen, dann sackt er nach vorn; dazu wabbelt der Speck seitlich
+      var wo = Math.sin(ph);
+      k.scale.set(1, 1, 1); if (t.beinVL) t.beinVL.rotation.z = 0; if (t.beinVR) t.beinVR.rotation.z = 0;   // jedes Bild neu (der Bauchplatscher staucht und spreizt)
+      k.rotation.x += -0.07 * wo * lauf; k.rotation.z += Math.sin(ph * 0.5) * 0.035 * lauf;
+      k.position.y += Math.max(0, wo) * 0.07 * lauf;
+      if (t.beinHL) t.beinHL.rotation.z = 0.12 * Math.sin(ph + 1) * lauf;
+      if (t.beinHR) t.beinHR.rotation.z = -0.12 * Math.sin(ph + 1) * lauf;
+    }
+    this.tauchY = 0;
+    if (this.A.echse) {   // Krokodil/Kaiman kriecht: die Beine stehen seitlich ab und schwingen waagerecht vor und zurück (vorn links mit hinten rechts), der Leib schlängelt, der Schwanz pendelt hinterher
+      var schr = (sturm ? 1.25 : 1) * lauf, phE = ph;
+      ['beinVL', 'beinHR', 'beinVR', 'beinHL'].forEach(function (n, i) {
+        var bE = t[n]; if (!bE) return;
+        var p2 = phE + (i < 2 ? 0 : Math.PI), sw = Math.sin(p2) * 0.5 * schr, hb = Math.max(0, Math.cos(p2)) * 0.2 * schr, li = n === 'beinVL' || n === 'beinHL' ? 1 : -1;
+        bE.rotation.set(0, -li * sw, li * hb);
+      });
+      k.rotation.x += 0.25 * bh; k.rotation.y = Math.sin(ph) * 0.1 * lauf;   // bäumt sich nur halb so hoch auf
+      k.position.y = 0;   // kein Wippen: der Bauch schleift fast über den Boden
+      if (t.schwanz) { t.schwanz.rotation.z = 0; t.schwanz.rotation.y = -Math.sin(ph - 0.9) * 0.32 * lauf + Math.sin(u.zeit * 0.6 + this.heim.x) * 0.1 * (1 - lauf); }
+      var maul = 0;
+      if (angr) maul = stoss < 0.55 ? Math.sin(stoss / 0.55 * Math.PI / 2) : Math.max(0, 1 - (stoss - 0.55) / 0.12);   // Maul weit auf – dann schnappt es zu
+      else if (vor || sturm) maul = 0.7;
+      else if (bh) maul = 0.8 * bh;
+      else if (!lauf) maul = 0.55 * Math.min(1, Math.max(0, Math.sin(u.zeit * 0.3 + this.heim.z * 1.7) * 1.6 - 0.6));   // döst mit offenem Maul (wie echte Krokodile in der Sonne)
+      this.maulJetzt = (this.maulJetzt || 0) + (maul - (this.maulJetzt || 0)) * Math.min(1, dt * (angr ? 30 : 6));
+      if (t.kopf) { t.kopf.rotation.x = -0.26 * this.maulJetzt + Math.sin(ph * 2) * 0.02 * lauf; t.kopf.rotation.y = -Math.sin(ph) * 0.08 * lauf; }
+      if (t.kiefer) t.kiefer.rotation.x = 0.5 * this.maulJetzt;
+    }
+    if (bh) { k.position.y += (this.A.echse ? 0.12 : 0.2) * bh; k.position.z = -0.07 * bh; } else k.position.z = 0;
     if (this.zustand === 'spezial') this.spezialHaltung(1 - Math.max(0, this.zT) / this.spezDauer, u);
     var e = this.erscheinT, sk = 0.6 + 0.4 * (1 - (1 - e) * (1 - e)), qb = this.blitz * this.blitz * 0.11;   // Treffer: kurz gestaucht
-    m.wurzel.position.y = -(1 - e) * (1 - e) * 0.4 + (this.hubY || 0) / (this.A.skala || 1); m.wurzel.scale.set(sk * (1 + qb), sk * (1 - qb), sk * (1 + qb));
+    m.wurzel.position.y = -(1 - e) * (1 - e) * 0.4 + (this.hubY || 0) / (this.A.skala || 1) - (this.tauchY || 0); m.wurzel.scale.set(sk * (1 + qb), sk * (1 - qb), sk * (1 + qb));
     this.gruppe.updateMatrixWorld(true);
     this.ziel.p.set(0, this.mitteY, 0.05); k.localToWorld(this.ziel.p);
   };
@@ -2084,6 +2657,112 @@ window.KK = window.KK || {};
       if (t.beinHL) t.beinHL.rotation.x = 0.2 * auf;
       if (t.beinHR) t.beinHR.rotation.x = 0.2 * auf;
       if (t.kopf) t.kopf.rotation.x = -0.15 * auf + 0.3 * nach + Math.sin(u.zeit * 30) * 0.03 * nach;
+    } else if (a === 'beben' || a === 'spalten') {   // Mammut: bäumt sich auf (Kopf hoch, Vorderbeine nach vorn), kracht bei 0,45 mit voller Wucht herunter, schüttelt den Kopf
+      var hoch2 = f < 0.4 ? Math.sin(s(f / 0.4) * Math.PI / 2) : (f < 0.45 ? 1 - (f - 0.4) / 0.05 : 0);
+      var nach2 = f >= 0.45 ? Math.max(0, 1 - (f - 0.45) / 0.45) : 0;
+      k.rotation.x += -0.38 * hoch2 + 0.05 * nach2;
+      k.position.y += 0.32 * hoch2 - 0.05 * nach2; k.position.z = -0.3 * hoch2;
+      if (t.beinVL) t.beinVL.rotation.x = -0.85 * hoch2 + 0.1 * nach2;
+      if (t.beinVR) t.beinVR.rotation.x = -0.75 * hoch2 + 0.1 * nach2;
+      if (t.beinHL) t.beinHL.rotation.x = 0.36 * hoch2;
+      if (t.beinHR) t.beinHR.rotation.x = 0.36 * hoch2;
+      if (t.kopf) { t.kopf.rotation.x = -0.3 * hoch2 + 0.22 * nach2; t.kopf.rotation.z = Math.sin(u.zeit * 11) * 0.12 * nach2; }
+      if (t.schwanz) t.schwanz.rotation.z = Math.sin(u.zeit * 9) * 0.4 * (hoch2 + nach2);
+    } else if (a === 'herde' || a === 'staubteufel') {   // Nashorn: scharrt mit dem Vorderfuß, wirft den Kopf hoch und schnaubt (ruft die Herde) – dann steht es breitbeinig und schaut zu
+      var scharr = f < 0.45 ? 1 : Math.max(0, 1 - (f - 0.45) / 0.1), wurf = f > 0.12 && f < 0.42 ? Math.sin(s((f - 0.12) / 0.3) * Math.PI * 2) : 0;
+      if (t.beinVR) t.beinVR.rotation.x = (-0.35 + Math.sin(u.zeit * 15) * 0.42) * scharr;
+      if (t.kopf) t.kopf.rotation.x = 0.25 * scharr - 0.35 * Math.max(0, wurf) + 0.2 * Math.max(0, -wurf);
+      k.rotation.x += -0.04 * scharr; k.position.y += 0.02 * Math.abs(wurf);
+      if (t.schwanz) t.schwanz.rotation.z = Math.sin(u.zeit * 12) * 0.5 * scharr;
+    } else if (a === 'fels' || a === 'hornwurf') {   // Mammut: Kopf runter (Rüssel greift den Felsen), Kopf hoch, dann mit Schwung nach vorn schleudern; Nashorn: spießt einen Erdbrocken auf und schleudert ihn mit dem Horn
+      var kx;
+      if (f < 0.25) kx = 0.42 * Math.sin(s(f / 0.25) * Math.PI / 2);
+      else if (f < 0.5) { var tf = s((f - 0.25) / 0.25); kx = 0.42 - 0.97 * tf * tf * (3 - 2 * tf); }
+      else if (f < 0.6) kx = -0.55 + 0.85 * s((f - 0.5) / 0.1);
+      else kx = 0.3 * (1 - s((f - 0.6) / 0.4));
+      if (t.kopf) t.kopf.rotation.x = kx;
+      k.rotation.x += 0.06 * Math.max(0, kx) - 0.05 * Math.max(0, -kx);
+      if (t.beinVL) t.beinVL.rotation.x = f > 0.5 && f < 0.7 ? -0.2 * Math.sin(s((f - 0.5) / 0.2) * Math.PI) : 0;   // stemmt sich beim Wurf ab
+    } else if (a === 'strahl') {   // Walross: Kopf hoch und tief Luft holen (die Brust bläht sich), dann Kopf nach vorn – der Wasserstrahl schießt heraus, der Leib bebt
+      var luft = f < 0.45 ? Math.sin(s(f / 0.45) * Math.PI / 2) : Math.max(0, 1 - (f - 0.45) / 0.08);
+      var spritz = f >= 0.45 && f < 0.86 ? 1 : (f >= 0.86 ? Math.max(0, 1 - (f - 0.86) / 0.14) : 0);
+      k.rotation.x += -0.12 * luft + 0.04 * spritz;
+      k.position.y += 0.06 * luft;
+      k.scale.set(1 + 0.05 * luft, 1 + 0.04 * luft, 1);
+      if (t.kopf) t.kopf.rotation.x = -0.42 * luft + (0.12 + Math.sin(u.zeit * 34) * 0.025) * spritz;
+      if (t.beinVL) t.beinVL.rotation.x = -0.25 * luft;
+      if (t.beinVR) t.beinVR.rotation.x = -0.25 * luft;
+    } else if (a === 'trompeten') {   // Elefant: Kopf hoch, Ohren weit auseinander, trompetet (der Rüssel zeigt nach vorn) – dann stampft er zweimal mit beiden Vorderbeinen
+      var auf3 = f < 0.4 ? Math.sin(s(f / 0.4) * Math.PI / 2) : Math.max(0, 1 - (f - 0.4) / 0.12);
+      var stampf3 = f >= 0.42 && f < 0.75 ? Math.abs(Math.sin((f - 0.42) / 0.33 * Math.PI * 2)) : 0;
+      var ohr3 = f < 0.8 ? Math.min(1, f / 0.2) : Math.max(0, 1 - (f - 0.8) / 0.2);
+      k.rotation.x += -0.08 * auf3 + 0.05 * stampf3; k.position.y += 0.05 * auf3 - 0.06 * stampf3;
+      if (t.kopf) t.kopf.rotation.x = -0.32 * auf3 + Math.sin(u.zeit * 26) * 0.02 * auf3 + 0.1 * stampf3;
+      if (t.ohrL) t.ohrL.rotation.y = -0.75 * ohr3;
+      if (t.ohrR) t.ohrR.rotation.y = 0.75 * ohr3;
+      if (t.beinVL) t.beinVL.rotation.x = -0.2 * stampf3;
+      if (t.beinVR) t.beinVR.rotation.x = -0.2 * stampf3;
+      if (t.schwanz) t.schwanz.rotation.z = Math.sin(u.zeit * 10) * 0.4 * ohr3;
+    } else if (a === 'rundschlag') {   // Elefant: duckt den Kopf, die Ohren klappen nach vorn – dann dreht er sich mit vorgestrecktem Kopf einmal ganz herum
+      var duck4 = Math.min(1, f / 0.15), dreh4 = this.drehF || 0;
+      if (t.kopf) t.kopf.rotation.x = 0.28 * duck4 - 0.2 * dreh4;
+      if (t.ohrL) t.ohrL.rotation.y = -0.45 * dreh4;
+      if (t.ohrR) t.ohrR.rotation.y = 0.45 * dreh4;
+      k.rotation.z += Math.sin(u.zeit * 9) * 0.04 * dreh4;
+      if (t.beinVL) t.beinVL.rotation.x = Math.sin(u.zeit * 14) * 0.3 * dreh4;
+      if (t.beinVR) t.beinVR.rotation.x = -Math.sin(u.zeit * 14) * 0.3 * dreh4;
+      if (t.beinHL) t.beinHL.rotation.x = -Math.sin(u.zeit * 14) * 0.25 * dreh4;
+      if (t.beinHR) t.beinHR.rotation.x = Math.sin(u.zeit * 14) * 0.25 * dreh4;
+    } else if (a === 'roehren') {   // Hirsch: senkt den Kopf und holt Luft (die Brust weitet sich), reckt dann Hals und Kopf weit nach vorn-oben und röhrt – das Geweih kippt dabei nach hinten
+      var luftR = f < 0.42 ? Math.sin(s(f / 0.42) * Math.PI / 2) : Math.max(0, 1 - (f - 0.42) / 0.06);
+      var roehrR = f >= 0.42 && f < 0.86 ? Math.min(1, (f - 0.42) / 0.06) : (f >= 0.86 ? Math.max(0, 1 - (f - 0.86) / 0.14) : 0);
+      k.rotation.x += 0.05 * luftR - 0.07 * roehrR;
+      k.position.y += 0.03 * luftR;
+      k.scale.set(1 + 0.04 * luftR, 1 + 0.03 * luftR, 1);
+      if (t.kopf) t.kopf.rotation.x = 0.3 * luftR - (0.55 + Math.sin(u.zeit * 38) * 0.025) * roehrR;
+      if (t.beinVL) t.beinVL.rotation.x = -0.1 * roehrR;
+      if (t.beinVR) t.beinVR.rotation.x = -0.1 * roehrR;
+      if (t.beinHL) t.beinHL.rotation.x = 0.08 * roehrR;
+      if (t.beinHR) t.beinHR.rotation.x = 0.08 * roehrR;
+      if (t.schwanz) t.schwanz.rotation.x = -0.4 * roehrR;
+    } else if (a === 'sprungkette') {   // Hirsch: duckt sich kurz, dann Satz um Satz mit weit gestreckten Läufen (vorn nach vorn, hinten nach hinten), federt bei jeder Landung ab
+      var hfS = this.hopF === undefined ? -1 : this.hopF;
+      var duckS = hfS < 0 ? Math.sin(s(f / 0.2) * Math.PI / 2) : (hfS > 0.72 ? 0.6 * Math.sin(s((hfS - 0.72) / 0.28) * Math.PI) : 0);
+      var flS = hfS >= 0 && hfS <= 0.72 ? hfS / 0.72 : -1, flugS = flS >= 0 ? Math.sin(flS * Math.PI) : 0;
+      k.position.y -= 0.1 * duckS;
+      k.rotation.x += 0.06 * duckS + (flS >= 0 ? -0.26 * Math.cos(flS * Math.PI) : 0);
+      if (t.kopf) t.kopf.rotation.x = 0.15 * duckS - 0.1 * flugS;
+      if (t.beinVL) t.beinVL.rotation.x = -0.9 * flugS + 0.2 * duckS;
+      if (t.beinVR) t.beinVR.rotation.x = -0.8 * flugS + 0.2 * duckS;
+      if (t.beinHL) t.beinHL.rotation.x = 0.8 * flugS - 0.25 * duckS;
+      if (t.beinHR) t.beinHR.rotation.x = 0.9 * flugS - 0.25 * duckS;
+      if (t.schwanz) t.schwanz.rotation.x = -0.5 * flugS;
+    } else if (a === 'abtauchen') {   // Krokodil: gleitet in den Schlamm (nur Augen, Nasenlöcher und die Rückenzacken schauen heraus), schwimmt mit dem Schwanz zu Grollo – und schießt mit weit offenem Maul heraus
+      var ab = f < 0.22 ? s(f / 0.22) : (f < 0.74 ? 1 : 0), rs = f >= 0.74 ? s((f - 0.74) / 0.26) : 0, abE = ab * ab * (3 - 2 * ab);
+      var satz = rs > 0 ? Math.sin(Math.min(1, rs / 0.45) * Math.PI) : 0, auf = rs > 0 ? (rs < 0.3 ? 1 : 1 - s((rs - 0.3) / 0.12)) : 0;
+      this.tauchY = 0.46 * abE - 0.1 * satz;
+      k.rotation.x += -0.3 * satz; k.position.y += 0.15 * satz;
+      ['beinVL', 'beinVR', 'beinHL', 'beinHR'].forEach(function (n) { if (t[n]) { var li = n === 'beinVL' || n === 'beinHL' ? 1 : -1; t[n].rotation.set(0, li * (n.charAt(4) === 'V' ? 0.7 : -0.5) * abE, 0); } });   // Beine liegen beim Schwimmen am Leib
+      if (t.schwanz) t.schwanz.rotation.y = Math.sin(u.zeit * 6) * 0.42 * abE;
+      this.maulJetzt = Math.max(auf, 0.25 * ab * Math.max(0, Math.sin(u.zeit * 2)));
+      if (t.kopf) t.kopf.rotation.x = -0.4 * this.maulJetzt;
+      if (t.kiefer) t.kiefer.rotation.x = 0.6 * this.maulJetzt;
+    } else if (a === 'peitsche') {   // Krokodil: biegt den Leib zur Seite und holt mit dem Schwanz aus (bis 0,42), peitscht bei 0,45 mit voller Wucht herum, schwingt dann aus
+      var ausH = f < 0.42 ? Math.sin(s(f / 0.42) * Math.PI / 2) : (f < 0.5 ? 1 - 2 * s((f - 0.42) / 0.08) : -1 + s((f - 0.5) / 0.5));
+      k.rotation.y += 0.32 * ausH;
+      if (t.schwanz) t.schwanz.rotation.y = 0.95 * ausH;
+      this.maulJetzt = 0.6 * Math.max(0, ausH);
+      if (t.kopf) { t.kopf.rotation.y = -0.3 * ausH; t.kopf.rotation.x = -0.26 * this.maulJetzt; }
+      if (t.kiefer) t.kiefer.rotation.x = 0.5 * this.maulJetzt;
+    } else if (a === 'platsch') {   // Walross: bäumt den Vorderleib hoch auf (Flossen zur Seite), kracht bei 0,45 mit dem Bauch auf den Boden, der Speck wabbelt nach
+      var hoch3 = f < 0.4 ? Math.sin(s(f / 0.4) * Math.PI / 2) : (f < 0.45 ? 1 - (f - 0.4) / 0.05 : 0);
+      var nach3 = f >= 0.45 ? Math.max(0, 1 - (f - 0.45) / 0.45) : 0;
+      k.rotation.x += -0.42 * hoch3 + 0.04 * nach3;
+      k.position.y += 0.42 * hoch3 - 0.04 * nach3 + Math.sin(u.zeit * 26) * 0.012 * nach3; k.position.z = -0.35 * hoch3;
+      k.scale.set(1 + 0.06 * nach3, 1 - 0.06 * nach3, 1);
+      if (t.beinVL) { t.beinVL.rotation.x = -0.3 * hoch3; t.beinVL.rotation.z = 0.55 * hoch3 + 0.2 * nach3; }
+      if (t.beinVR) { t.beinVR.rotation.x = -0.3 * hoch3; t.beinVR.rotation.z = -0.55 * hoch3 - 0.2 * nach3; }
+      if (t.kopf) { t.kopf.rotation.x = -0.25 * hoch3 + 0.15 * nach3; t.kopf.rotation.z = Math.sin(u.zeit * 11) * 0.1 * nach3; }
     }
   };
 
@@ -2346,8 +3025,20 @@ window.KK = window.KK || {};
   }
   /* Warzen + Farbe in die Kugel „hineinmodellieren“: oben olivbraun mit dunklen Flecken, Warzenspitzen ocker, ein heller
      Rückenstreif, unten cremig gesprenkelt */
+  var STIL = null;   // 'gift': Pfeilgiftfrosch – glatte Haut, hell (die Farbe kommt vom Material), schwarze Tupfen, dunkler Bauch
   function warzenKugel(sx, sy, sz, warzen, seed, bauchAb, seg) {
     var W = KK.WELT, g = new T.SphereGeometry(1, seg || 40, Math.round((seg || 40) * 0.66)), pa = g.attributes.position, col = [], v = new T.Vector3();
+    if (STIL === 'gift') {
+      for (var j = 0; j < pa.count; j++) {
+        v.fromBufferAttribute(pa, j);
+        var gk = 1 + 0.025 * (W.fbm(v.x * 2 + seed, v.z * 2 + v.y, 2) - 0.5), gu = v.y < -0.35 ? 1 - 0.32 * (-v.y - 0.35) : 1;
+        pa.setXYZ(j, v.x * gk * sx, v.y * gk * sy * gu, v.z * gk * sz);
+        var tupf = W.vrausch(v.x * 5.5 + seed * 3, v.z * 5.5 + v.y * 4) > 0.72 ? 1 : 0, ob = clamp((v.y - bauchAb) / 0.5), hl = (0.85 + 0.15 * ob) * (1 - 0.45 * (1 - ob));
+        col.push(tupf ? 0.015 : hl, tupf ? 0.015 : hl, tupf ? 0.02 : hl);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+      return g;
+    }
     for (var i = 0; i < pa.count; i++) {
       v.fromBufferAttribute(pa, i);
       var oben = clamp((v.y - bauchAb) / 0.5), wz = W.vrausch(v.x * 7 + seed, v.z * 7 + v.y * 5), warze = Math.pow(clamp((wz - 0.55) / 0.45), 1.6) * oben;
@@ -2371,9 +3062,17 @@ window.KK = window.KK || {};
     return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d), new T.Vector3(1, 1, 1));
   }
   var FINGER = [0.32, 0.3, 0.26];   // Finger/Zehen: blass, etwas rosig
-  function formen() {
-    if (GEO) return GEO;
-    var Z = KK.WELT.zusammen, G = GEO = { vorn: [], hinten: [] };
+  var GEOS = {};
+  function formen(stil) {
+    var key = stil || 'kroete';
+    if (GEOS[key]) return GEOS[key];
+    STIL = stil || null;
+    var G = GEOS[key] = formenBauen();
+    STIL = null;
+    return G;
+  }
+  function formenBauen() {
+    var Z = KK.WELT.zusammen, G = { vorn: [], hinten: [] };
     G.rumpf = warzenKugel(0.6, 0.38, 0.7, 0.09, 11, -0.15, 48);
     // Kopfhaut: Schädel, warzige Lidwülste über den Augen und die dicken Drüsenwülste dahinter – ein Stück
     var kt = [{ g: warzenKugel(0.5, 0.24, 0.42, 0.05, 23, 0.0, 40), m: lage(0, 0.05, 0.1) }];
@@ -2414,8 +3113,14 @@ window.KK = window.KK || {};
     return G;
   }
 
+  var GIFT_NR = 0, GIFT_FARBEN = [[0.03, 0.26, 1.0], [1.0, 0.72, 0.02], [0.9, 0.06, 0.03]];   // knallblau, gelb, erdbeerrot (Farben linear)
   function bauen(TH, A) {
-    T = TH; var m = mats(), G = formen();
+    T = TH; var m = mats(), G = formen(A && A.gift ? 'gift' : null);
+    if (A && A.gift) {   // Pfeilgiftfrosch: glatte, nass glänzende Haut in Warnfarbe
+      var gn = GIFT_NR++ % GIFT_FARBEN.length, gf = GIFT_FARBEN[gn];
+      if (!M['gift' + gn]) M['gift' + gn] = KK.mitRelief(new T.MeshPhysicalMaterial({ vertexColors: true, color: new T.Color(gf[0], gf[1], gf[2]), roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.25 }), 'leder', 0.0015, 0.4, 0.3);
+      m = Object.assign({}, m, { haut: M['gift' + gn] });
+    }
     function teil(geo, mat, eltern, schatten) { var o = new T.Mesh(geo, mat); if (schatten !== false) o.castShadow = true; eltern.add(o); return o; }
     var wurzel = new T.Group(), koerper = new T.Group(); wurzel.add(koerper);
     var leib = new T.Group(); leib.position.set(0, Y0, 0); koerper.add(leib);   // dreht sich ums Becken (Aufbäumen, Hüpfen)
@@ -2831,6 +3536,600 @@ window.KK = window.KK || {};
 
   KK.KRABBE = { bauen: bauen, zeigen: zeigen, sterben: sterben };
 })();
+/* Kettenkrach – die Tempelschlange: Endgegner von Insel 8 (Der Dschungeltempel).
+   Eine riesige Kobra, sieben Meter lang. Das vordere Stück richtet sie hoch auf, dahinter liegt der Leib am Boden und folgt
+   wirklich ihrer Spur (wie eine echte Schlange: wo der Kopf war, kriecht der Leib hinterher). Glänzende Schuppen, olivgrün mit
+   blassgoldenen Querbändern, cremefarbener Bauch mit Bauchschilden. Vor dem Angriff spreizt sie die Haube. Auf der Stirn ein
+   Schild aus Tempelgold mit rotem Stein, um den Hals ein Goldreif. Gelbe Augen, Giftzähne, die gespaltene Zunge züngelt.
+   KK.SCHLANGE.bauen(T, A) -> Modell im selben Aufbau wie ein Tier (wurzel, koerper, teile, marken) + schlange (Leib, Spur, Haltung)
+   KK.SCHLANGE.zeigen(g, dt, u) – Haltung je Zustand (kriechen, zubeißen, losschnellen, aufbäumen, Gift spucken, vorschnellen)
+   KK.SCHLANGE.sterben(g, e, dt) – sackt zusammen, der Kopf sinkt zu Boden */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, M = null, GEO = null;
+  var NR = 56, RS = 14, LT = 7.2, VK = 0.7, S0 = 0.62;   // Ringe, Ecken je Ring, Länge, Muster wiederholt sich alle VK Meter, Kopf vor der Mitte
+  function clamp(x) { return Math.max(0, Math.min(1, x)); }
+  function weich(x) { x = clamp(x); return x * x * (3 - 2 * x); }
+  function radius(s) {   // Dicke je Abstand vom Kopf: schlanker Hals, kräftiger Leib, lang auslaufender Schwanz
+    var t = s / LT;
+    var r = t < 0.05 ? 0.16 + 0.04 * t / 0.05 : (t < 0.3 ? 0.2 + 0.09 * weich((t - 0.05) / 0.25) : (t < 0.6 ? 0.29 : 0.29 * Math.pow(1 - (t - 0.6) / 0.4, 0.9)));
+    return Math.max(0.016, r);
+  }
+  // Maße des Leibs: die Schlange hat diese, der Wolkendrache (kette-drache.js) eigene (länger, mit Rückenkamm)
+  var STD = { NR: NR, RS: RS, LT: LT, VK: VK, S0: S0, radius: radius, kamm: null };
+
+  /* Schuppen-Bild (u = rundherum, oben bei 0,25, Bauch bei 0,75; v = längs) und dazu ein Höhenbild für die Schuppenkanten */
+  function bilder() {
+    var B = 256, H = 512, c = document.createElement('canvas'); c.width = B; c.height = H;
+    var e = document.createElement('canvas'); e.width = B; e.height = H;
+    var g = c.getContext('2d'), h = e.getContext('2d'), bild = g.createImageData(B, H), hb = h.createImageData(B, H), d = bild.data, hd = hb.data;
+    function fr(x) { return x - Math.floor(x); }
+    for (var py = 0; py < H; py++) for (var px = 0; px < B; px++) {
+      var uu = (px + 0.5) / B, vv = (py + 0.5) / H, th = uu * Math.PI * 2, s = Math.sin(th), o = (py * B + px) * 4;
+      var bauch = clamp((-s - 0.45) / 0.25);
+      // Rücken und Flanken: oben dunkel olivgrün, seitlich heller; blassgoldenes Querband als Winkel zum Kopf hin
+      var rueck = clamp((s + 0.2) / 1.2), r = 46 + 30 * (1 - rueck), gg = 62 + 28 * (1 - rueck), b = 22 + 10 * (1 - rueck);
+      var bandD = Math.abs(vv - (0.12 + 0.1 * (1 - Math.max(0, s)))), band = clamp((0.055 - bandD) / 0.02) * (1 - bauch);
+      r += (196 - r) * band * 0.85; gg += (172 - gg) * band * 0.85; b += (88 - b) * band * 0.85;
+      var dunkelBand = clamp((0.03 - Math.abs(bandD - 0.075)) / 0.015) * (1 - bauch) * 0.55;   // dunkler Saum ums Band
+      r *= 1 - dunkelBand; gg *= 1 - dunkelBand; b *= 1 - dunkelBand;
+      // Schuppen: Rauten, Kanten dunkel, Mitte heller (zum Kopf hin glänzend)
+      var x = uu * 18, y = vv * 22, a1 = fr(x + y), a2 = fr(x - y), kante = Math.min(a1, 1 - a1, a2, 1 - a2), sch = 0.62 + 0.38 * clamp(kante / 0.12) + 0.12 * (1 - a1);
+      // Bauch: breite Querschilde mit dunkler Fuge
+      var pl = fr(vv * 11), bauchF = 0.78 + 0.22 * (1 - pl), fuge = pl < 0.07 ? 0.55 : 1;
+      var R = r * sch * (1 - bauch) + 214 * bauchF * fuge * bauch, G = gg * sch * (1 - bauch) + 198 * bauchF * fuge * bauch, Bb = b * sch * (1 - bauch) + 136 * bauchF * fuge * bauch;
+      d[o] = Math.min(255, R); d[o + 1] = Math.min(255, G); d[o + 2] = Math.min(255, Bb); d[o + 3] = 255;
+      var hoehe = (1 - bauch) * (40 + 200 * clamp(kante / 0.14) * (0.7 + 0.3 * (1 - a1))) + bauch * (60 + 180 * (pl < 0.07 ? 0 : 1 - 0.5 * pl));
+      hd[o] = hd[o + 1] = hd[o + 2] = Math.min(255, hoehe); hd[o + 3] = 255;
+    }
+    g.putImageData(bild, 0, 0); h.putImageData(hb, 0, 0);
+    var karte = new T.CanvasTexture(c); karte.colorSpace = T.SRGBColorSpace; karte.wrapS = karte.wrapT = T.RepeatWrapping; karte.anisotropy = 4;
+    var hoch = new T.CanvasTexture(e); hoch.wrapS = hoch.wrapT = T.RepeatWrapping;
+    return { karte: karte, hoch: hoch };
+  }
+  function mats() {
+    if (M) return M;
+    var b = bilder();
+    M = {
+      leib: new T.MeshPhysicalMaterial({ map: b.karte, bumpMap: b.hoch, bumpScale: 1.2, roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.32, sheen: 0.3, sheenColor: new T.Color(0.5, 0.55, 0.3) }),
+      kopf: KK.mitRelief(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3 }), 'leder', 0.0025, 0.5, 0.3),
+      haube: KK.mitRelief(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.35, side: T.DoubleSide }), 'leder', 0.002, 0.4, 0.3),
+      maul: new T.MeshStandardMaterial({ color: 0x6a2230, roughness: 0.35 }),
+      zahn: new T.MeshPhysicalMaterial({ color: 0xf4eedc, roughness: 0.25, clearcoat: 0.6 }),
+      zunge: new T.MeshStandardMaterial({ color: 0x3a0a1a, roughness: 0.3, emissive: 0x200008 }),
+      iris: new T.MeshPhysicalMaterial({ color: 0xc89a10, roughness: 0.1, clearcoat: 1, emissive: 0x7a4a00, emissiveIntensity: 0.8 }),
+      pupille: new T.MeshStandardMaterial({ color: 0x050403, roughness: 0.1 }),
+      gold: new T.MeshStandardMaterial({ color: 0xe8b028, metalness: 0.9, roughness: 0.22, emissive: 0x4a2c00, emissiveIntensity: 0.4 }),
+      stein: new T.MeshPhysicalMaterial({ color: 0xc0081e, roughness: 0.05, clearcoat: 1, emissive: 0x6a0010, emissiveIntensity: 0.7 })
+    };
+    return M;
+  }
+  function farbe(g, f) {   // f(x, y, z) -> [r, g, b] (linear)
+    var pa = g.attributes.position, c = [];
+    for (var i = 0; i < pa.count; i++) { var q = f(pa.getX(i), pa.getY(i), pa.getZ(i)); c.push(q[0], q[1], q[2]); }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g;
+  }
+  function formen() {
+    if (GEO) return GEO;
+    var W = KK.WELT, G = GEO = {};
+    // Schädel: breit und flach, hinten breiter (Kobra), Schnauze schmal; oben dunkel, an den Seiten heller, Lippen cremig
+    var sk = new T.SphereGeometry(1, 30, 14, 0, Math.PI * 2, 0, Math.PI / 2), pa = sk.attributes.position;
+    for (var i = 0; i < pa.count; i++) {
+      var x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), hinten = clamp(-z), vorn = clamp(z);
+      pa.setXYZ(i, x * 0.19 * (1 + 0.3 * hinten - 0.32 * vorn * vorn), y * 0.1 * (1 - 0.25 * vorn), z * 0.3);
+    }
+    sk.computeVertexNormals();
+    G.schaedel = farbe(sk, function (x, y, z) { var o = clamp(y / 0.08), f = 0.85 + 0.15 * W.vrausch(x * 60, z * 60); return [(0.03 + 0.05 * (1 - o) + 0.25 * clamp(0.02 - y) * 10) * f, (0.045 + 0.06 * (1 - o)) * f, 0.015 * f]; });
+    var uk = new T.SphereGeometry(1, 26, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), up = uk.attributes.position;
+    for (i = 0; i < up.count; i++) { var ux = up.getX(i), uy = up.getY(i), uz = up.getZ(i), uh = clamp(-uz), uv = clamp(uz); up.setXYZ(i, ux * 0.17 * (1 + 0.25 * uh - 0.3 * uv * uv), uy * 0.055, uz * 0.28 + 0.13); }
+    uk.computeVertexNormals();
+    G.unterkiefer = farbe(uk, function () { return [0.42, 0.36, 0.2]; });
+    // Brauen-Schilde über den Augen (wirkt grimmig), Nasenlöcher
+    var br = [];
+    [-1, 1].forEach(function (s) {
+      var bg = new T.SphereGeometry(1, 12, 6); bg.scale(0.06, 0.022, 0.07); bg.rotateZ(-s * 0.35); bg.rotateX(0.25); bg.translate(s * 0.12, 0.075, 0.1); br.push({ g: farbe(bg, function () { return [0.02, 0.03, 0.01]; }), m: null });
+    });
+    G.brauen = W.zusammen(br);
+    G.auge = new T.SphereGeometry(0.036, 16, 12);
+    G.pupille = new T.SphereGeometry(1, 10, 8);
+    var zg = new T.ConeGeometry(0.012, 0.075, 8); zg.translate(0, -0.0375, 0); G.zahn = zg;
+    // gespaltene Zunge: Stiel nach vorn, zwei Spitzen
+    var zt = [], st = new T.CylinderGeometry(0.009, 0.011, 0.16, 6); st.rotateX(Math.PI / 2); st.translate(0, 0, 0.08); zt.push({ g: st, m: null });
+    [-1, 1].forEach(function (s) { var sp = new T.CylinderGeometry(0.004, 0.008, 0.07, 5); sp.rotateX(Math.PI / 2); sp.translate(0, 0, 0.035); sp.rotateY(s * 0.4); sp.translate(0, 0, 0.16); zt.push({ g: sp, m: null }); });
+    G.zunge = W.zusammen(zt);
+    // Haube: flache, gewölbte Scheibe um den Hals; vorn cremig mit dunklem Querband, hinten olivgrün mit goldener „Brille“
+    var hb = new T.SphereGeometry(1, 30, 18), hp = hb.attributes.position;
+    for (i = 0; i < hp.count; i++) { var hx = hp.getX(i), hy = hp.getY(i), hz = hp.getZ(i); hp.setXYZ(i, hx * 0.42, hy * 0.34 + 0.02, hz * 0.035 - 0.22 * hx * hx * 0.42 * 0.42 * 4); }
+    hb.computeVertexNormals();
+    G.haube = farbe(hb, function (x, y, z) {
+      var vorn = z > -0.2 * x * x * 4 ? 1 : 0, ring = Math.abs(Math.hypot(Math.abs(x) - 0.14, y - 0.06) - 0.055) < 0.018, punkt = Math.hypot(Math.abs(x) - 0.14, y - 0.06) < 0.025;
+      if (vorn) { var qb = Math.abs(y + 0.06) < 0.04 ? 0.35 : 1; return [0.62 * qb, 0.56 * qb, 0.34 * qb]; }
+      return ring ? [0.72, 0.56, 0.16] : (punkt ? [0.02, 0.025, 0.01] : [0.05 + 0.04 * clamp(Math.abs(x) * 3), 0.07 + 0.04 * clamp(Math.abs(x) * 3), 0.02]);
+    });
+    // Stirnschild aus Gold mit rotem Stein; Goldreif um den Hals
+    var sh = new T.CylinderGeometry(1, 1, 1, 6); sh.scale(0.07, 0.012, 0.09); G.schild = sh;
+    G.stein = new T.SphereGeometry(0.026, 14, 10);
+    G.reif = new T.TorusGeometry(0.205, 0.026, 10, 36);
+    G.reif2 = new T.TorusGeometry(0.205, 0.012, 6, 36);
+    return G;
+  }
+
+  /* Leib: ein Schlauch aus Ringen, jedes Bild neu gelegt (nur die Eckpunkte ändern sich – ein Zeichen-Aufruf).
+     c = Maße (STD oder die des Drachen); gibt das Grundgerüst von „schlange“ zurück (Kopf, Kiefer … ergänzt der Aufrufer) */
+  function leibBauen(TH, mat, c, koerper, jetzt) {
+    T = TH; var i, j, NRc = c.NR, RSc = c.RS;
+    var NV = NRc * (RSc + 1), pos = new Float32Array(NV * 3), nor = new Float32Array(NV * 3), uv = new Float32Array(NV * 2), idx = [];
+    for (i = 0; i < NRc; i++) for (j = 0; j <= RSc; j++) { uv[(i * (RSc + 1) + j) * 2] = j / RSc; uv[(i * (RSc + 1) + j) * 2 + 1] = 0; }
+    for (i = 0; i < NRc - 1; i++) for (j = 0; j < RSc; j++) { var a = i * (RSc + 1) + j, b = a + RSc + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    var geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3)); geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); geo.setIndex(idx);
+    geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0.5, -c.LT * 0.28), c.LT * 0.9);
+    var leib = new T.Mesh(geo, mat); leib.castShadow = true; leib.receiveShadow = true; koerper.add(leib);
+    var sl = {
+      c: c, leib: leib, pos: pos, nor: nor, uv: uv,
+      spur: [], ph: 0, zungeT: 1.5, zungeL: 0,
+      P: [], Tg: [], Sd: [], Up: [], fuehr: [], fL: [],
+      v1: new T.Vector3(), v2: new T.Vector3(), v3: new T.Vector3(), mi: new T.Matrix4(), mb: new T.Matrix4(),
+      jetzt: jetzt
+    };
+    for (i = 0; i < NRc; i++) { sl.P.push(new T.Vector3()); sl.Tg.push(new T.Vector3()); sl.Sd.push(new T.Vector3()); sl.Up.push(new T.Vector3()); }
+    for (i = 0; i < 140; i++) { sl.fuehr.push(new T.Vector3()); sl.fL.push(0); }
+    return sl;
+  }
+
+  function bauen(TH, A) {
+    T = TH; var m = mats(), G = formen(), i;
+    var wurzel = new T.Group(), koerper = new T.Group(); wurzel.add(koerper);
+    function teil(geo, mat, eltern, schatten) { var o = new T.Mesh(geo, mat); if (schatten !== false) o.castShadow = true; eltern.add(o); return o; }
+    var sl = leibBauen(T, m.leib, STD, koerper, { kH: 1.1, kV: 0, kP: 0.05, kief: 0.05, haube: 0.3, amp: 0, roll: 0, cx: 0 });
+    // Kopf
+    var kopf = new T.Group(); kopf.rotation.order = 'YXZ'; koerper.add(kopf);
+    var schaedel = teil(G.schaedel, m.kopf, kopf); schaedel.position.z = 0.1;
+    teil(G.brauen, m.kopf, kopf, false);
+    var maul = teil(new T.SphereGeometry(1, 16, 8), m.maul, kopf, false); maul.scale.set(0.15, 0.035, 0.24); maul.position.set(0, -0.005, 0.12);
+    [-1, 1].forEach(function (s) {
+      var au = teil(G.auge, m.iris, kopf, false); au.position.set(s * 0.148, 0.045, 0.17);
+      var pu = teil(G.pupille, m.pupille, kopf, false); pu.scale.set(0.008, 0.026, 0.01); pu.position.set(s * 0.172, 0.046, 0.19); pu.rotation.y = s * 0.85;
+      var zahn = teil(G.zahn, m.zahn, kopf, false); zahn.position.set(s * 0.055, -0.01, 0.31); zahn.rotation.x = -0.25;
+      var nl = teil(new T.SphereGeometry(0.009, 6, 5), m.pupille, kopf, false); nl.position.set(s * 0.03, 0.02, 0.372);
+    });
+    var schild = teil(G.schild, m.gold, kopf); schild.position.set(0, 0.098, 0.05); schild.rotation.x = 0.06;
+    var stein = teil(G.stein, m.stein, kopf, false); stein.scale.set(1, 0.6, 1.2); stein.position.set(0, 0.112, 0.06);
+    var kiefer = new T.Group(); kiefer.position.set(0, -0.012, -0.12); kopf.add(kiefer);
+    teil(G.unterkiefer, m.kopf, kiefer);
+    var zunge = new T.Group(); zunge.position.set(0, -0.025, 0.3); kopf.add(zunge); teil(G.zunge, m.zunge, zunge, false); zunge.visible = false;
+    // Haube und Goldreif sitzen am Hals (folgen dem Leib)
+    var haube = new T.Group(); haube.matrixAutoUpdate = false; koerper.add(haube);
+    var hm = teil(G.haube, m.haube, haube); hm.position.set(0, 0, 0.02);
+    var reif = new T.Group(); reif.matrixAutoUpdate = false; koerper.add(reif);
+    var r1 = teil(G.reif, m.gold, reif); r1.rotation.x = Math.PI / 2;
+    [-0.06, 0.06].forEach(function (y) { var r2 = teil(G.reif2, m.gold, reif, false); r2.rotation.x = Math.PI / 2; r2.position.y = y; r2.scale.setScalar(0.97); });
+    sl.kopf = kopf; sl.kiefer = kiefer; sl.zunge = zunge; sl.haube = haube; sl.haubeM = hm; sl.reif = reif;
+    sl.nach = function (sl_, z) {   // Haube (am Hals, 0,4 m unter dem Kopf) und Goldreif (gleich unter dem Kopf): Ausrichtung aus dem Ring-Rahmen
+      rahmen(sl_, sl_.haube, 3, 0.35 + 0.65 * z.haube, 0.08);
+      rahmen(sl_, sl_.reif, 1, 1, 0);
+    };
+    return { wurzel: wurzel, koerper: koerper, teile: { kopf: kopf, kiefer: kiefer }, marken: { mitte: [0, 0.75, 0.3] }, schlange: sl };
+  }
+
+  /* Spur: Weltpunkte, über die der Leib gekrochen ist (neuester vorn). Fehlt sie oder ist die Schlange gesprungen (neu erschienen),
+     liegt der Leib in sanften Schlingen hinter ihr. */
+  function spurNeu(g, sl, Cw) {
+    var k = g.modell.koerper, v = sl.v1, c = sl.c; sl.spur.length = 0;
+    for (var s = 0; s <= c.LT + 1.5; s += 0.25) { v.set(0.4 * Math.sin(s * 1.3), 0, c.S0 - 1.05 - s); k.localToWorld(v); sl.spur.push({ x: v.x, z: v.z }); }
+    sl.spur[0].x = Cw.x; sl.spur[0].z = Cw.z;
+  }
+  function spurPflegen(g, sl, Cw) {
+    var S = sl.spur;
+    if (!S.length || Math.hypot(Cw.x - S[0].x, Cw.z - S[0].z) > 2.5) { spurNeu(g, sl, Cw); return; }
+    while (S.length > 2 && Math.hypot(Cw.x - S[1].x, Cw.z - S[1].z) < Math.hypot(S[0].x - S[1].x, S[0].z - S[1].z)) S.shift();   // zurückgeschoben: Spur einziehen
+    if (Math.hypot(Cw.x - S[0].x, Cw.z - S[0].z) > 0.12) S.unshift({ x: Cw.x, z: Cw.z });
+    else { S[0].x = Cw.x; S[0].z = Cw.z; }
+    var L = 0;   // hinten kürzen, was der Leib nicht mehr braucht
+    for (var i = 1; i < S.length; i++) { L += Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z); if (L > sl.c.LT + 1.5) { S.length = i + 1; break; } }
+  }
+
+  /* Leib legen. z: kH Kopfhöhe, kV Kopf vor/zurück, kP Kopf nicken, kief Maul auf, haube 0..1 gespreizt, roll Kopf seitlich, cx Hals schwingt */
+  function legen(g, z, hoehe) {
+    var sl = g.modell.schlange, k = g.modell.koerper, F = sl.fuehr, FL = sl.fL, n = 0, j, i, c = sl.c, NR = c.NR, RS = c.RS, LT = c.LT, radius = c.radius;
+    var Hx = 0.25 * z.cx, Hy = z.kH, Hz = c.S0 + z.kV, Cx = z.cx, Cz = c.S0 - 1.05, Kz = Hz + 0.05;
+    g.gruppe.updateMatrixWorld(true);
+    // Weltlage der Halsbasis → Spur
+    var Cw = sl.v2.set(Cx, 0, Cz); k.localToWorld(Cw);
+    spurPflegen(g, sl, Cw);
+    // Führungslinie im Körper-Raum: Hals im Bogen vom Kopf bis zum Boden, dann die Spur
+    for (j = 0; j <= 16; j++) { var t = j / 16, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, cc = t * t; F[n++].set(a * Hx + b * Hx * 0.6 + cc * Cx, a * Hy, a * Hz + b * Kz + cc * Cz); }   // „cc“, nicht „c“: c sind die Maße
+    sl.mi.copy(k.matrixWorld).invert();
+    var gy = g.gruppe.position.y, sk = g.gruppe.scale.y * g.modell.wurzel.scale.y;
+    for (i = 1; i < sl.spur.length && n < F.length; i++) {
+      var q = sl.spur[i], h = hoehe ? hoehe(q.x, q.z) : gy;
+      F[n].set(q.x, h, q.z).applyMatrix4(sl.mi); n++;
+    }
+    FL[0] = 0; for (j = 1; j < n; j++) FL[j] = FL[j - 1] + F[j].distanceTo(F[j - 1]);
+    // Ringe gleichmäßig auf die Linie setzen
+    var seg = 1, P = sl.P;
+    for (i = 0; i < NR; i++) {
+      var s = i * LT / (NR - 1);
+      while (seg < n - 1 && FL[seg] < s) seg++;
+      if (FL[n - 1] >= s || n < 2) { var f = clamp((s - FL[seg - 1]) / Math.max(1e-6, FL[seg] - FL[seg - 1])); P[i].lerpVectors(F[seg - 1], F[seg], f); }
+      else { sl.v3.subVectors(F[n - 1], F[n - 2]).normalize(); P[i].copy(F[n - 1]).addScaledVector(sl.v3, s - FL[n - 1]); }   // Spur zu kurz: gerade weiter
+      P[i].y += radius(s) * 0.9;
+    }
+    // Rahmen je Ring (vom Schwanz zum Kopf mitgeführt, damit sich nichts verdreht), dann die Eckpunkte
+    var Tg = sl.Tg, Sd = sl.Sd, Up = sl.Up, ref = sl.v3.set(0, 1, 0);
+    for (i = NR - 1; i >= 0; i--) {
+      Tg[i].subVectors(P[Math.max(0, i - 1)], P[Math.min(NR - 1, i + 1)]); if (Tg[i].lengthSq() < 1e-10) Tg[i].set(0, 0, 1); Tg[i].normalize();
+      Sd[i].crossVectors(Tg[i], ref); if (Sd[i].lengthSq() < 1e-8) Sd[i].copy(i < NR - 1 ? Sd[i + 1] : sl.v1.set(1, 0, 0)); Sd[i].normalize();
+      Up[i].crossVectors(Sd[i], Tg[i]).normalize(); ref.copy(Up[i]);
+    }
+    var pos = sl.pos, nor = sl.nor, uv = sl.uv;
+    for (i = 0; i < NR; i++) {
+      var r0 = radius(i * LT / (NR - 1)), vv = (i * LT / (NR - 1)) / c.VK, S = Sd[i], U = Up[i], p = P[i];
+      for (j = 0; j <= RS; j++) {
+        var th = j / RS * Math.PI * 2, co = Math.cos(th), si = Math.sin(th), wy = si < 0 ? 0.72 : 1, o = (i * (RS + 1) + j) * 3, r = c.kamm ? r0 * c.kamm(i, j) : r0;
+        pos[o] = p.x + (S.x * co + U.x * si * wy) * r; pos[o + 1] = p.y + (S.y * co + U.y * si * wy) * r; pos[o + 2] = p.z + (S.z * co + U.z * si * wy) * r;
+        var nx = S.x * co * wy + U.x * si, ny = S.y * co * wy + U.y * si, nz = S.z * co * wy + U.z * si, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nor[o] = nx / nl; nor[o + 1] = ny / nl; nor[o + 2] = nz / nl;
+        uv[(i * (RS + 1) + j) * 2 + 1] = vv;
+      }
+    }
+    var ga = sl.leib.geometry.attributes; ga.position.needsUpdate = true; ga.normal.needsUpdate = true; ga.uv.needsUpdate = true;
+    // Kopf oben auf dem Hals, schaut nach vorn (leicht zur Seite, wenn der Hals schwingt)
+    sl.kopf.position.copy(P[0]); sl.kopf.position.y += 0.02;
+    sl.kopf.rotation.set(z.kP, 0.5 * Math.atan2(P[0].x - P[3].x, Math.abs(P[0].z - P[3].z) + 0.5), z.roll || 0);
+    sl.kiefer.rotation.x = z.kief * 0.8;
+    if (sl.nach) sl.nach(sl, z);   // Schlange: Haube + Goldreif; Drache: Beine, Mähne
+  }
+  function rahmen(sl, obj, i, breit, vor) {   // x = seitlich, y = den Hals entlang (zum Kopf), z = vorn (Bauchseite)
+    var c = sl.c, S = sl.Sd[i], U = sl.Up[i], Tg = sl.Tg[i], p = sl.P[i], r = c.radius(i * c.LT / (c.NR - 1));
+    var w = r / 0.205;
+    sl.mb.set(S.x * breit * (obj === sl.reif ? w : 1), Tg.x, -U.x * (obj === sl.reif ? w : 1), p.x - U.x * vor,
+      S.y * breit * (obj === sl.reif ? w : 1), Tg.y, -U.y * (obj === sl.reif ? w : 1), p.y - U.y * vor,
+      S.z * breit * (obj === sl.reif ? w : 1), Tg.z, -U.z * (obj === sl.reif ? w : 1), p.z - U.z * vor,
+      0, 0, 0, 1);
+    obj.matrix.copy(sl.mb); obj.matrixWorldNeedsUpdate = true;
+  }
+
+  function zeigen(g, dt, u) {
+    var m = g.modell, sl = m.schlange, A = g.A, zs = g.zustand, lauf = Math.min(1, g.tempoJetzt / Math.max(0.5, A.tempo)), ph = g.phase || 1;
+    sl.hoehe = u.hoehe;
+    sl.ph += dt * (1.2 + 5.5 * lauf + (zs === 'sturm' ? 6 : 0));
+    var droht = zs === 'jagen' && !lauf ? 1 : 0;
+    var zl = { kH: 1.15 + 0.06 * Math.sin(u.zeit * 1.1) - 0.3 * lauf, kV: 0, kP: 0.06 + 0.05 * Math.sin(u.zeit * 0.8), kief: 0.05, haube: 0.25 + 0.55 * droht + 0.2 * (ph - 1) / 2, amp: 0.3 * lauf, roll: 0, cx: 0 };
+    var schnell = false, a, b, c;
+    if (zs === 'angriff') {   // zurück und hoch (Maul auf, Haube breit) – dann blitzschnell zubeißen
+      var st = clamp(1 - g.zT / 0.6);
+      if (st < 0.45) { a = weich(st / 0.45); zl.kH += 0.25 * a; zl.kV = -0.35 * a; zl.kP = -0.25 * a; zl.kief = a; zl.haube = 1; }
+      else { b = weich((st - 0.45) / 0.25); zl.kH = 1.4 - 0.75 * b; zl.kV = -0.35 + 1.0 * b; zl.kP = -0.25 + 0.7 * b; zl.kief = st < 0.8 ? 1 : 1 - (st - 0.8) / 0.2; zl.haube = 1; }
+      schnell = true;
+    } else if (zs === 'sturmVor') { zl.kH = 0.75 + 0.02 * Math.sin(u.zeit * 34); zl.kV = -0.4; zl.kP = 0.2; zl.kief = 0.6; zl.haube = 1; }   // zieht sich zusammen, zittert
+    else if (zs === 'sturm') { zl.kH = 0.55; zl.kV = 0.45; zl.kP = 0.35; zl.kief = 0.9; zl.haube = 0.8; zl.amp = 0.12; }
+    else if (zs === 'stampf') {   // bäumt sich hoch auf – und schlägt mit dem Kopf auf den Boden
+      var sf = clamp(1 - g.zT / g.stampfDauer), bh = sf < 0.78 ? Math.sin(sf / 0.78 * Math.PI / 2) : 1 - (sf - 0.78) / 0.22, unten = sf > 0.78 ? Math.sin(clamp((sf - 0.78) / 0.22) * Math.PI) : 0;
+      zl.kH = 1.1 + 1.0 * bh - 0.7 * unten; zl.kV = -0.3 * bh + (sf > 0.78 ? 0.6 : 0); zl.kP = -0.2 * bh + (sf > 0.78 ? 0.6 : 0); zl.kief = 0.8 * bh; zl.haube = 1;
+      schnell = true;
+    } else if (zs === 'spezial') {
+      var f = clamp(1 - Math.max(0, g.zT) / g.spezDauer);
+      if (g.spezArt === 'gift') {   // hoch aufrichten, Kopf zurück, Haube breit – dann nach vorn spucken
+        if (f < 0.55) { a = weich(f / 0.55); zl.kH = 1.15 + 0.5 * a; zl.kV = -0.3 * a; zl.kP = -0.35 * a; zl.kief = 0.4 + 0.6 * a; zl.haube = 0.4 + 0.6 * a; }
+        else if (f < 0.68) { b = weich((f - 0.55) / 0.13); zl.kH = 1.65 - 0.3 * b; zl.kV = -0.3 + 0.65 * b; zl.kP = -0.35 + 0.55 * b; zl.kief = 1; zl.haube = 1; }
+        else { c = weich((f - 0.68) / 0.32); zl.kH = 1.35 - 0.2 * c; zl.kV = 0.35 * (1 - c); zl.kP = 0.2 * (1 - c); zl.kief = 1 - 0.9 * c; zl.haube = 1 - 0.5 * c; }
+      } else if (g.spezArt === 'vorschnellen') {   // zusammenziehen (Kopf tief und zurück) – dann mit offenem Maul die Spur entlang
+        if (f < 0.4) { a = weich(f / 0.4); zl.kH = 1.1 - 0.4 * a; zl.kV = -0.45 * a; zl.kP = 0.15 * a; zl.kief = 0.6 * a; zl.haube = 0.5 + 0.5 * a; zl.cx = 0.03 * Math.sin(u.zeit * 30) * a; }
+        else if (f < 0.82) { zl.kH = 0.6; zl.kV = 0.7; zl.kP = 0.3; zl.kief = 1; zl.haube = 0.9; zl.amp = 0.1; }
+        else { c = weich((f - 0.82) / 0.18); zl.kH = 0.6 + 0.5 * c; zl.kV = 0.7 * (1 - c); zl.kP = 0.3 - 0.25 * c; zl.kief = 1 - 0.9 * c; zl.haube = 0.9 - 0.4 * c; }
+      }
+      schnell = true;
+    }
+    zl.cx = (zl.cx || 0) + zl.amp * Math.sin(sl.ph);
+    var e = g.erscheinT; if (e < 1) { zl.kH *= 0.35 + 0.65 * e; zl.haube *= e; }
+    var j = sl.jetzt, k = Math.min(1, dt * (schnell ? 22 : 8));
+    for (var key in zl) j[key] += (zl[key] - j[key]) * k;
+    j.roll = g.zuck * 0.3 * g.zuckS;
+    // Zunge: züngelt ab und zu (nicht beim Zubeißen)
+    sl.zungeT -= dt;
+    if (sl.zungeT <= 0) { sl.zungeT = 1.2 + Math.random() * 2.2; sl.zungeL = 0.45; }
+    sl.zungeL = Math.max(0, sl.zungeL - dt);
+    var zg = sl.zungeL > 0 && j.kief < 0.5 ? Math.sin(sl.zungeL / 0.45 * Math.PI) : 0;
+    sl.zunge.visible = zg > 0.05; if (sl.zunge.visible) { sl.zunge.scale.set(1, 1, zg); sl.zunge.rotation.x = 0.15 * Math.sin(u.zeit * 40); }
+    if (A.boss) M.iris.emissiveIntensity = 0.8 + 0.5 * (ph - 1) + (ph >= 3 ? 0.4 * Math.sin(u.zeit * 6) : 0);   // vor Wut glühen die Augen
+    var qb = g.blitz * g.blitz * 0.08; m.wurzel.scale.set(1 + qb, 1 - qb, 1 + qb);
+    legen(g, j, u.hoehe);
+    g.ziel.p.copy(sl.P[4]); m.koerper.localToWorld(g.ziel.p);
+    g.ziel.aktiv = true;
+  }
+
+  function sterben(g, e, dt) {
+    var sl = g.modell.schlange, j = sl.jetzt, k = Math.min(1, dt * 6);
+    j.kH += (0.3 - j.kH) * k; j.kV += (0.35 - j.kV) * k; j.kP += (0.5 - j.kP) * k; j.kief += (0.6 - j.kief) * k; j.haube += (0 - j.haube) * k; j.cx *= 1 - k;
+    j.roll = (g.fallS || 1) * 0.7 * e;
+    sl.zunge.visible = false;
+    legen(g, j, sl.hoehe);
+  }
+
+  KK.SCHLANGE = { bauen: bauen, zeigen: zeigen, sterben: sterben, leibBauen: leibBauen, legen: legen, rahmen: rahmen, weich: weich, clamp: clamp };
+})();
+/* Kettenkrach – der Wolkendrache: Endgegner von Insel 9 (Das Kirschblütental).
+   Ein langer, schlanker Drache (8,4 m). Der Leib schlängelt sich wie bei der Tempelschlange über den Boden und folgt seiner Spur
+   (der Leib selbst kommt aus kette-schlange.js), dazu vier kurze, kräftige Beine mit Krallen, ein Kamm aus Rückenstacheln
+   und am Schwanzende eine goldene Quaste. Schuppen tiefrot, an den Flanken heller, der Bauch aus goldenen Schilden.
+   Der Kopf: lange Schnauze, buschige goldene Brauen, glühende Augen, zwei geschwungene Hörner nach hinten, lange Barteln,
+   eine goldene Mähne und ein Bart. Vor dem Feuer glüht es ihm im Maul.
+   KK.DRACHE.bauen(T, A) / zeigen(g, dt, u) / sterben(g, e, dt) – wie KK.SCHLANGE */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, M = null, GEO = null;
+  var NR = 64, RS = 16, LT = 8.4;
+  function clamp(x) { return Math.max(0, Math.min(1, x)); }
+  function weich(x) { x = clamp(x); return x * x * (3 - 2 * x); }
+  function radius(s) {   // schlanker Hals, langer gleichmäßiger Leib, spitz auslaufender Schwanz
+    var t = s / LT, r;
+    if (t < 0.04) r = 0.19 + 0.04 * t / 0.04;
+    else if (t < 0.22) r = 0.23 + 0.05 * weich((t - 0.04) / 0.18);
+    else if (t < 0.55) r = 0.28;
+    else r = 0.28 * Math.pow(1 - (t - 0.55) / 0.45, 0.8);
+    return Math.max(0.02, r);
+  }
+  function kamm(i, j) {   // Rückenstacheln: oben (Ecke 4 von 16) jeder zweite Ring ein Stachel; am Hals und am Schwanzende keine
+    if (i < 4 || i > NR - 6) return 1;
+    var oben = j === 4 ? 1 : (j === 3 || j === 5 ? 0.22 : 0);
+    if (!oben) return 1;
+    var t = i / (NR - 1), h = (i % 2 === 0 ? 1 : 0.12) * (t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.32));
+    return 1 + oben * h * 0.9;
+  }
+  var MASS = { NR: NR, RS: RS, LT: LT, VK: 0.5, S0: 0.7, radius: radius, kamm: kamm };
+
+  /* Schuppen-Bild (u = rundherum, oben bei 0,25, Bauch bei 0,75; v = längs): runde Schuppen in versetzten Reihen mit goldenem Rand,
+     oben tiefrot, an den Flanken orange-rot, der Kamm oben dunkel, der Bauch aus breiten goldenen Schilden. Dazu das Höhenbild. */
+  function bilder() {
+    var B = 256, H = 512, c = document.createElement('canvas'); c.width = B; c.height = H;
+    var e = document.createElement('canvas'); e.width = B; e.height = H;
+    var g = c.getContext('2d'), h = e.getContext('2d'), bild = g.createImageData(B, H), hb = h.createImageData(B, H), d = bild.data, hd = hb.data;
+    for (var py = 0; py < H; py++) for (var px = 0; px < B; px++) {
+      var uu = (px + 0.5) / B, vv = (py + 0.5) / H, th = uu * Math.PI * 2, s = Math.sin(th), o = (py * B + px) * 4;
+      var bauch = clamp((-s - 0.42) / 0.22), rueck = clamp((s + 0.1) / 1.1), kammZ = clamp((Math.abs(uu - 0.25) - 0.03) / -0.025);
+      // Schuppen: Reihen längs, jede zweite um eine halbe Schuppe versetzt; Abstand zur Schuppenmitte (zum Schwanz hin offen)
+      var y = vv * 26, row = Math.floor(y), x = uu * 22 + (row % 2) * 0.5, fx = x - Math.floor(x) - 0.5, fy = y - row;
+      var dd = Math.hypot(fx * 1.05, (fy - 0.3) * 0.95), rand = clamp((dd - 0.36) / 0.12), mitte = clamp(1 - dd / 0.45);
+      var r = 225 - 45 * rueck, gg = 34 - 18 * rueck, b = 20 - 8 * rueck;   // leuchtend rot, oben etwas tiefer
+      r *= 0.74 + 0.32 * mitte; gg *= 0.74 + 0.32 * mitte; b *= 0.8 + 0.2 * mitte;
+      r += (240 - r) * rand * 0.65; gg += (170 - gg) * rand * 0.65; b += (50 - b) * rand * 0.65;   // goldener Rand jeder Schuppe
+      r += (250 - r) * kammZ; gg += (176 - gg) * kammZ; b += (48 - b) * kammZ;   // Rückenkamm golden
+      var pl = vv * 13 - Math.floor(vv * 13), bF = 0.8 + 0.2 * (1 - pl), fuge = pl < 0.08 ? 0.5 : 1;   // Bauchschilde
+      var R = r * (1 - bauch) + 226 * bF * fuge * bauch, G = gg * (1 - bauch) + 168 * bF * fuge * bauch, Bb = b * (1 - bauch) + 62 * bF * fuge * bauch;
+      d[o] = Math.min(255, R); d[o + 1] = Math.min(255, G); d[o + 2] = Math.min(255, Bb); d[o + 3] = 255;
+      var hoehe = (1 - bauch) * (50 + 190 * mitte * (1 - rand * 0.6)) + bauch * (60 + 180 * (pl < 0.08 ? 0 : 1 - 0.5 * pl));
+      hd[o] = hd[o + 1] = hd[o + 2] = Math.min(255, hoehe); hd[o + 3] = 255;
+    }
+    g.putImageData(bild, 0, 0); h.putImageData(hb, 0, 0);
+    var karte = new T.CanvasTexture(c); karte.colorSpace = T.SRGBColorSpace; karte.wrapS = karte.wrapT = T.RepeatWrapping; karte.anisotropy = 4;
+    var hoch = new T.CanvasTexture(e); hoch.wrapS = hoch.wrapT = T.RepeatWrapping;
+    return { karte: karte, hoch: hoch };
+  }
+  function mats() {
+    if (M) return M;
+    var b = bilder();
+    M = {
+      leib: new T.MeshPhysicalMaterial({ map: b.karte, bumpMap: b.hoch, bumpScale: 1.3, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.3, emissive: 0x2a0400, emissiveIntensity: 0.5 }),
+      kopf: KK.mitRelief(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.3 }), 'leder', 0.0025, 0.5, 0.3),
+      maehne: KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, side: T.DoubleSide }), 'fell', 0.003, 0.6, 0.3),
+      horn: KK.mitRelief(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.4 }), 'eisen', 0.0015, 0.4, 0.3),
+      maul: new T.MeshStandardMaterial({ color: 0x5a1018, roughness: 0.35 }),
+      glut: new T.MeshStandardMaterial({ color: 0x3a0800, emissive: 0xff6a10, emissiveIntensity: 0.2, roughness: 0.6 }),
+      zahn: new T.MeshPhysicalMaterial({ color: 0xf2ead2, roughness: 0.25, clearcoat: 0.6 }),
+      iris: new T.MeshPhysicalMaterial({ color: 0xd89a10, roughness: 0.1, clearcoat: 1, emissive: 0xff8a10, emissiveIntensity: 1.2 }),
+      pupille: new T.MeshStandardMaterial({ color: 0x050302, roughness: 0.1 }),
+      gold: new T.MeshStandardMaterial({ color: 0xe8b028, metalness: 0.9, roughness: 0.25, emissive: 0x4a2c00, emissiveIntensity: 0.4 })
+    };
+    return M;
+  }
+  function farbe(g, f) {   // f(x, y, z) -> [r, g, b] (linear)
+    var pa = g.attributes.position, c = [];
+    for (var i = 0; i < pa.count; i++) { var q = f(pa.getX(i), pa.getY(i), pa.getZ(i)); c.push(q[0], q[1], q[2]); }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g;
+  }
+  function einfarbig(g, c) { return farbe(g, function () { return c; }); }
+  function rohr(punkte, r0, r1, seg, rad, f) {   // gebogenes, spitz zulaufendes Rohr (Horn, Bartel, Kralle) entlang einer Kurve
+    var kurve = new T.CatmullRomCurve3(punkte.map(function (p) { return new T.Vector3(p[0], p[1], p[2]); }));
+    var g = new T.TubeGeometry(kurve, seg, 1, rad, false), pa = g.attributes.position, v = new T.Vector3(), q = new T.Vector3();
+    for (var i = 0; i < pa.count; i++) {
+      var t = Math.floor(i / (rad + 1)) / seg; kurve.getPointAt(t, q); v.fromBufferAttribute(pa, i).sub(q);
+      var rr = r0 + (r1 - r0) * t; v.multiplyScalar(rr).add(q); pa.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    if (f) farbe(g, function (x, y, z) { return f(x, y, z); });
+    return g;
+  }
+  function formen() {
+    if (GEO) return GEO;
+    var W = KK.WELT, G = GEO = {}, i;
+    var ROT = [0.36, 0.035, 0.02], ROT2 = [0.55, 0.09, 0.03], GOLD = [0.75, 0.5, 0.12], CREME = [0.8, 0.66, 0.36];
+    function mischen(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+    // Schädel: breit, hinten gewölbt, mit Wülsten über den Augen; oben dunkelrot, an den Wangen heller
+    var sk = new T.SphereGeometry(1, 30, 18), pa = sk.attributes.position;
+    for (i = 0; i < pa.count; i++) {
+      var x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+      var wulst = 0.18 * Math.exp(-((Math.abs(x) - 0.55) * (Math.abs(x) - 0.55) + (y - 0.55) * (y - 0.55) + (z - 0.45) * (z - 0.45)) / 0.08);
+      pa.setXYZ(i, x * 0.2 * (1 + wulst), y * 0.15 * (1 + wulst * 1.4) + (y < 0 ? y * 0.02 : 0), z * 0.25);
+    }
+    sk.computeVertexNormals(); sk.translate(0, 0.02, 0.02);
+    G.schaedel = farbe(sk, function (x, y, z) { var o = clamp((y + 0.02) / 0.15), f = 0.85 + 0.15 * W.vrausch(x * 50, z * 50); return mischen(mischen(ROT2, GOLD, clamp(-y / 0.1) * 0.6), ROT, o).map(function (c) { return c * f; }); });
+    // Schnauze: lang, vorn breiter (Nasenpolster), flache Oberseite; Oberlippe hell
+    var sn = new T.SphereGeometry(1, 26, 14), sp = sn.attributes.position;
+    for (i = 0; i < sp.count; i++) {
+      var sx = sp.getX(i), sy = sp.getY(i), sz = sp.getZ(i), vorn = clamp(sz);
+      sp.setXYZ(i, sx * 0.13 * (1 + 0.28 * vorn), sy * 0.085 * (sy > 0 ? 1 - 0.3 * vorn : 1) + 0.025 * vorn * vorn, sz * 0.24);
+    }
+    sn.computeVertexNormals(); sn.translate(0, -0.015, 0.3);
+    G.schnauze = farbe(sn, function (x, y, z) { var o = clamp((y + 0.03) / 0.08), f = 0.85 + 0.15 * W.vrausch(x * 60, z * 60); return mischen(CREME, ROT2, o).map(function (c) { return c * f; }); });
+    // Nasenpolster mit Nüstern
+    var np = [];
+    [-1, 1].forEach(function (s) { var n = new T.SphereGeometry(0.045, 12, 8); n.scale(1, 0.7, 1); n.translate(s * 0.055, 0.06, 0.48); np.push({ g: einfarbig(n, ROT2), m: null }); });
+    G.nase = W.zusammen(np);
+    // Unterkiefer (dreht im Kiefer-Gelenk)
+    var uk = new T.SphereGeometry(1, 22, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), up = uk.attributes.position;
+    for (i = 0; i < up.count; i++) { var ux = up.getX(i), uy = up.getY(i), uz = up.getZ(i), uv = clamp(uz); up.setXYZ(i, ux * 0.12 * (1 + 0.2 * uv), uy * 0.06, uz * 0.26 + 0.27); }
+    uk.computeVertexNormals();
+    G.unterkiefer = farbe(uk, function () { return CREME; });
+    // Brauen: buschig, golden, schwingen nach hinten
+    var br = [];
+    [-1, 1].forEach(function (s) {
+      for (var k = 0; k < 4; k++) {
+        var bg = new T.ConeGeometry(0.035 - k * 0.005, 0.2 + k * 0.04, 7); bg.translate(0, (0.2 + k * 0.04) / 2, 0);
+        bg.rotateX(-Math.PI / 2 - 0.25 - k * 0.12); bg.rotateY(s * (0.35 + k * 0.1)); bg.translate(s * (0.1 + k * 0.02), 0.13 + k * 0.012, 0.14 - k * 0.03);
+        br.push({ g: farbe(bg, function (x, y, z) { return mischen(GOLD, CREME, clamp((0.12 - z) / 0.3)); }), m: null });
+      }
+    });
+    G.brauen = W.zusammen(br);
+    // Mähne: goldene Flammen-Zotteln hinter dem Kopf, fächern nach hinten und zur Seite (nie nach oben gereckt)
+    var mh = [];
+    for (i = 0; i < 13; i++) {
+      var w = -1.45 + i / 12 * 2.9, len = 0.32 + 0.12 * Math.cos(w * 1.3), mg = new T.ConeGeometry(0.05, len, 7, 3); mg.translate(0, len / 2, 0);
+      var mp = mg.attributes.position; for (var q = 0; q < mp.count; q++) { var my = mp.getY(q) / len; mp.setX(q, mp.getX(q) + 0.04 * Math.sin(my * 3 + i)); }
+      mg.rotateX(-Math.PI / 2 - 0.35); mg.rotateZ(w); mg.translate(Math.sin(w) * 0.12, Math.cos(w) * 0.1 + 0.03, -0.12);
+      mh.push({ g: farbe(mg, function (x, y, z) { var t = clamp((-0.12 - z) / 0.4); return mischen(GOLD, [0.5, 0.16, 0.04], t * t); }), m: null });
+    }
+    // Bart unter dem Kinn (hängt nach unten)
+    for (i = 0; i < 5; i++) {
+      var bl = 0.16 + 0.05 * (2 - Math.abs(i - 2)), bt = new T.ConeGeometry(0.026, bl, 6); bt.rotateX(Math.PI); bt.translate((i - 2) * 0.03, -0.065 - bl / 2, 0.36 - Math.abs(i - 2) * 0.025);
+      mh.push({ g: einfarbig(bt, CREME), m: null });
+    }
+    G.maehne = W.zusammen(mh);
+    // Hörner: zwei geschwungene, nach hinten gebogene Hörner mit je einer Sprosse; elfenbein, an der Spitze dunkler
+    var hn = [];
+    [-1, 1].forEach(function (s) {
+      hn.push({ g: rohr([[s * 0.09, 0.12, -0.02], [s * 0.15, 0.22, -0.2], [s * 0.19, 0.28, -0.42], [s * 0.21, 0.26, -0.64], [s * 0.2, 0.3, -0.8]], 0.038, 0.006, 16, 7,
+        function (x, y, z) { var t = clamp((-z - 0.05) / 0.75); return mischen([0.78, 0.7, 0.5], [0.3, 0.2, 0.1], t * t); }), m: null });
+      hn.push({ g: rohr([[s * 0.17, 0.25, -0.32], [s * 0.26, 0.3, -0.4], [s * 0.32, 0.31, -0.5]], 0.018, 0.004, 6, 5, function () { return [0.72, 0.64, 0.46]; }), m: null });
+    });
+    G.hoerner = W.zusammen(hn);
+    // Barteln: lange, dünne Fäden von der Schnauze, schwingen nach außen und hinten
+    G.bartel = rohr([[0.11, -0.005, 0.42], [0.26, -0.04, 0.4], [0.44, -0.1, 0.26], [0.56, -0.16, 0.04], [0.6, -0.14, -0.16]], 0.013, 0.003, 18, 5, function (x) { return mischen(GOLD, CREME, clamp(x / 0.6)); });
+    G.auge = new T.SphereGeometry(0.03, 16, 12);
+    G.pupille = new T.SphereGeometry(1, 10, 8);
+    var zg = new T.ConeGeometry(0.011, 0.06, 7); zg.translate(0, -0.03, 0); G.zahn = zg;
+    var fz = new T.ConeGeometry(0.016, 0.095, 8); fz.translate(0, -0.047, 0); G.fang = fz;
+    // Bein: Oberarm seitlich hinaus, Unterarm hinunter zum Boden, Fuß mit vier Krallen (im Rahmen: x seitlich, y zum Kopf, z nach unten)
+    G.bein = [-1, 1].map(function (s) {   // kräftig, seitlich abgespreizt wie bei einer Echse: Oberarm hinaus und etwas hoch, Unterarm hinunter
+      var t = [], v1 = [s * 0.16, 0, 0], v2 = [s * 0.56, 0.05, -0.14], v3 = [s * 0.74, 0.14, 0.22];
+      t.push({ g: rohr([v1, [s * 0.38, 0.03, -0.12], v2], 0.12, 0.085, 10, 10, function (x, y, z) { return mischen(ROT2, GOLD, clamp((z + 0.08) / 0.12) * 0.55); }), m: null });
+      t.push({ g: rohr([v2, [s * 0.7, 0.1, 0.02], v3], 0.085, 0.06, 10, 10, function (x, y, z) { return mischen(ROT2, ROT, clamp((z + 0.1) / 0.3)); }), m: null });
+      var gel = new T.SphereGeometry(0.09, 12, 8); gel.translate(v2[0], v2[1], v2[2]); t.push({ g: einfarbig(gel, ROT2), m: null });   // Ellbogen
+      var fu = new T.SphereGeometry(1, 14, 8); fu.scale(0.1, 0.15, 0.05); fu.translate(s * 0.76, 0.2, 0.245); t.push({ g: einfarbig(fu, ROT2), m: null });
+      for (var e = 0; e < 3; e++) {   // goldene Haarflammen am Ellbogen, zeigen nach hinten und außen
+        var ell = new T.ConeGeometry(0.045 - e * 0.008, 0.26 - e * 0.04, 6); ell.translate(0, (0.26 - e * 0.04) / 2, 0); ell.rotateX(-Math.PI / 2 - 0.15 - e * 0.25); ell.rotateZ(-s * (0.5 + e * 0.15));
+        ell.translate(v2[0] + s * 0.03, v2[1] - 0.04, v2[2] - 0.02 + e * 0.03); t.push({ g: farbe(ell, function (x, y, z) { return mischen(GOLD, [0.55, 0.18, 0.04], clamp((-y - 0.05) / 0.2)); }), m: null });
+      }
+      [-0.07, -0.024, 0.024, 0.07].forEach(function (dx) { t.push({ g: rohr([[s * 0.76 + dx, 0.28, 0.245], [s * (0.76 + dx * 1.15), 0.35, 0.25], [s * (0.76 + dx * 1.3), 0.4, 0.28]], 0.02, 0.003, 6, 6, function () { return [0.9, 0.82, 0.62]; }), m: null }); });   // Krallen
+      return W.zusammen(t);
+    });
+    // Quaste am Schwanzende: goldene Zotteln nach hinten
+    var qs = [];
+    for (i = 0; i < 7; i++) { var qa = i / 7 * 6.283, ql = 0.34 + 0.08 * Math.sin(i * 2.1), qg = new T.ConeGeometry(0.05, ql, 6); qg.translate(0, -ql / 2, 0); qg.rotateZ(0.35 * Math.cos(qa)); qg.rotateX(0.35 * Math.sin(qa)); qs.push({ g: farbe(qg, function (x, y) { return mischen(GOLD, [0.55, 0.18, 0.04], clamp(-y / 0.4)); }), m: null }); }
+    G.quaste = W.zusammen(qs);
+    return G;
+  }
+
+  function bauen(TH, A) {
+    T = TH; var m = mats(), G = formen(), S = KK.SCHLANGE;
+    var wurzel = new T.Group(), koerper = new T.Group(); wurzel.add(koerper);
+    function teil(geo, mat, eltern, schatten) { var o = new T.Mesh(geo, mat); if (schatten !== false) o.castShadow = true; eltern.add(o); return o; }
+    var sl = S.leibBauen(T, m.leib, MASS, koerper, { kH: 1.0, kV: 0, kP: 0.08, kief: 0.08, amp: 0, roll: 0, cx: 0, glut: 0 });
+    // Kopf
+    var kopf = new T.Group(); kopf.rotation.order = 'YXZ'; kopf.scale.setScalar(1.6); koerper.add(kopf);   // großer Kopf: das Erste, was man sieht
+    teil(G.schaedel, m.kopf, kopf); teil(G.schnauze, m.kopf, kopf); teil(G.nase, m.kopf, kopf, false);
+    teil(G.brauen, m.maehne, kopf, false); teil(G.maehne, m.maehne, kopf); teil(G.hoerner, m.horn, kopf);
+    var maul = teil(new T.SphereGeometry(1, 16, 8), m.maul, kopf, false); maul.scale.set(0.11, 0.03, 0.22); maul.position.set(0, -0.06, 0.3);
+    var glut = teil(new T.SphereGeometry(1, 14, 8), m.glut, kopf, false); glut.scale.set(0.07, 0.025, 0.12); glut.position.set(0, -0.058, 0.24);
+    [-1, 1].forEach(function (s) {
+      var au = teil(G.auge, m.iris, kopf, false); au.position.set(s * 0.15, 0.075, 0.14);
+      var pu = teil(G.pupille, m.pupille, kopf, false); pu.scale.set(0.007, 0.024, 0.009); pu.position.set(s * 0.172, 0.076, 0.155); pu.rotation.y = s * 0.85;
+      var nl = teil(new T.SphereGeometry(0.014, 8, 6), m.pupille, kopf, false); nl.position.set(s * 0.055, 0.075, 0.52);
+      var fg = teil(G.fang, m.zahn, kopf, false); fg.position.set(s * 0.085, -0.06, 0.47); fg.rotation.x = -0.15;
+      for (var k = 0; k < 4; k++) { var zz = teil(G.zahn, m.zahn, kopf, false); zz.position.set(s * (0.108 - k * 0.004), -0.065, 0.4 - k * 0.075); }
+    });
+    var bart = [-1, 1].map(function (s) { var b = new T.Group(); kopf.add(b); var bm = teil(G.bartel, m.maehne, b, false); bm.scale.x = s; return b; });
+    var kiefer = new T.Group(); kiefer.position.set(0, -0.07, -0.02); kopf.add(kiefer);
+    teil(G.unterkiefer, m.kopf, kiefer);
+    [-1, 1].forEach(function (s) { for (var k = 0; k < 4; k++) { var zz = teil(G.zahn, m.zahn, kiefer, false); zz.rotation.x = Math.PI; zz.position.set(s * (0.095 - k * 0.004), 0.005, 0.47 - k * 0.075); } });
+    var mund = new T.Object3D(); mund.position.set(0, -0.06, 0.55); kopf.add(mund);
+    var zunge = new T.Group(); kopf.add(zunge); zunge.visible = false;
+    // Beine: vorn und hinten je ein Paar, am Ring-Rahmen befestigt; innen eine Gruppe, die beim Laufen schwingt
+    var beine = [];
+    [[13, 0], [37, Math.PI]].forEach(function (q, n) {
+      [-1, 1].forEach(function (s, k) {
+        var g = new T.Group(); g.matrixAutoUpdate = false; koerper.add(g);
+        var schwing = new T.Group(); g.add(schwing);
+        teil(G.bein[k], m.kopf, schwing);
+        beine.push({ g: g, schwing: schwing, ring: q[0], off: q[1] + (s > 0 ? Math.PI : 0) });
+      });
+    });
+    var quaste = new T.Group(); quaste.matrixAutoUpdate = false; koerper.add(quaste); teil(G.quaste, m.maehne, quaste);
+    sl.kopf = kopf; sl.kiefer = kiefer; sl.zunge = zunge; sl.beine = beine; sl.quaste = quaste; sl.bart = bart; sl.lauf = 0;
+    sl.nach = function (sl_, z) {
+      beine.forEach(function (b) { S.rahmen(sl_, b.g, b.ring, 1, 0); b.schwing.rotation.x = Math.sin(sl_.ph + b.off) * 0.5 * sl_.lauf; });
+      S.rahmen(sl_, quaste, NR - 2, 1, 0);
+      bart.forEach(function (b, n) { b.rotation.set(0.05 * Math.sin(sl_.ph * 0.6 + n * 1.7), 0.08 * Math.sin(sl_.ph * 0.45 + n), 0); });
+    };
+    return { wurzel: wurzel, koerper: koerper, teile: { kopf: kopf, kiefer: kiefer, mund: mund }, marken: { mitte: [0, 0.75, 0.3] }, schlange: sl };
+  }
+
+  function zeigen(g, dt, u) {
+    var m = g.modell, sl = m.schlange, A = g.A, zs = g.zustand, lauf = Math.min(1, g.tempoJetzt / Math.max(0.5, A.tempo)), ph = g.phase || 1;
+    sl.hoehe = u.hoehe; sl.lauf = lauf;
+    sl.ph += dt * (1.0 + 4.5 * lauf + (zs === 'sturm' ? 6 : 0));
+    var droht = zs === 'jagen' && !lauf ? 1 : 0;
+    var zl = { kH: 1.0 + 0.06 * Math.sin(u.zeit * 0.9) - 0.22 * lauf + 0.12 * droht, kV: 0, kP: 0.08 + 0.05 * Math.sin(u.zeit * 0.7), kief: 0.08 + 0.3 * droht, amp: 0.32 * lauf, roll: 0, cx: 0, glut: 0 };
+    var schnell = false, a, b, c;
+    if (zs === 'angriff') {   // Kopf zurück, Maul auf – dann zubeißen
+      var st = clamp(1 - g.zT / 0.6);
+      if (st < 0.45) { a = weich(st / 0.45); zl.kH += 0.2 * a; zl.kV = -0.35 * a; zl.kP = -0.25 * a; zl.kief = a; }
+      else { b = weich((st - 0.45) / 0.25); zl.kH = 1.2 - 0.6 * b; zl.kV = -0.35 + 1.0 * b; zl.kP = -0.25 + 0.65 * b; zl.kief = st < 0.8 ? 1 : 1 - (st - 0.8) / 0.2; }
+      schnell = true;
+    } else if (zs === 'sturmVor') { zl.kH = 0.7 + 0.02 * Math.sin(u.zeit * 34); zl.kV = -0.35; zl.kP = 0.2; zl.kief = 0.5; zl.glut = 0.3; }   // duckt sich, zittert
+    else if (zs === 'sturm') { zl.kH = 0.55; zl.kV = 0.4; zl.kP = 0.3; zl.kief = 0.8; zl.amp = 0.15; }
+    else if (zs === 'stampf') {   // bäumt sich hoch auf – und schlägt mit dem Kopf auf den Boden
+      var sf = clamp(1 - g.zT / g.stampfDauer), bh = sf < 0.78 ? Math.sin(sf / 0.78 * Math.PI / 2) : 1 - (sf - 0.78) / 0.22;
+      zl.kH = 1.0 + 1.0 * bh - (sf > 0.78 ? 0.6 * Math.sin(clamp((sf - 0.78) / 0.22) * Math.PI) : 0); zl.kV = -0.3 * bh + (sf > 0.78 ? 0.6 : 0); zl.kP = -0.2 * bh + (sf > 0.78 ? 0.6 : 0); zl.kief = 0.8 * bh;
+      schnell = true;
+    } else if (zs === 'spezial') {
+      var f = clamp(1 - Math.max(0, g.zT) / g.spezDauer);
+      if (g.spezArt === 'feuer') {   // aufrichten, Kopf zurück, im Maul glüht es – dann tief nach vorn: Feuer die Spur entlang
+        if (f < 0.45) { a = weich(f / 0.45); zl.kH = 1.0 + 0.6 * a; zl.kV = -0.35 * a; zl.kP = -0.35 * a; zl.kief = 0.3 + 0.5 * a; zl.glut = a; }
+        else if (f < 0.86) { b = weich((f - 0.45) / 0.08); zl.kH = 1.6 - 0.8 * b; zl.kV = -0.35 + 0.75 * b; zl.kP = -0.35 + 0.55 * b; zl.kief = 1; zl.glut = 1; zl.cx = 0.03 * Math.sin(u.zeit * 25); }
+        else { c = weich((f - 0.86) / 0.14); zl.kH = 0.8 + 0.2 * c; zl.kV = 0.4 * (1 - c); zl.kP = 0.2 * (1 - c); zl.kief = 1 - 0.9 * c; zl.glut = 1 - c; }
+      } else if (g.spezArt === 'feuerball') {   // hoch aufrichten (Glut im Maul) – dann nach vorn: eine Salve Feuerbälle in die roten Kreise
+        if (f < 0.55) { a = weich(f / 0.55); zl.kH = 1.0 + 0.8 * a; zl.kV = -0.3 * a; zl.kP = -0.4 * a; zl.kief = 0.4 + 0.6 * a; zl.glut = a; }
+        else if (f < 0.68) { b = weich((f - 0.55) / 0.13); zl.kH = 1.8 - 0.4 * b; zl.kV = -0.3 + 0.65 * b; zl.kP = -0.4 + 0.6 * b; zl.kief = 1; zl.glut = 1 - b; }
+        else { c = weich((f - 0.68) / 0.32); zl.kH = 1.4 - 0.4 * c; zl.kV = 0.35 * (1 - c); zl.kP = 0.2 * (1 - c); zl.kief = 1 - 0.9 * c; }
+      }
+      schnell = true;
+    }
+    zl.cx = (zl.cx || 0) + zl.amp * Math.sin(sl.ph);
+    var e = g.erscheinT; if (e < 1) zl.kH *= 0.35 + 0.65 * e;
+    var j = sl.jetzt, k = Math.min(1, dt * (schnell ? 20 : 8));
+    for (var key in zl) j[key] += (zl[key] - j[key]) * k;
+    j.roll = g.zuck * 0.3 * g.zuckS;
+    if (A.boss) M.iris.emissiveIntensity = 1.2 + 0.5 * (ph - 1) + (ph >= 3 ? 0.4 * Math.sin(u.zeit * 6) : 0);   // vor Wut glühen die Augen
+    M.glut.emissiveIntensity = 0.2 + 3.2 * j.glut;
+    var qb = g.blitz * g.blitz * 0.08; m.wurzel.scale.set(1 + qb, 1 - qb, 1 + qb);
+    KK.SCHLANGE.legen(g, j, u.hoehe);
+    g.ziel.p.copy(sl.P[5]); m.koerper.localToWorld(g.ziel.p);
+    g.ziel.aktiv = true;
+  }
+
+  function sterben(g, e, dt) {
+    var sl = g.modell.schlange, j = sl.jetzt, k = Math.min(1, dt * 6);
+    j.kH += (0.3 - j.kH) * k; j.kV += (0.35 - j.kV) * k; j.kP += (0.5 - j.kP) * k; j.kief += (0.6 - j.kief) * k; j.cx *= 1 - k; j.glut *= 1 - k;
+    j.roll = (g.fallS || 1) * 0.7 * e; sl.lauf = 0;
+    M.glut.emissiveIntensity = 0.2 + 3.2 * j.glut;
+    KK.SCHLANGE.legen(g, j, sl.hoehe);
+  }
+
+  KK.DRACHE = { bauen: bauen, zeigen: zeigen, sterben: sterben };
+})();
 /* Kettenkrach – Insel 1: die saftige Weide.
    Wiese mit wehendem Gras und Blumen, Bach mit Holzbrücke und Schilf, Acker der Strohwichte, Eichenhain der Keiler,
    Gatter des Schwarzen Stiers, Tränke zum Verschnaufen, Heuballen, Felsen; rundherum Wasser.
@@ -3195,7 +4494,7 @@ window.KK = window.KK || {};
     this.bodenBild = cv2;
     this.bodenMesh = bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 220, grund);
     // Meeresgrund weit draußen (unter dem Wasser, damit es bis zum Horizont nicht leer ist)
-    var weit = new T.Mesh(new T.PlaneGeometry(220, 220), new T.MeshStandardMaterial({ color: 0x2f4a44, roughness: 1 })); weit.rotation.x = -Math.PI / 2; weit.position.y = -1.6; szene.add(weit);
+    var weit = new T.Mesh(new T.PlaneGeometry(360, 360), new T.MeshStandardMaterial({ color: 0x2f4a44, roughness: 1 })); weit.rotation.x = -Math.PI / 2; weit.position.set(25, -1.6, 40); szene.add(weit);
   };
 
   /* Boden-Netz aus einem gemalten Bild (x0/z0/groesse in Metern): Höhen aus grund(), feine Körnung + ziehende Wolkenschatten im Shader */
@@ -3282,7 +4581,8 @@ window.KK = window.KK || {};
         '  normal = normalize( ( viewMatrix * vec4( nW, 0.0 ) ).xyz ); }'].join('\n'));
     };
     m.customProgramCacheKey = function () { return 'kk-wasser1'; };
-    var w = new T.Mesh(new T.PlaneGeometry(220, 220, 1, 1), m); w.rotation.x = -Math.PI / 2; w.position.y = WASSER; w.renderOrder = 3; szene.add(w); this.wasserMesh = w;
+    // groß genug für alle Inseln (bis zum Dschungeltempel im Südwesten) – die Wellen rechnen mit Weltkoordinaten, die Lage ist egal
+    var w = new T.Mesh(new T.PlaneGeometry(360, 360, 1, 1), m); w.rotation.x = -Math.PI / 2; w.position.set(25, WASSER, 40); w.renderOrder = 3; szene.add(w); this.wasserMesh = w;
   };
 
   /* ---------- Windmühle: Bruchsteinturm, Schindelhaube, vier Flügel mit Segeltuch (stehen still) ---------- */
@@ -4414,7 +5714,7 @@ window.KK = window.KK || {};
       var fels = 0.07 + 0.08 * W.fbm(px * 0.9 + sd, pz * 0.9 + py * 0.6, 3), streif = 0.8 + 0.2 * Math.sin(py * 6 + W.vrausch(px * 2, pz * 2) * 3);   // dunkler, geschichteter Fels
       var cr = fels * streif * 0.95, cg = fels * streif * 0.96, cb = fels * streif * 1.06;
       var hoehe = py / o.h, rau = W.fbm(px * 1.3 + 9, pz * 1.3, 2) - 0.5;
-      var schnee = W.glatt(0.12, 0.3, hoehe + 0.2 * rau) * W.glatt(0.55, 0.8, ny + 0.15 * rau);   // Schnee bleibt nur auf flacheren Stellen liegen – steile Wände zeigen Fels
+      var sA = o.schneeAb || 0.12, schnee = W.glatt(sA, sA + 0.18, hoehe + 0.2 * rau) * W.glatt(0.55, 0.8, ny + 0.15 * rau);   // Schnee bleibt nur auf flacheren Stellen liegen – steile Wände zeigen Fels
       schnee = Math.max(schnee, W.glatt(0.7, 0.85, hoehe) * W.glatt(0.25, 0.5, ny));            // Gipfelkappe
       if (py < 0.05) { cr *= 0.6; cg *= 0.62; cb *= 0.66; }   // nass am Wasser
       C.push(cr + (0.6 - cr) * schnee, cg + (0.64 - cg) * schnee, cb + (0.71 - cb) * schnee);
@@ -7885,6 +9185,6097 @@ window.KK = window.KK || {};
   KK.Insel7 = Insel7;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 7, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel7(szene, renderer, welt, vorige, opts); } });
 })();
+/* Kettenkrach – Insel 8: Der Dschungeltempel.
+   Feuchte Urwaldinsel westlich der Piratenbucht (Steg von dort). Riesige Urwaldbäume mit Brettwurzeln und still
+   hängenden Lianen, Bananenstauden, Riesenblätter, Farne, rote Bromelien. Im Norden eine überwucherte Stufenpyramide
+   mit Treppe, steinernen Schlangenköpfen und einem kleinen Tempelhaus, vor dem zwei Feuerschalen brennen.
+   Wege aus alten Steinplatten, am Anleger ein Steintor, an der Nordostküste ein riesiger Steinkopf, umgestürzte Säulen.
+   Im Südosten ein Seerosen-Teich (der Heilplatz). Im Südwesten der Tempelhof: ein Ring aus Säulen mit Schlangenreliefs,
+   dazwischen eine niedrige Mauer, im Pflaster eine eingemeißelte Schlange – dort wartet die Tempelschlange (Endgegner).
+   Tempel-Wichte mit Speeren, Frucht-Werfer, Jaguare, ein Schwarm Pfeilgiftfrösche.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel ---------- */
+  var MX = -18.1, MZ = 108;
+  function randR(a) { return 12.3 + 0.45 * Math.sin(3 * a + 1.1) + 0.3 * Math.sin(5 * a + 0.3) + 0.18 * Math.sin(9 * a + 2.2); }
+  function kueste(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  var X0 = MX - 15, Z0 = MZ - 15, GROESSE = 30;
+  var KW = 0.56;                                                           // dort (Abstand zur Küste) steht das Meer am Strand
+  var PX = -18.4, PZ = 99.6, PB = 3.0, PY = 0.3, PH = 3.0;                 // Stufenpyramide: Mitte, halbe Breite, Fuß, Höhe
+  var STUFEN = [[3.0, 2.72], [2.45, 2.2], [1.92, 1.7], [1.42, 1.25]];      // vier Stufen (halbe Breite unten, oben), je 0,75 m hoch
+  var TB = 0.85, TZ = PZ + PB + 1.3, TOBEN = PZ + 1.25;                    // Treppe nach Süden: halbe Breite, Fuß, oberes Ende
+  var AX = -23.6, AZ = 112.6, AR = 3.4, TOR = 0.5, TORW = -0.697;         // Tempelhof, Eingang nach Nordosten
+  var QX = -12.2, QZ = 113.4, QR = 1.1, QH = [-12.5, 111.3];               // Seerosen-Teich + Ruheplatz daneben
+  var GX = -11.2, GZ = 106.25, GW = 0.95;                                  // Steintor über dem Weg (halbe lichte Weite)
+  var KX = -11.8, KZ = 99.9;                                               // großer Steinkopf
+  var WEG = [[-8.0, 106.2], [GX, GZ], [-13.2, 106.1], [-15.8, 105.2], [PX, TZ + 0.3]];   // vom Steg durchs Tor zur Treppe
+  var WEG2 = [[-15.8, 105.2], [-18.2, 107.6], [-20.3, 109.5], [-21.3, 110.6]];         // zum Tempelhof
+  var WEG3 = [[-13.2, 106.1], [-12.9, 108.8], [QH[0], QH[1]]];                          // zum Teich
+  var PLAETZE = {
+    wichte: [[-14.8, 108.4, 27540], [-22.8, 104.2, 29160], [-16.6, 111.8, 30780], [-19.6, 106.0, 32400], [-10.4, 109.4, 34830], [-19.8, 114.0, 37260]],
+    jaguare: [[-24.4, 100.6, 45360], [-19.8, 117.2, 48600], [-28.0, 110.0, 52650], [-13.8, 116.4, 56700], [-9.6, 112.6, 64800]],
+    werfer: [[-13.8, 103.6, 36450], [-16.4, 115.6, 56700]],
+    rudel: [[-23.6, 106.2, 38880], [-24.4, 107.2, 38880], [-23.4, 107.4, 41310], [-24.6, 105.8, 41310]],   // nicht mehr am Westufer: dort kommt der Steg zum Kirschblütental an
+    schlange: [AX + 0.2, AZ + 0.3, 109350]
+  };
+  function heime() { return [].concat(PLAETZE.wichte, PLAETZE.jaguare, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.schlange]); }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, W.segAbst(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z)); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, z - QZ); }
+  function rechteck(x, z, x0, x1, z0, z1) { return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)); }
+  function pyrAbst(x, z) { return Math.min(rechteck(x, z, PX - PB, PX + PB, PZ - PB, PZ + PB), rechteck(x, z, PX - TB - 0.36, PX + TB + 0.36, PZ, TZ + 0.45)); }
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.3 + 0.06 * Math.sin(x * 0.37 + 0.2) * Math.cos(z * 0.31 - 0.4) + 0.05 * Math.sin(x * 0.9 - z * 0.7) + 0.08 * (fbm(x * 0.42 + 5, z * 0.42, 2) - 0.5);
+    h -= 0.025 * glatt(0.9, 0.2, wegAbst(x, z));                                                     // Plattenwege liegen etwas tiefer
+    var ad = arenaAbst(x, z); h += (0.22 - h) * glatt(AR + 1.2, AR - 0.2, ad);                      // Tempelhof: eben
+    var pd = pyrAbst(x, z); h += (PY - h) * glatt(1.6, 0.2, pd);                                    // rund um die Pyramide: eben
+    var qd = quellAbst(x, z); h += (0.24 - h) * glatt(QR + 1.6, QR + 0.5, qd); h -= 0.42 * glatt(QR, QR * 0.4, qd);   // Teich
+    var u = glatt(2.0, -1.7, kueste(x, z)); h = h * (1 - u) - 1.34 * u;
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (quellAbst(x, z) < QR + 0.05 + r) return false;                 // Teich
+    if (pyrAbst(x, z) < r) return false;                               // Pyramide samt Treppe
+    var ad = arenaAbst(x, z);
+    if (Math.abs(ad - AR) < r + 0.3) {   // Säulenring mit Mauer um den Tempelhof, Eingang im Nordosten
+      var a = Math.atan2(z - AZ, x - AX), da = Math.atan2(Math.sin(a - TORW), Math.cos(a - TORW));
+      if (Math.abs(da) > TOR - 0.04) return false;
+    }
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel8(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(81120614);
+    var lg = B.stegLage(vorige, { mx: MX, mz: MZ, kueste: kueste }); WEG[0] = [lg.Bx, lg.Bz];   // der Plattenweg beginnt genau am Steg
+    this.nr = 8; this.mx = MX; this.mz = MZ; this.R = 13.8; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: QH };
+    // Steg von der Piratenbucht: zuerst, damit Bäume, Steine und Pflanzen seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.steinTeile = []; this.saeulenTeile = []; this.bildTeile = []; this.rankenTeile = [];   // je ein Stück am Ende (Akku)
+    this.baeumePlanen(zf);
+    this.boden(szene, renderer, zf);
+    this.teichBauen(szene, zf);
+    this.pyramide(szene, zf);
+    this.tempelhof(szene, zf);
+    this.tor(zf);
+    this.steinkopf(zf);
+    this.truemmer(szene, zf);
+    this.stueckeFertig(szene);
+    this.baeumeBauen(szene, zf);
+    this.pflanzen(szene, zf);
+    this.wahrzeichen = [{ art: 'tempel', name: 'Tempelpyramide', x: PX, z: PZ }, { art: 'steintor', name: 'Steintor', x: GX, z: GZ }];
+    // für die Karte
+    this.info = { nr: 8, name: 'Der Dschungeltempel', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.baeume.map(function (b) { return [b[0], b[1], 1.9 * b[2]]; }), farbeBaum: '#1d5a1a',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'tempelhof', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: feuchte, grüne Urwaldluft, warmes Licht von oben, grüner Schein vom Blätterdach; Treffer wirbeln Laub und Erde auf
+    this.licht = { nebel: 0xa8c8a0, oben: 0xfff4d8, unten: 0x5a7a44 };
+    this.bodenArt = { staub: 0x5a4a2e, splitter: 'laub' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Insel 8: Der Dschungeltempel', klein: 'Tempel-Wichte mit Speeren, Frucht-Werfer, Jaguare, ein Schwarm Giftfrösche – und im Tempelhof wartet die Tempelschlange.',
+      der: 'Der Dschungeltempel', die: 'der Dschungeltempel', hin: 'in den Dschungeltempel', hinB: 'in den <b>Dschungeltempel</b>',
+      boss: { art: 'tempelschlange', p: PLAETZE.schlange, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'giftfrosch',
+        texte: { schild: 'Die Tempelschlange', den: 'die <b>Tempelschlange</b>', zum: 'zur <b>Tempelschlange</b>', der: 'Die Tempelschlange', wo: 'sie lauert im Tempelhof im Südwesten der Insel.', ort: 'Tempelhof', ikon: '🐍' } },
+      top: 64800,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['tempelwicht', p]; }),
+        PLAETZE.jaguare.map(function (p) { return ['jaguar', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['fruchtwerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['giftfrosch', p]; }))
+    };
+  }
+  Insel8.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+  Insel8.prototype.tick = function (dt) {   // nur die zwei Feuerschalen auf der Pyramide flackern
+    var t = (this.zeit = (this.zeit || 0) + dt);
+    if (this.flammen) this.flammen.forEach(function (s, n) {
+      var u = s.userData, f = 1 + 0.16 * Math.sin(t * 11 + n * 2.1) + 0.09 * Math.sin(t * 23 + n) + 0.05 * Math.sin(t * 37 + n * 3);
+      s.scale.set(u.b * (1 + 0.06 * Math.sin(t * 17 + n)), u.h * f, 1); s.position.y = u.y + u.h * (f - 1) * 0.5;
+      s.material.opacity = u.o * (0.85 + 0.15 * Math.sin(t * 19 + n * 1.3));
+    });
+    if (this.schein) this.schein.forEach(function (s, n) { s.material.opacity = 0.42 + 0.06 * Math.sin(t * 9 + n * 2) + 0.03 * Math.sin(t * 21 + n); });
+  };
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Ast von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function geoAus(P, C, I) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  // Stein einfärben (Geometrie liegt schon an ihrem Platz): grau mit etwas Grün, oben Moos, unten feucht und dunkel, helle Flechten
+  function steinFaerben(g, moosF, hell) {
+    moosF = moosF === undefined ? 1 : moosF; hell = hell || 1;
+    g.computeVertexNormals();
+    var p = g.attributes.position, n = g.attributes.normal, c = [];
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i);
+      var b = (0.17 + 0.06 * fbm(x * 1.7 + 3, z * 1.7 + y * 1.3, 2) + 0.03 * vrausch(x * 9 + y * 3, y * 9 + z * 7)) * hell;
+      var r = b, gg = b * 0.99, bb = b * 0.86;
+      var moos = moosF * glatt(0.2, 0.75, ny + (fbm(x * 2.3 - 7, z * 2.3 + y * 2, 2) - 0.5) * 0.6) * glatt(0.4, 0.6, fbm(x * 1.3 + 11, z * 1.3 + y * 0.8, 2));
+      var tief = glatt(0.45, 0.0, y - grund(x, z));
+      moos = Math.max(moos, moosF * 0.75 * tief * glatt(0.35, 0.6, fbm(x * 2 + 5, z * 2 + y, 2)));
+      var fl = glatt(0.74, 0.82, vrausch(x * 4.1 + y * 3.3, z * 4.1 - y * 2.7)) * 0.55;
+      r += (0.33 - r) * fl; gg += (0.34 - gg) * fl; bb += (0.27 - bb) * fl;
+      r += (0.035 - r) * moos; gg += (0.075 - gg) * moos; bb += (0.014 - bb) * moos;
+      var dk = 1 - 0.35 * tief; c.push(r * dk, gg * dk, bb * dk * 0.95);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    return g;
+  }
+  function klotz(liste, b, h, t, M, dicht, moosF, hell) {   // Steinquader (unterteilt, damit Moos und Flecken Platz haben)
+    dicht = dicht || 0.3;
+    var g = new T.BoxGeometry(b, h, t, Math.max(1, Math.round(b / dicht)), Math.max(1, Math.round(h / dicht)), Math.max(1, Math.round(t / dicht)));
+    g.applyMatrix4(M); steinFaerben(g, moosF, hell); liste.push({ g: g, m: null });
+  }
+  function ranke(liste, sx, sy, sz, dx, dy, dz, nx, nz, len, breit, zf) {   // hängende Ranke: Blattstreifen an einer Wand (d: nach unten an der Wand entlang, n: von der Wand weg)
+    var tx = -nz, tz = nx, n = 6, P = [], C = [], I = [], off = 0;
+    for (var j = 0; j <= n; j++) {
+      var v = j / n, L = len * v, aus = 0.025 + 0.025 * Math.sin(v * 5 + sx), b = breit * (1 - 0.55 * v) * (0.75 + 0.5 * zf());
+      off += (zf() - 0.5) * 0.05;
+      var cx = sx + dx * L + nx * aus + tx * off, cy = sy + dy * L, cz = sz + dz * L + nz * aus + tz * off;
+      P.push(cx - tx * b / 2, cy, cz - tz * b / 2, cx + tx * b / 2, cy, cz + tz * b / 2);
+      var g0 = 0.65 + 0.5 * zf(), g1 = 0.65 + 0.5 * zf(); C.push(0.03 * g0, 0.1 * g0, 0.02 * g0, 0.05 * g1, 0.14 * g1, 0.03 * g1);
+    }
+    for (j = 0; j < n; j++) { var q = j * 2; I.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+    liste.push({ g: geoAus(P, C, I), m: null });
+  }
+  var GLUT_TEX = null, FLAMME_TEX = null;
+  function glutTex() {
+    if (GLUT_TEX) return GLUT_TEX;
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
+    GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
+  }
+  function flammeTex() {   // Flammenzunge: unten breit und hell, oben spitz und rot
+    if (FLAMME_TEX) return FLAMME_TEX;
+    var c = document.createElement('canvas'); c.width = 64; c.height = 128; var g = c.getContext('2d');
+    var v = g.createLinearGradient(0, 128, 0, 0); v.addColorStop(0, 'rgba(255,250,210,1)'); v.addColorStop(0.3, 'rgba(255,200,80,0.95)'); v.addColorStop(0.65, 'rgba(255,110,30,0.7)'); v.addColorStop(1, 'rgba(200,40,10,0)');
+    g.fillStyle = v; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(44, 40, 60, 70, 56, 100); g.bezierCurveTo(52, 122, 12, 122, 8, 100); g.bezierCurveTo(4, 70, 20, 40, 32, 2); g.fill();
+    FLAMME_TEX = new T.CanvasTexture(c); FLAMME_TEX.colorSpace = T.SRGBColorSpace; return FLAMME_TEX;
+  }
+  function wasserMat(farbe, deckkraft, key) {   // stilles Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.05, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: 0x0a2a1a, emissiveIntensity: 0.3 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.02;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.008;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+
+  /* Steinquader mit dunklen, bemoosten Fugen – je Pixel aus der Lage gerechnet (kein Bild nötig). Auf Flächen nach oben
+     liegen größere Platten. kkP = Weltlage (die Teile sind zusammengefasst), kkH = Relief: Fugen liegen tiefer. */
+  var MAUER = [
+    'vec3 kkFn = abs( normalize( cross( dFdx( kkP ), dFdy( kkP ) ) ) );',
+    'vec2 kkUv = kkFn.y > 0.72 ? kkP.xz * vec2( 1.0, 0.58 ) : ( kkFn.x > kkFn.z ? kkP.zy : kkP.xy );',
+    'float kkR = floor( kkUv.y / 0.32 );',
+    'vec2 kkZ = vec2( ( kkUv.x + kkR * 0.29 + kkH3( vec3( kkR, 7.0, 3.0 ) ) * 0.3 ) / 0.62, kkUv.y / 0.32 );',
+    'vec2 kkF = fract( kkZ ), kkI = floor( kkZ );',
+    'float kkD = min( min( kkF.x, 1.0 - kkF.x ) * 0.62, min( kkF.y, 1.0 - kkF.y ) * 0.32 ) + ( kkN3( kkP * 23.0 ) - 0.5 ) * 0.014;',
+    'float kkFu = 1.0 - smoothstep( 0.006, 0.01 + fwidth( kkD ) * 1.5, kkD );',
+    'float kkKa = 1.0 - smoothstep( 0.012, 0.05, kkD );',
+    'diffuseColor.rgb *= ( 0.8 + 0.34 * kkH3( vec3( kkI, kkR + 11.0 ) ) ) * ( 1.0 - 0.16 * kkKa );',
+    'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.03, 0.045, 0.018 ), kkFu * 0.8 );',
+    'kkH = kkH * 0.6 - kkKa * 0.5;'
+  ].join('\n');
+  // Säulen: aus Trommeln geschichtet (waagrechte Fugen alle 46 cm)
+  var TROMMEL = [
+    'float kkTy = fract( kkP.y / 0.46 + 0.3 ); float kkTd = min( kkTy, 1.0 - kkTy ) * 0.46;',
+    'float kkTf = 1.0 - smoothstep( 0.005, 0.009 + fwidth( kkTd ) * 1.5, kkTd );',
+    'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.035, 0.045, 0.02 ), kkTf * 0.75 );',
+    'kkH -= kkTf * 0.4;'
+  ].join('\n');
+
+  /* ---------- Urwaldriesen planen: am Ufer ringsum, ein paar im Inneren (nur nördlich der Mitte) ---------- */
+  Insel8.prototype.baeumePlanen = function (zf) {
+    var alle = [], hm = heime(), self = this;
+    function ok(x, z, abst) {
+      if (wegAbst(x, z) < 1.7 || arenaAbst(x, z) < AR + 1.6 || quellAbst(x, z) < QR + 1.5 || pyrAbst(x, z) < 1.3 || !self.platzFrei(x, z)) return false;
+      if (Math.hypot(x - GX, z - GZ) < 2.3 || Math.hypot(x - KX, z - KZ) < 2.1 || Math.hypot(x - QH[0], z - QH[1]) < 1.8) return false;
+      if (z > AZ && Math.abs(x - AX) < AR + 2.6 && z - AZ < AR + 6) return false;   // vor dem Tempelhof (zur Kamera hin) kein Urwaldriese: seine Krone deckte den ganzen Kampf zu
+      if (hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < 1.9 || (dz > 0 && dz < 2.2 && Math.abs(x - h[0]) < 1.0); })) return false;   // Stamm nie direkt vor einem Gegner
+      return !alle.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    for (var i = 0; i < 3000 && alle.length < 15; i++) {
+      var a = zf() * 6.283, rr = randR(a) - 1.8 - zf() * 1.7, x = MX + Math.cos(a) * rr, z = MZ + Math.sin(a) * rr, k = kueste(x, z);
+      if (k < 1.7 || k > 3.6 || (z > MZ + 2.2 && k > 2.4)) continue;   // an der Südküste nur ganz vorn am Wasser: sonst stünden die Kronen zwischen Kamera und Grollo
+      if (ok(x, z, 3.4)) alle.push([x, z, 0.85 + zf() * 0.3, 1]);
+    }
+    for (i = 0; i < 900 && alle.length < 17; i++) {
+      var x2 = MX - 8 + zf() * 16, z2 = MZ - 9 + zf() * 8;
+      if (kueste(x2, z2) > 3.6 && ok(x2, z2, 3.6)) alle.push([x2, z2, 0.8 + zf() * 0.25, 0]);
+    }
+    this.baeume = alle;
+  };
+
+  /* ---------- Boden: dunkle Urwalderde mit Laub und Moospolstern, Plattenwege, das Pflaster im Tempelhof mit einer
+     eingemeißelten Schlange, Wurzeln an den Bäumen, nasser Schlamm am Teich, schmaler dunkler Strand ---------- */
+  Insel8.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var ERDE = [0.14, 0.1, 0.058], ERDE2 = [0.22, 0.155, 0.085], LAUB = [0.34, 0.2, 0.07], LAUB2 = [0.45, 0.3, 0.11], MOOS = [0.08, 0.18, 0.035], MOOS2 = [0.17, 0.29, 0.06];
+    var PLATTE = [0.33, 0.32, 0.265], SAND = [0.38, 0.31, 0.2], NASS = [0.14, 0.11, 0.075], NASS2 = [0.25, 0.2, 0.125];
+    var SCHAUM = [0.8, 0.86, 0.8], FLACH = [0.09, 0.36, 0.28], MITTEL = [0.03, 0.2, 0.2], TIEF = [0.02, 0.08, 0.11];
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
+        if (k < -3.4) f = TIEF;
+        else {
+          var n1 = fbm(x * 0.3, z * 0.3, 3), n2 = fbm(x * 1.4 + 40, z * 1.4, 2), n3 = vrausch(x * 6, z * 6);
+          f = mix(ERDE, ERDE2, n1 * 0.8);
+          f = mix(f, mix(LAUB, LAUB2, n3), glatt(0.45, 0.7, fbm(x * 0.8 + 20, z * 0.8, 2)) * 0.55);                // Laubstreu
+          f = mix(f, mix(MOOS, MOOS2, n2), glatt(0.55, 0.7, fbm(x * 0.55 + 70, z * 0.55, 3)) * 0.8);               // Moospolster
+          f = mix(f, [f[0] * 1.08, f[1] * 1.06, f[2] * 1.04], n3 * 0.5);
+          var pd = pyrAbst(x, z); if (pd < 0.9) f = mix(f, mix(PLATTE, MOOS, n2 * 0.6), glatt(0.9, 0.2, pd) * 0.7);   // Pflaster am Pyramidenfuß
+          var ad = arenaAbst(x, z);
+          if (ad < AR + 0.6) f = mix(f, mix(PLATTE, MOOS, glatt(0.5, 0.75, fbm(x * 1.2 + 5, z * 1.2, 2)) * 0.5), glatt(AR + 0.6, AR - 0.2, ad) * 0.92);   // Tempelhof
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.25; if (wr < 0.95) f = mix(f, mix(ERDE, MOOS, 0.35), glatt(0.95, 0.5, wr) * 0.7);   // unter den Wegplatten
+          var qd = quellAbst(x, z);
+          if (qd < QR + 1.6) { f = mix(f, mix(MOOS2, MOOS, n3), glatt(QR + 1.6, QR + 0.5, qd + (n2 - 0.5) * 0.5) * 0.8); f = mix(f, NASS, glatt(QR + 0.35, QR, qd) * 0.85); }
+          if (k < 2.6) {
+            f = mix(f, mix(SAND, NASS2, n1 * 0.5), glatt(2.4, 1.3, k + (n1 - 0.5) * 0.6) * 0.9);                       // schmaler, dunkler Strand
+            f = mix(f, mix(NASS2, NASS, glatt(1.3, KW + 0.1, k)), glatt(1.6, KW + 0.4, k) * 0.85);
+            var sw = k - KW - 0.07 * Math.sin(x * 2.3 + z * 1.7) - 0.05 * (n2 - 0.5);
+            f = mix(f, SCHAUM, glatt(0.12, 0.0, Math.abs(sw - 0.05)) * 0.55);
+            f = mix(f, k > KW - 1.6 ? mix(FLACH, MITTEL, glatt(KW - 0.1, KW - 1.6, k)) : mix(MITTEL, TIEF, glatt(KW - 1.6, -3.4, k)), glatt(KW - 0.02, KW - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    var PPM = 2048 / GROESSE;
+    function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
+    function frei2(x, z) { return kueste(x, z) > 1.6 && wegAbst(x, z) > 0.8 && arenaAbst(x, z) > AR + 0.3 && pyrAbst(x, z) > 0.5 && quellAbst(x, z) > QR + 0.3; }
+    // Laubstreu: viele kleine Blätter in Braun, Ocker und Gelb
+    var LF = ['#7a4a1c', '#9a6424', '#5a3a16', '#b08a3a', '#6a5a20', '#8a3a18'];
+    for (var i = 0; i < 7000; i++) {
+      var lx = X0 + zf() * GROESSE, lz = Z0 + zf() * GROESSE; if (!frei2(lx, lz)) continue;
+      var lp = wp(lx, lz); g2.globalAlpha = 0.45 + zf() * 0.35; g2.fillStyle = LF[i % LF.length];
+      g2.beginPath(); g2.ellipse(lp[0], lp[1], 2 + zf() * 3.5, 1 + zf() * 1.6, zf() * 3.14, 0, 7); g2.fill();
+    }
+    g2.globalAlpha = 1;
+    // Wurzeln: dunkle Stränge, die von jedem Baum über den Boden kriechen
+    g2.lineCap = 'round'; g2.lineJoin = 'round';
+    this.baeume.forEach(function (b, n) {
+      var nw = 5 + (n % 3);
+      for (var w = 0; w < nw; w++) {
+        var a = w / nw * 6.283 + zf() * 0.6, rr = 0.3 * b[2], x = b[0] + Math.cos(a) * rr, z = b[1] + Math.sin(a) * rr, L = (1.1 + zf() * 1.0) * b[2], pkt = [wp(x, z)];
+        for (var s = 1; s <= 7; s++) { a += (zf() - 0.5) * 0.5; x += Math.cos(a) * L / 7; z += Math.sin(a) * L / 7; if (kueste(x, z) < KW + 0.3) break; pkt.push(wp(x, z)); }
+        for (s = 1; s < pkt.length; s++) {
+          var dk = (1 - s / pkt.length) * 9 + 2;
+          g2.strokeStyle = 'rgba(40,28,16,0.85)'; g2.lineWidth = dk; g2.beginPath(); g2.moveTo(pkt[s - 1][0], pkt[s - 1][1]); g2.lineTo(pkt[s][0], pkt[s][1]); g2.stroke();
+          g2.strokeStyle = 'rgba(110,92,64,0.5)'; g2.lineWidth = dk * 0.35; g2.beginPath(); g2.moveTo(pkt[s - 1][0] - 1, pkt[s - 1][1] - 1); g2.lineTo(pkt[s][0] - 1, pkt[s][1] - 1); g2.stroke();
+        }
+      }
+    });
+    // Steinplatten: unregelmäßig, mit dunklen Fugen und Moos; hier und da fehlt eine
+    var PL = ['#848270', '#8f8b76', '#787666', '#97937c', '#807c68'];
+    function platte(ecken, n) {
+      g2.fillStyle = PL[n % PL.length]; g2.beginPath(); ecken.forEach(function (e, j) { var q = wp(e[0], e[1]); if (j) g2.lineTo(q[0], q[1]); else g2.moveTo(q[0], q[1]); }); g2.closePath(); g2.fill();
+      g2.strokeStyle = 'rgba(26,30,16,0.85)'; g2.lineWidth = 2.6; g2.stroke();
+      if (zf() < 0.45) { g2.strokeStyle = 'rgba(58,92,28,0.55)'; g2.lineWidth = 3.2; g2.beginPath(); var a0 = wp(ecken[0][0], ecken[0][1]), a1 = wp(ecken[1][0], ecken[1][1]); g2.moveTo(a0[0], a0[1]); g2.lineTo(a1[0], a1[1]); g2.stroke(); }
+      if (zf() < 0.3) { var m = wp((ecken[0][0] + ecken[2][0]) / 2, (ecken[0][1] + ecken[2][1]) / 2); g2.fillStyle = 'rgba(20,16,10,0.25)'; g2.beginPath(); g2.ellipse(m[0], m[1], 6 + zf() * 8, 3 + zf() * 4, zf() * 3, 0, 7); g2.fill(); }
+    }
+    var np = 0;
+    [WEG, WEG2, WEG3].forEach(function (L) {
+      for (var j = 0; j < L.length - 1; j++) {
+        var a0 = L[j], a1 = L[j + 1], len = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), ux = (a1[0] - a0[0]) / len, uz = (a1[1] - a0[1]) / len, vx = -uz, vz = ux;
+        for (var s = 0.25; s < len; s += 0.56) {
+          for (var q = -1; q <= 1; q += 2) {
+            if (zf() < 0.12) continue;
+            var cx = a0[0] + ux * s + vx * q * 0.32, cz = a0[1] + uz * s + vz * q * 0.32, lu = 0.25, lv = 0.29;
+            function e(su, sv) { return [cx + ux * su * lu * (0.85 + zf() * 0.25) + vx * sv * lv * (0.85 + zf() * 0.25), cz + uz * su * lu * (0.85 + zf() * 0.25) + vz * sv * lv * (0.85 + zf() * 0.25)]; }
+            platte([e(-1, -1), e(1, -1), e(1, 1), e(-1, 1)], np++);
+          }
+        }
+      }
+    });
+    // Tempelhof: Ringe aus Pflastersteinen, in der Mitte eine eingemeißelte, eingerollte Schlange
+    for (var rr = 0.35; rr < AR - 0.05; rr += 0.5) {
+      var nr = Math.max(4, Math.round(6.283 * rr / 0.62)), ph = zf() * 6.283;
+      for (var j = 0; j < nr; j++) {
+        if (zf() < 0.06) continue;
+        var w0 = ph + j / nr * 6.283, w1 = ph + (j + 1) / nr * 6.283, r0 = rr - 0.24, r1 = rr + 0.24, wm = (w0 + w1) / 2;
+        platte([[AX + Math.cos(w0) * r0, AZ + Math.sin(w0) * r0], [AX + Math.cos(w1) * r0, AZ + Math.sin(w1) * r0], [AX + Math.cos(w1) * r1, AZ + Math.sin(w1) * r1],
+          [AX + Math.cos(wm) * (r1 + 0.02), AZ + Math.sin(wm) * (r1 + 0.02)], [AX + Math.cos(w0) * r1, AZ + Math.sin(w0) * r1]], np++);
+      }
+    }
+    var spir = [];
+    for (var t = 0; t <= 1.0001; t += 0.01) { var sa = t * 6.283 * 2.3 + 0.6, sr = 0.32 + t * 1.9; spir.push(wp(AX + Math.cos(sa) * sr, AZ + Math.sin(sa) * sr)); }
+    function spirale(farbe, breite) { g2.strokeStyle = farbe; g2.lineWidth = breite; g2.beginPath(); spir.forEach(function (q, j) { if (j) g2.lineTo(q[0], q[1]); else g2.moveTo(q[0], q[1]); }); g2.stroke(); }
+    spirale('rgba(30,30,22,0.9)', 0.3 * PPM); spirale('#8e8a70', 0.22 * PPM); spirale('rgba(60,58,44,0.55)', 0.05 * PPM);
+    g2.fillStyle = 'rgba(50,48,36,0.6)';   // Schuppen
+    for (var sj = 2; sj < spir.length - 2; sj += 2) { g2.beginPath(); g2.arc(spir[sj][0] + 3, spir[sj][1] - 2, 2.4, 0, 7); g2.fill(); }
+    var kopf = spir[spir.length - 1], vork = spir[spir.length - 4], kw = Math.atan2(kopf[1] - vork[1], kopf[0] - vork[0]);
+    g2.save(); g2.translate(kopf[0], kopf[1]); g2.rotate(kw);
+    g2.fillStyle = 'rgba(30,30,22,0.9)'; g2.beginPath(); g2.ellipse(0.18 * PPM, 0, 0.3 * PPM, 0.22 * PPM, 0, 0, 7); g2.fill();
+    g2.fillStyle = '#8e8a70'; g2.beginPath(); g2.ellipse(0.18 * PPM, 0, 0.26 * PPM, 0.18 * PPM, 0, 0, 7); g2.fill();
+    g2.fillStyle = '#1c1c14'; g2.beginPath(); g2.arc(0.28 * PPM, -0.08 * PPM, 3, 0, 7); g2.arc(0.28 * PPM, 0.08 * PPM, 3, 0, 7); g2.fill();
+    g2.strokeStyle = '#5a2a1a'; g2.lineWidth = 3; g2.beginPath(); g2.moveTo(0.44 * PPM, 0); g2.lineTo(0.62 * PPM, 0); g2.lineTo(0.7 * PPM, -0.05 * PPM); g2.moveTo(0.62 * PPM, 0); g2.lineTo(0.7 * PPM, 0.05 * PPM); g2.stroke();
+    g2.restore();
+    // Kiesel am Strand
+    for (i = 0; i < 1400; i++) {
+      var mx = X0 + zf() * GROESSE, mz = Z0 + zf() * GROESSE, mk = kueste(mx, mz);
+      if (!(mk > KW + 0.1 && mk < 2.2) || zf() < 0.3) continue;
+      var mq = wp(mx, mz), r2 = 1.0 + zf() * 2.2; g2.globalAlpha = 0.8; g2.fillStyle = ['#5a554a', '#3e3a32', '#7a7262'][i % 3];
+      g2.beginPath(); g2.ellipse(mq[0], mq[1], r2, r2 * 0.75, zf() * 3, 0, 7); g2.fill();
+    }
+    g2.globalAlpha = 1;
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.5);
+  };
+
+  /* ---------- Seerosen-Teich: dunkelgrünes, stilles Wasser, Seerosenblätter, weiße und rosa Blüten, Steine und Schilf ---------- */
+  Insel8.prototype.teichBauen = function (szene, zf) {
+    var wg = new T.CircleGeometry(QR + 0.08, 44), wpa = wg.attributes.position;
+    for (var i = 1; i < wpa.count; i++) { var wx = wpa.getX(i), wy = wpa.getY(i), wa = Math.atan2(wy, wx), wk = 1 + 0.07 * Math.sin(wa * 3 + 1.4) + 0.04 * Math.sin(wa * 5); wpa.setXY(i, wx * wk, wy * wk); }
+    var qc = [0.3, 0.38, 0.34]; for (i = 1; i < wpa.count; i++) qc.push(1, 1, 0.95);
+    wg.setAttribute('color', new T.Float32BufferAttribute(qc, 3)); wg.rotateX(-Math.PI / 2); wg.translate(QX, 0.02, QZ);
+    var wm = wasserMat(0x2a6a4a, 0.86, 'kk-teich8'); wm.vertexColors = true;
+    szene.add(new T.Mesh(wg, wm));
+    this.hindernisse.push({ x: QX, z: QZ, r: QR + 0.05 });
+    var orte = [], ruhe = Math.atan2(QH[1] - QZ, QH[0] - QX);
+    for (i = 0; i < 12; i++) { var qa = i / 12 * 6.283 + zf() * 0.3; if (Math.abs(Math.atan2(Math.sin(qa - ruhe), Math.cos(qa - ruhe))) < 0.6 || !this.platzFrei(QX + Math.cos(qa) * (QR + 0.15), QZ + Math.sin(qa) * (QR + 0.15))) continue; orte.push([QX + Math.cos(qa) * (QR + 0.15), QZ + Math.sin(qa) * (QR + 0.15), 0.12 + zf() * 0.1, i * 2.9]); }   // Seite zum Ruheplatz bleibt frei
+    W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.06, 0.16, 0.04], 0.8);
+    // Seerosenblätter: runde Blätter mit Kerbe, flach auf dem Wasser
+    var bg = new T.CircleGeometry(0.17, 20, 0.3, 6.283 - 0.6), bp = bg.attributes.position, bc = [];
+    for (i = 0; i < bp.count; i++) { var br = Math.hypot(bp.getX(i), bp.getY(i)) / 0.17; bc.push(0.05 + 0.05 * br, 0.17 + 0.1 * br, 0.035 + 0.02 * br); }
+    bg.setAttribute('color', new T.Float32BufferAttribute(bc, 3)); bg.rotateX(-Math.PI / 2); bg.computeVertexNormals();
+    var M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), c = new T.Color(), lo = [];
+    for (i = 0; i < 400 && lo.length < 15; i++) { var la = zf() * 6.283, lr = Math.sqrt(zf()) * QR * 0.88, lx = QX + Math.cos(la) * lr, lz = QZ + Math.sin(la) * lr; if (lo.some(function (q) { return Math.hypot(q[0] - lx, q[1] - lz) < 0.26; })) continue; lo.push([lx, lz]); }
+    var lm = new T.InstancedMesh(bg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: T.DoubleSide }), lo.length);
+    lo.forEach(function (p, n) { Q.setFromEuler(E.set(0, zf() * 6.283, 0)); var gr = 0.7 + zf() * 0.6; M4.compose(P.set(p[0], 0.035, p[1]), Q, S.set(gr, 1, gr)); lm.setMatrixAt(n, M4); });
+    lm.receiveShadow = true; lm.computeBoundingSphere(); szene.add(lm);
+    // Blüten: außen acht flache Blätter, innen fünf aufrechtere, gelbe Mitte
+    var teile = [];
+    for (var k = 0; k < 13; k++) {
+      var innen = k >= 8, pg = new T.SphereGeometry(0.036, 8, 6); pg.scale(0.42, 0.22, 1); pg.translate(0, 0, innen ? 0.026 : 0.04);
+      pg.rotateX(innen ? -0.95 : -0.45); pg.rotateY((innen ? (k - 8) / 5 + 0.1 : k / 8) * 6.283);
+      var pp = pg.attributes.position, pc = []; for (i = 0; i < pp.count; i++) { var sp = Math.min(1, Math.hypot(pp.getX(i), pp.getZ(i)) / 0.07); pc.push(1, 1 - 0.25 * sp, 1 - 0.15 * sp); }
+      pg.setAttribute('color', new T.Float32BufferAttribute(pc, 3)); teile.push({ g: pg, m: null });
+    }
+    var mi = new T.SphereGeometry(0.016, 8, 6); farbig(mi, [1, 0.75, 0.15]); mi.translate(0, 0.012, 0); teile.push({ g: mi, m: null });
+    var blg = W.zusammen(teile), bo = lo.filter(function (p, n) { return n % 3 === 0; });
+    var bm = new T.InstancedMesh(blg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), Math.max(1, bo.length));
+    bo.forEach(function (p, n) { Q.setFromEuler(E.set(0, zf() * 6.283, 0)); var gr = 0.9 + zf() * 0.4; M4.compose(P.set(p[0] + 0.04, 0.045, p[1] + 0.03), Q, S.set(gr, gr, gr)); bm.setMatrixAt(n, M4); bm.setColorAt(n, n % 2 ? c.setRGB(1, 0.55, 0.72) : c.setRGB(1, 0.97, 0.94)); });
+    bm.count = bo.length; bm.computeBoundingSphere(); szene.add(bm);
+    // Schilf am Ufer (nicht zum Ruheplatz hin)
+    var schilf = W.bueschel(14, 0.4, 0.8, 0.013, 8121, 0.15, 0.06, [0.06, 0.08, 0.03], [0.2, 0.32, 0.08]), so = [];
+    for (i = 0; i < 300 && so.length < 14; i++) { var sa = zf() * 6.283, sr = QR + 0.15 + zf() * 0.4; if (Math.abs(Math.atan2(Math.sin(sa - ruhe), Math.cos(sa - ruhe))) < 1.0) continue; so.push([QX + Math.cos(sa) * sr, QZ + Math.sin(sa) * sr]); }
+    var sm = new T.InstancedMesh(schilf, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.8, 0.03), Math.max(1, so.length));
+    so.forEach(function (p, n) { Q.setFromEuler(E.set((zf() - 0.5) * 0.2, zf() * 6.283, (zf() - 0.5) * 0.2)); var gr = 0.8 + zf() * 0.5; M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.02, p[1]), Q, S.set(gr, gr, gr)); sm.setMatrixAt(n, M4); });
+    sm.count = so.length; sm.computeBoundingSphere(); szene.add(sm);
+  };
+
+  /* ---------- Stufenpyramide: vier bemooste Stufen auf einem Sockel, Treppe nach Süden mit Schlangen-Wangen und zwei
+     steinernen Schlangenköpfen am Fuß, oben ein Tempelhaus mit dunkler Tür und Dachkamm, davor zwei Feuerschalen.
+     Ranken hängen über die Kanten. ---------- */
+  function stumpf(liste, cx, cz, h0, h1, y0, y1, dicht) {   // abgeschnittene Pyramide: vier schräge Seiten + Deckel, fein unterteilt
+    var EK = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    for (var s = 0; s < 4; s++) {
+      var a = EK[s], b = EK[(s + 1) % 4], nu = Math.max(2, Math.round(2 * h0 / dicht)), nv = Math.max(2, Math.round((y1 - y0) / dicht)), P = [], I = [];
+      for (var j = 0; j <= nv; j++) {
+        var v = j / nv, h = h0 + (h1 - h0) * v, y = y0 + (y1 - y0) * v;
+        for (var i = 0; i <= nu; i++) { var u = i / nu; P.push(cx + (a[0] + (b[0] - a[0]) * u) * h, y, cz + (a[1] + (b[1] - a[1]) * u) * h); }
+      }
+      for (j = 0; j < nv; j++) for (i = 0; i < nu; i++) { var q = j * (nu + 1) + i; I.push(q, q + nu + 1, q + 1, q + 1, q + nu + 1, q + nu + 2); }
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I);
+      steinFaerben(g, 0.9); liste.push({ g: g, m: null });
+    }
+    var dn = Math.max(2, Math.round(2 * h1 / dicht)), dg = new T.PlaneGeometry(2 * h1, 2 * h1, dn, dn); dg.rotateX(-Math.PI / 2); dg.translate(cx, y1, cz);
+    steinFaerben(dg, 1.0); liste.push({ g: dg, m: null });
+  }
+  function schlangenKopf(liste, x, y, z, dreh, gr) {   // steinerner Schlangenkopf mit offenem Maul, Fangzähnen und gespaltener Zunge (schaut nach lokal +z)
+    var M = lage(x, y, z, 0, dreh, 0).multiply(new T.Matrix4().makeScale(gr, gr, gr)), teile = [];
+    var k = new T.SphereGeometry(0.26, 22, 14), p = k.attributes.position;
+    for (var i = 0; i < p.count; i++) {
+      var vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i), vorn = glatt(-0.1, 0.26, vz);
+      vx *= 1.0 - 0.28 * vorn; vy *= vy > 0 ? 0.72 : 0.5; vz *= 1.45;
+      if (vy > 0) vy += 0.05 * Math.exp(-((Math.abs(vx) - 0.13) * (Math.abs(vx) - 0.13) + (vz - 0.02) * (vz - 0.02)) / 0.006);   // Wülste über den Augen
+      p.setXYZ(i, vx, vy, vz);
+    }
+    k.translate(0, 0.34, 0.04); teile.push(k);
+    var u = new T.SphereGeometry(0.22, 16, 10); u.scale(0.88, 0.3, 1.3); u.rotateX(0.32); u.translate(0, 0.14, 0.1); teile.push(u);
+    [-1, 1].forEach(function (s) {
+      var z1 = new T.ConeGeometry(0.035, 0.15, 8); z1.rotateX(Math.PI); z1.translate(s * 0.1, 0.2, 0.36); teile.push(z1);
+      var au = new T.SphereGeometry(0.055, 10, 8); au.scale(1, 0.8, 1); au.translate(s * 0.155, 0.43, 0.1); teile.push(au);
+    });
+    var zu = new T.BoxGeometry(0.08, 0.025, 0.3); zu.translate(0, 0.07, 0.48); teile.push(zu);
+    [-1, 1].forEach(function (s) { var zs = new T.BoxGeometry(0.035, 0.022, 0.12); zs.rotateY(s * 0.4); zs.translate(s * 0.03, 0.07, 0.66); teile.push(zs); });
+    var hals = new T.BoxGeometry(0.42, 0.44, 0.4, 3, 3, 3); hals.translate(0, 0.24, -0.3); teile.push(hals);
+    teile.forEach(function (g) { g.applyMatrix4(M); steinFaerben(g, 0.7, 1.05); liste.push({ g: g, m: null }); });
+  }
+  Insel8.prototype.pyramide = function (szene, zf) {
+    var L = this.steinTeile, BL = this.bildTeile, RK = this.rankenTeile, i, j;
+    // Sockel (reicht tief hinunter: hinten steht die Pyramide fast am Wasser)
+    klotz(L, 2 * PB + 0.1, 1.72, 2 * PB + 0.1, lage(PX, PY - 0.85, PZ), 0.4, 0.8);
+    var y = PY;
+    STUFEN.forEach(function (s) { stumpf(L, PX, PZ, s[0], s[1], y, y + 0.75, 0.3); y += 0.75; });
+    // Treppe: zwölf Stufen
+    var NS = 12, lauf = (TZ - TOBEN) / NS, hS = PH / NS;
+    for (i = 0; i < NS; i++) {
+      var yt = PY + (i + 1) * hS, zv = TZ - i * lauf, zh = PZ + 1.0, tief = zv - zh;
+      klotz(L, 2 * TB, yt - PY + 0.1, tief, lage(PX, PY - 0.1 + (yt - PY + 0.1) / 2, (zv + zh) / 2), 0.32, 0.6);
+    }
+    // Wangen links und rechts der Treppe (schräg), am Fuß je ein Schlangenkopf
+    [-1, 1].forEach(function (s) {
+      var wx = PX + s * (TB + 0.17), zb = TZ + 0.05, yb = PY + 0.42, zt = TOBEN, ytop = PY + PH + 0.3, dY = ytop - yb, dZ = zb - zt, len = Math.hypot(dY, dZ);
+      var g = new T.BoxGeometry(0.34, 0.5, len, 2, 2, Math.round(len / 0.35)); g.rotateX(Math.atan2(dY, dZ)); g.translate(wx, (yb + ytop) / 2, (zb + zt) / 2);
+      steinFaerben(g, 0.8); L.push({ g: g, m: null });
+      klotz(L, 0.4, 0.5, 0.5, lage(wx, PY + 0.25, TZ + 0.05), 0.25, 0.6);
+      schlangenKopf(BL, wx, PY + 0.1, TZ + 0.3, 0, 1.0);
+    });
+    // Tempelhaus oben: Wände, Tür (dunkel), Türsturz, Dachplatte, Dachkamm mit dunklen Fenstern
+    var yo = PY + PH, hz = PZ - 0.1;
+    klotz(L, 1.9, 1.15, 1.4, lage(PX, yo + 0.575, hz), 0.28, 0.5);
+    klotz(L, 0.92, 0.14, 0.14, lage(PX, yo + 0.9, hz + 0.75), 0.2, 0.4);
+    klotz(L, 2.15, 0.16, 1.65, lage(PX, yo + 1.23, hz), 0.3, 1.0);
+    klotz(L, 1.5, 0.5, 0.16, lage(PX, yo + 1.56, hz - 0.05), 0.25, 0.7);
+    var tuer = new T.PlaneGeometry(0.62, 0.82); farbig(tuer, [0.012, 0.01, 0.008]); tuer.translate(PX, yo + 0.41, hz + 0.705); BL.push({ g: tuer, m: null });
+    [-0.45, 0, 0.45].forEach(function (dx) { var fe = new T.PlaneGeometry(0.2, 0.22); farbig(fe, [0.015, 0.012, 0.01]); fe.translate(PX + dx, yo + 1.58, hz + 0.035); BL.push({ g: fe, m: null }); });
+    // Feuerschalen vor der Tür: Sockel, Schale, Flammen, warmer Schein
+    var flammen = this.flammen = [], schein = this.schein = [];
+    [-1, 1].forEach(function (s) {
+      var fx = PX + s * 0.78, fz = PZ + 0.95;
+      klotz(L, 0.26, 0.3, 0.26, lage(fx, yo + 0.15, fz), 0.15, 0.4);
+      var sch = new T.CylinderGeometry(0.19, 0.11, 0.16, 14, 1, true); sch.translate(fx, yo + 0.38, fz); steinFaerben(sch, 0.2, 0.9); BL.push({ g: sch, m: null });
+      var glut = new T.CircleGeometry(0.17, 14); glut.rotateX(-Math.PI / 2); farbig(glut, [0.9, 0.3, 0.05]); glut.translate(fx, yo + 0.44, fz); BL.push({ g: glut, m: null });
+      [[0.34, 0.5, 0.0, 0xff8a30, 0.85], [0.24, 0.36, 0.0, 0xffd060, 0.95], [0.2, 0.3, 0.06, 0xff6020, 0.75]].forEach(function (q, n) {
+        var f = new T.Sprite(new T.SpriteMaterial({ map: flammeTex(), color: q[3], transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: q[4] }));
+        f.userData = { b: q[0], h: q[1], y: yo + 0.46 + q[1] * 0.45, o: q[4] }; f.position.set(fx + q[2] * s, f.userData.y, fz); f.scale.set(q[0], q[1], 1); szene.add(f); flammen.push(f);
+      });
+      var sc = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: 0xff9a40, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.45 })); sc.position.set(fx, yo + 0.6, fz); sc.scale.set(1.3, 1.3, 1); szene.add(sc); schein.push(sc);
+    });
+    // Ranken über die Kanten der Stufen (nicht über die Treppe)
+    y = PY;
+    STUFEN.forEach(function (s, n) {
+      var y1 = y + 0.75, anz = 10 - n * 2;
+      for (var r = 0; r < anz; r++) {
+        var seite = Math.floor(zf() * 4), t = (zf() - 0.5) * 1.8 * s[1], ox = [0, 1, 0, -1][seite], oz = [-1, 0, 1, 0][seite];
+        if (seite === 2 && Math.abs(t) < TB + 0.4) continue;
+        var tx = -oz, tz = ox, sx = PX + ox * s[1] + tx * t, sz = PZ + oz * s[1] + tz * t;
+        var dx = ox * (s[0] - s[1]), dy = -0.75, dl = Math.hypot(dx, dy), len = 0.35 + zf() * 0.9;
+        ranke(RK, sx, y1, sz, ox * (s[0] - s[1]) / dl, dy / dl, oz * (s[0] - s[1]) / dl, ox, oz, Math.min(len, dl * 0.95), 0.12 + zf() * 0.14, zf);   // höchstens bis zur nächsten Stufe
+      }
+      y = y1;
+    });
+    for (i = 0; i < 6; i++) { var rx = PX + (zf() - 0.5) * 1.8, rl = 0.3 + zf() * 0.5; ranke(RK, rx, yo + 1.15, hz + 0.72, 0, -1, 0, 0, 1, rl, 0.1 + zf() * 0.1, zf); }   // vom Dach
+    for (j = 0; j < 3; j++) ranke(RK, PX - 1.0 + zf() * 2, yo + 1.15, hz - 0.72, 0, -1, 0, 0, -1, 0.4 + zf() * 0.4, 0.12, zf);
+  };
+
+  /* ---------- Tempelhof: Ring aus Säulen (hinten hoch, mit Schlange im Relief und Kapitell; vorn zur Kamera abgebrochene
+     Stümpfe – so sieht man immer hinein), dazwischen eine niedrige Mauer, am Eingang zwei große Schlangenköpfe ---------- */
+  function saeule(liste, x, z, h, gebrochen, relief, zf) {
+    var y0 = grund(x, z) - 0.05, R = 0.23, nh = Math.max(4, Math.round(h / 0.07)), g = new T.CylinderGeometry(R * 0.94, R, h, 22, nh), ph = zf() * 6.283, sd = zf() * 10;
+    g.translate(0, h / 2, 0);
+    var p = g.attributes.position;
+    for (var i = 0; i < p.count; i++) {
+      var vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i), r0 = Math.hypot(vx, vz), a = Math.atan2(vz, vx);
+      if (gebrochen && vy > h - 1e-3) vy = r0 < 1e-4 ? h - 0.1 : h - 0.22 * (0.5 + 0.5 * Math.sin(a * 3 + sd)) * (0.6 + 0.4 * Math.sin(a * 7 + sd * 2));   // abgebrochen: zackige Kante
+      if (r0 < 1e-4) { p.setXYZ(i, vx, vy, vz); continue; }
+      var f = 1 + 0.035 * (vrausch(a * 3 + sd, vy * 5) - 0.5);
+      if (relief) { var phi = vy * 2.4 + ph, da = Math.atan2(Math.sin(a - phi), Math.cos(a - phi)); f += 0.17 * Math.pow(Math.max(0, Math.cos(da * 1.9)), 2) * glatt(0.15, 0.35, vy) * glatt(h - 0.12, h - 0.4, vy); }
+      var tj = (vy + 0.3 * 0.46) % 0.46; if (tj < 0.02 || tj > 0.44) f -= 0.035;
+      p.setXYZ(i, vx * f, vy, vz * f);
+    }
+    g.translate(x, y0, z); steinFaerben(g, 0.85, 1.05); liste.push({ g: g, m: null });
+  }
+  Insel8.prototype.tempelhof = function (szene, zf) {
+    var L = this.steinTeile, SL = this.saeulenTeile, BL = this.bildTeile, RK = this.rankenTeile, nL = 12, bogen = 2 * Math.PI - 2 * TOR, wink = [];
+    for (var i = 0; i < nL; i++) wink.push(TORW + TOR + bogen * (i + 0.5) / nL);
+    wink.forEach(function (a, n) {
+      var hinten = glatt(0.35, -0.6, Math.sin(a)), x = AX + Math.cos(a) * AR, z = AZ + Math.sin(a) * AR, y0 = grund(x, z);
+      klotz(L, 0.6, 0.18, 0.6, lage(x, y0 + 0.04, z, 0, -a, 0), 0.2, 0.7);
+      if (hinten > 0.55) {   // hoch und ganz: Schlange im Relief, Kapitell oben, Ranken
+        var h = 2.2 + 0.4 * hinten + zf() * 0.2;
+        saeule(SL, x, z, h, false, true, zf);
+        var kap = new T.CylinderGeometry(0.31, 0.24, 0.13, 18, 1); kap.translate(x, y0 + h + 0.0, z); steinFaerben(kap, 0.9); SL.push({ g: kap, m: null });
+        klotz(L, 0.64, 0.16, 0.64, lage(x, y0 + h + 0.14, z, 0, -a, 0), 0.2, 1.0);
+        if (zf() < 0.7) ranke(RK, x - Math.cos(a) * 0.3, y0 + h + 0.06, z - Math.sin(a) * 0.3, 0, -1, 0, -Math.cos(a), -Math.sin(a), 0.6 + zf() * 0.9, 0.12, zf);   // zur Hofseite hin (die sieht man)
+      } else saeule(SL, x, z, 0.45 + 0.6 * hinten + zf() * 0.3, true, false, zf);   // vorn: Stümpfe
+    });
+    // niedrige Mauer zwischen den Säulen (vorn niedriger), aus einzelnen Blöcken, manche fehlen
+    for (i = 0; i < nL - 1; i++) {
+      var a0 = wink[i] + 0.11, a1 = wink[i + 1] - 0.11, nb = 3;
+      for (var b = 0; b < nb; b++) {
+        var am = a0 + (a1 - a0) * (b + 0.5) / nb, hinten = glatt(0.35, -0.6, Math.sin(am)), hb = 0.3 + 0.28 * hinten + (zf() - 0.5) * 0.08;
+        if (zf() < 0.08) continue;
+        var bx = AX + Math.cos(am) * AR, bz = AZ + Math.sin(am) * AR, lang = (a1 - a0) / nb * AR * 0.96;
+        klotz(L, 0.3, hb, lang, lage(bx, grund(bx, bz) + hb / 2 - 0.04, bz, (zf() - 0.5) * 0.04, -am, (zf() - 0.5) * 0.05), 0.22, 0.9);
+      }
+    }
+    // am Eingang zwei große Schlangenköpfe auf Sockeln, sie schauen dem Besucher entgegen
+    var dreh = Math.atan2(Math.cos(TORW), Math.sin(TORW));
+    [-1, 1].forEach(function (s) {
+      var ea = TORW + s * (TOR + 0.02), ex = AX + Math.cos(ea) * (AR + 0.05), ez = AZ + Math.sin(ea) * (AR + 0.05), ey = grund(ex, ez);
+      klotz(L, 0.62, 0.36, 0.62, lage(ex, ey + 0.14, ez, 0, dreh, 0), 0.22, 0.7);
+      schlangenKopf(BL, ex, ey + 0.3, ez, dreh, 1.25);
+    });
+  };
+
+  /* ---------- Steintor am Anleger: zwei Pfeiler aus Quadern, ein Sturz darüber, Ranken hängen herab ---------- */
+  Insel8.prototype.tor = function (zf) {
+    var L = this.steinTeile, RK = this.rankenTeile, H = this.hindernisse, y0 = grund(GX, GZ), hoch = 0;
+    [-1, 1].forEach(function (s) {
+      var pz = GZ + s * (GW + 0.28), yy = y0 - 0.05;
+      for (var k = 0; k < 4; k++) { var hk = 0.5 + (zf() - 0.5) * 0.06; klotz(L, 0.56 + (zf() - 0.5) * 0.06, hk, 0.56 + (zf() - 0.5) * 0.06, lage(GX + (zf() - 0.5) * 0.04, yy + hk / 2, pz, 0, (zf() - 0.5) * 0.1, 0), 0.25, 0.7); yy += hk; }
+      hoch = Math.max(hoch, yy);
+      H.push({ x: GX, z: pz, r: 0.42 });
+    });
+    var lb = 2 * GW + 1.25;
+    klotz(L, 0.62, 0.46, lb, lage(GX, hoch + 0.23, GZ, 0, 0, 0.02), 0.25, 1.0);
+    for (var r = 0; r < 9; r++) {   // über dem Durchgang nur kurz (Grollo läuft darunter durch), an den Pfeilern lang
+      var sx = r % 2 ? 1 : -1, t = (zf() - 0.5) * lb * 0.9, rl = Math.abs(t) < GW ? 0.2 + zf() * 0.3 : 0.5 + zf() * 1.0;
+      ranke(RK, GX + sx * 0.32, hoch + 0.4, GZ + t, 0, -1, 0, sx, 0, rl, 0.12 + zf() * 0.1, zf);
+    }
+  };
+
+  /* ---------- großer Steinkopf: halb im Boden, mit Helm, breiter Nase, dicken Lippen, schweren Lidern; bemoost ---------- */
+  Insel8.prototype.steinkopf = function (zf) {
+    var g = new T.SphereGeometry(1, 40, 30), p = g.attributes.position, v = new T.Vector3();
+    function hub(x, y, z, cx, cy, cz, s) { var dx = x - cx, dy = y - cy, dz = z - cz; return Math.exp(-(dx * dx + dy * dy + dz * dz) / (s * s)); }
+    for (var i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); var x = v.x, y = v.y, z = v.z, f = 1, vorn = glatt(0.2, 0.75, z);
+      f += 0.1 * glatt(0.05, 0.2, y) * glatt(0.42, 0.3, y);   // Rand des Helms
+      f += 0.03 * Math.sin(Math.atan2(z, x) * 14) * glatt(0.35, 0.6, y) * (1 - vorn * 0.7);   // Rillen im Helm
+      f += 0.2 * hub(x, y, z, 0, -0.1, 0.95, 0.2) * vorn;   // Nase
+      f += 0.12 * (hub(x, y, z, 0, -0.42, 0.92, 0.16) + hub(x, y, z, 0, -0.55, 0.85, 0.14)) * vorn;   // Lippen
+      f -= 0.04 * hub(x, y, z, 0, -0.49, 0.94, 0.06) * vorn;   // Mundspalt
+      f -= 0.08 * (hub(x, y, z, -0.32, 0.12, 0.88, 0.14) + hub(x, y, z, 0.32, 0.12, 0.88, 0.14)) * vorn;   // Augenhöhlen
+      f += 0.05 * (hub(x, y, z, -0.32, 0.18, 0.9, 0.1) + hub(x, y, z, 0.32, 0.18, 0.9, 0.1)) * vorn;   // schwere Lider
+      f += 0.06 * (hub(x, y, z, -0.9, -0.1, 0.1, 0.22) + hub(x, y, z, 0.9, -0.1, 0.1, 0.22));   // Ohrenklappen
+      v.multiplyScalar(f); v.x *= 0.86; v.z *= 0.82; v.y *= 1.05; p.setXYZ(i, v.x, v.y, v.z);
+    }
+    var dreh = Math.atan2(-13.0 - KX, 106.0 - KZ);   // schaut zum Weg
+    g.applyMatrix4(lage(KX, grund(KX, KZ) + 0.62, KZ, 0.06, dreh, 0.04).multiply(new T.Matrix4().makeScale(0.82, 0.82, 0.82)));
+    steinFaerben(g, 1.1, 1.0); this.bildTeile.push({ g: g, m: null });
+    this.hindernisse.push({ x: KX, z: KZ, r: 0.78 });
+    for (var r = 0; r < 5; r++) { var ra = dreh + Math.PI + (zf() - 0.5) * 2.2; ranke(this.rankenTeile, KX + Math.sin(ra) * 0.45, grund(KX, KZ) + 1.35, KZ + Math.cos(ra) * 0.45, Math.sin(ra) * 0.5, -0.85, Math.cos(ra) * 0.5, Math.sin(ra), Math.cos(ra), 0.4 + zf() * 0.5, 0.14, zf); }
+  };
+
+  /* ---------- Trümmer: umgestürzte Säulen (in Trommeln zerfallen), einzelne Quader, Felsen am Ufer ---------- */
+  Insel8.prototype.truemmer = function (szene, zf) {
+    var self = this, H = this.hindernisse, BL = this.bildTeile, L = this.steinTeile, hm = heime();
+    function ok(x, z, abst) {
+      if (!self.platzFrei(x, z) || kueste(x, z) < 1.8 || wegAbst(x, z) < abst || arenaAbst(x, z) < AR + 1.2 || quellAbst(x, z) < QR + 1.3 || pyrAbst(x, z) < 0.9) return false;
+      if (Math.hypot(x - GX, z - GZ) < 1.6 || Math.hypot(x - KX, z - KZ) < 1.6 || Math.hypot(x - QH[0], z - QH[1]) < 1.4) return false;
+      if (self.baeume.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < 1.3; })) return false;
+      return !hm.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < 1.5; });
+    }
+    var gelegt = 0;
+    for (var i = 0; i < 600 && gelegt < 4; i++) {
+      var x = MX - 10 + zf() * 20, z = MZ - 10 + zf() * 20, w = zf() * 6.283, nT = 3 + Math.floor(zf() * 2), cw = Math.cos(w), sw = Math.sin(w), len = nT * 0.47;
+      if (!ok(x, z, 1.3) || !ok(x + cw * len, z + sw * len, 1.0) || !ok(x + cw * len / 2, z + sw * len / 2, 1.0)) continue;
+      for (var t = 0; t < nT; t++) {   // Trommeln liegen nebeneinander, leicht verrutscht
+        var d = t * 0.47 + zf() * 0.05, tx = x + cw * d + (zf() - 0.5) * 0.1, tz = z + sw * d + (zf() - 0.5) * 0.1;
+        var g = new T.CylinderGeometry(0.23, 0.23, 0.42, 20, 3); g.rotateZ(Math.PI / 2); g.rotateY(-w + (zf() - 0.5) * 0.2);
+        var gp = g.attributes.position; for (var j = 0; j < gp.count; j++) { var rr = 1 + 0.04 * (vrausch(gp.getX(j) * 9 + t, gp.getZ(j) * 9 + gp.getY(j) * 7) - 0.5); gp.setXYZ(j, gp.getX(j) * rr, gp.getY(j) * rr, gp.getZ(j) * rr); }
+        g.translate(tx, grund(tx, tz) + 0.18, tz); steinFaerben(g, 1.0); BL.push({ g: g, m: null });
+        H.push({ x: tx, z: tz, r: 0.3 });
+      }
+      if (zf() < 0.6) { var qx = x - cw * 0.7 + (zf() - 0.5) * 0.6, qz = z - sw * 0.7 + (zf() - 0.5) * 0.6; klotz(L, 0.5, 0.36, 0.42, lage(qx, grund(qx, qz) + 0.14, qz, (zf() - 0.5) * 0.3, zf() * 6.283, (zf() - 0.5) * 0.3), 0.22, 1.0); H.push({ x: qx, z: qz, r: 0.32 }); }
+      gelegt++;
+    }
+    // dunkle, bemooste Felsen am Ufer
+    var orte = [];
+    for (i = 0; i < 48; i++) {
+      var fa = zf() * 6.283, kk = -0.4 + zf() * 1.7, R = randR(fa) - kk, fx = MX + Math.cos(fa) * R, fz = MZ + Math.sin(fa) * R;
+      if (!self.platzFrei(fx, fz) || zf() < 0.35 || pyrAbst(fx, fz) < 0.6 || Math.hypot(fx - KX, fz - KZ) < 1.4 || hm.some(function (h) { return Math.hypot(h[0] - fx, h[1] - fz) < 1.3; })) continue;
+      orte.push([fx, fz, 0.16 + zf() * 0.34, i * 5.3]);
+    }
+    W.felsenBauen(szene, zf, orte, grund, kueste, H, [0.05, 0.13, 0.03], 0.62);
+  };
+
+  /* ---------- Stein, Säulen, Bildhauerei und Ranken der ganzen Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel8.prototype.stueckeFertig = function (szene) {
+    function stueck(teile, mat) { if (!teile.length) return; var m = new T.Mesh(W.zusammen(teile), mat); m.castShadow = true; m.receiveShadow = true; szene.add(m); }
+    stueck(this.steinTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 'grob', 0.004, 0.3, 0.2, MAUER)));
+    stueck(this.saeulenTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'grob', 0.004, 0.3, 0.2, TROMMEL)));
+    stueck(this.bildTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'grob', 0.0045, 0.35, 0.2)));
+    stueck(this.rankenTeile, W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide })));
+    this.steinTeile = this.saeulenTeile = this.bildTeile = this.rankenTeile = null;
+  };
+
+  /* ---------- Urwaldriesen: hoher, heller Stamm mit Flechten, Brettwurzeln, waagrechte Äste, breite flache Krone aus
+     großen, glänzenden Blättern; Lianen hängen still herab ---------- */
+  function blattBild(seed) {
+    var cv = document.createElement('canvas'); cv.width = cv.height = 512; var g = cv.getContext('2d'), z2 = W.zufall(seed);
+    var GR = ['#2e6a1e', '#3a7a24', '#24561a', '#4a8a2c', '#336f22', '#1e4a16'];
+    for (var zelle = 0; zelle < 4; zelle++) {
+      var ox = (zelle % 2) * 256, oy = Math.floor(zelle / 2) * 256;
+      for (var b = 0; b < 22; b++) {
+        var cx = ox + 36 + z2() * 184, cy = oy + 36 + z2() * 184, w = z2() * 6.283, L = 44 + z2() * 30, Bb = L * (0.28 + z2() * 0.1);
+        g.save(); g.translate(cx, cy); g.rotate(w);
+        g.fillStyle = GR[b % GR.length];
+        g.beginPath(); g.moveTo(0, -L / 2); g.bezierCurveTo(Bb, -L * 0.3, Bb * 0.9, L * 0.25, 0, L / 2); g.bezierCurveTo(-Bb * 0.9, L * 0.25, -Bb, -L * 0.3, 0, -L / 2); g.fill();
+        g.fillStyle = 'rgba(190,230,140,0.13)'; g.beginPath(); g.moveTo(0, -L / 2); g.bezierCurveTo(Bb * 0.8, -L * 0.25, Bb * 0.7, L * 0.2, 0, L / 2); g.fill();
+        g.strokeStyle = 'rgba(170,210,110,0.55)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, -L * 0.5); g.lineTo(0, L * 0.5); g.stroke();
+        g.strokeStyle = 'rgba(20,40,10,0.35)'; g.lineWidth = 0.8;
+        for (var v = -0.3; v < 0.4; v += 0.12) { g.beginPath(); g.moveTo(0, v * L); g.lineTo(Bb * 0.7, v * L - L * 0.1); g.moveTo(0, v * L); g.lineTo(-Bb * 0.7, v * L - L * 0.1); g.stroke(); }
+        g.restore();
+      }
+    }
+    var tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; return tex;
+  }
+  Insel8.prototype.baeumeBauen = function (szene, zf) {
+    var self = this, holz = [], P = [], N = [], C = [], UV = [], I = [], nb = 0, v = new T.Vector3();
+    this.baeume.forEach(function (o, n) {
+      var x = o[0], z = o[1], s = o[2], y0 = grund(x, z) - 0.06, H = (4.2 + zf() * 1.3) * s, sd = x * 7.3 + z * 1.9;
+      var la = o[3] ? Math.atan2(z - MZ, x - MX) : zf() * 6.283, lean = (o[3] ? 0.45 : 0.2) * s;
+      function achse(t) { var b = lean * t * t; return [x + Math.cos(la) * b, y0 + H * t, z + Math.sin(la) * b]; }
+      // Stamm
+      var sg = new T.CylinderGeometry(0.22 * s, 0.3 * s, H, 16, 14, true); sg.translate(0, H / 2, 0);
+      var pa = sg.attributes.position, col = [], i;
+      for (i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); var t = v.y / H, a = Math.atan2(v.z, v.x);
+        var rr = 1 + 0.06 * Math.sin(a * 4 + t * 5 + sd) + 0.35 * Math.pow(Math.max(0, 1 - t * 6), 2), ax = achse(t);
+        pa.setXYZ(i, ax[0] + v.x * rr, ax[1], ax[2] + v.z * rr);
+        var hell = 0.22 + 0.06 * vrausch(a * 3 + sd, t * 14), fl = glatt(0.62, 0.72, vrausch(a * 2.3 + sd * 0.3, t * 9 + 4)) * 0.6, moos = glatt(0.1, 0.8, Math.sin(a + sd)) * glatt(0.6, 0.1, t) * 0.7;
+        var cr = hell * 0.95, cg = hell * 0.93, cb = hell * 0.82;
+        cr += (0.4 - cr) * fl; cg += (0.41 - cg) * fl; cb += (0.34 - cb) * fl;
+        cr += (0.045 - cr) * moos; cg += (0.09 - cg) * moos; cb += (0.022 - cb) * moos;
+        col.push(cr, cg, cb);
+      }
+      sg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); sg.computeVertexNormals(); holz.push({ g: sg, m: null });
+      // Brettwurzeln: dünne, hohe Wände, die zum Boden hin auslaufen
+      var nw = 4 + Math.floor(zf() * 3);
+      for (var w = 0; w < nw; w++) {
+        var wa = w / nw * 6.283 + zf() * 0.5, Lw = (0.8 + zf() * 0.6) * s, hw = (0.9 + zf() * 0.5) * s, dick = 0.08 * s, cw = Math.cos(wa), sw = Math.sin(wa);
+        var bg = new T.BoxGeometry(1, 1, 1, 8, 4, 1); bg.translate(0.5, 0.5, 0);
+        var bp = bg.attributes.position, bc = [];
+        for (i = 0; i < bp.count; i++) {
+          var u = bp.getX(i), hy = bp.getY(i), q = bp.getZ(i), hoch = hw * Math.pow(1 - u, 1.8) + 0.05;
+          var lx = 0.2 * s + u * Lw, ly = hy * hoch - 0.08, lz = q * dick * (1 - 0.55 * u) + Math.sin(u * 3 + sd + w) * 0.07 * s;
+          bp.setXYZ(i, x + lx * cw - lz * sw, y0 + ly, z + lx * sw + lz * cw);
+          var hl = 0.19 + 0.05 * vrausch(u * 6 + w, hy * 4 + sd), feucht = glatt(0.35, 0.0, ly);
+          bc.push(hl * (0.95 - 0.35 * feucht), hl * (0.92 - 0.25 * feucht), hl * (0.8 - 0.35 * feucht));
+        }
+        bg.setAttribute('color', new T.Float32BufferAttribute(bc, 3)); bg.computeVertexNormals(); holz.push({ g: bg, m: null });
+        self.hindernisse.push({ x: x + cw * (0.2 * s + Lw * 0.45), z: z + sw * (0.2 * s + Lw * 0.45), r: 0.14 * s });
+      }
+      // Äste und Krone
+      var top = achse(1), kronen = [[top[0], top[1] + 0.45 * s, top[2], 1.35]], na = 3 + Math.floor(zf() * 2);
+      for (var k = 0; k < na; k++) {
+        var aa = k / na * 6.283 + zf() * 0.6, al = (1.3 + zf() * 0.5) * s, ah = (0.35 + zf() * 0.3) * s, von = achse(0.84 - zf() * 0.06);
+        var bis = [von[0] + Math.cos(aa) * al, von[1] + ah, von[2] + Math.sin(aa) * al];
+        holz.push(stab(von, bis, 0.11 * s, 0.06 * s, [0.2, 0.19, 0.16], 8));
+        kronen.push([bis[0], bis[1] + 0.25 * s, bis[2], 1.0 + zf() * 0.25]);
+        // Lianen: hängen still vom Ast; manche bis auf den Boden am Stamm, die anderen enden über Grollos Kopf
+        if (zf() < 0.8) {
+          var tl = 0.45 + zf() * 0.4, lp = [von[0] + (bis[0] - von[0]) * tl, von[1] + (bis[1] - von[1]) * tl, von[2] + (bis[2] - von[2]) * tl], bisBoden = zf() < 0.3;
+          var ende = bisBoden ? [x + Math.cos(aa) * 0.35 * s, y0 + 0.1, z + Math.sin(aa) * 0.35 * s] : [lp[0] + (zf() - 0.5) * 0.3, y0 + 2.0 + zf() * 0.8, lp[2] + (zf() - 0.5) * 0.3];
+          var kurve = new T.CatmullRomCurve3([new T.Vector3(lp[0], lp[1], lp[2]), new T.Vector3(lp[0] * 0.6 + ende[0] * 0.4 + 0.12, lp[1] * 0.55 + ende[1] * 0.45, lp[2] * 0.6 + ende[2] * 0.4 - 0.1),
+            new T.Vector3(lp[0] * 0.25 + ende[0] * 0.75 - 0.08, lp[1] * 0.2 + ende[1] * 0.8, lp[2] * 0.25 + ende[2] * 0.75 + 0.1), new T.Vector3(ende[0], ende[1], ende[2])]);
+          var tg = new T.TubeGeometry(kurve, 16, 0.022 * s, 5, false); farbig(tg, [0.09, 0.1, 0.045]); holz.push({ g: tg, m: null });
+        }
+      }
+      self.baumOrte.push({ x: top[0], z: top[2], y: top[1], r: 2.1 * s });
+      kronen.forEach(function (kr, wk) {
+        var R = kr[3] * s;
+        for (var kk = 0; kk < 58; kk++) {
+          var th = zf() * 6.283, ph = Math.acos(2 * zf() - 1), rr2 = R * (0.5 + 0.5 * Math.sqrt(zf()));
+          var px = kr[0] + Math.sin(ph) * Math.cos(th) * rr2, py = kr[1] + Math.cos(ph) * rr2 * 0.5, pz = kr[2] + Math.sin(ph) * Math.sin(th) * rr2;
+          var gr = (0.6 + zf() * 0.35) * s, qq = new T.Quaternion().setFromEuler(new T.Euler(zf() * 6.283, zf() * 6.283, zf() * 6.283));
+          var nx = px - top[0], ny = py - top[1] + 0.8 * s, nz = pz - top[2], nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+          var ao = Math.max(0.38, Math.min(1.05, 0.4 + 0.66 * (rr2 / R) * (0.8 + 0.35 * (py - kr[1]) / R + 0.2)));
+          var hue = 0.85 + zf() * 0.3, zel = Math.floor(zf() * 4), u0 = (zel % 2) * 0.5, v0 = Math.floor(zel / 2) * 0.5;
+          [[-1, -1, u0, v0 + 0.5], [1, -1, u0 + 0.5, v0 + 0.5], [1, 1, u0 + 0.5, v0], [-1, 1, u0, v0]].forEach(function (e) {
+            v.set(e[0] * gr * 0.5, e[1] * gr * 0.5, 0).applyQuaternion(qq); P.push(px + v.x, py + v.y, pz + v.z);
+            N.push(nx, ny, nz); C.push(ao * hue * 0.92, ao * (0.95 + 0.1 * hue), ao * 0.85); UV.push(e[2], 1 - e[3]);
+          });
+          I.push(nb, nb + 1, nb + 2, nb, nb + 2, nb + 3); nb += 4;
+        }
+      });
+      self.hindernisse.push({ x: x, z: z, r: 0.42 * s });
+    });
+    var rinde = W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'rinde', 0.008, 0.45, 0.2));
+    var st = new T.Mesh(W.zusammen(holz), rinde); st.castShadow = true; st.receiveShadow = true; szene.add(st);
+    var lg = new T.BufferGeometry();
+    lg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); lg.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
+    lg.setAttribute('color', new T.Float32BufferAttribute(C, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); lg.setIndex(I);
+    var lm = new T.MeshStandardMaterial({ map: blattBild(8131), vertexColors: true, alphaTest: 0.45, side: T.DoubleSide, roughness: 0.55 });
+    lm.onBeforeCompile = function (sh) {   // die Blätter bewegen sich kaum (das Feld bleibt ruhig)
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'uniform float uZeit;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += vec3( sin( uZeit * 1.7 + position.x * 1.7 + position.y ), sin( uZeit * 2.1 + position.z * 1.9 ) * 0.6, sin( uZeit * 1.5 + position.z * 1.3 + position.x ) ) * 0.018;');
+    };
+    lm.customProgramCacheKey = function () { return 'kk-urwald8'; };
+    W.durchsicht(lm);
+    var laub = new T.Mesh(lg, lm); laub.castShadow = true; laub.receiveShadow = true; szene.add(laub);
+    this.laub = [laub];
+  };
+
+  /* ---------- Pflanzen: Bananenstauden (manche mit Fruchtstand), Riesenblätter, Farne, rote Bromelien, Moos und Gras ---------- */
+  function blattStreifen(t, ca, sa, y0, L, auf, fall, Bw, SEG, farbe, riss) {   // langes Blatt (Banane): wölbt sich nach außen und hängt dann
+    var P = [], C = [], I = [];
+    for (var j = 0; j <= SEG; j++) {
+      var u = j / SEG, d = 0.05 + L * u, yy = y0 + L * (auf * u - fall * u * u);
+      var br = Bw * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.05)), 0.55) * (u < 0.12 ? u / 0.12 : 1), ri = riss && j % 3 === 1 && u > 0.3 ? 0.5 : 1;
+      var mx = ca * d, mz = sa * d, qx = -sa, qz = ca;
+      P.push(mx - qx * br * ri, yy - 0.06 * br, mz - qz * br * ri, mx, yy + 0.02, mz, mx + qx * br, yy - 0.06 * br, mz + qz * br);
+      var hl = 0.85 + 0.3 * Math.sin(j * 1.7 + ca * 5);
+      C.push(farbe[0] * hl, farbe[1] * hl, farbe[2] * hl, farbe[0] * 1.5 + 0.04, farbe[1] * 1.3, farbe[2] * 1.5, farbe[0] * hl * 0.9, farbe[1] * hl * 0.9, farbe[2] * hl);
+    }
+    for (j = 0; j < SEG; j++) { var q0 = j * 3; I.push(q0, q0 + 3, q0 + 1, q0 + 1, q0 + 3, q0 + 4, q0 + 1, q0 + 4, q0 + 2, q0 + 2, q0 + 4, q0 + 5); }
+    t.push({ g: geoAus(P, C, I), m: null });
+  }
+  function bananeGeo(seed, mitFrucht) {
+    var t = [], z2 = W.zufall(seed), i;
+    var st = new T.CylinderGeometry(0.055, 0.085, 1.15, 10, 4); st.translate(0, 0.575, 0);
+    var sp = st.attributes.position, sc = [];
+    for (i = 0; i < sp.count; i++) { var hy = sp.getY(i) / 1.15, a = Math.atan2(sp.getZ(i), sp.getX(i)), str = 0.75 + 0.25 * Math.sin(a * 9); sc.push((0.1 + 0.05 * hy) * str, (0.14 + 0.08 * hy) * str, 0.04 * str); }
+    st.setAttribute('color', new T.Float32BufferAttribute(sc, 3)); t.push({ g: st, m: null });
+    for (var b = 0; b < 7; b++) {
+      var wa = b / 7 * 6.283 + z2() * 0.5, alt = b < 2 && z2() < 0.6;
+      blattStreifen(t, Math.cos(wa), Math.sin(wa), 1.05 + z2() * 0.12, 1.0 + z2() * 0.4, 0.45 + z2() * 0.25, alt ? 1.2 : 0.85, 0.2 + z2() * 0.06, 12, alt ? [0.3, 0.24, 0.08] : [0.1, 0.32, 0.05], true);
+    }
+    if (mitFrucht) {   // Fruchtstand hängt nach unten: grüne Bananen-Hände, unten die dunkelrote Blüte
+      var fa = z2() * 6.283, fx = Math.cos(fa) * 0.2, fz = Math.sin(fa) * 0.2;
+      t.push(stab([0, 1.1, 0], [fx * 2, 0.62, fz * 2], 0.018, 0.014, [0.14, 0.2, 0.05], 6));
+      for (var h = 0; h < 3; h++) for (var f = 0; f < 6; f++) {
+        var fg = new T.CylinderGeometry(0.013, 0.017, 0.12, 6); farbig(fg, [0.16, 0.3, 0.05]);
+        var fw = f / 6 * 6.283, hy2 = 0.98 - h * 0.08, ht = 0.25 + h * 0.25;
+        fg.rotateZ(0.45); fg.rotateY(-fw); fg.translate(fx * (1 + ht) + Math.cos(fw) * 0.05, hy2, fz * (1 + ht) + Math.sin(fw) * 0.05);
+        t.push({ g: fg, m: null });
+      }
+      var bl = new T.SphereGeometry(0.055, 10, 8); bl.scale(1, 1.8, 1); farbig(bl, [0.28, 0.03, 0.06]); bl.translate(fx * 2, 0.56, fz * 2); t.push({ g: bl, m: null });
+    }
+    return W.zusammen(t);
+  }
+  function riesenblattGeo(seed) {   // Riesenblätter: herzförmig, glänzend dunkelgrün, mit Schlitzen, auf langen Stielen
+    var t = [], z2 = W.zufall(seed);
+    for (var b = 0; b < 6; b++) {
+      var wa = b / 6 * 6.283 + z2() * 0.6, sl = 0.42 + z2() * 0.35, ca = Math.cos(wa), sa = Math.sin(wa), ende = [ca * sl * 0.5, sl, sa * sl * 0.5];
+      t.push(stab([0, 0, 0], ende, 0.012, 0.009, [0.07, 0.18, 0.04], 5));
+      var L = 0.32 + z2() * 0.14, SEG = 10, P = [], C = [], I = [], schlitz = Math.floor(z2() * 3);
+      for (var j = 0; j <= SEG; j++) {
+        var u = -0.15 + 1.15 * j / SEG, wB = L * 0.48 * Math.sqrt(Math.max(0, Math.sin(Math.PI * (u + 0.15) / 1.15))), lx = L * u, ly = -0.45 * L * Math.max(0, u) * Math.max(0, u);
+        var ri = (j % 3 === schlitz && u > 0.15 && u < 0.85) ? 0.55 : 1;
+        P.push(lx, ly - 0.01, -wB * ri, lx, ly + 0.012, 0, lx, ly - 0.01, wB * ri);
+        C.push(0.035, 0.13, 0.03, 0.09, 0.26, 0.06, 0.035, 0.13, 0.03);
+      }
+      for (j = 0; j < SEG; j++) { var q0 = j * 3; I.push(q0, q0 + 1, q0 + 3, q0 + 1, q0 + 4, q0 + 3, q0 + 1, q0 + 2, q0 + 4, q0 + 2, q0 + 5, q0 + 4); }
+      var g = geoAus(P, C, I); g.rotateZ(-0.35 - z2() * 0.3); g.rotateY(-wa); g.translate(ende[0], ende[1], ende[2]); t.push({ g: g, m: null });
+    }
+    return W.zusammen(t);
+  }
+  function farnGeo(seed) {   // Farn: Wedel wölben sich nach außen und neigen sich zum Boden, Fiederblättchen hängen leicht
+    var z2 = W.zufall(seed), P = [], C = [], I = [], nb = 0, NF = 9;
+    for (var f = 0; f < NF; f++) {
+      var wa = f / NF * 6.283 + z2() * 0.4, ca = Math.cos(wa), sa = Math.sin(wa), L = 0.55 + z2() * 0.25, auf = 0.9 + z2() * 0.4, NS = 12;
+      var pkt = function (u) { return [ca * L * u, L * (auf * u - 1.0 * u * u) * 0.9, sa * L * u]; };
+      for (var j = 1; j <= NS; j++) {
+        var u = j / NS, p = pkt(u), p0 = pkt(u - 1 / NS), dl = 0.13 * L * Math.sin(Math.PI * Math.min(1, u * 1.1)) + 0.02;
+        for (var sg = -1; sg <= 1; sg += 2) {
+          var qx = -sa * sg, qz = ca * sg, hl = 0.8 + 0.4 * z2();
+          P.push(p0[0], p0[1], p0[2], p[0], p[1], p[2], (p0[0] + p[0]) / 2 + qx * dl, (p0[1] + p[1]) / 2 - dl * 0.35, (p0[2] + p[2]) / 2 + qz * dl);
+          C.push(0.06 * hl, 0.18 * hl, 0.03 * hl, 0.07 * hl, 0.2 * hl, 0.035 * hl, 0.12 * hl, 0.3 * hl, 0.055 * hl);
+          I.push(nb, nb + 1, nb + 2); nb += 3;
+        }
+      }
+    }
+    return geoAus(P, C, I);
+  }
+  function bromelieGeo() {   // Bromelie: Rosette aus festen Blättern, außen grün mit roten Spitzen, innen leuchtend rot
+    var P = [], C = [], I = [], nb = 0;
+    for (var ring = 0; ring < 2; ring++) for (var b = 0; b < 8; b++) {
+      var wa = (b + ring * 0.5) / 8 * 6.283, ca = Math.cos(wa), sa = Math.sin(wa), L = ring ? 0.2 : 0.3, auf = ring ? 1.3 : 0.9, SEG = 5;
+      for (var j = 0; j <= SEG; j++) {
+        var u = j / SEG, d = L * u, yy = L * (auf * u - 1.1 * u * u), br = 0.035 * (1 - u * 0.8);
+        P.push(ca * d + sa * br, yy, sa * d - ca * br, ca * d - sa * br, yy, sa * d + ca * br);
+        var c = ring ? [0.42 + 0.3 * u, 0.03, 0.06] : [0.07 + 0.35 * u * u, 0.2 - 0.12 * u * u, 0.045];
+        C.push(c[0], c[1], c[2], c[0] * 0.85, c[1] * 0.85, c[2] * 0.85);
+      }
+      for (j = 0; j < SEG; j++) { var q = nb + j * 2; I.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+      nb += (SEG + 1) * 2;
+    }
+    return geoAus(P, C, I);
+  }
+  Insel8.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), c = new T.Color(), hm = heime();
+    function inHindernis(x, z) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * 0.9 + 0.08) return true; } return false; }
+    function ok(x, z, rand, wegR) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < (wegR || 0.75) || arenaAbst(x, z) < AR + 0.55 || quellAbst(x, z) < QR + 0.2 || pyrAbst(x, z) < 0.35) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function weitWeg(x, z, r) {   // nicht zu nah an einem Gegner-Platz – und nichts Hohes zwischen ihm und der Kamera (die schaut von Süden)
+      return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); });
+    }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, farbe, schatten) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = gr0 + zf() * grS; Q.setFromEuler(E.set((zf() - 0.5) * kipp, zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (farbe) im.setColorAt(n, c.setRGB(farbe[0] + zf() * 0.15, farbe[1] + zf() * 0.1, farbe[2])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    function irgendwo() { var x = MX - 12 + zf() * 24, z = MZ - 12 + zf() * 24; return [x, z]; }
+    var blattMat = W.durchsicht(W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: T.DoubleSide }), 1.3, 0.018));
+    // Bananenstauden: am Ufer und nördlich der Mitte (sie sind mannshoch)
+    var ba = streuen(16, 3000, function () { var p = irgendwo(); if (!(kueste(p[0], p[1]) < 3.8 || p[1] < MZ - 1) || p[1] > MZ + 3.5) return null; return ok(p[0], p[1], 1.5, 1.2) && weitWeg(p[0], p[1], 1.5) ? p : null; });
+    [[bananeGeo(8141, true), ba.filter(function (p, n) { return n % 3 === 0; })], [bananeGeo(8143, false), ba.filter(function (p, n) { return n % 3 !== 0; })]].forEach(function (q) {
+      setzen(q[0], blattMat, q[1], 0.85, 0.35, 0.12, null, true);
+      q[1].forEach(function (p) { H.push({ x: p[0], z: p[1], r: 0.22 }); });
+    });
+    // Riesenblätter: Büsche aus großen Blättern
+    var rb = streuen(24, 3000, function () { var p = irgendwo(); return ok(p[0], p[1], 1.4, 0.95) && weitWeg(p[0], p[1], 1.3) ? p : null; });
+    setzen(riesenblattGeo(8151), blattMat, rb, 0.85, 0.5, 0.1, null, true);
+    rb.forEach(function (p) { H.push({ x: p[0], z: p[1], r: 0.2 }); });
+    // Farne überall (weich: man läuft hindurch)
+    var fo = streuen(44, 5000, function () { var p = irgendwo(); return ok(p[0], p[1], 1.3, 0.85) && weitWeg(p[0], p[1], 0.9) ? p : null; });
+    setzen(farnGeo(8161), W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: T.DoubleSide }), 0.45, 0.025), fo, 0.55, 0.35, 0.2, null, false);
+    // rote Bromelien als Farbtupfer
+    var bo = streuen(28, 3000, function () { var p = irgendwo(); return ok(p[0], p[1], 1.5, 0.75) ? p : null; });
+    setzen(bromelieGeo(), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: T.DoubleSide }), bo, 0.8, 0.5, 0.15, null, false);
+    // Moos und kurzes Gras
+    var gras = W.bueschel(10, 0.08, 0.22, 0.02, 8171, 0.08, 0.06, [0.03, 0.06, 0.012], [0.1, 0.26, 0.05]);
+    var go = streuen(560, 8000, function () { var p = irgendwo(); if (zf() > glatt(0.45, 0.65, fbm(p[0] * 0.55 + 70, p[1] * 0.55, 3)) * 0.9 + 0.1) return null; return ok(p[0], p[1], 1.6, 0.55) ? p : null; });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.22, 0.03), go, 0.8, 0.6, 0.2, [0.85, 0.95, 0.8]);
+  };
+
+  KK.Insel8 = Insel8;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 8, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel8(szene, renderer, welt, vorige, opts); } });
+})();
+/* Kettenkrach – Insel 9: Das Kirschblütental.
+   Liebliche Insel westlich des Dschungeltempels (Steg von dort). Blühende Kirschbäume mit rosa Blütenwolken (die Blätter
+   liegen wie ein Teppich auf dem Rasen), drei rote Fächerahorne, Bambushaine im Norden. Im Norden eine dreistöckige Pagode
+   mit roten Wänden, geschwungenen, glasierten Ziegeldächern, roten Papierlaternen an den Ecken und goldener Spitze.
+   Am Anleger ein rotes Holztor, Kieswege mit Trittsteinen, Steinlaternen am Wegrand (sie leuchten ruhig, ohne Flackern).
+   Im Nordosten ein Steingarten aus geharktem Kies mit drei Felsen, im Südosten ein Koi-Teich (der Heilplatz).
+   Im Südwesten der Drachenhof: Granitpflaster mit Wolkenspiralen und goldener Perle, ringsum eine niedrige Brüstung –
+   dort wartet der Wolkendrache (Endgegner). Bambus-Wichte mit Stäben, Pfirsich-Werfer, Tiger, Kragenbären, Rothunde.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel ---------- */
+  var MX = -46.1, MZ = 100.6;
+  function randR(a) { return 13.4 + 0.5 * Math.sin(3 * a + 2.3) + 0.3 * Math.sin(5 * a + 1.7) + 0.15 * Math.sin(8 * a + 0.4); }
+  function kueste(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  var X0 = MX - 16, Z0 = MZ - 16, GROESSE = 32;
+  var KW = 0.56;                                                           // dort (Abstand zur Küste) steht das Meer am Strand
+  var PX = -47.4, PZ = 93.0, PB = 2.2, PY = 0.32, PS = 0.45;               // Pagode: Mitte, halbe Breite des Sockels, Boden, Sockelhöhe
+  var TB = 0.8, TZ = PZ + PB + 0.9;                                        // Treppe nach Süden: halbe Breite, Fuß
+  var AX = -51.5, AZ = 104.9, AR = 3.4, TOR = 0.5, TORW = -0.711;         // Drachenhof, Eingang nach Nordosten
+  var QX = -40.5, QZ = 107.0, QR = 1.35, QH = [-42.1, 105.2];              // Koi-Teich + Ruheplatz daneben
+  var GX = -38.5, GZ = 102.6, GW = 1.0;                                    // rotes Holztor über dem Weg (halbe lichte Weite)
+  var ZX = -41.1, ZZ = 95.2, ZA = 1.9, ZB = 1.35;                          // Steingarten (Ellipse)
+  var ZFELS = [[ZX - 0.75, ZZ - 0.15, 0.4], [ZX + 0.72, ZZ + 0.32, 0.3], [ZX + 0.2, ZZ - 0.6, 0.2]];
+  var BAMBUS = [[-54.3, 93.0, 1.5], [-43.7, 90.2, 1.0]];                   // Bambushaine: Mitte, Radius
+  var WEG = [[-35.2, 103.5], [GX, GZ], [-41.5, 101.6], [-44.5, 100.0], [-46.7, 97.6], [PX, TZ + 0.3]];   // vom Steg durchs Tor zur Pagode
+  var WEG2 = [[-44.5, 100.0], [-47.1, 101.6], [-48.7, 102.5]];                                          // zum Drachenhof
+  var WEG3 = [[-41.5, 101.6], [-41.7, 104.0], [QH[0], QH[1]]];                                           // zum Teich
+  var PLAETZE = {
+    wichte: [[-43.1, 98.0, 82620], [-49.3, 99.6, 87480], [-40.1, 98.8, 92340], [-45.3, 104.0, 97200], [-51.7, 95.2, 104490], [-53.7, 100.0, 111780]],
+    tiger: [[-36.7, 96.0, 136080], [-55.9, 102.4, 145800], [-44.5, 108.4, 157950]],
+    baeren: [[-51.1, 91.6, 170100], [-40.1, 92.6, 194400]],
+    werfer: [[-37.1, 99.2, 109350], [-47.7, 108.4, 170100]],
+    rudel: [[-55.7, 96.2, 116640], [-56.5, 97.2, 116640], [-55.3, 97.4, 123930], [-56.3, 95.6, 123930]],
+    drache: [AX + 0.2, AZ + 0.3, 328050]
+  };
+  function heime() { return [].concat(PLAETZE.wichte, PLAETZE.tiger, PLAETZE.baeren, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.drache]); }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, W.segAbst(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z)); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, z - QZ); }
+  function zenAbst(x, z) { return (Math.hypot((x - ZX) / ZA, (z - ZZ) / ZB) - 1) * (ZA + ZB) * 0.5; }
+  function rechteck(x, z, x0, x1, z0, z1) { return Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)); }
+  function pagAbst(x, z) { return Math.min(rechteck(x, z, PX - PB, PX + PB, PZ - PB, PZ + PB), rechteck(x, z, PX - TB - 0.1, PX + TB + 0.1, PZ, TZ + 0.1)); }
+  function bambusAbst(x, z) { var m = 1e9; BAMBUS.forEach(function (b) { m = Math.min(m, Math.hypot(x - b[0], z - b[1]) - b[2]); }); return m; }
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.3 + 0.07 * Math.sin(x * 0.33 + 0.5) * Math.cos(z * 0.29 - 0.2) + 0.05 * Math.sin(x * 0.8 - z * 0.6) + 0.08 * (fbm(x * 0.4 + 9, z * 0.4, 2) - 0.5);
+    h += 0.28 * glatt(4.2, 0.6, Math.hypot(x + 53.6, z - 92.6));                                     // sanfter Hügel unter dem großen Bambushain
+    h -= 0.02 * glatt(0.8, 0.2, wegAbst(x, z));                                                       // Kieswege liegen etwas tiefer
+    var ad = arenaAbst(x, z); h += (0.24 - h) * glatt(AR + 1.2, AR - 0.2, ad);                       // Drachenhof: eben
+    var pd = pagAbst(x, z); h += (PY - h) * glatt(1.6, 0.2, pd);                                     // rund um die Pagode: eben
+    h += (0.3 - h) * glatt(0.8, 0.0, zenAbst(x, z));                                                 // Steingarten: eben
+    var qd = quellAbst(x, z); h += (0.26 - h) * glatt(QR + 1.6, QR + 0.5, qd); h -= 0.45 * glatt(QR, QR * 0.4, qd);   // Teich
+    var u = glatt(2.0, -1.7, kueste(x, z)); h = h * (1 - u) - 1.34 * u;
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (quellAbst(x, z) < QR + 0.05 + r) return false;                 // Teich
+    if (pagAbst(x, z) < r) return false;                               // Pagode samt Treppe
+    var ad = arenaAbst(x, z);
+    if (Math.abs(ad - AR) < r + 0.25) {   // Brüstung um den Drachenhof, Eingang im Nordosten
+      var a = Math.atan2(z - AZ, x - AX), da = Math.atan2(Math.sin(a - TORW), Math.cos(a - TORW));
+      if (Math.abs(da) > TOR - 0.04) return false;
+    }
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel9(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(91141215);
+    var lg = B.stegLage(vorige, { mx: MX, mz: MZ, kueste: kueste }); WEG[0] = [lg.Bx, lg.Bz];   // der Kiesweg beginnt genau am Steg
+    this.nr = 9; this.mx = MX; this.mz = MZ; this.R = 14.6; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: QH };
+    // Steg vom Dschungeltempel: zuerst, damit Bäume, Steine und Pflanzen seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.steinTeile = []; this.holzTeile = []; this.goldTeile = []; this.lichtTeile = []; this.papierTeile = []; this.wandTeile = []; this.dachTeile = [];   // je ein Stück am Ende (Akku)
+    this.felsOrte = []; this.laternenOrte = []; this.leuchten = [];
+    this.baeumePlanen(zf);
+    this.boden(szene, renderer, zf);
+    this.teichBauen(szene, zf);
+    this.pagode(szene, zf);
+    this.drachenhof(zf);
+    this.tor(zf);
+    this.laternen(szene, zf);
+    this.felsen(szene, zf);
+    this.stueckeFertig(szene);
+    this.baeumeBauen(szene, zf);
+    this.pflanzen(szene, zf);
+    this.wahrzeichen = [{ art: 'pagode', name: 'Pagode', x: PX, z: PZ }, { art: 'holztor', name: 'Rotes Tor', x: GX, z: GZ }];
+    // für die Karte
+    this.info = { nr: 9, name: 'Das Kirschblütental', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.baeume.map(function (b) { return [b[0], b[1], 1.7 * b[2]]; }).concat(BAMBUS.map(function (b) { return [b[0], b[1], b[2] + 0.3]; })), farbeBaum: '#e08aa8',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'drachenhof', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: milde Frühlingsluft mit rosa Schimmer, warmes Licht; Treffer wirbeln Blütenblätter auf
+    this.licht = { nebel: 0xd8c4cc, oben: 0xfff2ec, unten: 0x6a7a58 };
+    this.bodenArt = { staub: 0x6a5a40, splitter: 'bluete' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Insel 9: Das Kirschblütental', klein: 'Bambus-Wichte mit Stäben, Pfirsich-Werfer, Tiger, Kragenbären, ein Rudel Rothunde – und im Drachenhof wartet der Wolkendrache.',
+      der: 'Das Kirschblütental', die: 'das Kirschblütental', hin: 'ins Kirschblütental', hinB: 'ins <b>Kirschblütental</b>',
+      boss: { art: 'wolkendrache', p: PLAETZE.drache, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'rothund',
+        texte: { schild: 'Der Wolkendrache', den: 'den <b>Wolkendrachen</b>', zum: 'zum <b>Wolkendrachen</b>', der: 'Der Wolkendrache', wo: 'er wartet im Drachenhof im Südwesten der Insel.', ort: 'Drachenhof', ikon: '🐉' } },
+      top: 194400,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['bambuswicht', p]; }),
+        PLAETZE.tiger.map(function (p) { return ['tiger', p]; }),
+        PLAETZE.baeren.map(function (p) { return ['kragenbaer', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['pfirsichwerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['rothund', p]; }))
+    };
+  }
+  Insel9.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Ast von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function geoAus(P, C, I) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  // wie W.zusammen, nur mit Bild-Koordinaten (Wände und Dächer tragen ein Bild)
+  function zusammenUV(teile) {
+    var P = [], N = [], U = [], C = [], I = [], basis = 0, nm = new T.Matrix3();
+    teile.forEach(function (t) {
+      var g = t.g; if (t.m) { g.applyMatrix4(t.m); }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      var p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, c = g.attributes.color, i;
+      for (i = 0; i < p.count; i++) {
+        P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i));
+        U.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); if (c) C.push(c.getX(i), c.getY(i), c.getZ(i)); else C.push(1, 1, 1);
+      }
+      if (g.index) for (i = 0; i < g.index.count; i++) I.push(g.index.getX(i) + basis); else for (i = 0; i < p.count; i++) I.push(i + basis);
+      basis += p.count;
+    });
+    var g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I);
+    return g;
+  }
+  // Granit einfärben (Geometrie liegt schon an ihrem Platz): hellgrau, etwas Moos oben, unten feucht und dunkler
+  function steinFaerben(g, moosF, hell) {
+    moosF = moosF === undefined ? 0.4 : moosF; hell = hell || 1;
+    g.computeVertexNormals();
+    var p = g.attributes.position, n = g.attributes.normal, c = [];
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i);
+      var b = (0.3 + 0.06 * fbm(x * 1.6 + 3, z * 1.6 + y * 1.3, 2) + 0.04 * vrausch(x * 9 + y * 3, y * 9 + z * 7)) * hell;
+      var r = b, gg = b * 0.98, bb = b * 0.93;
+      var moos = moosF * glatt(0.3, 0.8, ny + (fbm(x * 2.3 - 7, z * 2.3 + y * 2, 2) - 0.5) * 0.6) * glatt(0.45, 0.65, fbm(x * 1.3 + 11, z * 1.3 + y * 0.8, 2));
+      var tief = glatt(0.35, 0.0, y - grund(x, z));
+      moos = Math.max(moos, moosF * 0.6 * tief * glatt(0.35, 0.6, fbm(x * 2 + 5, z * 2 + y, 2)));
+      r += (0.06 - r) * moos; gg += (0.11 - gg) * moos; bb += (0.03 - bb) * moos;
+      var dk = 1 - 0.3 * tief; c.push(r * dk, gg * dk, bb * dk);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    return g;
+  }
+  function klotz(liste, b, h, t, M, dicht, moosF, hell) {   // Steinquader (unterteilt, damit Moos und Flecken Platz haben)
+    dicht = dicht || 0.3;
+    var g = new T.BoxGeometry(b, h, t, Math.max(1, Math.round(b / dicht)), Math.max(1, Math.round(h / dicht)), Math.max(1, Math.round(t / dicht)));
+    g.applyMatrix4(M); steinFaerben(g, moosF, hell); liste.push({ g: g, m: null });
+  }
+  function holzKlotz(liste, b, h, t, M, farbe) { var g = new T.BoxGeometry(b, h, t); farbig(g, farbe); g.applyMatrix4(M); liste.push({ g: g, m: null }); }
+  var ROT = [0.42, 0.045, 0.025], ROT_DUNKEL = [0.2, 0.025, 0.015], SCHWARZ = [0.03, 0.028, 0.026];   // roter Lack (linear)
+  var GLUT_TEX = null;
+  function glutTex() {
+    if (GLUT_TEX) return GLUT_TEX;
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
+    GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
+  }
+  function schein(szene, x, y, z, farbe, gr, deck) {   // ruhiger Lichtschein (flackert nicht – Akku)
+    var s = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: farbe, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: deck }));
+    s.position.set(x, y, z); s.scale.set(gr, gr, 1); szene.add(s); return s;
+  }
+  function wasserMat(farbe, deckkraft, key) {   // stilles Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.05, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: 0x0a2a2a, emissiveIntensity: 0.3 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.02;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.008;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+  // Granit: feine helle und dunkle Körner (je Pixel aus der Lage, kein Bild nötig)
+  var GRANIT = [
+    'float kkSp = kkH3( floor( kkP * 95.0 ) ), kkSp2 = kkH3( floor( kkP * 41.0 ) + 7.0 );',
+    'diffuseColor.rgb *= 0.86 + 0.2 * kkSp + 0.1 * kkSp2;'
+  ].join('\n');
+
+  /* ---------- Kirschbäume planen: am Ufer ringsum, ein paar im Inneren (nur nördlich der Mitte); drei davon Fächerahorne ---------- */
+  Insel9.prototype.baeumePlanen = function (zf) {
+    var alle = [], hm = heime(), self = this;
+    function ok(x, z, abst) {
+      if (wegAbst(x, z) < 1.5 || arenaAbst(x, z) < AR + 1.4 || quellAbst(x, z) < QR + 1.3 || pagAbst(x, z) < 1.3 || zenAbst(x, z) < 0.9 || bambusAbst(x, z) < 1.3 || !self.platzFrei(x, z)) return false;
+      if (Math.hypot(x - GX, z - GZ) < 2.2 || Math.hypot(x - QH[0], z - QH[1]) < 1.7) return false;
+      if (z > AZ && Math.abs(x - AX) < AR + 1.6 && z - AZ < AR + 4.5) return false;   // vor dem Drachenhof (zur Kamera hin) kein Baum: der Kampf bleibt frei sichtbar
+      if (hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < 1.8 || (dz > 0 && dz < 2.2 && Math.abs(x - h[0]) < 1.0); })) return false;   // Stamm nie direkt vor einem Gegner
+      return !alle.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    for (var i = 0; i < 3000 && alle.length < 13; i++) {
+      var a = zf() * 6.283, rr = randR(a) - 1.8 - zf() * 1.6, x = MX + Math.cos(a) * rr, z = MZ + Math.sin(a) * rr, k = kueste(x, z);
+      if (k < 1.7 || k > 3.4 || (z > MZ + 2.2 && k > 2.3)) continue;   // an der Südküste nur ganz vorn am Wasser (sonst stünden die Kronen vor der Kamera)
+      if (ok(x, z, 3.0)) alle.push([x, z, 0.85 + zf() * 0.3, 1, 1]);
+    }
+    for (i = 0; i < 900 && alle.length < 17; i++) {
+      var x2 = MX - 9 + zf() * 18, z2 = MZ - 9 + zf() * 10;
+      if (kueste(x2, z2) > 3.4 && ok(x2, z2, 3.2)) alle.push([x2, z2, 0.8 + zf() * 0.25, 0, 1]);
+    }
+    for (i = 0; i < alle.length && i < 15; i += 5) { alle[i][4] = 2; alle[i][2] *= 0.82; }   // drei rote Fächerahorne dazwischen
+    this.baeume = alle;
+  };
+
+  /* ---------- Boden: frischer Rasen mit Moos, unter den Kirschbäumen ein rosa Teppich aus Blütenblättern, helle Kieswege
+     mit Trittsteinen, der gepflasterte Drachenhof mit Wolkenspiralen und goldener Perle, geharkter Kies im Steingarten ---------- */
+  Insel9.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var GRAS = [0.09, 0.18, 0.04], GRAS2 = [0.17, 0.28, 0.06], MOOS = [0.06, 0.14, 0.03], ERDE = [0.16, 0.11, 0.065], ROSA = [0.66, 0.36, 0.44];
+    var KIES = [0.42, 0.39, 0.33], KIES2 = [0.56, 0.54, 0.49], PFL = [0.36, 0.35, 0.33], SAND = [0.55, 0.47, 0.33], NASS = [0.22, 0.18, 0.12], NASS2 = [0.35, 0.29, 0.19];
+    var SCHAUM = [0.82, 0.88, 0.86], FLACH = [0.1, 0.4, 0.4], MITTEL = [0.03, 0.2, 0.26], TIEF = [0.02, 0.08, 0.14];
+    var kir = this.baeume.filter(function (b) { return b[4] === 1; });
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
+        if (k < -3.4) f = TIEF;
+        else {
+          var n1 = fbm(x * 0.3, z * 0.3, 3), n2 = fbm(x * 1.4 + 40, z * 1.4, 2), n3 = vrausch(x * 6, z * 6);
+          f = mix(GRAS, GRAS2, n1 * 0.9);
+          f = mix(f, mix(MOOS, GRAS, n3), glatt(0.55, 0.7, fbm(x * 0.55 + 70, z * 0.55, 3)) * 0.6);                 // Moospolster
+          f = mix(f, ERDE, glatt(0.62, 0.76, fbm(x * 0.9 + 13, z * 0.9, 2)) * 0.3);
+          f = mix(f, [f[0] * 1.1, f[1] * 1.06, f[2] * 1.04], n3 * 0.5);
+          if (k > 1.5) {   // Blütenteppich unter den Kirschbäumen
+            var bl = 0; for (var bi = 0; bi < kir.length; bi++) { var bdx = x - kir[bi][0], bdz = z - kir[bi][1]; if (Math.abs(bdx) < 3 && Math.abs(bdz) < 3) bl = Math.max(bl, glatt(2.7 * kir[bi][2], 0.5, Math.hypot(bdx, bdz) + (n2 - 0.5) * 0.8)); }
+            if (bl > 0) f = mix(f, ROSA, bl * (0.35 + 0.25 * n3));
+          }
+          var pd = pagAbst(x, z); if (pd < 0.9) f = mix(f, PFL, glatt(0.9, 0.2, pd) * 0.85);   // Pflaster um die Pagode
+          var ad = arenaAbst(x, z);
+          if (ad < AR + 0.5) f = mix(f, PFL, glatt(AR + 0.5, AR - 0.2, ad) * 0.95);           // Drachenhof
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.14; if (wr < 0.8) f = mix(f, mix(KIES, KIES2, n3 * 0.6), glatt(0.78, 0.55, wr) * 0.95);   // Kieswege
+          var zd = zenAbst(x, z); if (zd < 0.3) f = mix(f, KIES2, glatt(0.22, 0.0, zd));      // Steingarten
+          var qd = quellAbst(x, z);
+          if (qd < QR + 1.6) { f = mix(f, mix(MOOS, GRAS2, n3), glatt(QR + 1.6, QR + 0.5, qd + (n2 - 0.5) * 0.5) * 0.7); f = mix(f, NASS, glatt(QR + 0.35, QR, qd) * 0.85); }
+          if (k < 2.6) {
+            f = mix(f, mix(SAND, NASS2, n1 * 0.4), glatt(2.4, 1.3, k + (n1 - 0.5) * 0.6) * 0.92);                         // heller Strand
+            f = mix(f, mix(NASS2, NASS, glatt(1.3, KW + 0.1, k)), glatt(1.6, KW + 0.4, k) * 0.85);
+            var sw = k - KW - 0.07 * Math.sin(x * 2.3 + z * 1.7) - 0.05 * (n2 - 0.5);
+            f = mix(f, SCHAUM, glatt(0.12, 0.0, Math.abs(sw - 0.05)) * 0.55);
+            f = mix(f, k > KW - 1.6 ? mix(FLACH, MITTEL, glatt(KW - 0.1, KW - 1.6, k)) : mix(MITTEL, TIEF, glatt(KW - 1.6, -3.4, k)), glatt(KW - 0.02, KW - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    var PPM = 2048 / GROESSE, i, j;
+    function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
+    // Blütenblätter: viele unter den Kirschbäumen, ein paar überall (auch auf den Wegen)
+    var BF = ['#f6b8ca', '#fad0dc', '#ea94ae', '#fff0f4', '#f2a6be'];
+    for (i = 0; i < 16000; i++) {
+      var lx = X0 + zf() * GROESSE, lz = Z0 + zf() * GROESSE; if (kueste(lx, lz) < 1.3 || arenaAbst(lx, lz) < AR || quellAbst(lx, lz) < QR + 0.1 || pagAbst(lx, lz) < 0.2) continue;
+      var nah = 0; for (j = 0; j < kir.length; j++) nah = Math.max(nah, glatt(3.0, 0.8, Math.hypot(lx - kir[j][0], lz - kir[j][1])));
+      if (zf() > 0.08 + nah * 0.92) continue;
+      var lp = wp(lx, lz); g2.globalAlpha = 0.6 + zf() * 0.4; g2.fillStyle = BF[i % BF.length];
+      g2.beginPath(); g2.ellipse(lp[0], lp[1], 1.4 + zf() * 1.8, 0.9 + zf() * 1.0, zf() * 3.14, 0, 7); g2.fill();
+    }
+    g2.globalAlpha = 1;
+    // Kies auf den Wegen: feine helle und dunkle Körner, dazu Trittsteine in der Mitte
+    for (i = 0; i < 26000; i++) {
+      var kx = X0 + zf() * GROESSE, kz = Z0 + zf() * GROESSE; if (wegAbst(kx, kz) > 0.6 || kueste(kx, kz) < 1.2) continue;
+      var kp = wp(kx, kz); g2.fillStyle = zf() < 0.5 ? 'rgba(220,214,200,0.7)' : 'rgba(70,64,56,0.55)'; g2.fillRect(kp[0], kp[1], 1.6, 1.6);
+    }
+    var SF = ['#8a877c', '#7e7b70', '#959184', '#86827a'];
+    [WEG, WEG2, WEG3].forEach(function (L, li) {
+      for (var a = 0; a < L.length - 1; a++) {
+        var a0 = L[a], a1 = L[a + 1], len = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), ux = (a1[0] - a0[0]) / len, uz = (a1[1] - a0[1]) / len;
+        for (var s = (a ? 0.3 : 1.0); s < len - 0.1; s += 0.62) {
+          var q = s / 0.62, sx = a0[0] + ux * s - uz * (Math.sin(q * 2.1 + li) * 0.1), sz = a0[1] + uz * s + ux * (Math.sin(q * 2.1 + li) * 0.1);
+          if (kueste(sx, sz) < 1.3 || arenaAbst(sx, sz) < AR - 0.1) continue;
+          var sp = wp(sx, sz), rx = (0.22 + zf() * 0.06) * PPM, rz = (0.18 + zf() * 0.05) * PPM, rw = Math.atan2(uz, ux) + (zf() - 0.5) * 0.5;
+          g2.fillStyle = 'rgba(30,28,22,0.55)'; g2.beginPath(); g2.ellipse(sp[0] + 2, sp[1] + 3, rx, rz, rw, 0, 7); g2.fill();
+          g2.fillStyle = SF[Math.floor(zf() * 4)]; g2.beginPath(); g2.ellipse(sp[0], sp[1], rx, rz, rw, 0, 7); g2.fill();
+          g2.fillStyle = 'rgba(255,255,255,0.12)'; g2.beginPath(); g2.ellipse(sp[0] - rx * 0.25, sp[1] - rz * 0.25, rx * 0.55, rz * 0.45, rw, 0, 7); g2.fill();
+        }
+      }
+    });
+    // Drachenhof: Ringe aus Granitplatten …
+    var PL = ['#9a968c', '#8e8a80', '#a6a296', '#85817a', '#939085'];
+    function platte(ecken, n) {
+      g2.fillStyle = PL[n % PL.length]; g2.beginPath(); ecken.forEach(function (e, jj) { var q = wp(e[0], e[1]); if (jj) g2.lineTo(q[0], q[1]); else g2.moveTo(q[0], q[1]); }); g2.closePath(); g2.fill();
+      g2.strokeStyle = 'rgba(40,38,34,0.85)'; g2.lineWidth = 2.4; g2.stroke();
+    }
+    var np = 0;
+    for (var rr = 1.6; rr < AR - 0.05; rr += 0.5) {
+      var nr = Math.max(4, Math.round(6.283 * rr / 0.62)), ph = zf() * 6.283;
+      for (j = 0; j < nr; j++) {
+        var w0 = ph + j / nr * 6.283, w1 = ph + (j + 1) / nr * 6.283, r0 = rr - 0.24, r1 = rr + 0.24;
+        platte([[AX + Math.cos(w0) * r0, AZ + Math.sin(w0) * r0], [AX + Math.cos(w1) * r0, AZ + Math.sin(w1) * r0], [AX + Math.cos(w1) * r1, AZ + Math.sin(w1) * r1], [AX + Math.cos(w0) * r1, AZ + Math.sin(w0) * r1]], np++);
+      }
+    }
+    // … in der Mitte ein dunkler Kreis mit goldenem Rand, darin vier Wolkenspiralen und die goldene Perle
+    var mp = wp(AX, AZ);
+    g2.fillStyle = '#4a4640'; g2.beginPath(); g2.arc(mp[0], mp[1], 1.36 * PPM, 0, 7); g2.fill();
+    g2.strokeStyle = '#c8962a'; g2.lineWidth = 0.07 * PPM; g2.beginPath(); g2.arc(mp[0], mp[1], 1.33 * PPM, 0, 7); g2.stroke();
+    g2.lineWidth = 0.025 * PPM; g2.beginPath(); g2.arc(mp[0], mp[1], 1.2 * PPM, 0, 7); g2.stroke();
+    function schnecke(cx, cz, rot, dreh) {   // eine Spirale (Wolkenlocke)
+      var pk = [];
+      for (var t = 0; t <= 1.0001; t += 0.02) { var a = rot + dreh * t * 6.283 * 1.35, r = (0.02 + 0.2 * (1 - t)); pk.push(wp(cx + Math.cos(a) * r, cz + Math.sin(a) * r)); }
+      return pk;
+    }
+    function zug(pk, farbe, breite) { g2.strokeStyle = farbe; g2.lineWidth = breite; g2.lineCap = 'round'; g2.beginPath(); pk.forEach(function (q, jj) { if (jj) g2.lineTo(q[0], q[1]); else g2.moveTo(q[0], q[1]); }); g2.stroke(); }
+    for (var wo = 0; wo < 4; wo++) {
+      var wa = wo / 4 * 6.283 + 0.4, tx = -Math.sin(wa), tz = Math.cos(wa), wx = AX + Math.cos(wa) * 0.78, wz = AZ + Math.sin(wa) * 0.78;
+      [[1, 1], [-1, -1]].forEach(function (q) {
+        var pk = schnecke(wx + tx * q[0] * 0.17, wz + tz * q[0] * 0.17, wa + (q[0] > 0 ? 0 : Math.PI), q[1]);
+        zug(pk, 'rgba(20,18,14,0.6)', 0.07 * PPM); zug(pk, '#bdb6a4', 0.045 * PPM);
+      });
+    }
+    var pg = g2.createRadialGradient(mp[0] - 0.09 * PPM, mp[1] - 0.09 * PPM, 0, mp[0], mp[1], 0.34 * PPM);
+    pg.addColorStop(0, '#fff6c8'); pg.addColorStop(0.45, '#f0c040'); pg.addColorStop(1, '#9a5e10');
+    g2.fillStyle = pg; g2.beginPath(); g2.arc(mp[0], mp[1], 0.34 * PPM, 0, 7); g2.fill();
+    g2.strokeStyle = '#e8902a'; g2.lineWidth = 0.035 * PPM;
+    for (j = 0; j < 9; j++) { var fa = j / 9 * 6.283; g2.beginPath(); g2.moveTo(mp[0] + Math.cos(fa) * 0.4 * PPM, mp[1] + Math.sin(fa) * 0.4 * PPM); g2.quadraticCurveTo(mp[0] + Math.cos(fa + 0.25) * 0.5 * PPM, mp[1] + Math.sin(fa + 0.25) * 0.5 * PPM, mp[0] + Math.cos(fa + 0.1) * 0.6 * PPM, mp[1] + Math.sin(fa + 0.1) * 0.6 * PPM); g2.stroke(); }   // Flammen um die Perle
+    // Steingarten: geharkter Kies (gerade Rillen, um jeden Felsen Ringe), ringsum ein Saum aus dunklen Kieseln
+    var zm = wp(ZX, ZZ), KG = '#b9b5aa';
+    g2.save(); g2.beginPath(); g2.ellipse(zm[0], zm[1], ZA * PPM, ZB * PPM, 0, 0, 7); g2.clip();
+    g2.fillStyle = KG; g2.fillRect(zm[0] - ZA * PPM, zm[1] - ZB * PPM, 2 * ZA * PPM, 2 * ZB * PPM);
+    g2.strokeStyle = 'rgba(90,86,76,0.55)'; g2.lineWidth = 1.6;
+    for (var ry = -ZB; ry <= ZB; ry += 0.085) { var yy = zm[1] + ry * PPM; g2.beginPath(); g2.moveTo(zm[0] - ZA * PPM, yy); g2.lineTo(zm[0] + ZA * PPM, yy); g2.stroke(); }
+    ZFELS.forEach(function (fs) {
+      var fp = wp(fs[0], fs[1]), rA = (fs[2] + 0.5) * PPM; g2.fillStyle = KG; g2.beginPath(); g2.arc(fp[0], fp[1], rA, 0, 7); g2.fill();
+      for (var rk = fs[2] + 0.06; rk < fs[2] + 0.5; rk += 0.085) { g2.beginPath(); g2.arc(fp[0], fp[1], rk * PPM, 0, 7); g2.stroke(); }
+    });
+    g2.restore();
+    for (j = 0; j < 70; j++) { var ka = j / 70 * 6.283, kq = wp(ZX + Math.cos(ka) * (ZA + 0.05), ZZ + Math.sin(ka) * (ZB + 0.05)); g2.fillStyle = ['#3e3a34', '#55504a', '#2e2c28'][j % 3]; g2.beginPath(); g2.ellipse(kq[0], kq[1], 5 + zf() * 3, 4 + zf() * 2, ka, 0, 7); g2.fill(); }
+    // Kiesel am Strand
+    for (i = 0; i < 1400; i++) {
+      var mx = X0 + zf() * GROESSE, mz = Z0 + zf() * GROESSE, mk = kueste(mx, mz);
+      if (!(mk > KW + 0.1 && mk < 2.2) || zf() < 0.3) continue;
+      var mq = wp(mx, mz), r2 = 1.0 + zf() * 2.2; g2.globalAlpha = 0.8; g2.fillStyle = ['#8a8070', '#6a6258', '#a89c88'][i % 3];
+      g2.beginPath(); g2.ellipse(mq[0], mq[1], r2, r2 * 0.75, zf() * 3, 0, 7); g2.fill();
+    }
+    g2.globalAlpha = 1;
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.5);
+  };
+
+  /* ---------- Koi-Teich: klares, grünblaues Wasser, stehende Kois (orange, weiß-rot), Seerosen, Iris und Steine am Ufer ---------- */
+  function koiGeo(art, zf) {   // art 0: weiß mit roten Flecken, 1: orange, 2: gelbgold
+    var k = new T.SphereGeometry(0.05, 14, 8), p = k.attributes.position, c = [];
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), dick = 1 - 0.55 * glatt(0.0, -0.05, z);
+      p.setXYZ(i, x * 0.8 * dick, y * 0.55 * dick, z * 2.2);
+      var fl = Math.sin(z * 90 + 1.3) * Math.sin(x * 70 + z * 30) > 0.1 ? 1 : 0;
+      var f = art === 0 ? (fl ? [0.85, 0.1, 0.03] : [0.9, 0.88, 0.84]) : art === 1 ? (fl && y > 0 ? [0.9, 0.86, 0.8] : [0.95, 0.3, 0.03]) : [0.95, 0.66, 0.12];
+      c.push(f[0], f[1], f[2]);
+    }
+    k.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    var sw = new T.BufferGeometry(), fc = art === 0 ? [0.9, 0.88, 0.84] : art === 1 ? [0.95, 0.4, 0.06] : [0.95, 0.7, 0.2];
+    sw.setAttribute('position', new T.Float32BufferAttribute([0, 0, -0.1, -0.05, 0, -0.19, 0.05, 0, -0.19, 0, 0, -0.1, -0.035, 0.005, -0.14, 0.035, 0.005, -0.14], 3));
+    sw.setAttribute('color', new T.Float32BufferAttribute([fc[0], fc[1], fc[2], fc[0], fc[1], fc[2], fc[0], fc[1], fc[2], fc[0], fc[1], fc[2], fc[0], fc[1], fc[2], fc[0], fc[1], fc[2]], 3));
+    sw.computeVertexNormals();
+    var biege = (zf() - 0.5) * 0.6;   // leicht gebogen, als ob er gerade still steht
+    return [k, sw].map(function (g) { g.rotateY(biege * 0.4); return g; });
+  }
+  Insel9.prototype.teichBauen = function (szene, zf) {
+    var wg = new T.CircleGeometry(QR + 0.08, 44), wpa = wg.attributes.position, i;
+    for (i = 1; i < wpa.count; i++) { var wx = wpa.getX(i), wy = wpa.getY(i), wa = Math.atan2(wy, wx), wk = 1 + 0.07 * Math.sin(wa * 3 + 0.4) + 0.04 * Math.sin(wa * 5 + 2); wpa.setXY(i, wx * wk, wy * wk); }
+    var qc = [0.35, 0.45, 0.45]; for (i = 1; i < wpa.count; i++) qc.push(1, 1, 1);
+    wg.setAttribute('color', new T.Float32BufferAttribute(qc, 3)); wg.rotateX(-Math.PI / 2); wg.translate(QX, 0.02, QZ);
+    var wm = wasserMat(0x3a8a8a, 0.66, 'kk-teich9'); wm.vertexColors = true;
+    szene.add(new T.Mesh(wg, wm));
+    this.hindernisse.push({ x: QX, z: QZ, r: QR + 0.05 });
+    var ruhe = Math.atan2(QH[1] - QZ, QH[0] - QX), self = this;
+    for (i = 0; i < 13; i++) {   // Steine am Ufer (die Seite zum Ruheplatz bleibt frei)
+      var qa = i / 13 * 6.283 + zf() * 0.3; if (Math.abs(Math.atan2(Math.sin(qa - ruhe), Math.cos(qa - ruhe))) < 0.6) continue;
+      var sx = QX + Math.cos(qa) * (QR + 0.15), sz = QZ + Math.sin(qa) * (QR + 0.15); if (!this.platzFrei(sx, sz)) continue;
+      this.felsOrte.push([sx, sz, 0.11 + zf() * 0.1, i * 2.9 + 300]);
+    }
+    // Kois: stehen still im Wasser, die Köpfe in verschiedene Richtungen
+    var kois = [], kp = [];
+    for (i = 0; i < 300 && kp.length < 7; i++) { var ka = zf() * 6.283, kr = Math.sqrt(zf()) * QR * 0.75, kx = QX + Math.cos(ka) * kr, kz = QZ + Math.sin(ka) * kr; if (kp.some(function (q) { return Math.hypot(q[0] - kx, q[1] - kz) < 0.35; })) continue; kp.push([kx, kz]); }
+    kp.forEach(function (q, n) { koiGeo(n % 3, zf).forEach(function (g) { g.applyMatrix4(lage(q[0], -0.035 - (n % 2) * 0.02, q[1], 0, zf() * 6.283, 0)); kois.push({ g: g, m: null }); }); });
+    var km = new T.Mesh(W.zusammen(kois), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: T.DoubleSide, emissive: 0x3a1a08, emissiveIntensity: 0.4 })); szene.add(km);
+    // Seerosenblätter + zwei rosa Blüten
+    var M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3();
+    var bg = new T.CircleGeometry(0.15, 18, 0.3, 6.283 - 0.6), bp = bg.attributes.position, bc = [];
+    for (i = 0; i < bp.count; i++) { var br = Math.hypot(bp.getX(i), bp.getY(i)) / 0.15; bc.push(0.05 + 0.06 * br, 0.18 + 0.1 * br, 0.04 + 0.02 * br); }
+    bg.setAttribute('color', new T.Float32BufferAttribute(bc, 3)); bg.rotateX(-Math.PI / 2); bg.computeVertexNormals();
+    var lo = [];
+    for (i = 0; i < 400 && lo.length < 7; i++) { var la = zf() * 6.283, lr = QR * (0.55 + zf() * 0.35), lx = QX + Math.cos(la) * lr, lz = QZ + Math.sin(la) * lr; if (lo.some(function (q) { return Math.hypot(q[0] - lx, q[1] - lz) < 0.3; })) continue; lo.push([lx, lz]); }
+    var lm = new T.InstancedMesh(bg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: T.DoubleSide }), Math.max(1, lo.length));
+    lo.forEach(function (p, n) { Q.setFromEuler(E.set(0, zf() * 6.283, 0)); var gr = 0.8 + zf() * 0.5; M4.compose(P.set(p[0], 0.035, p[1]), Q, S.set(gr, 1, gr)); lm.setMatrixAt(n, M4); });
+    lm.count = lo.length; lm.receiveShadow = true; lm.computeBoundingSphere(); szene.add(lm);
+    var teile = [];
+    for (var k = 0; k < 13; k++) {
+      var innen = k >= 8, pg = new T.SphereGeometry(0.036, 8, 6); pg.scale(0.42, 0.22, 1); pg.translate(0, 0, innen ? 0.026 : 0.04);
+      pg.rotateX(innen ? -0.95 : -0.45); pg.rotateY((innen ? (k - 8) / 5 + 0.1 : k / 8) * 6.283);
+      var pp = pg.attributes.position, pc = []; for (i = 0; i < pp.count; i++) { var spr = Math.min(1, Math.hypot(pp.getX(i), pp.getZ(i)) / 0.07); pc.push(1, 0.55 + 0.25 * (1 - spr), 0.72 + 0.1 * (1 - spr)); }
+      pg.setAttribute('color', new T.Float32BufferAttribute(pc, 3)); teile.push({ g: pg, m: null });
+    }
+    var mi = new T.SphereGeometry(0.016, 8, 6); farbig(mi, [1, 0.75, 0.15]); mi.translate(0, 0.012, 0); teile.push({ g: mi, m: null });
+    var blg = W.zusammen(teile), bo = lo.filter(function (p, n) { return n % 3 === 0; });
+    var bm = new T.InstancedMesh(blg, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), Math.max(1, bo.length));
+    bo.forEach(function (p, n) { Q.setFromEuler(E.set(0, zf() * 6.283, 0)); var gr = 1.0 + zf() * 0.3; M4.compose(P.set(p[0] + 0.04, 0.045, p[1] + 0.03), Q, S.set(gr, gr, gr)); bm.setMatrixAt(n, M4); });
+    bm.count = bo.length; bm.computeBoundingSphere(); szene.add(bm);
+    // Iris am Ufer: schmale, hohe Blätter, darüber lila Blüten (nicht zum Ruheplatz hin)
+    var irisT = [], blatt = W.bueschel(7, 0.4, 0.6, 0.016, 9121, 0.0, 0.05, [0.04, 0.1, 0.03], [0.12, 0.3, 0.08]);
+    irisT.push({ g: blatt, m: null });
+    for (var bl = 0; bl < 2; bl++) {
+      var bx = (bl ? 0.05 : -0.04), bz = (bl ? -0.03 : 0.04), hh = 0.6 + bl * 0.08;
+      irisT.push(stab([bx, 0, bz], [bx, hh, bz], 0.008, 0.006, [0.08, 0.2, 0.05], 5));
+      for (var pb = 0; pb < 3; pb++) {
+        var pa2 = pb / 3 * 6.283, gb = new T.SphereGeometry(0.03, 8, 6); gb.scale(0.6, 0.25, 1.4); gb.translate(0, 0, 0.035); gb.rotateX(0.7); gb.rotateY(pa2);
+        var gpa = gb.attributes.position, gcol = []; for (i = 0; i < gpa.count; i++) { var gz = Math.max(0, gpa.getZ(i) * Math.cos(pa2) + gpa.getX(i) * Math.sin(pa2)); gcol.push(0.34 + 0.4 * glatt(0.0, 0.015, -gz + 0.012), 0.1 + 0.45 * glatt(0.0, 0.015, -gz + 0.012), 0.68 - 0.5 * glatt(0.0, 0.015, -gz + 0.012)); }
+        gb.setAttribute('color', new T.Float32BufferAttribute(gcol, 3)); gb.translate(bx, hh, bz); irisT.push({ g: gb, m: null });
+        var gs = new T.SphereGeometry(0.022, 8, 6); gs.scale(0.6, 1.4, 0.6); gs.rotateY(pa2 + 1.05); gs.translate(bx + Math.sin(pa2 + 1.05) * 0.012, hh + 0.04, bz + Math.cos(pa2 + 1.05) * 0.012); farbig(gs, [0.4, 0.14, 0.75]); irisT.push({ g: gs, m: null });
+      }
+    }
+    var irisG = W.zusammen(irisT), io = [];
+    for (i = 0; i < 300 && io.length < 9; i++) { var ia = zf() * 6.283, ir = QR + 0.12 + zf() * 0.2; if (Math.abs(Math.atan2(Math.sin(ia - ruhe), Math.cos(ia - ruhe))) < 1.0) continue; var ix = QX + Math.cos(ia) * ir, iz = QZ + Math.sin(ia) * ir; if (!self.platzFrei(ix, iz) || io.some(function (q) { return Math.hypot(q[0] - ix, q[1] - iz) < 0.4; })) continue; io.push([ix, iz]); }
+    var im = new T.InstancedMesh(irisG, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: T.DoubleSide }), 0.7, 0.025), Math.max(1, io.length));
+    io.forEach(function (p, n) { Q.setFromEuler(E.set(0, zf() * 6.283, 0)); var gr = 0.85 + zf() * 0.35; M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.02, p[1]), Q, S.set(gr, gr, gr)); im.setMatrixAt(n, M4); });
+    im.count = io.length; im.computeBoundingSphere(); szene.add(im);
+  };
+
+  /* ---------- Pagode: Steinsockel mit Treppe nach Süden, drei Stockwerke mit roten Wänden (Säulen, Gitterfenster, oben ein
+     grüner Balken mit Gold), umlaufende rote Säulen unten, geschwungene Dächer aus glasierten Ziegeln mit hochgezogenen Ecken,
+     an den Ecken rote Papierlaternen, oben eine goldene Spitze mit Ringen ---------- */
+  var WAND_TEX = null, WAND_LICHT = null, DACH_TEX = null;
+  function wandBilder() {
+    if (WAND_TEX) return;
+    var cv = document.createElement('canvas'); cv.width = cv.height = 512; var g = cv.getContext('2d');
+    var cl = document.createElement('canvas'); cl.width = cl.height = 512; var gl = cl.getContext('2d');
+    gl.fillStyle = '#000'; gl.fillRect(0, 0, 512, 512);
+    function seite(y0, tuer) {
+      g.fillStyle = '#8a1c12'; g.fillRect(0, y0, 512, 256);
+      var bays = [[30, 160], [190, 322], [352, 482]];
+      bays.forEach(function (b, n) {
+        var x0 = b[0] + 8, x1 = b[1] - 8, w = x1 - x0;
+        if (tuer && n === 1) {   // Tür: zwei dunkle Holzflügel mit goldenen Nägeln
+          g.fillStyle = '#3a0c06'; g.fillRect(x0, y0 + 62, w, 194);
+          g.fillStyle = '#5a160c'; g.fillRect(x0 + 6, y0 + 68, w / 2 - 9, 188); g.fillRect(x0 + w / 2 + 3, y0 + 68, w / 2 - 9, 188);
+          g.fillStyle = '#e0b040'; for (var rN = 0; rN < 5; rN++) for (var cN = 0; cN < 3; cN++) { g.beginPath(); g.arc(x0 + 16 + cN * 16, y0 + 92 + rN * 30, 3.2, 0, 7); g.arc(x0 + w / 2 + 16 + cN * 16, y0 + 92 + rN * 30, 3.2, 0, 7); g.fill(); }
+          g.beginPath(); g.arc(x0 + w / 2 - 8, y0 + 160, 6, 0, 7); g.arc(x0 + w / 2 + 8, y0 + 160, 6, 0, 7); g.fill();
+          return;
+        }
+        // Gitterfenster (Papier dahinter leuchtet warm) und darunter ein Brüstungsfeld
+        g.fillStyle = '#4a120a'; g.fillRect(x0 - 5, y0 + 56, w + 10, 122);
+        g.fillStyle = '#e8c890'; g.fillRect(x0, y0 + 62, w, 110);
+        gl.fillStyle = '#c87830'; gl.fillRect(x0, y0 + 62, w, 110);
+        g.strokeStyle = '#6a1a0e'; gl.strokeStyle = '#000'; g.lineWidth = gl.lineWidth = 4;
+        for (var gxl = x0 + 14; gxl < x1; gxl += 16) { g.beginPath(); g.moveTo(gxl, y0 + 62); g.lineTo(gxl, y0 + 172); g.stroke(); gl.beginPath(); gl.moveTo(gxl, y0 + 62); gl.lineTo(gxl, y0 + 172); gl.stroke(); }
+        for (var gyl = y0 + 74; gyl < y0 + 172; gyl += 16) { g.beginPath(); g.moveTo(x0, gyl); g.lineTo(x1, gyl); g.stroke(); gl.beginPath(); gl.moveTo(x0, gyl); gl.lineTo(x1, gyl); gl.stroke(); }
+        g.fillStyle = '#741810'; g.fillRect(x0, y0 + 186, w, 62); g.strokeStyle = '#b03a24'; g.lineWidth = 3; g.strokeRect(x0 + 8, y0 + 194, w - 16, 46);
+      });
+      // Säulen
+      [[0, 30], [160, 190], [322, 352], [482, 512]].forEach(function (s) {
+        var v = g.createLinearGradient(s[0], 0, s[1], 0); v.addColorStop(0, '#5a0e08'); v.addColorStop(0.4, '#c4321c'); v.addColorStop(1, '#6a120a');
+        g.fillStyle = v; g.fillRect(s[0], y0, s[1] - s[0], 256);
+      });
+      // oben ein grünblauer Balken mit goldenen Mustern
+      g.fillStyle = '#16504e'; g.fillRect(0, y0, 512, 46); g.fillStyle = '#227066'; g.fillRect(0, y0 + 10, 512, 14);
+      g.fillStyle = '#d8a838'; for (var m = 0; m < 16; m++) { g.beginPath(); g.ellipse(16 + m * 32, y0 + 30, 9, 6, 0, 0, 7); g.fill(); }
+      g.fillStyle = '#16504e'; for (m = 0; m < 16; m++) { g.beginPath(); g.arc(16 + m * 32, y0 + 30, 3, 0, 7); g.fill(); }
+      g.fillStyle = '#d8a838'; g.fillRect(0, y0 + 44, 512, 4); g.fillRect(0, y0 + 2, 512, 3);
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, y0 + 248, 512, 8);
+    }
+    seite(0, false); seite(256, true);
+    WAND_TEX = new T.CanvasTexture(cv); WAND_TEX.colorSpace = T.SRGBColorSpace; WAND_TEX.anisotropy = 4;
+    WAND_LICHT = new T.CanvasTexture(cl); WAND_LICHT.colorSpace = T.SRGBColorSpace;
+    var cd = document.createElement('canvas'); cd.width = cd.height = 256; var gd = cd.getContext('2d');   // Dachziegel: 4 Reihen Hohlziegel auf 0,5 m
+    gd.fillStyle = '#101c1a'; gd.fillRect(0, 0, 256, 256);
+    for (var c = 0; c < 4; c++) {
+      var x0 = c * 64, v2 = gd.createLinearGradient(x0, 0, x0 + 64, 0);
+      v2.addColorStop(0, '#0e1a18'); v2.addColorStop(0.18, '#28443e'); v2.addColorStop(0.5, '#5c8478'); v2.addColorStop(0.82, '#28443e'); v2.addColorStop(1, '#0e1a18');
+      gd.fillStyle = v2; gd.fillRect(x0 + 5, 0, 54, 256);
+    }
+    for (var r = 0; r < 4; r++) { var yr = r * 64; gd.fillStyle = 'rgba(0,0,0,0.4)'; gd.fillRect(0, yr + 56, 256, 8); gd.fillStyle = 'rgba(200,255,230,0.12)'; gd.fillRect(0, yr, 256, 4); }
+    DACH_TEX = new T.CanvasTexture(cd); DACH_TEX.colorSpace = T.SRGBColorSpace; DACH_TEX.wrapS = DACH_TEX.wrapT = T.RepeatWrapping; DACH_TEX.anisotropy = 4;
+  }
+  function wandBauen(WT, x, z, a, y0, h, tuer) {
+    for (var s = 0; s < 4; s++) {
+      var g = new T.PlaneGeometry(2 * a, h, 1, 1), uv = g.attributes.uv, vb = (tuer && s === 0) ? 0 : 0.5;
+      for (var i = 0; i < uv.count; i++) uv.setY(i, vb + uv.getY(i) * 0.5);
+      g.rotateY(s * Math.PI / 2); g.translate(x + Math.sin(s * Math.PI / 2) * a, y0 + h / 2, z + Math.cos(s * Math.PI / 2) * a);
+      WT.push({ g: g, m: null });
+    }
+  }
+  function dachY(D, r) { var v = Math.max(0, Math.min(1, (D.Ro - r) / (D.Ro - D.Ri))); return D.y + D.hoch * Math.pow(v, 1.7); }
+  function dachBauen(DT, UT, GT, D, zf) {   // geschwungenes Walmdach: vier Flächen, flach an der Traufe, steil oben, Ecken hochgezogen
+    var NU = 16, NV = 7, i, j, lang = Math.hypot(D.Ro - D.Ri, D.hoch) * 1.1;
+    function punkt(c, sn, u, v, unten) {
+      var au = Math.abs(u), ecke = Math.pow(au, 5) * (1 - v) * (1 - v), w = D.Ro + (D.Ri - D.Ro) * v;
+      var lx = u * w * (1 + 0.07 * ecke), lz = w * (1 + 0.07 * ecke), ly = D.y + D.hoch * Math.pow(v, 1.7) + D.kick * ecke;
+      if (unten) { ly -= 0.08; lx *= 0.99; lz *= 0.99; }
+      return [D.x + lx * c + lz * sn, ly, D.z - lx * sn + lz * c, lx];
+    }
+    for (var s = 0; s < 4; s++) {
+      var rot = s * Math.PI / 2, c = Math.cos(rot), sn = Math.sin(rot), P = [], UV = [], CT = [], Pu = [], Cu = [], I = [], Iu = [];
+      for (j = 0; j <= NV; j++) for (i = 0; i <= NU; i++) {
+        var u = -1 + 2 * i / NU, v = j / NV, p = punkt(c, sn, u, v, false), q = punkt(c, sn, u, v, true);
+        P.push(p[0], p[1], p[2]); UV.push(p[3] / 0.5, v * lang / 0.5);
+        var ao = 1 - 0.3 * glatt(0.7, 1.0, v), pat = 0.92 + 0.16 * vrausch(p[0] * 3 + s, p[2] * 3 + p[1]); CT.push(ao * pat, ao * pat, ao * pat);
+        Pu.push(q[0], q[1], q[2]); var hol = 0.55 + 0.45 * (1 - v); Cu.push(ROT[0] * hol, ROT[1] * hol, ROT[2] * hol);
+      }
+      for (j = 0; j < NV; j++) for (i = 0; i < NU; i++) { var a = j * (NU + 1) + i, b = a + 1, cc = a + NU + 1, d = cc + 1; I.push(a, b, cc, b, d, cc); Iu.push(a, cc, b, b, cc, d); }
+      // Traufkante: senkrechtes Band zwischen Oberseite und Unterseite (dunkelrot, unten ein Goldstreifen über die Farben)
+      var nb = Pu.length / 3;
+      for (i = 0; i <= NU; i++) { Pu.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); Cu.push(ROT_DUNKEL[0], ROT_DUNKEL[1], ROT_DUNKEL[2]); }
+      for (i = 0; i < NU; i++) { var t0 = nb + i, t1 = t0 + 1, b0 = i, b1 = i + 1; Iu.push(b0, b1, t0, b1, t1, t0); }
+      var go = new T.BufferGeometry(); go.setAttribute('position', new T.Float32BufferAttribute(P, 3)); go.setAttribute('uv', new T.Float32BufferAttribute(UV, 2));
+      go.setAttribute('color', new T.Float32BufferAttribute(CT, 3)); go.setIndex(I); go.computeVertexNormals(); DT.push({ g: go, m: null });
+      UT.push({ g: geoAus(Pu, Cu, Iu), m: null });
+      // Grat zur nächsten Fläche (bei u = 1): ein runder dunkler Wulst, an der Spitze ein goldener Haken und ein Glöckchen
+      var gp = []; for (j = 0; j <= 8; j++) { var pr = punkt(c, sn, 1, j / 8 * 0.98, false); gp.push(new T.Vector3(pr[0], pr[1] + 0.035, pr[2])); }
+      var tg = new T.TubeGeometry(new T.CatmullRomCurve3(gp), 12, 0.045, 6, false); farbig(tg, [0.035, 0.05, 0.048]); UT.push({ g: tg, m: null });
+      var sp = gp[0], ra = Math.atan2(sp.x - D.x, sp.z - D.z);
+      var hk = new T.ConeGeometry(0.045, 0.2, 7); hk.rotateX(-0.6); hk.rotateY(ra); hk.translate(sp.x, sp.y + 0.08, sp.z); GT.push({ g: hk, m: null });
+      var gl = new T.ConeGeometry(0.04, 0.08, 8, 1, true); gl.translate(sp.x - Math.sin(ra) * 0.06, sp.y - 0.17, sp.z - Math.cos(ra) * 0.06); GT.push({ g: gl, m: null });
+      GT.push(stab([sp.x - Math.sin(ra) * 0.06, sp.y - 0.13, sp.z - Math.cos(ra) * 0.06], [sp.x - Math.sin(ra) * 0.06, sp.y - 0.02, sp.z - Math.cos(ra) * 0.06], 0.006, 0.006, [1, 1, 1], 4));
+    }
+  }
+  function papierLaterne(PT, GT, x, y, z, gr) {   // rote Papierlaterne mit goldenen Kappen und Quaste, hängt an einer Schnur
+    var k = new T.SphereGeometry(0.13 * gr, 14, 10), p = k.attributes.position, c = [];
+    for (var i = 0; i < p.count; i++) { var a = Math.atan2(p.getZ(i), p.getX(i)), rib = 0.72 + 0.28 * Math.pow(Math.abs(Math.cos(a * 6)), 0.4); c.push(0.85 * rib, 0.1 * rib, 0.05 * rib); }
+    k.setAttribute('color', new T.Float32BufferAttribute(c, 3)); k.scale(1, 1.2, 1); k.translate(x, y, z); PT.push({ g: k, m: null });
+    var o = new T.CylinderGeometry(0.06 * gr, 0.075 * gr, 0.045 * gr, 10); o.translate(x, y + 0.16 * gr, z); GT.push({ g: o, m: null });
+    var u = new T.CylinderGeometry(0.075 * gr, 0.06 * gr, 0.045 * gr, 10); u.translate(x, y - 0.16 * gr, z); GT.push({ g: u, m: null });
+    var q = new T.ConeGeometry(0.03 * gr, 0.14 * gr, 6); q.rotateX(Math.PI); q.translate(x, y - 0.25 * gr, z); farbig(q, [0.8, 0.08, 0.04]); PT.push({ g: q, m: null });
+    GT.push(stab([x, y + 0.17 * gr, z], [x, y + 0.42 * gr, z], 0.006, 0.006, [1, 1, 1], 4));
+  }
+  Insel9.prototype.pagode = function (szene, zf) {
+    wandBilder();
+    var L = this.steinTeile, HT = this.holzTeile, GT = this.goldTeile, PT = this.papierTeile, WT = this.wandTeile, DT = this.dachTeile, i;
+    // Steinsockel und Treppe (drei Stufen)
+    var y0 = PY + PS;
+    klotz(L, 2 * PB, PS + 0.5, 2 * PB, lage(PX, PY + (PS - 0.5) / 2, PZ), 0.35, 0.3, 1.0);
+    klotz(L, 2 * PB + 0.16, 0.1, 2 * PB + 0.16, lage(PX, y0 - 0.03, PZ), 0.4, 0.15, 1.1);   // Deckplatte mit Kante
+    for (i = 0; i < 3; i++) { var sh = PS * (3 - i) / 3, sz = PZ + PB + 0.15 + i * 0.3; klotz(L, 2 * TB, sh + 0.3, 0.32, lage(PX, PY + (sh - 0.3) / 2, sz), 0.25, 0.3, 1.05); }
+    // drei Stockwerke: Wände, Dächer
+    var D1 = { x: PX, z: PZ, Ro: 2.3, Ri: 1.12, y: y0 + 1.25, hoch: 0.58, kick: 0.34 };
+    var a1 = 1.45, top1 = dachY(D1, a1) - 0.06;
+    wandBauen(WT, PX, PZ, a1, y0, top1 - y0, true);
+    dachBauen(DT, HT, GT, D1, zf);
+    var b2 = D1.y + D1.hoch - 0.06, D2 = { x: PX, z: PZ, Ro: 1.86, Ri: 0.84, y: b2 + 0.88, hoch: 0.48, kick: 0.3 }, a2 = 1.1, top2 = dachY(D2, a2) - 0.06;
+    wandBauen(WT, PX, PZ, a2, b2, top2 - b2, false);
+    dachBauen(DT, HT, GT, D2, zf);
+    var b3 = D2.y + D2.hoch - 0.06, D3 = { x: PX, z: PZ, Ro: 1.46, Ri: 0.05, y: b3 + 0.78, hoch: 1.0, kick: 0.26 }, a3 = 0.82, top3 = dachY(D3, a3) - 0.06;
+    wandBauen(WT, PX, PZ, a3, b3, top3 - b3, false);
+    dachBauen(DT, HT, GT, D3, zf);
+    // umlaufende rote Säulen unter dem ersten Dach (mit goldenem Fuß), dazu Querbalken oben
+    var aS = 1.9, ys = dachY(D1, aS) - 0.08, saeulen = [];
+    [-1, -0.36, 0.36].forEach(function (t) { saeulen.push([t * aS, aS], [aS, -t * aS], [-t * aS, -aS], [-aS, t * aS]); });   // 12 Säulen, jede Ecke einmal
+    saeulen.forEach(function (q) {
+      HT.push(stab([PX + q[0], y0 - 0.02, PZ + q[1]], [PX + q[0], ys, PZ + q[1]], 0.075, 0.065, ROT, 10));
+      var fu = new T.CylinderGeometry(0.1, 0.11, 0.08, 10); fu.translate(PX + q[0], y0 + 0.02, PZ + q[1]); GT.push({ g: fu, m: null });
+    });
+    [[0, aS, 0], [0, -aS, 0], [aS, 0, Math.PI / 2], [-aS, 0, Math.PI / 2]].forEach(function (q) { holzKlotz(HT, 2 * aS + 0.15, 0.12, 0.1, lage(PX + q[0], ys - 0.02, PZ + q[1], 0, q[2], 0), [0.08, 0.26, 0.22]); });
+    // goldene Spitze: Kugel, fünf Ringe, Perle
+    var sy = D3.y + D3.hoch - 0.04;
+    var fuss = new T.SphereGeometry(0.15, 12, 8); fuss.scale(1, 0.7, 1); fuss.translate(PX, sy + 0.05, PZ); GT.push({ g: fuss, m: null });
+    GT.push(stab([PX, sy, PZ], [PX, sy + 1.2, PZ], 0.04, 0.025, [1, 1, 1], 8));
+    for (i = 0; i < 5; i++) { var ring = new T.TorusGeometry(0.15 - i * 0.02, 0.022, 6, 18); ring.rotateX(Math.PI / 2); ring.translate(PX, sy + 0.28 + i * 0.13, PZ); GT.push({ g: ring, m: null }); }
+    var perle = new T.SphereGeometry(0.075, 12, 8); perle.translate(PX, sy + 1.24, PZ); GT.push({ g: perle, m: null });
+    // rote Papierlaternen an den Ecken der unteren beiden Dächer – sie leuchten ruhig
+    var self = this;
+    [D1, D2].forEach(function (D, n) {
+      [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (e) {
+        var vv = 0.32 / (D.Ro - D.Ri), r = (D.Ro - 0.32) * (1 + 0.07 * (1 - vv) * (1 - vv)) * 0.98, lx = PX + e[0] * r, lz = PZ + e[1] * r, ly = dachY(D, D.Ro - 0.32) + D.kick * (1 - vv) * (1 - vv) - 0.6;
+        papierLaterne(PT, GT, lx, ly, lz, n ? 0.85 : 1);
+        self.leuchten.push(schein(szene, lx, ly, lz, 0xff5a20, 0.75, 0.3));
+      });
+    });
+    this.wahrzeichenHoehe = sy + 1.3;
+  };
+
+  /* ---------- Drachenhof: niedrige Brüstung aus Granit (Pfosten mit Kugeln, Handlauf, Brüstungsplatten), Eingang im Nordosten ---------- */
+  Insel9.prototype.drachenhof = function () {
+    var L = this.steinTeile, nP = 26, bogen = 2 * Math.PI - 2 * TOR, pf = [];
+    for (var i = 0; i <= nP; i++) pf.push(TORW + TOR + bogen * i / nP);
+    pf.forEach(function (a, n) {
+      var x = AX + Math.cos(a) * AR, z = AZ + Math.sin(a) * AR, y0 = grund(x, z), gross = n === 0 || n === nP;
+      klotz(L, gross ? 0.26 : 0.17, gross ? 0.9 : 0.66, gross ? 0.26 : 0.17, lage(x, y0 + (gross ? 0.41 : 0.29), z, 0, -a, 0), 0.12, 0.3, 1.1);
+      var kp = new T.SphereGeometry(gross ? 0.15 : 0.1, 12, 8); kp.scale(1, 0.85, 1); kp.translate(x, y0 + (gross ? 0.92 : 0.66), z); steinFaerben(kp, 0.2, 1.15); L.push({ g: kp, m: null });
+      if (n < nP) {
+        var a1 = pf[n + 1], am = (a + a1) / 2, bx = AX + Math.cos(am) * AR, bz = AZ + Math.sin(am) * AR, lang = (a1 - a) * AR - 0.16, yb = grund(bx, bz);
+        klotz(L, 0.09, 0.07, lang, lage(bx, yb + 0.53, bz, 0, -am, 0), 0.2, 0.2, 1.12);   // Handlauf
+        klotz(L, 0.07, 0.3, lang, lage(bx, yb + 0.2, bz, 0, -am, 0), 0.2, 0.35, 1.05);    // Brüstungsplatte
+      }
+    });
+  };
+
+  /* ---------- rotes Holztor über dem Weg am Anleger: zwei rote Pfosten auf Steinsockeln, ein roter Querbalken, oben ein
+     schwarzer, an den Enden hochgeschwungener Balken; dazwischen eine blaue Tafel mit Goldrand ---------- */
+  Insel9.prototype.tor = function () {
+    var L = this.steinTeile, HT = this.holzTeile, GT = this.goldTeile, H = this.hindernisse, y0 = grund(GX, GZ), w = GW + 0.3;
+    [-1, 1].forEach(function (s) {
+      var pz = GZ + s * w;
+      klotz(L, 0.36, 0.3, 0.36, lage(GX, y0 + 0.08, pz), 0.18, 0.4, 1.05);
+      HT.push(stab([GX, y0 + 0.2, pz], [GX, y0 + 2.6, pz], 0.12, 0.11, ROT, 12));
+      H.push({ x: GX, z: pz, r: 0.26 });
+    });
+    holzKlotz(HT, 0.16, 0.18, 2 * w + 0.55, lage(GX, y0 + 2.0, GZ), ROT);
+    // oberer Balken: gebogen, die Enden schwingen hoch
+    var ob = new T.BoxGeometry(0.22, 0.16, 2 * w + 1.3, 1, 1, 16), op = ob.attributes.position;
+    for (var i = 0; i < op.count; i++) { var t = op.getZ(i) / (w + 0.65); op.setY(i, op.getY(i) + 0.16 * Math.pow(Math.abs(t), 3)); }
+    farbig(ob, SCHWARZ); ob.translate(GX, y0 + 2.58, GZ); HT.push({ g: ob, m: null });
+    var ob2 = new T.BoxGeometry(0.26, 0.06, 2 * w + 1.4, 1, 1, 16), op2 = ob2.attributes.position;
+    for (i = 0; i < op2.count; i++) { var t2 = op2.getZ(i) / (w + 0.7); op2.setY(i, op2.getY(i) + 0.17 * Math.pow(Math.abs(t2), 3)); }
+    farbig(ob2, [0.06, 0.16, 0.14]); ob2.translate(GX, y0 + 2.69, GZ); HT.push({ g: ob2, m: null });
+    holzKlotz(HT, 0.07, 0.32, 0.56, lage(GX, y0 + 2.29, GZ), [0.03, 0.06, 0.2]);   // blaue Tafel …
+    var rah = new T.BoxGeometry(0.045, 0.42, 0.66); rah.translate(GX, y0 + 2.29, GZ); GT.push({ g: rah, m: null });   // … mit Goldrand
+  };
+
+  /* ---------- Steinlaternen: Sockel, Säule, Lichtkasten (warm leuchtend), geschwungene Kappe mit Knauf ---------- */
+  function steinLaterne(L, LT, x, z, gr) {
+    var y = grund(x, z) - 0.02, M = lage(x, y, z, 0, 0, 0).multiply(new T.Matrix4().makeScale(gr, gr, gr)), teile = [];
+    var so = new T.CylinderGeometry(0.17, 0.2, 0.12, 6); so.translate(0, 0.06, 0); teile.push(so);
+    var sa = new T.CylinderGeometry(0.065, 0.08, 0.5, 8); sa.translate(0, 0.37, 0); teile.push(sa);
+    var tr = new T.CylinderGeometry(0.17, 0.12, 0.08, 6); tr.translate(0, 0.66, 0); teile.push(tr);
+    [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (e) { var pf = new T.BoxGeometry(0.04, 0.2, 0.04); pf.translate(e[0] * 0.09, 0.8, e[1] * 0.09); teile.push(pf); });
+    var da = new T.ConeGeometry(0.27, 0.17, 6, 2); var dp = da.attributes.position; for (var i = 0; i < dp.count; i++) { var r = Math.hypot(dp.getX(i), dp.getZ(i)); if (r > 0.2) dp.setY(i, dp.getY(i) + 0.05); }
+    da.translate(0, 0.99, 0); teile.push(da);
+    var kn = new T.SphereGeometry(0.045, 8, 6); kn.scale(1, 1.3, 1); kn.translate(0, 1.11, 0); teile.push(kn);
+    teile.forEach(function (g) { g.applyMatrix4(M); steinFaerben(g, 0.55, 1.08); L.push({ g: g, m: null }); });
+    var li = new T.BoxGeometry(0.15, 0.17, 0.15); farbig(li, [1, 0.72, 0.36]); li.applyMatrix4(M.clone().multiply(new T.Matrix4().makeTranslation(0, 0.8, 0))); LT.push({ g: li, m: null });
+    return y + 0.8 * gr;
+  }
+  Insel9.prototype.laternen = function (szene, zf) {
+    var self = this, orte = [], hm = heime();
+    [-1, 1].forEach(function (s) { var ea = TORW + s * (TOR + 0.22), r = AR + 0.5; orte.push([AX + Math.cos(ea) * r, AZ + Math.sin(ea) * r, 1.25]); });   // am Hof-Eingang
+    [-1, 1].forEach(function (s) { orte.push([PX + s * (TB + 0.75), TZ + 0.35, 1.05]); });                                                       // an der Treppe der Pagode
+    orte.push([QH[0] - 0.75, QH[1] - 0.5, 0.9]);                                                                                                 // am Teich
+    function ok(x, z) {
+      if (kueste(x, z) < 1.9 || pagAbst(x, z) < 0.5 || Math.abs(arenaAbst(x, z) - AR) < 0.7 || quellAbst(x, z) < QR + 0.5 || bambusAbst(x, z) < 0.4 || zenAbst(x, z) < 0.3 || !self.platzFrei(x, z)) return false;
+      if (Math.hypot(x - GX, z - GZ) < 1.8 || hm.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < 1.4; })) return false;
+      return !orte.some(function (o) { return Math.hypot(o[0] - x, o[1] - z) < 2.4; });
+    }
+    [WEG, WEG2].forEach(function (Lw, li) {
+      var seite = li ? -1 : 1, lauf = 1.4;
+      for (var j = 0; j < Lw.length - 1; j++) {
+        var a0 = Lw[j], a1 = Lw[j + 1], len = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), ux = (a1[0] - a0[0]) / len, uz = (a1[1] - a0[1]) / len;
+        for (; lauf < len; lauf += 2.9) {
+          var x = a0[0] + ux * lauf - uz * seite * 1.0, z = a0[1] + uz * lauf + ux * seite * 1.0;
+          if (ok(x, z)) orte.push([x, z, 0.95]);
+          seite = -seite;
+        }
+        lauf -= len;
+      }
+    });
+    orte.forEach(function (o) {
+      var ly = steinLaterne(self.steinTeile, self.lichtTeile, o[0], o[1], o[2]);
+      self.hindernisse.push({ x: o[0], z: o[1], r: 0.2 * o[2] });
+      self.leuchten.push(schein(szene, o[0], ly, o[1], 0xffb060, 0.8 * o[2], 0.32));
+    });
+    this.laternenOrte = orte;
+  };
+
+  /* ---------- Felsen: im Steingarten drei große, am Teich kleine, am Ufer ringsum dunkle ---------- */
+  Insel9.prototype.felsen = function (szene, zf) {
+    var self = this, hm = heime(), orte = this.felsOrte;
+    ZFELS.forEach(function (q, n) { orte.push([q[0], q[1], q[2], 900 + n * 7]); });
+    for (var i = 0; i < 46; i++) {
+      var fa = zf() * 6.283, kk = -0.4 + zf() * 1.6, R = randR(fa) - kk, fx = MX + Math.cos(fa) * R, fz = MZ + Math.sin(fa) * R;
+      if (!self.platzFrei(fx, fz) || zf() < 0.4 || pagAbst(fx, fz) < 0.6 || Math.hypot(fx - GX, fz - GZ) < 1.6 || hm.some(function (h) { return Math.hypot(h[0] - fx, h[1] - fz) < 1.3; })) continue;
+      orte.push([fx, fz, 0.15 + zf() * 0.3, i * 5.3]);
+    }
+    W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.1, 0.2, 0.06], 1.0);
+  };
+
+  /* ---------- alle festen Teile der Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel9.prototype.stueckeFertig = function (szene) {
+    function stueck(teile, mat, uv, schatten) { if (!teile.length) return null; var m = new T.Mesh(uv ? zusammenUV(teile) : W.zusammen(teile), mat); m.castShadow = schatten !== false; m.receiveShadow = true; szene.add(m); return m; }
+    stueck(this.steinTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), 'grob', 0.003, 0.25, 0.2, GRANIT)));
+    stueck(this.holzTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }), 'holz', 0.0012, 0.12, 0.15)));
+    stueck(this.goldTeile, W.durchsicht(new T.MeshStandardMaterial({ color: 0xe0a838, metalness: 0.75, roughness: 0.3, emissive: 0x3a2406, emissiveIntensity: 0.6 })));
+    stueck(this.papierTeile, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, emissive: 0xff3a10, emissiveIntensity: 0.75 }), false, false);
+    stueck(this.lichtTeile, new T.MeshBasicMaterial({ vertexColors: true }), false, false);
+    stueck(this.wandTeile, W.durchsicht(new T.MeshStandardMaterial({ map: WAND_TEX, emissiveMap: WAND_LICHT, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.6, vertexColors: true })), true);
+    stueck(this.dachTeile, W.durchsicht(new T.MeshStandardMaterial({ map: DACH_TEX, vertexColors: true, roughness: 0.32, metalness: 0.15 })), true);
+    this.steinTeile = this.holzTeile = this.goldTeile = this.papierTeile = this.lichtTeile = this.wandTeile = this.dachTeile = null;
+  };
+
+  /* ---------- Kirschbäume (knorrig, dunkle Rinde mit waagrechten Bändern, breite Krone aus rosa Blütenwolken), rote
+     Fächerahorne, Bambushaine (Halme mit Knoten, Blätter oben) – Blüten und Blätter bewegen sich kaum ---------- */
+  function bluetenBild() {   // 4 Felder: 2× Kirschblüten-Büschel, 1× Ahornblätter, 1× Bambusblätter
+    var cv = document.createElement('canvas'); cv.width = cv.height = 512; var g = cv.getContext('2d'), z2 = W.zufall(9131);
+    function bluete(x, y, r, farbe, rand) {
+      for (var b = 0; b < 5; b++) {
+        var a = b / 5 * 6.283 + z2() * 0.3;
+        g.save(); g.translate(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55); g.rotate(a + Math.PI / 2);
+        g.fillStyle = farbe; g.beginPath(); g.ellipse(0, 0, r * 0.42, r * 0.6, 0, 0, 7); g.fill();
+        g.fillStyle = rand; g.beginPath(); g.ellipse(0, -r * 0.4, r * 0.12, r * 0.12, 0, 0, 7); g.fill();
+        g.restore();
+      }
+      g.fillStyle = '#c03868'; g.beginPath(); g.arc(x, y, r * 0.22, 0, 7); g.fill();
+      g.fillStyle = '#ffe070'; for (var s = 0; s < 5; s++) { var sa = z2() * 6.283; g.fillRect(x + Math.cos(sa) * r * 0.25 - 1, y + Math.sin(sa) * r * 0.25 - 1, 2, 2); }
+    }
+    var FARBEN = [['#ffd6e2', '#f4a6c0'], ['#fbc4d6', '#e8889e'], ['#fff0f4', '#f8bcd0'], ['#f7b0c8', '#e07898']];
+    for (var zelle = 0; zelle < 2; zelle++) {
+      var ox = zelle * 256;
+      for (var k = 0; k < 13; k++) {   // Büschel: 5–8 Blüten eng beieinander, dazwischen ein paar junge Blätter
+        var cx = ox + 40 + z2() * 176, cy = 40 + z2() * 176;
+        if (z2() < 0.5) { g.fillStyle = '#6a9a30'; g.beginPath(); g.ellipse(cx + 16, cy + 10, 6, 13, z2() * 3, 0, 7); g.fill(); }
+        for (var b = 0; b < 5 + Math.floor(z2() * 4); b++) { var f = FARBEN[Math.floor(z2() * 4)]; bluete(cx + (z2() - 0.5) * 42, cy + (z2() - 0.5) * 42, 10 + z2() * 5, f[0], f[1]); }
+      }
+    }
+    var ROTE = ['#c02818', '#e04020', '#a01810', '#f06030', '#d03018'];
+    for (k = 0; k < 22; k++) {   // Ahorn: siebenlappige, sternförmige rote Blätter
+      var ax = 40 + z2() * 176, ay = 296 + z2() * 176, ar = 16 + z2() * 8, rot = z2() * 6.283;
+      g.fillStyle = ROTE[k % ROTE.length]; g.beginPath();
+      for (var l = 0; l <= 14; l++) { var aa = rot + l / 14 * 6.283, rl = l % 2 ? ar * 0.45 : ar; if (l) g.lineTo(ax + Math.cos(aa) * rl, ay + Math.sin(aa) * rl); else g.moveTo(ax + Math.cos(aa) * rl, ay + Math.sin(aa) * rl); }
+      g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(90,10,4,0.6)'; g.lineWidth = 1; for (l = 0; l < 7; l++) { var al = rot + l / 7 * 6.283; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + Math.cos(al) * ar * 0.85, ay + Math.sin(al) * ar * 0.85); g.stroke(); }
+    }
+    var GRUENE = ['#4a8a2a', '#5a9a34', '#3a7020', '#6aa63c'];
+    for (k = 0; k < 16; k++) {   // Bambus: Fächer aus schmalen, spitzen Blättern
+      var bx = 296 + z2() * 176, by = 296 + z2() * 176, n = 4 + Math.floor(z2() * 3), w0 = z2() * 6.283;
+      for (l = 0; l < n; l++) {
+        var wa = w0 + (l - n / 2) * 0.35, Lb = 36 + z2() * 22;
+        g.save(); g.translate(bx, by); g.rotate(wa); g.fillStyle = GRUENE[(k + l) % 4];
+        g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(5, Lb * 0.4, 0, Lb); g.quadraticCurveTo(-5, Lb * 0.4, 0, 0); g.fill(); g.restore();
+      }
+    }
+    var tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; return tex;
+  }
+  Insel9.prototype.baeumeBauen = function (szene, zf) {
+    var self = this, holz = [], halme = [], F = { P: [], N: [], C: [], UV: [], I: [], nb: 0 }, v = new T.Vector3();
+    function wolke(kx, ky, kz, R, anz, zA, zB, farbe, flach, gr0) {   // flache Wolke aus Blüten-Bildern (je ein Viereck)
+      for (var k = 0; k < anz; k++) {
+        var th = zf() * 6.283, ph = Math.acos(2 * zf() - 1), rr = R * (0.45 + 0.55 * Math.sqrt(zf()));
+        var px = kx + Math.sin(ph) * Math.cos(th) * rr, py = ky + Math.cos(ph) * rr * flach, pz = kz + Math.sin(ph) * Math.sin(th) * rr;
+        var gr = gr0 * (0.75 + zf() * 0.5), qq = new T.Quaternion().setFromEuler(new T.Euler(zf() * 6.283, zf() * 6.283, zf() * 6.283));
+        var nx = px - kx, ny = py - ky + 0.6 * R, nz = pz - kz, nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+        var ao = Math.max(0.5, Math.min(1.08, 0.55 + 0.5 * (rr / R) + 0.25 * (py - ky) / R)), zel = zf() < 0.5 ? zA : zB, u0 = (zel % 2) * 0.5, v0 = Math.floor(zel / 2) * 0.5, hue = 0.94 + zf() * 0.12;
+        [[-1, -1, u0, v0 + 0.5], [1, -1, u0 + 0.5, v0 + 0.5], [1, 1, u0 + 0.5, v0], [-1, 1, u0, v0]].forEach(function (e) {
+          v.set(e[0] * gr * 0.5, e[1] * gr * 0.5, 0).applyQuaternion(qq); F.P.push(px + v.x, py + v.y, pz + v.z); F.N.push(nx, ny, nz);
+          F.C.push(ao * farbe[0] * hue, ao * farbe[1], ao * farbe[2] * (2 - hue)); F.UV.push(e[2], 1 - e[3]);
+        });
+        F.I.push(F.nb, F.nb + 1, F.nb + 2, F.nb, F.nb + 2, F.nb + 3); F.nb += 4;
+      }
+    }
+    this.baeume.forEach(function (o) {
+      var x = o[0], z = o[1], s = o[2], ahorn = o[4] === 2, y0 = grund(x, z) - 0.05, H = (ahorn ? 1.0 : 1.3 + zf() * 0.35) * s, sd = x * 5.1 + z * 2.3;
+      var la = o[3] ? Math.atan2(z - MZ, x - MX) : zf() * 6.283, lean = (o[3] ? 0.45 : 0.22) * s;
+      function achse(t) { var b = lean * t * t + 0.06 * Math.sin(t * 5 + sd) * s; return [x + Math.cos(la) * b, y0 + H * t, z + Math.sin(la) * b]; }
+      var sg = new T.CylinderGeometry(0.1 * s, 0.16 * s, H, 12, 8, true); sg.translate(0, H / 2, 0);
+      var pa = sg.attributes.position, col = [], i;
+      for (i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); var t = v.y / H, a = Math.atan2(v.z, v.x), rr = 1 + 0.08 * Math.sin(a * 3 + t * 4 + sd) + 0.45 * Math.pow(Math.max(0, 1 - t * 5), 2), ax = achse(t);
+        pa.setXYZ(i, ax[0] + v.x * rr, ax[1], ax[2] + v.z * rr);
+        var hl = 0.1 + 0.03 * vrausch(a * 3 + sd, t * 10), band = ahorn ? 0 : glatt(0.75, 0.95, Math.sin(v.y * 38 + Math.sin(a * 2) * 0.6)) * 0.35;   // waagrechte Korkbänder (typisch Kirsche)
+        col.push(hl * ((ahorn ? 1.05 : 1.25) + band), hl * ((ahorn ? 1.0 : 0.9) + band * 0.9), hl * ((ahorn ? 0.92 : 0.85) + band));
+      }
+      sg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); sg.computeVertexNormals(); holz.push({ g: sg, m: null });
+      var rf = ahorn ? [0.11, 0.1, 0.09] : [0.12, 0.085, 0.075];
+      var top = achse(1), kronen = [], na = ahorn ? 4 : 3 + Math.floor(zf() * 2);
+      for (var k = 0; k < na; k++) {
+        var aa = k / na * 6.283 + zf() * 0.7 + la, al = (ahorn ? 0.8 : 1.1 + zf() * 0.5) * s, ah = (ahorn ? 0.5 : 0.7 + zf() * 0.5) * s;
+        var mitte = [top[0] + Math.cos(aa) * al * 0.5, top[1] + ah * 0.6, top[2] + Math.sin(aa) * al * 0.5], bis = [top[0] + Math.cos(aa) * al, top[1] + ah, top[2] + Math.sin(aa) * al];
+        holz.push(stab(top, mitte, 0.085 * s, 0.062 * s, rf, 7)); holz.push(stab(mitte, bis, 0.062 * s, 0.032 * s, rf, 6));
+        for (var zw = 0; zw < 2; zw++) {
+          var za = aa + (zw ? 0.75 : -0.75), zl = (0.45 + zf() * 0.3) * s, zb = [mitte[0] + Math.cos(za) * zl, mitte[1] + (0.3 + zf() * 0.3) * s, mitte[2] + Math.sin(za) * zl];
+          holz.push(stab(mitte, zb, 0.036 * s, 0.018 * s, rf, 5)); kronen.push([zb[0], zb[1] + 0.12 * s, zb[2], ahorn ? 0.55 : 0.62]);
+        }
+        kronen.push([bis[0], bis[1] + 0.18 * s, bis[2], ahorn ? 0.7 : 0.82]);
+      }
+      kronen.push([top[0], top[1] + (ahorn ? 0.55 : 0.85) * s, top[2], ahorn ? 0.75 : 0.9]);
+      var farbe = ahorn ? [1, 1, 1] : (zf() < 0.5 ? [1.0, 0.9, 0.93] : [1.0, 0.78, 0.86]);
+      kronen.forEach(function (kr) { wolke(kr[0], kr[1], kr[2], kr[3] * s, ahorn ? 26 : 30, ahorn ? 2 : 0, ahorn ? 2 : 1, farbe, 0.6, (ahorn ? 0.46 : 0.52) * s); });
+      self.baumOrte.push({ x: top[0], z: top[2], y: top[1] + 0.5 * s, r: (ahorn ? 1.4 : 1.9) * s });
+      self.hindernisse.push({ x: x, z: z, r: 0.24 * s });
+    });
+    // Bambushaine
+    BAMBUS.forEach(function (bb) {
+      var anz = Math.round(bb[2] * bb[2] * 13);
+      for (var n = 0; n < anz; n++) {
+        var a = zf() * 6.283, r0 = Math.sqrt(zf()) * bb[2] * 0.92, x = bb[0] + Math.cos(a) * r0, z = bb[1] + Math.sin(a) * r0;
+        if (!self.platzFrei(x, z) || kueste(x, z) < 1.2) continue;
+        var H = 3.0 + zf() * 1.8 + (1 - r0 / bb[2]) * 0.9, rd = 0.03 + zf() * 0.022, lx = Math.cos(a) * 0.07 * H * (r0 / bb[2] + 0.3), lz = Math.sin(a) * 0.07 * H * (r0 / bb[2] + 0.3), y0 = grund(x, z) - 0.05;
+        var g = new T.CylinderGeometry(rd * 0.75, rd, H, 7, Math.round(H / 0.15), true); g.translate(0, H / 2, 0);
+        var p = g.attributes.position, c = [], gelb = zf() < 0.15;
+        for (var i = 0; i < p.count; i++) {
+          var hy = p.getY(i), t = hy / H, fr = hy / 0.32 - Math.floor(hy / 0.32), kn = glatt(0.09, 0.0, Math.min(fr, 1 - fr)), f = 1 + 0.18 * kn;
+          p.setXYZ(i, x + p.getX(i) * f + lx * t * t, y0 + hy, z + p.getZ(i) * f + lz * t * t);
+          var gb = gelb ? [0.36, 0.3, 0.06] : [0.1, 0.22, 0.04], hl = 0.75 + 0.35 * t;
+          c.push(gb[0] * hl + 0.12 * kn, gb[1] * hl + 0.1 * kn, gb[2] * hl + 0.02 * kn);
+        }
+        g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); halme.push({ g: g, m: null });
+        for (var bl = 0; bl < 5; bl++) { var tb = 0.55 + bl * 0.1, bx = x + lx * tb * tb, bz = z + lz * tb * tb; wolke(bx, y0 + H * tb, bz, 0.42, 3, 3, 3, [0.95, 1, 0.9], 0.8, 0.6); }
+      }
+      self.hindernisse.push({ x: bb[0], z: bb[1], r: bb[2] * 0.95 });
+      self.baumOrte.push({ x: bb[0], z: bb[1], y: grund(bb[0], bb[1]) + 3.4, r: bb[2] + 0.6 });
+    });
+    var rinde = W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'rinde', 0.007, 0.4, 0.2));
+    var st = new T.Mesh(W.zusammen(holz), rinde); st.castShadow = true; st.receiveShadow = true; szene.add(st);
+    var hm = new T.Mesh(W.zusammen(halme), W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.38 }))); hm.castShadow = true; hm.receiveShadow = true; szene.add(hm);
+    var lg = new T.BufferGeometry();
+    lg.setAttribute('position', new T.Float32BufferAttribute(F.P, 3)); lg.setAttribute('normal', new T.Float32BufferAttribute(F.N, 3));
+    lg.setAttribute('color', new T.Float32BufferAttribute(F.C, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(F.UV, 2)); lg.setIndex(F.I);
+    var lm = new T.MeshStandardMaterial({ map: bluetenBild(), vertexColors: true, alphaTest: 0.45, side: T.DoubleSide, roughness: 0.6 });
+    lm.onBeforeCompile = function (sh) {   // die Blüten bewegen sich kaum (das Feld bleibt ruhig)
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'uniform float uZeit;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += vec3( sin( uZeit * 1.7 + position.x * 1.7 + position.y ), sin( uZeit * 2.1 + position.z * 1.9 ) * 0.6, sin( uZeit * 1.5 + position.z * 1.3 + position.x ) ) * 0.016;');
+    };
+    lm.customProgramCacheKey = function () { return 'kk-bluete9'; };
+    W.durchsicht(lm);
+    var laub = new T.Mesh(lg, lm); laub.castShadow = true; laub.receiveShadow = true; szene.add(laub);
+    this.laub = [laub];
+  };
+
+  /* ---------- Pflanzen: Azaleen-Büsche (rosa, pink, weiß), Funkien mit hellem Blattrand, Gras ---------- */
+  function azaleeGeo(seed, bluete) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 7; k++) {   // knubbelige Laubballen (grün), darauf Blütentupfer – kein Zuckerwatte-Ball
+      var g = new T.IcosahedronGeometry(1, 3), a = k / 7 * 6.283, r = k ? 0.17 : 0, s = 0.15 + z2() * 0.06, p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.16 * (vrausch(ux * 4.1 + seed + k, uz * 4.1 + uy * 3.3) - 0.5) + 0.07 * (vrausch(ux * 11 + k, uy * 11 + uz * 9) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(s, s * 0.8, s); g.translate(Math.cos(a) * r, 0.13 + (k ? 0 : 0.08) + z2() * 0.04, Math.sin(a) * r);   // Normalen bleiben die der runden Kugel (weich beleuchtet), nur der Umriss wird knubbelig
+      for (i = 0; i < p.count; i++) {
+        var x = p.getX(i), y = p.getY(i), zz = p.getZ(i), n = vrausch(x * 64 + seed, zz * 64 + y * 52), oben = Math.min(1, Math.max(0, (y - 0.05) / 0.25)), sch = 0.5 + 0.5 * oben;
+        var f = n > 0.66 - 0.12 * oben ? bluete : (n > 0.5 ? [0.09, 0.22, 0.05] : [0.04, 0.12, 0.025]);
+        c.push(f[0] * sch, f[1] * sch, f[2] * sch);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  function funkieGeo(seed) {   // Funkie: breite, blaugrüne Blätter mit cremefarbenem Rand, wölben sich nach außen
+    var z2 = W.zufall(seed), P = [], C = [], I = [], nb = 0;
+    for (var b = 0; b < 8; b++) {
+      var wa = b / 8 * 6.283 + z2() * 0.4, ca = Math.cos(wa), sa = Math.sin(wa), L = 0.26 + z2() * 0.08, auf = 1.1 + z2() * 0.3, SEG = 6;
+      for (var j = 0; j <= SEG; j++) {
+        var u = j / SEG, d = L * u, yy = L * (auf * u - 1.0 * u * u), br = 0.09 * Math.sin(Math.PI * Math.min(1, u * 1.05)) + 0.005;
+        P.push(ca * d + sa * br, yy - 0.01, sa * d - ca * br, ca * d, yy + 0.008, sa * d, ca * d - sa * br, yy - 0.01, sa * d + ca * br);
+        C.push(0.2, 0.26, 0.11, 0.035, 0.11, 0.07, 0.2, 0.26, 0.11);   // Blattrand nur leicht heller (sonst leuchten sie wie Sterne)
+      }
+      for (j = 0; j < SEG; j++) { var q = nb + j * 3; I.push(q, q + 3, q + 1, q + 1, q + 3, q + 4, q + 1, q + 4, q + 2, q + 2, q + 4, q + 5); }
+      nb += (SEG + 1) * 3;
+    }
+    return geoAus(P, C, I);
+  }
+  Insel9.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), c = new T.Color(), hm = heime();
+    function inHindernis(x, z) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * 0.9 + 0.08) return true; } return false; }
+    function ok(x, z, rand, wegR) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < (wegR || 0.75) || arenaAbst(x, z) < AR + 0.55 || quellAbst(x, z) < QR + 0.2 || pagAbst(x, z) < 0.35 || zenAbst(x, z) < 0.25) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function weitWeg(x, z, r) { return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); }); }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, farbe, schatten) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = gr0 + zf() * grS; Q.setFromEuler(E.set((zf() - 0.5) * kipp, zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (farbe) im.setColorAt(n, c.setRGB(farbe[0] + zf() * 0.15, farbe[1] + zf() * 0.1, farbe[2])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    function irgendwo() { return [MX - 13 + zf() * 26, MZ - 13 + zf() * 26]; }
+    function amWeg() {   // Azaleen säumen die Wege
+      var Ls = [WEG, WEG2, WEG3], Lw = Ls[Math.floor(zf() * 3)], j = Math.floor(zf() * (Lw.length - 1)), t = zf(), a0 = Lw[j], a1 = Lw[j + 1], len = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), s = zf() < 0.5 ? -1 : 1, ab = 0.95 + zf() * 0.5;
+      return [a0[0] + (a1[0] - a0[0]) * t - (a1[1] - a0[1]) / len * s * ab, a0[1] + (a1[1] - a0[1]) * t + (a1[0] - a0[0]) / len * s * ab];
+    }
+    var bmat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+    [[azaleeGeo(9141, [0.95, 0.35, 0.55]), 11], [azaleeGeo(9143, [0.85, 0.12, 0.38]), 8], [azaleeGeo(9145, [0.95, 0.9, 0.92]), 7]].forEach(function (q) {
+      var orte = streuen(q[1], 3000, function () { var p = zf() < 0.7 ? amWeg() : irgendwo(); return ok(p[0], p[1], 1.6, 0.85) && weitWeg(p[0], p[1], 1.3) ? p : null; });
+      setzen(q[0], bmat, orte, 0.74, 0.34, 0.1, null, true);
+      orte.forEach(function (p) { H.push({ x: p[0], z: p[1], r: 0.24 }); });
+    });
+    var fo = streuen(26, 4000, function () { var p = irgendwo(); return ok(p[0], p[1], 1.4, 0.8) && weitWeg(p[0], p[1], 0.9) ? p : null; });
+    setzen(funkieGeo(9151), W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: T.DoubleSide }), 0.3, 0.015), fo, 0.7, 0.3, 0.15, null, false);
+    var gras = W.bueschel(10, 0.08, 0.2, 0.02, 9171, 0.05, 0.06, [0.03, 0.07, 0.015], [0.12, 0.3, 0.06]);
+    var go = streuen(560, 8000, function () { var p = irgendwo(); if (zf() > glatt(0.45, 0.65, fbm(p[0] * 0.55 + 70, p[1] * 0.55, 3)) * 0.9 + 0.1) return null; return ok(p[0], p[1], 1.6, 0.6) ? p : null; });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.22, 0.03), go, 0.8, 0.6, 0.2, [0.85, 0.95, 0.8]);
+  };
+
+  KK.Insel9 = Insel9;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 9, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel9(szene, renderer, welt, vorige, opts); } });
+})();
+/* Kettenkrach – Insel 10: Das Urzeittal.
+   Goldene Steppe südlich des Kirschblütentals (Steg von dort). Am Anleger ein Bogen aus zwei riesigen Mammut-Stoßzähnen,
+   im Nordwesten ein Steinkreis aus hohen Menhiren mit einem Dolmen in der Mitte, im Nordosten ein Felshügel mit Höhle,
+   davor ein ruhiges Lagerfeuer (flackert nicht – Akku), Sitzstämme und ein Trockengestell mit Fell. Im Südosten eine warme
+   Quelle mit ockerfarbenem Sinterrand und leisem Dampf (der Heilplatz). Im Südwesten der Knochenplatz: festgetretene Erde,
+   ringsum eine Trockenmauer aus Feldsteinen mit aufragenden Stoßzähnen – dort wartet das Mammut (Endgegner).
+   Lärchen in Herbstgold, Birken, Wacholder, Heide und hohes, trockenes Steppengras; Findlinge liegen verstreut.
+   Urzeit-Wichte mit Knochenkeulen, Steinwerfer, Säbelzahntiger, Höhlenbären, ein Rudel Steppenwölfe.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel ---------- */
+  var MX = -48.6, MZ = 130.0;
+  function randR(a) { return 13.5 + 0.55 * Math.sin(3 * a + 0.9) + 0.32 * Math.sin(5 * a + 2.6) + 0.18 * Math.sin(7 * a + 1.1); }
+  function kueste(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  var X0 = MX - 16, Z0 = MZ - 16, GROESSE = 32;
+  var KW = 0.56;                                                             // dort (Abstand zur Küste) steht das Meer am Strand
+  var GX = -48.3, GZ = 121.0, GW = 1.15;                                     // Stoßzahn-Bogen über dem Weg (halbe Weite)
+  var SX = -54.4, SZ = 123.6, SR = 2.3;                                      // Steinkreis
+  var HX = -41.8, HZ = 121.8, HR = 2.9, HH = 2.5, MW = 1.75;                 // Höhlenhügel: Mitte, Radius, Höhe, Richtung der Öffnung
+  var FX = -42.1, FZ = 126.0;                                                // Lagerfeuer vor der Höhle
+  var RX = -45.0, RZ = 123.1;                                                // Trockengestell mit Fell
+  var AX = -53.6, AZ = 134.6, AR = 3.7, TOR = 0.55, TORW = -0.75;           // Knochenplatz, Eingang nach Nordosten
+  var QX = -42.6, QZ = 134.4, QR = 1.3, QH = [-44.3, 133.0];                // warme Quelle + Ruheplatz daneben
+  var WEG = [[-48.4, 118.8], [GX, GZ], [-48.0, 124.3], [-49.2, 127.6], [-50.6, 131.6]];   // vom Steg durch den Bogen zum Knochenplatz
+  var WEG2 = [[-48.0, 124.3], [-45.0, 125.3], [FX - 0.9, FZ + 0.1]];                     // zum Lagerfeuer
+  var WEG3 = [[-49.2, 127.6], [-46.6, 130.4], [QH[0], QH[1]]];                           // zur warmen Quelle
+  var WEG4 = [[-48.0, 124.3], [SX + SR + 0.4, SZ + 0.2]];                                 // zum Steinkreis
+  var PLAETZE = {
+    wichte: [[-45.4, 128.6, 247860], [-52.2, 127.2, 262440], [-43.2, 130.0, 277020], [-51.8, 120.8, 291600], [-57.6, 128.0, 313470], [-48.8, 136.0, 335340]],
+    saebel: [[-38.8, 133.2, 408240], [-59.0, 132.4, 437400], [-50.4, 140.0, 473850]],
+    baeren: [[-39.0, 126.2, 510300], [-57.8, 124.8, 583200]],
+    werfer: [[-40.0, 129.6, 328050], [-44.2, 138.8, 510300]],
+    rudel: [[-47.8, 131.0, 349920], [-48.7, 131.8, 349920], [-47.3, 132.0, 371790], [-48.3, 130.2, 371790]],
+    mammut: [AX + 0.2, AZ + 0.3, 984150]
+  };
+  function heime() { return [].concat(PLAETZE.wichte, PLAETZE.saebel, PLAETZE.baeren, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.mammut]); }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, W.segAbst(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z), linie(WEG4, x, z)); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, z - QZ); }
+  function kreisAbst(x, z) { return Math.hypot(x - SX, z - SZ); }
+  function hoehleRand(a) { var da = Math.atan2(Math.sin(a - MW), Math.cos(a - MW)); return HR * (1 + 0.07 * Math.sin(3 * a + 1.2) + 0.04 * Math.sin(5 * a + 0.3)) * (1 - 0.2 * glatt(1.3, 0.2, Math.abs(da))); }   // vorn (zur Höhle) flacher: dort steht die Wand
+  function hoehleAbst(x, z) { return Math.hypot(x - HX, z - HZ) - hoehleRand(Math.atan2(z - HZ, x - HX)); }
+  function feuerAbst(x, z) { return Math.hypot(x - FX, z - FZ); }
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.32 + 0.09 * Math.sin(x * 0.29 + 1.1) * Math.cos(z * 0.33 - 0.4) + 0.05 * Math.sin(x * 0.7 - z * 0.5) + 0.1 * (fbm(x * 0.35 + 4, z * 0.35, 2) - 0.5);
+    h += 0.22 * glatt(4.6, 1.0, kreisAbst(x, z));                                                   // der Steinkreis liegt auf einer flachen Kuppe
+    h += 0.35 * glatt(1.8, -0.4, hoehleAbst(x, z));                                                  // der Boden steigt zum Höhlenhügel an
+    h -= 0.02 * glatt(0.8, 0.2, wegAbst(x, z));                                                       // Trampelpfade liegen etwas tiefer
+    var ad = arenaAbst(x, z); h += (0.26 - h) * glatt(AR + 1.2, AR - 0.2, ad);                       // Knochenplatz: eben
+    h += (0.34 - h) * glatt(1.6, 0.6, feuerAbst(x, z));                                              // am Lagerfeuer: eben
+    var qd = quellAbst(x, z); h += (0.14 - h) * glatt(QR + 1.7, QR + 0.3, qd); h -= 0.42 * glatt(QR, QR * 0.4, qd);   // Quelle: Rand knapp über dem Wasser
+    var u = glatt(2.0, -1.7, kueste(x, z)); h = h * (1 - u) - 1.34 * u;
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (quellAbst(x, z) < QR + 0.05 + r) return false;                 // Quelle
+    if (hoehleAbst(x, z) < r) return false;                            // Höhlenhügel
+    var ad = arenaAbst(x, z);
+    if (Math.abs(ad - AR) < r + 0.25) {   // Trockenmauer um den Knochenplatz, Eingang im Nordosten
+      var a = Math.atan2(z - AZ, x - AX), da = Math.atan2(Math.sin(a - TORW), Math.cos(a - TORW));
+      if (Math.abs(da) > TOR - 0.04) return false;
+    }
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel10(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(10141215);
+    var lg = B.stegLage(vorige, { mx: MX, mz: MZ, kueste: kueste }); WEG[0] = [lg.Bx, lg.Bz];   // der Pfad beginnt genau am Steg
+    this.nr = 10; this.mx = MX; this.mz = MZ; this.R = 14.6; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: QH };
+    // Steg vom Kirschblütental: zuerst, damit Bäume, Steine und Pflanzen seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.steinTeile = []; this.knochenTeile = []; this.holzTeile = []; this.fellTeile = []; this.glutTeile = [];   // je ein Stück am Ende (Akku)
+    this.felsOrte = [];
+    this.baeumePlanen(zf);
+    this.boden(szene, renderer, zf);
+    this.quelleBauen(szene, zf);
+    this.hoehle(szene, zf);
+    this.feuer(szene, zf);
+    this.steinkreis(zf);
+    this.bogen(zf);
+    this.knochenplatz(zf);
+    this.felsen(szene, zf);
+    this.stueckeFertig(szene);
+    this.baeumeBauen(szene, zf);
+    this.pflanzen(szene, zf);
+    this.wahrzeichen = [{ art: 'steinkreis', name: 'Steinkreis', x: SX, z: SZ }, { art: 'urhoehle', name: 'Höhle', x: HX, z: HZ }];
+    // für die Karte
+    this.info = { nr: 10, name: 'Das Urzeittal', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#b08a2a',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'knochenplatz', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'weg', punkte: WEG4 }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: klare, trockene Herbstluft, tief stehende goldene Sonne; Treffer wirbeln Halme und Erde auf
+    this.licht = { nebel: 0xd8ccb0, oben: 0xfff0d6, unten: 0x7a6a46 };
+    this.bodenArt = { staub: 0x8a7650, splitter: 'steppe' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Insel 10: Das Urzeittal', klein: 'Urzeit-Wichte mit Knochenkeulen, Steinwerfer, Säbelzahntiger, Höhlenbären, ein Rudel Steppenwölfe – und auf dem Knochenplatz wartet das Mammut.',
+      der: 'Das Urzeittal', die: 'das Urzeittal', hin: 'ins Urzeittal', hinB: 'ins <b>Urzeittal</b>',
+      boss: { art: 'mammut', p: PLAETZE.mammut, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'steppenwolf',
+        texte: { schild: 'Das Mammut', den: 'das <b>Mammut</b>', zum: 'zum <b>Mammut</b>', der: 'Das Mammut', wo: 'es wartet auf dem Knochenplatz im Südwesten der Insel.', ort: 'Knochenplatz', ikon: '🦣' } },
+      top: 583200,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['urzeitwicht', p]; }),
+        PLAETZE.saebel.map(function (p) { return ['saebelzahn', p]; }),
+        PLAETZE.baeren.map(function (p) { return ['hoehlenbaer', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['steinwerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['steppenwolf', p]; }))
+    };
+  }
+  Insel10.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+  Insel10.prototype.tick = function (dt, held) {   // Dampf über der Quelle – nur, wenn Grollo in der Nähe ist (Akku)
+    if (this.dampf && held && Math.abs(held.x - QX) < 22 && Math.abs(held.z - QZ) < 22) this.dampf.tick(dt);
+  };
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Ast von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function geoAus(P, C, I) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  // gebogener, spitz zulaufender Stoßzahn entlang einer Kurve: an der Wurzel gelbbraun, sonst Elfenbein mit feinen Ringen
+  function zahnGeo(punkte, r0, r1, wurzel) {
+    var kurve = new T.CatmullRomCurve3(punkte.map(function (p) { return new T.Vector3(p[0], p[1], p[2]); })), SEG = 22, RAD = 12;
+    var fr = kurve.computeFrenetFrames(SEG, false), P = [], C = [], I = [], i, j;
+    for (i = 0; i <= SEG; i++) {
+      var t = i / SEG, c0 = kurve.getPointAt(t), r = r0 + (r1 - r0) * Math.pow(t, 1.4), N = fr.normals[i], Bn = fr.binormals[i];
+      var hell = 0.8 + 0.05 * Math.sin(t * 60) + 0.12 * t, braun = wurzel ? glatt(0.22, 0.0, t) : 0;
+      for (j = 0; j <= RAD; j++) {
+        var a = j / RAD * 6.283, ca = Math.cos(a), sa = Math.sin(a);
+        P.push(c0.x + r * (ca * N.x + sa * Bn.x), c0.y + r * (ca * N.y + sa * Bn.y), c0.z + r * (ca * N.z + sa * Bn.z));
+        var f = hell * (0.94 + 0.06 * Math.sin(a * 3 + t * 9));
+        C.push(f * (1 - 0.3 * braun), f * (0.86 - 0.38 * braun), f * (0.62 - 0.42 * braun));   // Elfenbein: warm, gelblich
+      }
+    }
+    for (i = 0; i < SEG; i++) for (j = 0; j < RAD; j++) { var q = i * (RAD + 1) + j; I.push(q, q + RAD + 1, q + 1, q + 1, q + RAD + 1, q + RAD + 2); }
+    return geoAus(P, C, I);
+  }
+  // Fels einfärben (Geometrie liegt schon an ihrem Platz): hellgrauer Granit mit gelben und grünlichen Flechten, unten erdig
+  function steinFaerben(g, flechte, hell) {
+    flechte = flechte === undefined ? 0.5 : flechte; hell = hell || 1;
+    g.computeVertexNormals();
+    var p = g.attributes.position, n = g.attributes.normal, c = [];
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i);
+      var b = (0.27 + 0.07 * fbm(x * 1.4 + 3, z * 1.4 + y * 1.2, 2) + 0.05 * vrausch(x * 8 + y * 3, y * 8 + z * 7)) * hell;
+      var r = b * 1.02, gg = b * 0.98, bb = b * 0.9;
+      var fl = flechte * glatt(0.5, 0.7, fbm(x * 2.6 + 11, z * 2.6 + y * 2.2, 2)) * (0.4 + 0.6 * glatt(-0.3, 0.6, ny));
+      var gelb = vrausch(x * 3 + 5, z * 3 + y * 3) > 0.5;
+      if (gelb) { r += (0.42 - r) * fl; gg += (0.34 - gg) * fl; bb += (0.08 - bb) * fl; } else { r += (0.18 - r) * fl; gg += (0.22 - gg) * fl; bb += (0.12 - bb) * fl; }
+      var tief = glatt(0.3, 0.0, y - grund(x, z)), dk = 1 - 0.35 * tief; c.push(r * dk, gg * dk * 0.97, bb * dk * 0.92);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    return g;
+  }
+  var GLUT_TEX = null;
+  function glutTex() {
+    if (GLUT_TEX) return GLUT_TEX;
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
+    GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
+  }
+  function schein(szene, x, y, z, farbe, gr, deck) {   // ruhiger Lichtschein (flackert nicht – Akku)
+    var s = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: farbe, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: deck }));
+    s.position.set(x, y, z); s.scale.set(gr, gr, 1); szene.add(s); return s;
+  }
+  function wasserMat(farbe, deckkraft, key) {   // stilles, warmes Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.05, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: 0x0a3a3a, emissiveIntensity: 0.35 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.02;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.008;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+
+  /* ---------- Bäume planen: Lärchen und Birken am Ufer ringsum, ein paar im Norden; nie vor die Gegner, nie vor den Knochenplatz ---------- */
+  Insel10.prototype.baeumePlanen = function (zf) {
+    var alle = [], hm = heime(), self = this;
+    function ok(x, z, abst) {
+      if (wegAbst(x, z) < 1.5 || arenaAbst(x, z) < AR + 1.4 || quellAbst(x, z) < QR + 1.4 || kreisAbst(x, z) < SR + 1.4 || hoehleAbst(x, z) < 0.8 || feuerAbst(x, z) < 2.2 || !self.platzFrei(x, z)) return false;
+      if (Math.hypot(x - GX, z - GZ) < 2.4 || Math.hypot(x - QH[0], z - QH[1]) < 1.7 || Math.hypot(x - RX, z - RZ) < 1.6) return false;
+      if (z > AZ && Math.abs(x - AX) < AR + 2.6 && z - AZ < AR + 6) return false;   // vor dem Knochenplatz (zur Kamera hin) kein Baum: der Kampf bleibt frei sichtbar
+      if (hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < 1.8 || (dz > 0 && dz < 4.6 && Math.abs(x - h[0]) < 1.4 + dz * 0.15); })) return false;   // Baum nie vor einem Gegner (zur Kamera hin)
+      return !alle.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    for (var i = 0; i < 3000 && alle.length < 15; i++) {
+      var a = zf() * 6.283, rr = randR(a) - 1.8 - zf() * 1.6, x = MX + Math.cos(a) * rr, z = MZ + Math.sin(a) * rr, k = kueste(x, z);
+      if (k < 1.7 || k > 3.4 || (z > MZ + 2.2 && k > 2.3)) continue;   // an der Südküste nur ganz vorn am Wasser (sonst stünden die Kronen vor der Kamera)
+      if (ok(x, z, 2.8)) alle.push([x, z, 0.8 + zf() * 0.35, i % 2]);
+    }
+    for (i = 0; i < 900 && alle.length < 19; i++) {
+      var x2 = MX - 9 + zf() * 18, z2 = MZ - 10 + zf() * 9;
+      if (kueste(x2, z2) > 3.4 && ok(x2, z2, 3.0)) alle.push([x2, z2, 0.75 + zf() * 0.3, alle.length % 2]);
+    }
+    this.baeume = alle;   // [x, z, Größe, 0 = Lärche | 1 = Birke]
+  };
+
+  /* ---------- Boden: goldene Steppe mit grünen Flecken, Heide, festgetretene Pfade, Knochenplatz mit Trittspuren,
+     Asche ums Feuer, Sinter an der Quelle, kurzes Gras im Steinkreis, grauer Kiesstrand ---------- */
+  Insel10.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var GOLD = [0.34, 0.25, 0.08], GOLD2 = [0.5, 0.38, 0.13], GRUEN = [0.13, 0.16, 0.05], ERDE = [0.15, 0.1, 0.055], HEIDE = [0.2, 0.07, 0.15], HEIDE2 = [0.12, 0.08, 0.06];
+    var PFAD = [0.24, 0.17, 0.095], PFAD2 = [0.32, 0.24, 0.14], PLATZ = [0.17, 0.115, 0.065], ASCHE = [0.07, 0.065, 0.06], SINTER = [0.62, 0.3, 0.06], KRUSTE = [0.7, 0.66, 0.56];
+    var KIES = [0.38, 0.36, 0.32], NASS = [0.18, 0.16, 0.13], NASS2 = [0.3, 0.27, 0.22];
+    var SCHAUM = [0.82, 0.88, 0.86], FLACH = [0.1, 0.4, 0.4], MITTEL = [0.03, 0.2, 0.26], TIEF = [0.02, 0.08, 0.14];
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
+        if (k < -3.4) f = TIEF;
+        else {
+          var n1 = fbm(x * 0.3, z * 0.3, 3), n2 = fbm(x * 1.4 + 40, z * 1.4, 2), n3 = vrausch(x * 6, z * 6), n4 = vrausch(x * 17 + 3, z * 4.5);
+          f = mix(GOLD, GOLD2, n1 * 0.8 + n4 * 0.35);                                                                   // Halme: helle und dunkle Striche
+          f = mix(f, GRUEN, glatt(0.56, 0.72, fbm(x * 0.5 + 30, z * 0.5, 3)) * 0.55);                                   // grünere Senken
+          var hd = glatt(0.63, 0.75, fbm(x * 0.42 + 70, z * 0.42 + 5, 3));                                              // Heideflecken
+          if (hd > 0) f = mix(f, mix(HEIDE, HEIDE2, n3), hd * 0.6);
+          f = mix(f, ERDE, glatt(0.64, 0.78, fbm(x * 0.9 + 13, z * 0.9, 2)) * 0.35);
+          var kd = kreisAbst(x, z); if (kd < SR + 1.0) f = mix(f, mix(GRUEN, [0.2, 0.22, 0.07], n3), glatt(SR + 1.0, SR - 0.2, kd + (n2 - 0.5) * 0.4) * 0.8);   // kurzes Gras im Steinkreis
+          var ad = arenaAbst(x, z);
+          if (ad < AR + 0.6) f = mix(f, mix(PLATZ, ERDE, n2 * 0.6), glatt(AR + 0.6, AR - 0.3, ad + (n2 - 0.5) * 0.4) * 0.95);   // Knochenplatz
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.18; if (wr < 0.85) f = mix(f, mix(PFAD, PFAD2, n3 * 0.7), glatt(0.85, 0.5, wr) * 0.92);   // Trampelpfade
+          var fd = feuerAbst(x, z); if (fd < 1.5) { f = mix(f, PFAD, glatt(1.5, 0.9, fd) * 0.8); f = mix(f, ASCHE, glatt(0.75, 0.3, fd + (n3 - 0.5) * 0.2)); }
+          var hdist = hoehleAbst(x, z); if (hdist < 1.2) f = mix(f, mix(ERDE, [0.2, 0.19, 0.17], n3), glatt(1.2, 0.0, hdist) * 0.7);   // Geröll am Hügelfuß
+          var qd = quellAbst(x, z);
+          if (qd < QR + 1.4) { f = mix(f, mix(SINTER, KRUSTE, glatt(QR + 0.45, QR + 0.15, qd + (n2 - 0.5) * 0.2)), glatt(QR + 1.4, QR + 0.7, qd + (n2 - 0.5) * 0.5) * 0.92); f = mix(f, NASS, glatt(QR + 0.12, QR, qd) * 0.6); }   // weiße Kruste am Wasser, außen ockerorange Sinterbänder
+          if (k < 2.6) {
+            f = mix(f, mix(KIES, NASS2, n1 * 0.4), glatt(2.4, 1.3, k + (n1 - 0.5) * 0.6) * 0.92);                       // grauer Kiesstrand
+            f = mix(f, mix(NASS2, NASS, glatt(1.3, KW + 0.1, k)), glatt(1.6, KW + 0.4, k) * 0.85);
+            var sw = k - KW - 0.07 * Math.sin(x * 2.3 + z * 1.7) - 0.05 * (n2 - 0.5);
+            f = mix(f, SCHAUM, glatt(0.12, 0.0, Math.abs(sw - 0.05)) * 0.55);
+            f = mix(f, k > KW - 1.6 ? mix(FLACH, MITTEL, glatt(KW - 0.1, KW - 1.6, k)) : mix(MITTEL, TIEF, glatt(KW - 1.6, -3.4, k)), glatt(KW - 0.02, KW - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    var PPM = 2048 / GROESSE, i, j;
+    function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
+    // trockene Halme überall in der Steppe: kurze helle und dunkle Striche, vom Wind alle etwas nach Osten gelegt
+    for (i = 0; i < 30000; i++) {
+      var hx = X0 + zf() * GROESSE, hz = Z0 + zf() * GROESSE; if (kueste(hx, hz) < 2.2 || wegAbst(hx, hz) < 0.6 || arenaAbst(hx, hz) < AR + 0.3 || quellAbst(hx, hz) < QR + 1.0 || feuerAbst(hx, hz) < 1.2) continue;
+      var hq = wp(hx, hz), hl = 3 + zf() * 6, hw = 0.6 + zf() * 0.5;
+      g2.strokeStyle = zf() < 0.55 ? 'rgba(232,196,112,0.55)' : 'rgba(90,64,26,0.45)'; g2.lineWidth = hw; g2.beginPath(); g2.moveTo(hq[0], hq[1]); g2.lineTo(hq[0] + hl * 0.8, hq[1] - hl * 0.5); g2.stroke();
+    }
+    // Pfade: Kiesel und kleine Steine
+    for (i = 0; i < 9000; i++) {
+      var kx = X0 + zf() * GROESSE, kz = Z0 + zf() * GROESSE; if (wegAbst(kx, kz) > 0.6 || kueste(kx, kz) < 1.2) continue;
+      var kp = wp(kx, kz); g2.fillStyle = zf() < 0.5 ? 'rgba(170,156,130,0.7)' : 'rgba(50,40,30,0.55)'; g2.beginPath(); g2.ellipse(kp[0], kp[1], 1.2 + zf() * 1.6, 1 + zf() * 1.2, zf() * 3, 0, 7); g2.fill();
+    }
+    // Knochenplatz: tiefe, runde Trittspuren des Mammuts (dunkler Rand, helle Zehen-Kerben) und weiße Knochensplitter
+    for (i = 0; i < 26; i++) {
+      var ta = zf() * 6.283, tr = Math.sqrt(zf()) * (AR - 0.5), tx = AX + Math.cos(ta) * tr, tz = AZ + Math.sin(ta) * tr, tq = wp(tx, tz), trr = (0.2 + zf() * 0.05) * PPM;
+      g2.fillStyle = 'rgba(30,20,12,0.55)'; g2.beginPath(); g2.ellipse(tq[0], tq[1], trr, trr * 0.85, zf() * 3, 0, 7); g2.fill();
+      g2.fillStyle = 'rgba(70,50,30,0.6)'; g2.beginPath(); g2.ellipse(tq[0] - trr * 0.12, tq[1] - trr * 0.12, trr * 0.7, trr * 0.6, 0, 0, 7); g2.fill();
+      for (j = 0; j < 4; j++) { var za = ta + (j - 1.5) * 0.4; g2.fillStyle = 'rgba(150,130,100,0.6)'; g2.beginPath(); g2.ellipse(tq[0] + Math.cos(za) * trr * 0.95, tq[1] + Math.sin(za) * trr * 0.95, trr * 0.16, trr * 0.1, za, 0, 7); g2.fill(); }
+    }
+    for (i = 0; i < 120; i++) {
+      var ba = zf() * 6.283, br = Math.sqrt(zf()) * (AR - 0.2), bq = wp(AX + Math.cos(ba) * br, AZ + Math.sin(ba) * br), bl = 3 + zf() * 7;
+      g2.strokeStyle = 'rgba(236,226,200,0.85)'; g2.lineWidth = 1.4 + zf() * 1.4; g2.lineCap = 'round'; var bw = zf() * 3.14;
+      g2.beginPath(); g2.moveTo(bq[0], bq[1]); g2.lineTo(bq[0] + Math.cos(bw) * bl, bq[1] + Math.sin(bw) * bl); g2.stroke();
+    }
+    // Quelle: weiße Sinterkrusten-Ringe (Terrassen) am Rand
+    for (i = 0; i < 5; i++) {
+      var sr = (QR + 0.18 + i * 0.17) * PPM, sq = wp(QX, QZ);
+      g2.strokeStyle = 'rgba(240,228,200,' + (0.5 - i * 0.08) + ')'; g2.lineWidth = 2.2; g2.beginPath();
+      for (j = 0; j <= 60; j++) { var qa = j / 60 * 6.283, qr = sr * (1 + 0.05 * Math.sin(qa * 5 + i) + 0.03 * Math.sin(qa * 9)); if (j) g2.lineTo(sq[0] + Math.cos(qa) * qr, sq[1] + Math.sin(qa) * qr); else g2.moveTo(sq[0] + Math.cos(qa) * qr, sq[1] + Math.sin(qa) * qr); }
+      g2.stroke();
+    }
+    // Kiesel am Strand
+    for (i = 0; i < 1600; i++) {
+      var mx = X0 + zf() * GROESSE, mz = Z0 + zf() * GROESSE, mk = kueste(mx, mz);
+      if (!(mk > KW + 0.1 && mk < 2.2) || zf() < 0.3) continue;
+      var mq = wp(mx, mz), r2 = 1.0 + zf() * 2.4; g2.globalAlpha = 0.8; g2.fillStyle = ['#8a8478', '#6a655c', '#aaa294'][i % 3];
+      g2.beginPath(); g2.ellipse(mq[0], mq[1], r2, r2 * 0.75, zf() * 3, 0, 7); g2.fill();
+    }
+    g2.globalAlpha = 1;
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.5);
+  };
+
+  /* ---------- warme Quelle: türkises Wasser über hellem Grund, Sinterwulst ringsum, leiser Dampf, ein paar Steine ---------- */
+  Insel10.prototype.quelleBauen = function (szene, zf) {
+    var wg = new T.CircleGeometry(QR + 0.08, 44), wpa = wg.attributes.position, i;
+    for (i = 1; i < wpa.count; i++) { var wx = wpa.getX(i), wy = wpa.getY(i), wa = Math.atan2(wy, wx), wk = 1 + 0.06 * Math.sin(wa * 3 + 1.4) + 0.04 * Math.sin(wa * 5 + 2); wpa.setXY(i, wx * wk, wy * wk); }
+    var qc = [0.3, 0.55, 1.0]; for (i = 1; i < wpa.count; i++) qc.push(0.85, 1.0, 0.75);   // Mitte tiefblau, am Rand hell-türkis
+    wg.setAttribute('color', new T.Float32BufferAttribute(qc, 3)); wg.rotateX(-Math.PI / 2); wg.translate(QX, 0.04, QZ);
+    var wm = wasserMat(0x40b0b0, 0.7, 'kk-quelle10'); wm.vertexColors = true;
+    szene.add(new T.Mesh(wg, wm));
+    this.hindernisse.push({ x: QX, z: QZ, r: QR + 0.05 });
+    // Sinterwulst: ein flacher, ockerfarbener Ring mit weißer Kruste oben
+    var sw = new T.TorusGeometry(QR + 0.12, 0.09, 6, 48), spa = sw.attributes.position, sc = [];
+    for (i = 0; i < spa.count; i++) { var sx = spa.getX(i), sy = spa.getY(i), sz2 = spa.getZ(i), sa = Math.atan2(sy, sx), k = 1 + 0.06 * Math.sin(sa * 3 + 1.4) + 0.04 * Math.sin(sa * 5 + 2); spa.setXYZ(i, sx * k, sy * k, sz2 * 0.55); var ob = sz2 > 0.03 ? 1 : 0; sc.push(0.5 + 0.2 * ob, 0.3 + 0.32 * ob, 0.1 + 0.42 * ob); }
+    sw.setAttribute('color', new T.Float32BufferAttribute(sc, 3)); sw.rotateX(-Math.PI / 2); sw.translate(QX, 0.07, QZ);
+    this.steinTeile.push({ g: sw, m: null });
+    var ruhe = Math.atan2(QH[1] - QZ, QH[0] - QX);
+    for (i = 0; i < 11; i++) {   // Steine am Rand (die Seite zum Ruheplatz bleibt frei)
+      var qa = i / 11 * 6.283 + zf() * 0.3; if (Math.abs(Math.atan2(Math.sin(qa - ruhe), Math.cos(qa - ruhe))) < 0.7) continue;
+      var px = QX + Math.cos(qa) * (QR + 0.35), pz = QZ + Math.sin(qa) * (QR + 0.35); if (!this.platzFrei(px, pz)) continue;
+      this.felsOrte.push([px, pz, 0.12 + zf() * 0.12, i * 3.1 + 500]);
+    }
+    this.dampf = B.dampfBauen(szene, QX, 0.05, QZ, QR);
+  };
+
+  /* ---------- Höhlenhügel: Felsklotz in Gesteinsschichten, hinten ein runder Buckel mit trockenem Gras obenauf, vorn (nach Süden,
+     zur Kamera) eine steile Wand; davor ein Felsentor aus zwei Pfeilern und einem Deckstein mit der dunklen Höhlenöffnung ---------- */
+  function felsKlotz(L, x, y, z, sx, sy, sz, dreh, neig, seed, hell) {
+    var g = new T.IcosahedronGeometry(1, 3), p = g.attributes.position, v = new T.Vector3();
+    for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); var f = 0.8 + 0.3 * fbm(v.x * 1.7 + seed, v.z * 1.7 + v.y * 1.4, 3) + 0.06 * vrausch(v.x * 6 + seed, v.y * 6 + v.z * 4); v.multiplyScalar(f); p.setXYZ(i, v.x, v.y, v.z); }
+    g.scale(sx, sy, sz); g.applyMatrix4(lage(x, y, z, neig || 0, dreh || 0, 0));
+    steinFaerben(g, 0.45, hell || 1); L.push({ g: g, m: null });
+  }
+  Insel10.prototype.hoehle = function (szene, zf) {
+    var RINGE = 26, SEG = 110, STUFE = 0.46, P = [], C = [], I = [], j, k, i;
+    for (j = 0; j <= RINGE; j++) {
+      var t = j / RINGE;
+      for (k = 0; k < SEG; k++) {
+        var a = k / SEG * 6.283, da = Math.atan2(Math.sin(a - MW), Math.cos(a - MW)), sued = glatt(1.3, 0.2, Math.abs(da));
+        var rho = hoehleRand(a) * 1.04 * t, steil = 2.2 + 5 * sued;   // vorn eine steile Wand, hinten ein runder Buckel
+        var prof = Math.pow(Math.max(0, 1 - Math.pow(t, steil)), 0.7);
+        var x = HX + Math.cos(a) * rho, z = HZ + Math.sin(a) * rho;
+        var y = HH * prof * (0.82 + 0.3 * fbm(x * 0.9 + 3, z * 0.9, 3));
+        var yq = Math.floor(y / STUFE) * STUFE, fl = glatt(HH * 0.92, HH * 0.6, y) * glatt(0.05, 0.3, y);   // Gesteinsschichten: kleine Absätze an den Flanken
+        y += (yq + STUFE * glatt(0.3, 1.0, (y - yq) / STUFE) - y) * 0.75 * fl;
+        rho += (0.16 * (vrausch(a * 5 + 2, y * 2.4) - 0.5) + 0.08 * (vrausch(a * 13, y * 6 + 1) - 0.5)) * glatt(0.25, 0.7, t) * (t < 0.99 ? 1 : 0.3);   // Felsnasen
+        x = HX + Math.cos(a) * rho; z = HZ + Math.sin(a) * rho;
+        if (t > 0.985) y = Math.min(y, grund(x, z) - 0.15);
+        P.push(x, y, z);
+      }
+    }
+    for (j = 0; j < RINGE; j++) for (k = 0; k < SEG; k++) {
+      var a0 = j * SEG + k, a1 = j * SEG + (k + 1) % SEG, b0 = (j + 1) * SEG + k, b1 = (j + 1) * SEG + (k + 1) % SEG;
+      I.push(a0, a1, b0, a1, b1, b0);
+    }
+    var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+    var pa = g.attributes.position, na = g.attributes.normal;
+    for (i = 0; i < pa.count; i++) {
+      var px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i), ny = na.getY(i);
+      var fels = 0.24 + 0.07 * fbm(px * 1.1 + 3, pz * 1.1 + py * 0.8, 3), band = 0.8 + 0.2 * Math.sin(py * 13 + 2 * vrausch(px * 1.5, pz * 1.5));   // Schichten
+      var cr = fels * band * 1.05, cg = fels * band * 0.98, cb = fels * band * 0.86;
+      var fuge = (1 - Math.abs(ny)) * glatt(0.55, 0.8, vrausch(px * 6 + pz * 2, py * 9)); cr *= 1 - 0.35 * fuge; cg *= 1 - 0.35 * fuge; cb *= 1 - 0.35 * fuge;   // dunkle Risse in den Wänden
+      var gras = glatt(0.78, 0.92, ny + 0.15 * (fbm(px * 1.5, pz * 1.5, 2) - 0.5)) * glatt(0.6, 1.3, py) * 0.85;   // oben auf den flachen Stellen: trockenes Gras
+      cr += (0.34 - cr) * gras; cg += (0.26 - cg) * gras; cb += (0.08 - cb) * gras;
+      var fl = glatt(0.62, 0.75, fbm(px * 2.4 + 9, pz * 2.4 + py * 2, 2)) * 0.5 * (1 - gras);   // gelbe Flechten
+      cr += (0.42 - cr) * fl; cg += (0.36 - cg) * fl; cb += (0.12 - cb) * fl;
+      if (py < 0.15) { cr *= 0.72; cg *= 0.72; cb *= 0.74; }
+      C.push(cr, cg, cb);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    var m = new T.Mesh(g, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 'grob', 0.006, 0.3, 0.2)));
+    m.castShadow = true; m.receiveShadow = true; szene.add(m);
+    // Felsentor vor der Wand: zwei Pfeiler, ein schwerer Deckstein, dazwischen die dunkle Öffnung (innen schwarz, am Rand dunkelbraun)
+    var ox = Math.cos(MW), oz = Math.sin(MW), qx = -oz, qz = ox, dreh = Math.atan2(ox, oz), Rm = hoehleRand(MW) + 0.12;
+    var tx = HX + ox * Rm, tz = HZ + oz * Rm, ty = grund(tx, tz), ST = this.steinTeile;
+    var mund = new T.CircleGeometry(0.78, 28, 0, Math.PI), mc = [0, 0, 0];
+    for (i = 1; i < mund.attributes.position.count; i++) mc.push(0.075, 0.055, 0.04);
+    mund.setAttribute('color', new T.Float32BufferAttribute(mc, 3)); mund.scale(1, 1.5, 1); mund.translate(0, -0.05, 0);
+    mund.applyMatrix4(lage(tx - ox * 0.1, ty, tz - oz * 0.1, 0, dreh, 0)); this.glutTeile.push({ g: mund, m: null, schwarz: true });
+    felsKlotz(ST, tx + qx * 0.98, ty + 0.72, tz + qz * 0.98, 0.42, 0.98, 0.42, dreh + 0.4, 0.06, 31, 0.95);
+    felsKlotz(ST, tx - qx * 0.98, ty + 0.68, tz - qz * 0.98, 0.45, 0.92, 0.42, dreh - 0.3, -0.05, 47, 0.92);
+    felsKlotz(ST, tx + ox * 0.04, ty + 1.72, tz + oz * 0.04, 1.42, 0.32, 0.48, dreh, 0.03, 63, 1.0);
+    this.hindernisse.push({ x: tx + qx * 0.98, z: tz + qz * 0.98, r: 0.42 }, { x: tx - qx * 0.98, z: tz - qz * 0.98, r: 0.42 });
+    // ein paar Felsbrocken an die Flanken gelehnt
+    [[0.75, 0.9], [-0.9, 0.85], [2.6, 0.8], [-2.4, 0.75]].forEach(function (q, n) {
+      var fa = MW + q[0], fr = hoehleRand(fa) * 0.96, fx = HX + Math.cos(fa) * fr, fz = HZ + Math.sin(fa) * fr;
+      felsKlotz(ST, fx, grund(fx, fz) + 0.25, fz, 0.55 * q[1], 0.62 * q[1], 0.5 * q[1], fa, 0.1, 80 + n * 7, 0.92);
+    });
+    // Geröll vor der Höhle (vor der Öffnung bleibt der Weg frei)
+    for (i = 0; i < 9; i++) {
+      var ga = MW + (zf() - 0.5) * 2.4, gr = hoehleRand(ga) + 0.15 + zf() * 0.6, gxp = HX + Math.cos(ga) * gr, gzp = HZ + Math.sin(ga) * gr;
+      if (Math.abs(Math.atan2(Math.sin(ga - MW), Math.cos(ga - MW))) < 0.5 || !this.platzFrei(gxp, gzp)) continue;
+      this.felsOrte.push([gxp, gzp, 0.14 + zf() * 0.2, i * 4.3 + 700]);
+    }
+    this.baumOrte.push({ x: HX, z: HZ, y: HH * 0.8, r: HR * 0.9 });   // steht er vor Grollo, wird er durchsichtig
+  };
+
+  /* ---------- Lagerfeuer: Steinring, gekreuzte Scheite, ruhige Flammen, Glut; zwei Sitzstämme; Trockengestell mit Fell ---------- */
+  Insel10.prototype.feuer = function (szene, zf) {
+    var HT = this.holzTeile, GT = this.glutTeile, FT = this.fellTeile, y0 = grund(FX, FZ), i;
+    for (i = 0; i < 9; i++) { var a = i / 9 * 6.283; this.felsOrte.push([FX + Math.cos(a) * 0.46, FZ + Math.sin(a) * 0.46, 0.1 + zf() * 0.04, 900 + i * 3]); }
+    for (i = 0; i < 4; i++) {   // Scheite: zur Mitte geneigt, innen verkohlt
+      var sa = i / 4 * 6.283 + 0.4, aussen = [FX + Math.cos(sa) * 0.36, y0 + 0.04, FZ + Math.sin(sa) * 0.36], innen = [FX + Math.cos(sa) * 0.05, y0 + 0.26, FZ + Math.sin(sa) * 0.05];
+      HT.push(stab(aussen, innen, 0.05, 0.04, [0.12, 0.07, 0.035], 7));
+    }
+    var glut = new T.SphereGeometry(0.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); glut.scale(1, 0.35, 1);
+    var gp = glut.attributes.position, gc = []; for (i = 0; i < gp.count; i++) { var gh = gp.getY(i) / 0.07; gc.push(1, 0.25 + 0.3 * gh, 0.03); }
+    glut.setAttribute('color', new T.Float32BufferAttribute(gc, 3)); glut.translate(FX, y0, FZ); GT.push({ g: glut, m: null });
+    [[0, 0, 0.62, 0.16], [0.07, 0.05, 0.46, 0.11], [-0.07, -0.03, 0.42, 0.1], [0.02, -0.08, 0.36, 0.09]].forEach(function (q, n) {   // Flammen: innen hellgelb, außen orange, Spitze rot
+      var fl = new T.ConeGeometry(q[3], q[2], 10, 4, true), fp = fl.attributes.position, fc = [];
+      for (var j = 0; j < fp.count; j++) { var t = (fp.getY(j) + q[2] / 2) / q[2], ww = Math.sin(t * 7 + n) * 0.02 * t; fp.setX(j, fp.getX(j) * (1 - 0.25 * t) + ww); fc.push(1, 0.85 - 0.6 * t, 0.35 - 0.33 * t); }
+      fl.setAttribute('color', new T.Float32BufferAttribute(fc, 3)); fl.translate(FX + q[0], y0 + 0.12 + q[2] / 2, FZ + q[1]); GT.push({ g: fl, m: null });
+    });
+    this.hindernisse.push({ x: FX, z: FZ, r: 0.55 });
+    schein(szene, FX, y0 + 0.5, FZ, 0xff8a30, 1.9, 0.5);
+    schein(szene, FX, y0 + 0.25, FZ, 0xffc060, 0.9, 0.6);
+    // Sitzstämme
+    [[-1.25, 0.35, 0.3], [0.9, 1.05, -0.9]].forEach(function (q) {
+      var cx = FX + q[0], cz = FZ + q[1], L = 1.0, ux = Math.cos(q[2]) * L / 2, uz = Math.sin(q[2]) * L / 2, yy = grund(cx, cz) + 0.12;
+      HT.push(stab([cx - ux, yy, cz - uz], [cx + ux, yy, cz + uz], 0.13, 0.12, [0.17, 0.11, 0.06], 10));
+      var sch1 = new T.CircleGeometry(0.12, 12); farbig(sch1, [0.38, 0.27, 0.15]); sch1.applyMatrix4(new T.Matrix4().compose(new T.Vector3(cx + ux * 1.002, yy, cz + uz * 1.002), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(ux, 0, uz).normalize()), new T.Vector3(1, 1, 1))); HT.push({ g: sch1, m: null });
+    });
+    this.hindernisse.push({ x: FX - 1.25, z: FZ + 0.35, r: 0.32 }, { x: FX + 0.9, z: FZ + 1.05, r: 0.32 });
+    // Trockengestell: zwei Böcke aus Ästen, oben eine Stange, darüber hängt ein Fell (braun, Rand ausgefranst)
+    var ry = grund(RX, RZ);
+    [-0.7, 0.7].forEach(function (dx) {
+      HT.push(stab([RX + dx - 0.25, ry - 0.05, RZ - 0.2], [RX + dx, ry + 1.45, RZ], 0.035, 0.03, [0.2, 0.14, 0.08], 6));
+      HT.push(stab([RX + dx + 0.25, ry - 0.05, RZ + 0.2], [RX + dx, ry + 1.45, RZ], 0.035, 0.03, [0.2, 0.14, 0.08], 6));
+    });
+    HT.push(stab([RX - 0.85, ry + 1.42, RZ], [RX + 0.85, ry + 1.42, RZ], 0.03, 0.03, [0.22, 0.15, 0.08], 6));
+    var fell = new T.PlaneGeometry(1.1, 1.0, 12, 10), fpa = fell.attributes.position, fc2 = [];
+    for (i = 0; i < fpa.count; i++) {
+      var fx = fpa.getX(i), fy = fpa.getY(i), rnd = 1 - 0.12 * Math.abs(Math.sin(fx * 11 + fy * 3));
+      fpa.setXYZ(i, fx * (1 - 0.12 * (0.5 - fy)) * rnd, fy, 0.05 * Math.sin(fx * 3) + 0.04 * (0.5 - fy));
+      var hb = 0.18 + 0.05 * vrausch(fx * 9, fy * 9), mitte = 1 - 0.3 * Math.min(1, Math.abs(fx) * 1.6); fc2.push(hb * 1.3 * mitte, hb * 0.9 * mitte, hb * 0.55 * mitte);
+    }
+    fell.setAttribute('color', new T.Float32BufferAttribute(fc2, 3)); fell.translate(0, -0.5, 0); fell.applyMatrix4(lage(RX, ry + 1.42, RZ, 0, 0, 0)); FT.push({ g: fell, m: null });
+    this.hindernisse.push({ x: RX - 0.7, z: RZ, r: 0.3 }, { x: RX + 0.7, z: RZ, r: 0.3 }, { x: RX, z: RZ, r: 0.3 });
+  };
+
+  /* ---------- Steinkreis: zehn hohe, leicht schiefe Menhire mit Flechten, in der Mitte ein Dolmen (Deckstein auf drei Trägern) ---------- */
+  function menhir(L, x, z, b, h, t, dreh, neig, seed) {
+    var g = new T.BoxGeometry(b, h, t, 3, 9, 2), p = g.attributes.position;
+    for (var i = 0; i < p.count; i++) {
+      var vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i), oben = (vy + h / 2) / h;
+      var k = 1 - 0.38 * Math.pow(Math.max(0, oben - 0.62) / 0.38, 2) + 0.1 * (vrausch(vx * 6 + seed, vy * 5) - 0.5);   // oben schmaler und gerundet
+      p.setXYZ(i, vx * k, vy + (oben > 0.97 ? -0.05 * Math.abs(vx) / b * 4 : 0), vz * k * (1 + 0.06 * Math.sin(vy * 4 + seed)));
+    }
+    g.translate(0, h / 2 - 0.25, 0); g.applyMatrix4(lage(x, grund(x, z), z, neig, dreh, neig * 0.5));
+    steinFaerben(g, 0.6, 1.05); L.push({ g: g, m: null });
+  }
+  Insel10.prototype.steinkreis = function (zf) {
+    var L = this.steinTeile, H = this.hindernisse;
+    for (var i = 0; i < 10; i++) {
+      var a = i / 10 * 6.283 + 0.15, x = SX + Math.cos(a) * SR, z = SZ + Math.sin(a) * SR;
+      var hoch = 1.5 + zf() * 0.7 - (z > SZ + 1 ? 0.35 : 0);   // die vorderen etwas niedriger (Kamera)
+      menhir(L, x, z, 0.5 + zf() * 0.12, hoch, 0.34, -a + Math.PI / 2, (zf() - 0.5) * 0.12, i * 7.7);
+      H.push({ x: x, z: z, r: 0.3 });
+    }
+    // Dolmen: drei Träger, darauf eine schwere, flache Platte
+    [[-0.45, -0.2], [0.45, -0.25], [0.0, 0.32]].forEach(function (q, n) { menhir(L, SX + q[0], SZ + q[1], 0.32, 0.85, 0.26, n * 1.2, 0, 40 + n); });
+    var dp = new T.BoxGeometry(1.5, 0.22, 1.1, 6, 2, 5), dpa = dp.attributes.position;
+    for (var j = 0; j < dpa.count; j++) { var dx = dpa.getX(j), dz = dpa.getZ(j), kk = 1 + 0.12 * (vrausch(dx * 4 + 9, dz * 4) - 0.5); dpa.setXYZ(j, dx * kk, dpa.getY(j) * (1 + 0.3 * (vrausch(dx * 3, dz * 3 + 5) - 0.5)), dz * kk); }
+    dp.applyMatrix4(lage(SX, grund(SX, SZ) + 0.66, SZ, 0.04, 0.3, -0.05)); steinFaerben(dp, 0.7, 1.08); L.push({ g: dp, m: null });
+    H.push({ x: SX, z: SZ, r: 0.75 });
+  };
+
+  /* ---------- Bogen am Anleger: zwei riesige Stoßzähne von links und rechts, oben mit Lederriemen zusammengebunden,
+     daran hängt eine Schnur mit Zähnen ---------- */
+  Insel10.prototype.bogen = function () {
+    var KT = this.knochenTeile, FT = this.fellTeile, y0 = grund(GX, GZ);
+    [-1, 1].forEach(function (s) {
+      var pk = [[GX + s * GW, y0 - 0.25, GZ], [GX + s * (GW + 0.25), y0 + 0.9, GZ + 0.05], [GX + s * (GW + 0.05), y0 + 1.95, GZ + 0.08], [GX + s * 0.55, y0 + 2.65, GZ + 0.04], [GX + s * 0.05, y0 + 2.85, GZ]];
+      KT.push({ g: zahnGeo(pk, 0.22, 0.045, true), m: null });
+    });
+    var riemen = new T.CylinderGeometry(0.12, 0.12, 0.26, 12, 1); riemen.rotateZ(Math.PI / 2); farbig(riemen, [0.16, 0.09, 0.045]); riemen.translate(GX, y0 + 2.83, GZ); FT.push({ g: riemen, m: null });
+    for (var i = 0; i < 5; i++) {   // Schnur mit Zähnen hängt herab
+      var zy = y0 + 2.62 - i * 0.11, zx = GX + 0.02 * Math.sin(i * 1.7);
+      var zahn = new T.ConeGeometry(0.022, 0.08, 6); zahn.rotateX(Math.PI); zahn.translate(zx + 0.03, zy, GZ + 0.02); farbig(zahn, [0.78, 0.72, 0.58]); KT.push({ g: zahn, m: null });
+    }
+    FT.push(stab([GX, y0 + 2.75, GZ + 0.02], [GX + 0.01, y0 + 2.12, GZ + 0.02], 0.006, 0.006, [0.16, 0.09, 0.045], 4));
+    this.hindernisse.push({ x: GX - GW, z: GZ, r: 0.26 }, { x: GX + GW, z: GZ, r: 0.26 });
+  };
+
+  /* ---------- Knochenplatz: Trockenmauer aus Feldsteinen rundherum (Eingang im Nordosten), darauf aufragende Stoßzähne,
+     am Eingang zwei große; vorn (zur Kamera hin) bleibt alles niedrig ---------- */
+  Insel10.prototype.knochenplatz = function (zf) {
+    var KT = this.knochenTeile, orte = this.felsOrte, bogen = 2 * Math.PI - 2 * TOR, n = Math.round(bogen * AR / 0.4), i;
+    for (i = 0; i <= n; i++) {
+      var a = TORW + TOR + bogen * i / n, x = AX + Math.cos(a) * AR, z = AZ + Math.sin(a) * AR, vorn = z > AZ + 1.2;
+      orte.push([x, z, (vorn ? 0.2 : 0.25) + zf() * 0.06, 1000 + i * 2.3]);
+      if (i % 2 === 0) { var a2 = a + bogen / n * 0.5, r2 = AR + (zf() - 0.5) * 0.15; orte.push([AX + Math.cos(a2) * r2, AZ + Math.sin(a2) * r2, (vorn ? 0.15 : 0.19) + zf() * 0.05, 1500 + i * 3.1]); }
+    }
+    var nz = 12;
+    for (i = 0; i < nz; i++) {   // Stoßzähne stecken in der Mauer, biegen sich nach innen
+      var za = TORW + TOR + 0.25 + (bogen - 0.5) * i / (nz - 1), zx = AX + Math.cos(za) * (AR + 0.05), zz = AZ + Math.sin(za) * (AR + 0.05), zy = grund(zx, zz);
+      var vorn2 = zz > AZ + 0.8, h = vorn2 ? 0.55 : 1.0 + zf() * 0.35, ix = -Math.cos(za), iz = -Math.sin(za), qx = -Math.sin(za), qz = Math.cos(za), sk = (i % 2 ? 1 : -1) * 0.15;
+      var pk = [[zx, zy - 0.15, zz], [zx + qx * sk * 0.3 - ix * 0.08, zy + h * 0.45, zz + qz * sk * 0.3 - iz * 0.08], [zx + ix * 0.15 * h + qx * sk, zy + h * 0.85, zz + iz * 0.15 * h + qz * sk], [zx + ix * 0.5 * h + qx * sk, zy + h * 1.05, zz + iz * 0.5 * h + qz * sk]];
+      KT.push({ g: zahnGeo(pk, vorn2 ? 0.07 : 0.1, 0.02, true), m: null });
+    }
+    [-1, 1].forEach(function (s) {   // am Eingang zwei große, die sich oben fast berühren
+      var ea = TORW + s * (TOR + 0.08), ex = AX + Math.cos(ea) * (AR + 0.1), ez = AZ + Math.sin(ea) * (AR + 0.1), ey = grund(ex, ez);
+      var mxp = AX + Math.cos(TORW) * (AR + 0.1), mzp = AZ + Math.sin(TORW) * (AR + 0.1), qx = (mxp - ex), qz = (mzp - ez);
+      var pk = [[ex, ey - 0.2, ez], [ex - qx * 0.15, ey + 0.8, ez - qz * 0.15], [ex + qx * 0.2, ey + 1.55, ez + qz * 0.2], [ex + qx * 0.82, ey + 1.85, ez + qz * 0.82]];
+      KT.push({ g: zahnGeo(pk, 0.13, 0.03, true), m: null });
+    });
+  };
+
+  /* ---------- Findlinge: verstreut in der Steppe, am Ufer ringsum dunklere ---------- */
+  Insel10.prototype.felsen = function (szene, zf) {
+    var self = this, hm = heime(), orte = this.felsOrte;
+    [[-46.2, 126.2, 0.42], [-53.6, 129.0, 0.36], [-41.0, 136.9, 0.3], [-55.8, 139.0, 0.32]].forEach(function (q, n) {   // ein paar große Findlinge
+      if (self.platzFrei(q[0], q[1]) && !hm.some(function (h) { return Math.hypot(h[0] - q[0], h[1] - q[1]) < 1.4; })) orte.push([q[0], q[1], q[2], 1200 + n * 9]);
+    });
+    for (var i = 0; i < 50; i++) {
+      var fa = zf() * 6.283, kk = -0.4 + zf() * 1.6, R = randR(fa) - kk, fx = MX + Math.cos(fa) * R, fz = MZ + Math.sin(fa) * R;
+      if (!self.platzFrei(fx, fz) || zf() < 0.35 || Math.hypot(fx - GX, fz - GZ) < 1.8 || hoehleAbst(fx, fz) < 0.2 || hm.some(function (h) { return Math.hypot(h[0] - fx, h[1] - fz) < 1.3; })) continue;
+      orte.push([fx, fz, 0.15 + zf() * 0.3, i * 5.3]);
+    }
+    W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.4, 0.34, 0.12], 0.88);
+  };
+
+  /* ---------- alle festen Teile der Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel10.prototype.stueckeFertig = function (szene) {
+    function stueck(teile, mat, schatten) { if (!teile.length) return null; var m = new T.Mesh(W.zusammen(teile), mat); m.castShadow = schatten !== false; m.receiveShadow = true; szene.add(m); return m; }
+    stueck(this.steinTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'grob', 0.004, 0.3, 0.2)));
+    stueck(this.knochenTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, envMapIntensity: 0.6 }), 'grob', 0.0012, 0.25, 0.2)));
+    stueck(this.holzTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'rinde', 0.004, 0.4, 0.2)));
+    stueck(this.fellTeile, KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: T.DoubleSide }), 'fell', 0.004, 1.0, 0.3));
+    var schwarz = this.glutTeile.filter(function (t) { return t.schwarz; }), glut = this.glutTeile.filter(function (t) { return !t.schwarz; });
+    stueck(schwarz, new T.MeshBasicMaterial({ vertexColors: true }), false);
+    stueck(glut, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false }), false);
+    this.steinTeile = this.knochenTeile = this.holzTeile = this.fellTeile = this.glutTeile = null;
+  };
+
+  /* ---------- Bäume: Lärchen in Herbstgold (Bausatz wie die Tannen, ohne Schnee) und Birken (weiße Rinde mit schwarzen
+     Flecken, lockere gelbgrüne Krone aus knubbeligen Laubballen) ---------- */
+  function birkenKrone(seed, s) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 6; k++) {
+      var g = new T.IcosahedronGeometry(1, 2), a = k / 6 * 6.283 + z2(), r = k ? 0.32 * s : 0, gr = (k ? 0.36 : 0.44) * s * (0.85 + z2() * 0.3), p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.2 * (vrausch(ux * 3.7 + seed + k, uz * 3.7 + uy * 3) - 0.5) + 0.1 * (vrausch(ux * 9 + k, uy * 9 + uz * 7) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(gr, gr * 1.25, gr); g.translate(Math.cos(a) * r, (k ? 0.1 + z2() * 0.4 : 0.5) * s, Math.sin(a) * r);
+      for (i = 0; i < p.count; i++) {
+        var y = p.getY(i), n = vrausch(p.getX(i) * 18 + seed, p.getZ(i) * 18 + y * 15), oben = Math.min(1, Math.max(0, y / (0.9 * s))), sch = 0.55 + 0.45 * oben;
+        var f = n > 0.62 ? [0.62, 0.48, 0.06] : (n > 0.4 ? [0.36, 0.36, 0.05] : [0.16, 0.2, 0.04]);   // Gold, Gelbgrün, Grün
+        c.push(f[0] * sch, f[1] * sch, f[2] * sch);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  // Lärche im Herbst: schlanker Kegel aus vielen knubbeligen Nadelbüscheln, außen gold-orange, innen dunkel
+  function laerchenKrone(seed, s) {
+    var z2 = W.zufall(seed), teile = [], LAGEN = 6;
+    for (var l = 0; l < LAGEN; l++) {
+      var f = l / (LAGEN - 1), anz = l === LAGEN - 1 ? 1 : 5 - Math.floor(l * 0.6), rr = (0.62 - 0.52 * f) * s, gr0 = (0.4 - 0.22 * f) * s;
+      for (var k = 0; k < anz; k++) {
+        var g = new T.IcosahedronGeometry(1, 2), a = k / anz * 6.283 + l * 0.9 + z2() * 0.5, r = anz > 1 ? rr : 0, gr = gr0 * (0.85 + z2() * 0.3), p = g.attributes.position, c = [], i;
+        for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.24 * (vrausch(ux * 3.3 + seed + k + l * 7, uz * 3.3 + uy * 3) - 0.5) + 0.12 * (vrausch(ux * 9 + k, uy * 9 + uz * 7 + l) - 0.5); p.setXYZ(i, ux * kn, uy * kn * (uy < 0 ? 0.6 : 1), uz * kn); }
+        g.scale(gr, gr * 0.8, gr); g.translate(Math.cos(a) * r, (0.15 + l * 0.42) * s, Math.sin(a) * r);
+        for (i = 0; i < p.count; i++) {
+          var x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = vrausch(x * 16 + seed, z * 16 + y * 14), aussen = Math.min(1, Math.hypot(x, z) / (rr + gr0 * 0.6) + y / (3 * s) * 0.6), sch = 0.45 + 0.55 * Math.min(1, aussen);
+          var fb = n > 0.55 ? [0.78, 0.46, 0.06] : (n > 0.3 ? [0.62, 0.3, 0.04] : [0.3, 0.2, 0.05]);   // Gold, Orange, noch grünlich-braun
+          c.push(fb[0] * sch, fb[1] * sch, fb[2] * sch);
+        }
+        g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+      }
+    }
+    return W.zusammen(teile);
+  }
+  Insel10.prototype.baeumeBauen = function (szene, zf) {
+    var self = this, stamm = [], kronen = [];
+    this.baeume.forEach(function (o, n) {
+      if (o[3] !== 0) return;
+      var x = o[0], z = o[1], s = o[2] * 1.05, y0 = grund(x, z) - 0.05, H = 3.1 * s;
+      var sg = new T.CylinderGeometry(0.03 * s, 0.13 * s, H, 9, 6, true); sg.translate(0, H / 2, 0);
+      var pa = sg.attributes.position, col = [];
+      for (var i = 0; i < pa.count; i++) { var hy = pa.getY(i) / H, dk = 0.14 + 0.06 * vrausch(i * 0.7 + n, hy * 9); col.push(dk * 1.2, dk * 0.8, dk * 0.55); }
+      sg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); sg.computeVertexNormals();
+      stamm.push({ g: sg, m: new T.Matrix4().makeTranslation(x, y0, z) });
+      var kg = laerchenKrone(5100 + n * 13, s); kg.translate(x, y0 + 0.55 * s, z); kronen.push({ g: kg, m: null });
+      self.baumOrte.push({ x: x, z: z, y: y0 + 1.8 * s, r: 0.9 * s });
+      self.hindernisse.push({ x: x, z: z, r: 0.2 * s });
+    });
+    this.baeume.forEach(function (o, n) {
+      if (o[3] !== 1) return;
+      var x = o[0], z = o[1], s = o[2], y0 = grund(x, z) - 0.05, H = 2.6 * s, la = zf() * 6.283, lean = 0.18 * s, sd = n * 3.3;
+      var sg = new T.CylinderGeometry(0.05 * s, 0.1 * s, H, 9, 10, true); sg.translate(0, H / 2, 0);
+      var pa = sg.attributes.position, col = [], v = new T.Vector3();
+      for (var i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); var t = v.y / H, b = lean * t * t;
+        pa.setXYZ(i, x + v.x + Math.cos(la) * b, y0 + v.y, z + v.z + Math.sin(la) * b);
+        var a = Math.atan2(v.z, v.x), fleck = vrausch(a * 2.5 + sd, v.y * 14) > 0.68 || (t < 0.18 && vrausch(a * 4, v.y * 30) > 0.35);   // schwarze Querflecken, unten dunkle Borke
+        var w = 0.62 + 0.08 * vrausch(a * 6, v.y * 20); col.push(fleck ? 0.05 : w, fleck ? 0.045 : w * 0.97, fleck ? 0.04 : w * 0.9);
+      }
+      sg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); sg.computeVertexNormals(); stamm.push({ g: sg, m: null });
+      var top = [x + Math.cos(la) * lean, y0 + H, z + Math.sin(la) * lean];
+      for (var k = 0; k < 3; k++) { var aa = k / 3 * 6.283 + la, ast = [top[0] + Math.cos(aa) * 0.4 * s, top[1] + 0.35 * s, top[2] + Math.sin(aa) * 0.4 * s]; var ag = stab([x + Math.cos(la) * lean * 0.6, y0 + H * 0.78, z + Math.sin(la) * lean * 0.6], ast, 0.03 * s, 0.015 * s, [0.5, 0.48, 0.44], 5); stamm.push(ag); }
+      var kg = birkenKrone(4100 + n * 17, s); kg.translate(top[0], top[1] - 0.25 * s, top[2]); kronen.push({ g: kg, m: null });
+      self.baumOrte.push({ x: top[0], z: top[2], y: top[1] + 0.4 * s, r: 1.1 * s });
+      self.hindernisse.push({ x: x, z: z, r: 0.18 * s });
+    });
+    if (stamm.length) {
+      var st = new T.Mesh(W.zusammen(stamm), W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 'rinde', 0.003, 0.4, 0.2))); st.castShadow = true; st.receiveShadow = true; szene.add(st);
+      var km = new T.Mesh(W.zusammen(kronen), W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }))); km.castShadow = true; km.receiveShadow = true; szene.add(km);
+    }
+  };
+
+  /* ---------- Pflanzen: Wacholder (schlanke, dunkle Säulen), Heidebüsche (lila), hohes, trockenes Steppengras ---------- */
+  function wacholderGeo(seed) {
+    var g = new T.ConeGeometry(0.22, 0.9, 10, 6), p = g.attributes.position, c = [], i;
+    for (i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = (y + 0.45) / 0.9, kn = 1 + 0.22 * (vrausch(x * 20 + seed, z * 20 + y * 12) - 0.5), bauch = 1 + 0.35 * Math.sin(t * Math.PI) - 0.1;
+      p.setXYZ(i, x * kn * bauch, y, z * kn * bauch);
+      var n = vrausch(x * 30 + seed, y * 30 + z * 20), hl = 0.6 + 0.4 * t; c.push((0.035 + 0.03 * n) * hl, (0.075 + 0.04 * n) * hl, (0.05 + 0.02 * n) * hl);
+    }
+    g.translate(0, 0.42, 0); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
+  }
+  function heideGeo(seed) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 4; k++) {
+      var g = new T.IcosahedronGeometry(1, 2), a = k / 4 * 6.283, r = k ? 0.1 : 0, s = 0.1 + z2() * 0.04, p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.25 * (vrausch(ux * 5 + seed + k, uz * 5 + uy * 4) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(s, s * 0.7, s); g.translate(Math.cos(a) * r, 0.05, Math.sin(a) * r);
+      for (i = 0; i < p.count; i++) { var y = p.getY(i), n = vrausch(p.getX(i) * 60 + seed, p.getZ(i) * 60 + y * 50), oben = Math.min(1, Math.max(0, y / 0.12)); var f = n > 0.45 - 0.2 * oben ? [0.22, 0.075, 0.19] : [0.06, 0.08, 0.03]; c.push(f[0] * (0.6 + 0.4 * oben), f[1] * (0.6 + 0.4 * oben), f[2] * (0.6 + 0.4 * oben)); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  Insel10.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), farbe = new T.Color(), hm = heime();
+    function inHindernis(x, z) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * 0.9 + 0.08) return true; } return false; }
+    function ok(x, z, rand, wegR) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < (wegR || 0.75) || arenaAbst(x, z) < AR + 0.55 || quellAbst(x, z) < QR + 0.4 || hoehleAbst(x, z) < 0.1 || feuerAbst(x, z) < 1.6) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || Math.hypot(x - RX, z - RZ) < 1.0 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function weitWeg(x, z, r) { return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); }); }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, fb, schatten) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = gr0 + zf() * grS; Q.setFromEuler(E.set((zf() - 0.5) * kipp, zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (fb) im.setColorAt(n, farbe.setRGB(fb[0] + zf() * 0.15, fb[1] + zf() * 0.1, fb[2])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    function irgendwo() { return [MX - 13 + zf() * 26, MZ - 13 + zf() * 26]; }
+    // Wacholder: gern in kleinen Gruppen am Rand, nie vorn an der Südküste (Kamera)
+    var wo_ = streuen(22, 4000, function () { var p = irgendwo(); if (p[1] > MZ + 6 && kueste(p[0], p[1]) > 2.2) return null; return ok(p[0], p[1], 1.8, 1.0) && weitWeg(p[0], p[1], 1.4) ? p : null; });
+    setzen(wacholderGeo(10301), W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'grob', 0.004, 0.5, 0.25)), wo_, 0.75, 0.5, 0.08, null, true);
+    wo_.forEach(function (p) { H.push({ x: p[0], z: p[1], r: 0.22 }); });
+    // Heide: dort, wo der Boden lila ist
+    var he = streuen(90, 6000, function () { var p = irgendwo(); if (glatt(0.63, 0.75, fbm(p[0] * 0.42 + 70, p[1] * 0.42 + 5, 3)) < 0.4) return null; return ok(p[0], p[1], 1.5, 0.7) && weitWeg(p[0], p[1], 0.8) ? p : null; });
+    setzen(heideGeo(10311), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), he, 0.8, 0.5, 0.1, null, false);
+    // hohes Steppengras: goldene Halmbüschel, ein paar mit Rispen; in der Steppe dicht, auf Pfaden nie
+    var gras = W.bueschel(12, 0.16, 0.38, 0.018, 10321, 0.55, 0.07, [0.1, 0.075, 0.025], [0.42, 0.34, 0.11]);
+    var go = streuen(900, 12000, function () { var p = irgendwo(); return ok(p[0], p[1], 1.6, 0.6) && weitWeg(p[0], p[1], 0.55) ? p : null; });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.3, 0.03), go, 0.8, 0.7, 0.2, [0.85, 0.85, 0.75]);
+  };
+
+  KK.Insel10 = Insel10;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 10, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel10(szene, renderer, welt, vorige, opts); } });
+})();
+/* Kettenkrach – Insel 11: Der Fjord.
+   Grüne Insel südlich des Urzeittals (Steg von dort). Von Westen schneidet ein schmaler Fjord tief hinein. An seiner Nordseite
+   ragt ein dunkler Berg mit Schneekappe auf, an dessen Fuß ein Wasserfall in den Fjord stürzt (das Wasser läuft nur, wenn
+   Grollo in der Nähe ist – Akku). Im stillen Ende des Fjords liegt ein Drachenboot mit rot-weißem Segel und Rundschilden,
+   am Ufer festgebunden. Im Norden Runensteine am Weg, ein Langhaus mit Grasdach und ein Gestell mit Stockfisch.
+   Im Osten eine klare, kalte Quelle (der Heilplatz). Im Südwesten die Walrossbucht: Kiesel, große runde Steine und
+   Treibholz-Pfähle ringsum – dort wartet das Walross (Endgegner). Fichten, Birken, Heidelbeeren, Farn und saftiges Gras.
+   Wikinger-Wichte mit Bartäxten, Heringswerfer, Luchse, Elche, ein Rudel Polarfüchse.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel (die Küste braucht nichts aus KK.WELT: die Nachbarinsel fragt sie schon vor dem Bauen ab) ---------- */
+  var MX = -44.0, MZ = 159.5;
+  function randR(a) { return 13.5 + 0.45 * Math.sin(3 * a + 2.2) + 0.3 * Math.sin(5 * a + 0.6) + 0.18 * Math.sin(7 * a + 2.7); }
+  function sm(e0, e1, x) { var t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+  function segA(px, pz, ax, az, bx, bz) { var dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+  var FJ = [[MX - 17, MZ + 0.7], [MX - 11, MZ + 0.5], [MX - 6, MZ + 0.0], [MX - 2.5, MZ - 0.5], [MX + 0.6, MZ - 0.9]];   // Mittellinie des Fjords: von der Westküste nach Osten
+  function fjordAbst(x, z) { var m = 1e9; for (var i = 0; i < FJ.length - 1; i++) m = Math.min(m, segA(x, z, FJ[i][0], FJ[i][1], FJ[i + 1][0], FJ[i + 1][1])); return m; }
+  function fjordBreite(x) { return 1.0 + 0.55 * sm(MX + 0.5, MX - 12, x); }   // halbe Breite: an der Mündung breiter
+  function fjordZ(x) { for (var i = 0; i < FJ.length - 1; i++) if (x <= FJ[i + 1][0]) { var t = Math.max(0, (x - FJ[i][0]) / (FJ[i + 1][0] - FJ[i][0])); return FJ[i][1] + (FJ[i + 1][1] - FJ[i][1]) * t; } return FJ[FJ.length - 1][1]; }
+  function randK(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  function fjordK(x, z) { return fjordAbst(x, z) - fjordBreite(x); }
+  function kueste(x, z) { return Math.min(randK(x, z), fjordK(x, z)); }
+  var X0 = MX - 16, Z0 = MZ - 16, GROESSE = 32;
+  var KW = 0.56;                                                             // dort (Abstand zur Küste) steht das Meer am Strand
+  var BERG = { x: MX - 9.6, z: MZ - 6.8, r: 4.6, h: 6.2, seed: 113, schneeAb: 0.5 };        // Berg mit Schneekappe am Nordufer des Fjords
+  var WF = { x: MX - 6.4, z: MZ - 2.9 };                                     // Wasserfall-Felsen (das Wasser fällt nach Süden in den Fjord)
+  var BUG = [MX - 4.6, MZ - 0.2], HECK = [MX + 0.8, MZ - 0.92], PF = [MX + 2.45, MZ - 0.9];   // Drachenboot im Fjord-Ende (Bug nach Westen), Pfahl am Ufer
+  var LX = MX + 5.6, LZ = MZ - 7.3, LL = 2.6, LB = 1.3;                     // Langhaus: Mitte, halbe Länge (Ost-West), halbe Breite; Tür nach Süden
+  var RUX = MX + 2.4, RUZ = MZ - 10.6;                                       // Runensteine am Weg
+  var FGX = MX - 2.6, FGZ = MZ - 3.8;                                        // Stockfisch-Gestell
+  var AX = MX - 3.6, AZ = MZ + 6.6, AR = 3.6, TOR = 0.55, TORW = -0.75;     // Walrossbucht, Eingang nach Nordosten
+  var QX = MX + 8.6, QZ = MZ + 1.6, QR = 1.15, QH = [MX + 7.0, MZ + 3.1];   // kalte Quelle + Ruheplatz daneben
+  var WEG = [[MX - 1.7, MZ - 11.2], [MX + 0.0, MZ - 8.0], [MX + 2.6, MZ - 4.2], [MX + 4.4, MZ - 0.6], [MX + 3.0, MZ + 3.4], [AX + Math.cos(TORW) * (AR + 0.6), AZ + Math.sin(TORW) * (AR + 0.6)]];   // vom Steg ums Fjord-Ende zur Walrossbucht
+  var WEG2 = [[MX + 2.6, MZ - 4.2], [LX, LZ + LB + 0.7]];                    // zur Tür des Langhauses
+  var WEG3 = [[MX + 4.4, MZ - 0.6], [MX + 6.2, MZ + 1.8], [QH[0], QH[1]]];   // zur Quelle
+  var WEG4 = [[MX + 0.0, MZ - 8.0], [MX - 0.6, MZ - 5.0], [MX + 0.3, MZ - 2.5]];   // zum Fjord-Ende (Drachenboot)
+  var PLAETZE = {
+    wichte: [[MX + 0.8, MZ - 6.2, 743580], [MX + 6.8, MZ - 2.4, 787320], [MX + 4.2, MZ + 6.8, 831060], [MX + 4.0, MZ - 3.2, 874800], [MX - 2.6, MZ - 6.6, 940410], [MX + 0.6, MZ + 10.0, 1006020]],
+    luchse: [[MX + 6.4, MZ + 2.0, 1224720], [MX + 6.6, MZ + 7.6, 1312200], [MX - 4.6, MZ - 9.2, 1421550]],
+    elche: [[MX + 8.4, MZ + 5.0, 1530900], [MX + 8.6, MZ - 4.6, 1749600]],
+    werfer: [[MX + 1.8, MZ + 6.0, 984150], [MX + 10.8, MZ - 2.0, 1530900]],
+    rudel: [[MX - 9.2, MZ + 5.6, 1049760], [MX - 8.0, MZ + 5.0, 1049760], [MX - 9.2, MZ + 4.4, 1115370], [MX - 8.0, MZ + 6.8, 1115370]],
+    walross: [AX + 0.2, AZ + 0.3, 2952450]
+  };
+  function heime() { return [].concat(PLAETZE.wichte, PLAETZE.luchse, PLAETZE.elche, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.walross]); }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, segA(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z), linie(WEG4, x, z)); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, z - QZ); }
+  function bergAbst(x, z) { return Math.hypot(x - BERG.x, z - BERG.z); }
+  function fallAbst(x, z) { return Math.hypot(x - WF.x, z - WF.z); }
+  function hausAbst(x, z) { var dx = Math.max(0, Math.abs(x - LX) - LL), dz = Math.max(0, Math.abs(z - LZ) - LB); return Math.hypot(dx, dz); }   // 0 = im Haus
+  function runenAbst(x, z) { return Math.hypot(x - RUX, z - RUZ); }
+  function gestellAbst(x, z) { return segA(x, z, FGX - 1.0, FGZ, FGX + 1.0, FGZ); }
+  function bootAbst(x, z) { return segA(x, z, BUG[0], BUG[1], HECK[0], HECK[1]); }
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.3 + 0.08 * Math.sin(x * 0.31 + 0.7) * Math.cos(z * 0.27 - 1.2) + 0.05 * Math.sin(x * 0.66 - z * 0.52) + 0.1 * (fbm(x * 0.35 + 9, z * 0.35, 2) - 0.5);
+    var fk = fjordK(x, z), nord = z < fjordZ(x), west = glatt(MX + 0.5, MX - 5, x);
+    h += (nord ? 0.55 * west + 0.12 : 0.22) * glatt(3.4, 0.7, fk) * glatt(-0.3, 0.6, fk);              // Granitbuckel an den Fjordufern: im Norden (zum Berg hin) höher
+    h += 0.12 * glatt(0.62, 0.8, fbm(x * 0.6 + 3, z * 0.6 + 11, 2));                                  // flache Felsbuckel in der Wiese
+    h += 0.55 * glatt(BERG.r * 1.35, BERG.r * 0.86, bergAbst(x, z));                                 // zum Bergfuß hin steigt der Boden an
+    h += 0.3 * glatt(1.9, 0.9, fallAbst(x, z));
+    h -= 0.02 * glatt(0.8, 0.2, wegAbst(x, z));                                                       // Pfade liegen etwas tiefer
+    var ad = arenaAbst(x, z); h += (0.24 - h) * glatt(AR + 1.2, AR - 0.2, ad);                       // Walrossbucht: eben
+    h += (0.34 - h) * glatt(1.6, 0.4, hausAbst(x, z));                                               // ums Langhaus: eben
+    var qd = quellAbst(x, z); h += (0.2 - h) * glatt(QR + 1.6, QR + 0.3, qd); h -= 0.42 * glatt(QR, QR * 0.4, qd);   // Quelle: Rand knapp über dem Wasser
+    var u = glatt(2.0, -1.7, randK(x, z)), uf = glatt(0.95, -0.7, fk);                               // Fjord: steilere Ufer als die Außenküste
+    u = Math.max(u, uf); h = h * (1 - u) - 1.34 * u;
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (quellAbst(x, z) < QR + 0.05 + r) return false;                 // Quelle
+    if (bergAbst(x, z) < BERG.r * 0.9 + r) return false;               // Berg
+    if (hausAbst(x, z) < r + 0.05) return false;                       // Langhaus
+    var ad = arenaAbst(x, z);
+    if (Math.abs(ad - AR) < r + 0.25) {   // Steine und Pfähle um die Walrossbucht, Eingang im Nordosten
+      var a = Math.atan2(z - AZ, x - AX), da = Math.atan2(Math.sin(a - TORW), Math.cos(a - TORW));
+      if (Math.abs(da) > TOR - 0.04) return false;
+    }
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel11(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(11151215);
+    var lg = B.stegLage(vorige, { mx: MX, mz: MZ, kueste: kueste }); WEG[0] = [lg.Bx, lg.Bz];   // der Pfad beginnt genau am Steg
+    this.nr = 11; this.mx = MX; this.mz = MZ; this.R = 14.6; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: QH };
+    // Steg vom Urzeittal: zuerst, damit Bäume, Steine und Pflanzen seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.steinTeile = []; this.holzTeile = []; this.treibTeile = []; this.rasenTeile = []; this.fischTeile = []; this.glutTeile = []; this.segelTeile = [];   // je ein Stück am Ende (Akku)
+    this.felsOrte = [];
+    this.baeumePlanen(zf);
+    this.boden(szene, renderer, zf);
+    B.bergBauen(szene, BERG);
+    this.quelleBauen(szene, zf);
+    this.wasserfall(szene, zf);
+    this.boot(szene);
+    this.langhaus(szene, zf);
+    this.runensteine(zf);
+    this.gestell(zf);
+    this.bucht(zf);
+    this.felsen(szene, zf);
+    this.stueckeFertig(szene);
+    this.baeumeBauen(szene, zf);
+    this.pflanzen(szene, zf);
+    var bm = [(BUG[0] + HECK[0]) / 2, (BUG[1] + HECK[1]) / 2];
+    this.wahrzeichen = [{ art: 'langhaus', name: 'Langhaus', x: LX, z: LZ }, { art: 'drachenboot', name: 'Drachenboot', x: bm[0], z: bm[1] }, { art: 'gipfel', name: 'Fjordgipfel', x: BERG.x, z: BERG.z }];
+    // für die Karte
+    this.info = { nr: 11, name: 'Der Fjord', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#2e5a2a',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'walrossbucht', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'weg', punkte: WEG4 }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: klare, kühle Nordluft, helles Licht, das Wasser tiefblau; Treffer wirbeln Gras und dunkle Erde auf
+    this.licht = { nebel: 0xc4d6de, oben: 0xf2f8ff, unten: 0x4e6a48 };
+    this.bodenArt = { staub: 0x5a6248, splitter: 'fjord' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Insel 11: Der Fjord', klein: 'Wikinger-Wichte mit Bartäxten, Heringswerfer, Luchse, Elche, ein Rudel Polarfüchse – und in der Walrossbucht wartet das Walross.',
+      der: 'Der Fjord', die: 'der Fjord', hin: 'in den Fjord', hinB: 'in den <b>Fjord</b>',
+      boss: { art: 'walross', p: PLAETZE.walross, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'polarfuchs',
+        texte: { schild: 'Das Walross', den: 'das <b>Walross</b>', zum: 'zum <b>Walross</b>', der: 'Das Walross', wo: 'es wartet in der Walrossbucht im Südwesten der Insel.', ort: 'Walrossbucht', ikon: '🦭' } },
+      top: 1749600,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['wikingerwicht', p]; }),
+        PLAETZE.luchse.map(function (p) { return ['luchs', p]; }),
+        PLAETZE.elche.map(function (p) { return ['elch', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['heringswerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['polarfuchs', p]; }))
+    };
+  }
+  Insel11.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+  Insel11.prototype.tick = function (dt, held) {   // der Wasserfall läuft nur, wenn Grollo in der Nähe ist (Akku)
+    if (this.fallTex && held && Math.abs(held.x - WF.x) < 20 && Math.abs(held.z - WF.z) < 20) { this.fallTex.offset.y += dt * 1.1; this.fallTex2.offset.y += dt * 0.75; }
+  };
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Ast von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function geoAus(P, C, I) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  // Fels einfärben (Geometrie liegt schon an ihrem Platz): grauer Granit mit grünem Moos und hellen Flechten, unten feucht und dunkel
+  function steinFaerben(g, moos, hell) {
+    moos = moos === undefined ? 0.5 : moos; hell = hell || 1;
+    g.computeVertexNormals();
+    var p = g.attributes.position, n = g.attributes.normal, c = [];
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i);
+      var b = (0.28 + 0.07 * fbm(x * 1.4 + 3, z * 1.4 + y * 1.2, 2) + 0.05 * vrausch(x * 8 + y * 3, y * 8 + z * 7)) * hell;
+      var r = b * 0.97, gg = b * 0.98, bb = b * 1.0;
+      var ms = moos * glatt(0.48, 0.68, fbm(x * 2.2 + 11, z * 2.2 + y * 2.0, 2)) * (0.3 + 0.7 * glatt(-0.2, 0.7, ny));
+      r += (0.09 - r) * ms; gg += (0.17 - gg) * ms; bb += (0.04 - bb) * ms;
+      var fl = 0.35 * glatt(0.7, 0.8, vrausch(x * 4 + 5, z * 4 + y * 4)) * (1 - ms); r += (0.5 - r) * fl; gg += (0.5 - gg) * fl; bb += (0.42 - bb) * fl;
+      var tief = glatt(0.3, 0.0, y - grund(x, z)), dk = 1 - 0.38 * tief; c.push(r * dk, gg * dk, bb * dk);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    return g;
+  }
+  function felsKlotz(L, x, y, z, sx, sy, sz, dreh, neig, seed, hell, moos) {
+    var g = new T.IcosahedronGeometry(1, 3), p = g.attributes.position, v = new T.Vector3();
+    for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); var f = 0.8 + 0.3 * fbm(v.x * 1.7 + seed, v.z * 1.7 + v.y * 1.4, 3) + 0.06 * vrausch(v.x * 6 + seed, v.y * 6 + v.z * 4); v.multiplyScalar(f); p.setXYZ(i, v.x, v.y, v.z); }
+    g.scale(sx, sy, sz); g.applyMatrix4(lage(x, y, z, neig || 0, dreh || 0, 0));
+    steinFaerben(g, moos === undefined ? 0.5 : moos, hell || 1); L.push({ g: g, m: null });
+  }
+  var GLUT_TEX = null;
+  function glutTex() {
+    if (GLUT_TEX) return GLUT_TEX;
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
+    GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
+  }
+  function schein(szene, x, y, z, farbe, gr, deck, normal) {   // ruhiger Lichtschein (flackert nicht – Akku); normal = weiße Gischt statt Leuchten
+    var s = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: farbe, transparent: true, depthWrite: false, blending: normal ? T.NormalBlending : T.AdditiveBlending, opacity: deck }));
+    s.position.set(x, y, z); s.scale.set(gr, gr, 1); szene.add(s); return s;
+  }
+  function wasserMat(farbe, deckkraft, key) {   // stilles, klares Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.05, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: 0x0a2a3a, emissiveIntensity: 0.3 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.02;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.008;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+
+  /* ---------- Bäume planen: Fichten und Birken am Ufer ringsum, ein paar im Norden und am Bergfuß; nie vor die Gegner,
+     nie vor die Walrossbucht ---------- */
+  Insel11.prototype.baeumePlanen = function (zf) {
+    var alle = [], hm = heime(), self = this;
+    function ok(x, z, abst) {
+      if (wegAbst(x, z) < 1.5 || arenaAbst(x, z) < AR + 1.4 || quellAbst(x, z) < QR + 1.4 || bergAbst(x, z) < BERG.r * 1.05 || fallAbst(x, z) < 2.2 || hausAbst(x, z) < 1.4 || !self.platzFrei(x, z)) return false;
+      if (runenAbst(x, z) < 1.8 || gestellAbst(x, z) < 1.4 || bootAbst(x, z) < 1.6 || fjordK(x, z) < 1.3 || Math.hypot(x - QH[0], z - QH[1]) < 1.7 || Math.hypot(x - PF[0], z - PF[1]) < 1.4) return false;
+      if (z > AZ && Math.abs(x - AX) < AR + 2.6 && z - AZ < AR + 6) return false;   // vor der Walrossbucht (zur Kamera hin) kein Baum: der Kampf bleibt frei sichtbar
+      if (z > fjordZ(x) && z < fjordZ(x) + 4.2 && x < MX + 1.5) return false;          // südlich vom Fjord (zur Kamera hin) kein Baum: Boot und Wasserfall bleiben sichtbar
+      if (hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < 1.8 || (dz > 0 && dz < 4.6 && Math.abs(x - h[0]) < 1.4 + dz * 0.15); })) return false;   // Baum nie vor einem Gegner (zur Kamera hin)
+      return !alle.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    for (var i = 0; i < 3000 && alle.length < 17; i++) {
+      var a = zf() * 6.283, rr = randR(a) - 1.8 - zf() * 1.6, x = MX + Math.cos(a) * rr, z = MZ + Math.sin(a) * rr, k = kueste(x, z);
+      if (k < 1.7 || k > 3.4 || (z > MZ + 2.2 && k > 2.3)) continue;   // an der Südküste nur ganz vorn am Wasser (sonst stünden die Kronen vor der Kamera)
+      if (ok(x, z, 2.6)) alle.push([x, z, 0.8 + zf() * 0.35, z < MZ - 2 || zf() < 0.4 ? 0 : 1]);
+    }
+    for (i = 0; i < 900 && alle.length < 22; i++) {
+      var x2 = MX - 6 + zf() * 18, z2 = MZ - 12 + zf() * 9;
+      if (kueste(x2, z2) > 3.0 && ok(x2, z2, 2.8)) alle.push([x2, z2, 0.75 + zf() * 0.3, alle.length % 3 ? 0 : 1]);
+    }
+    [[BERG.x + 3.4, BERG.z - 3.0], [BERG.x + 4.6, BERG.z - 1.2], [BERG.x + 5.2, BERG.z + 1.4]].forEach(function (q) { if (ok(q[0], q[1], 2.0)) alle.push([q[0], q[1], 0.9, 0]); });   // Fichten am Bergfuß
+    this.baeume = alle;   // [x, z, Größe, 0 = Fichte | 1 = Birke]
+  };
+
+  /* ---------- Boden: saftige Wiese mit Moosflecken und Blumen, graue Granitbuckel an den Fjordufern, Pfade, Kiesel in der Bucht,
+     dunkles, tiefes Fjordwasser ---------- */
+  Insel11.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var GRUEN = [0.07, 0.17, 0.035], GRUEN2 = [0.13, 0.27, 0.05], MOOS = [0.1, 0.15, 0.04], ERDE = [0.09, 0.07, 0.045], FELS = [0.2, 0.2, 0.19], FELS2 = [0.32, 0.32, 0.3];
+    var PFAD = [0.19, 0.145, 0.09], PFAD2 = [0.27, 0.21, 0.14], KIES = [0.33, 0.33, 0.31], KIES2 = [0.2, 0.2, 0.19], TANG = [0.07, 0.08, 0.03];
+    var NASS = [0.14, 0.14, 0.13], NASS2 = [0.25, 0.25, 0.23];
+    var SCHAUM = [0.82, 0.88, 0.9], FLACH = [0.07, 0.3, 0.34], MITTEL = [0.02, 0.14, 0.2], TIEF = [0.01, 0.05, 0.11];
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
+        if (k < -3.4) f = TIEF;
+        else {
+          var n1 = fbm(x * 0.3, z * 0.3, 3), n2 = fbm(x * 1.4 + 40, z * 1.4, 2), n3 = vrausch(x * 6, z * 6), n4 = vrausch(x * 17 + 3, z * 4.5);
+          f = mix(GRUEN, GRUEN2, n1 * 0.85 + n4 * 0.25);                                                                 // Wiese: helle und dunkle Halme
+          f = mix(f, MOOS, glatt(0.55, 0.72, fbm(x * 0.5 + 30, z * 0.5, 3)) * 0.6);                                     // moosige Senken
+          f = mix(f, ERDE, glatt(0.66, 0.8, fbm(x * 0.9 + 13, z * 0.9, 2)) * 0.3);
+          var fk = fjordK(x, z), fb = glatt(0.62, 0.8, fbm(x * 0.6 + 3, z * 0.6 + 11, 2));                              // Granit: an den Fjordufern und auf den Buckeln
+          var granit = Math.max(fb * 0.85, glatt(2.0, 0.8, fk) * (0.55 + 0.45 * n1));
+          granit = Math.max(granit, glatt(BERG.r * 1.3, BERG.r * 0.95, bergAbst(x, z)) * 0.8, glatt(1.9, 1.0, fallAbst(x, z)));
+          if (granit > 0) f = mix(f, mix(FELS, FELS2, n2 * 0.7 + n3 * 0.3), granit * (0.75 + 0.25 * n3));
+          var ad = arenaAbst(x, z);
+          if (ad < AR + 0.8) { f = mix(f, mix(KIES, KIES2, n3 * 0.8), glatt(AR + 0.8, AR - 0.3, ad + (n2 - 0.5) * 0.5) * 0.95); f = mix(f, TANG, glatt(0.7, 0.82, fbm(x * 1.6 + 70, z * 1.6, 2)) * glatt(AR, AR - 0.6, ad) * 0.7); }   // Kiesel und Seetang in der Bucht
+          var hd = hausAbst(x, z); if (hd < 0.9) f = mix(f, mix(PFAD, ERDE, n3 * 0.6), glatt(0.9, 0.2, hd + (n2 - 0.5) * 0.3) * 0.85);   // festgetretener Boden ums Langhaus
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.18; if (wr < 0.8) f = mix(f, mix(PFAD, PFAD2, n3 * 0.7), glatt(0.8, 0.48, wr) * 0.92);   // Pfade
+          var qd = quellAbst(x, z); if (qd < QR + 1.0) { f = mix(f, mix(MOOS, GRUEN2, n3), glatt(QR + 1.0, QR + 0.4, qd) * 0.7); f = mix(f, NASS, glatt(QR + 0.2, QR, qd) * 0.7); }   // sattes Moos an der Quelle
+          if (k < 2.6) {
+            f = mix(f, mix(KIES, NASS2, n1 * 0.4), glatt(2.3, 1.3, k + (n1 - 0.5) * 0.6) * 0.92);                       // grauer Kiesstrand
+            f = mix(f, mix(NASS2, NASS, glatt(1.3, KW + 0.1, k)), glatt(1.6, KW + 0.4, k) * 0.85);
+            var sw = k - KW - 0.07 * Math.sin(x * 2.3 + z * 1.7) - 0.05 * (n2 - 0.5);
+            f = mix(f, SCHAUM, glatt(0.12, 0.0, Math.abs(sw - 0.05)) * 0.5);
+            f = mix(f, k > KW - 1.6 ? mix(FLACH, MITTEL, glatt(KW - 0.1, KW - 1.4, k)) : mix(MITTEL, TIEF, glatt(KW - 1.6, -3.4, k)), glatt(KW - 0.02, KW - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    var PPM = 2048 / GROESSE, i;
+    function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
+    function wiese(x, z) { return kueste(x, z) > 2.0 && wegAbst(x, z) > 0.6 && arenaAbst(x, z) > AR + 0.5 && quellAbst(x, z) > QR + 0.6 && hausAbst(x, z) > 0.7 && bergAbst(x, z) > BERG.r * 1.25 && fjordK(x, z) > 1.8 && fallAbst(x, z) > 1.9; }
+    // Halme: kurze helle und dunkle Striche überall in der Wiese
+    for (i = 0; i < 26000; i++) {
+      var hx = X0 + zf() * GROESSE, hz = Z0 + zf() * GROESSE; if (!wiese(hx, hz)) continue;
+      var hq = wp(hx, hz), hl = 2.5 + zf() * 5;
+      g2.strokeStyle = zf() < 0.55 ? 'rgba(120,170,60,0.5)' : 'rgba(20,44,10,0.5)'; g2.lineWidth = 0.6 + zf() * 0.5; g2.beginPath(); g2.moveTo(hq[0], hq[1]); g2.lineTo(hq[0] + hl * 0.3, hq[1] - hl); g2.stroke();
+    }
+    // Wiesenblumen: kleine Tupfen in Lila, Weiß und Gelb, gern in Gruppen
+    for (i = 0; i < 2600; i++) {
+      var bx = X0 + zf() * GROESSE, bz = Z0 + zf() * GROESSE; if (!wiese(bx, bz) || fbm(bx * 0.7 + 50, bz * 0.7, 2) < 0.52) continue;
+      var bq = wp(bx, bz), r2 = 1.3 + zf() * 1.6; g2.fillStyle = ['rgba(150,90,210,0.9)', 'rgba(240,240,230,0.9)', 'rgba(240,200,60,0.9)', 'rgba(90,120,230,0.9)'][i % 4];
+      g2.beginPath(); g2.arc(bq[0], bq[1], r2, 0, 7); g2.fill();
+    }
+    // Pfade: Kiesel und kleine Steine
+    for (i = 0; i < 8000; i++) {
+      var kx = X0 + zf() * GROESSE, kz = Z0 + zf() * GROESSE; if (wegAbst(kx, kz) > 0.55 || kueste(kx, kz) < 1.2) continue;
+      var kp = wp(kx, kz); g2.fillStyle = zf() < 0.5 ? 'rgba(160,156,146,0.7)' : 'rgba(40,36,30,0.55)'; g2.beginPath(); g2.ellipse(kp[0], kp[1], 1.2 + zf() * 1.6, 1 + zf() * 1.2, zf() * 3, 0, 7); g2.fill();
+    }
+    // Granit: feine Risse und helle Flechtenflecken auf den Felsbuckeln
+    for (i = 0; i < 2600; i++) {
+      var rx = X0 + zf() * GROESSE, rz = Z0 + zf() * GROESSE, rk = fjordK(rx, rz);
+      if (!(rk > 0.7 && rk < 2.0) && glatt(0.62, 0.8, fbm(rx * 0.6 + 3, rz * 0.6 + 11, 2)) < 0.5) continue;
+      if (kueste(rx, rz) < 0.8 || wegAbst(rx, rz) < 0.6) continue;
+      var rq = wp(rx, rz);
+      if (i % 3) { g2.strokeStyle = 'rgba(30,30,28,0.5)'; g2.lineWidth = 1; g2.beginPath(); g2.moveTo(rq[0], rq[1]); g2.lineTo(rq[0] + (zf() - 0.5) * 22, rq[1] + (zf() - 0.5) * 22); g2.stroke(); }
+      else { g2.fillStyle = zf() < 0.5 ? 'rgba(200,200,180,0.35)' : 'rgba(150,170,80,0.35)'; g2.beginPath(); g2.ellipse(rq[0], rq[1], 3 + zf() * 5, 2 + zf() * 4, zf() * 3, 0, 7); g2.fill(); }
+    }
+    // Kiesel in der Walrossbucht und am Strand
+    for (i = 0; i < 4200; i++) {
+      var mx = X0 + zf() * GROESSE, mz = Z0 + zf() * GROESSE, mk = kueste(mx, mz), inBucht = arenaAbst(mx, mz) < AR + 0.2;
+      if (!inBucht && (!(mk > KW + 0.1 && mk < 2.2) || zf() < 0.3)) continue;
+      var mq = wp(mx, mz), r3 = 1.0 + zf() * 2.6; g2.globalAlpha = 0.85; g2.fillStyle = ['#8a8884', '#5e5c58', '#b0aea6', '#6e6a62'][i % 4];
+      g2.beginPath(); g2.ellipse(mq[0], mq[1], r3, r3 * 0.78, zf() * 3, 0, 7); g2.fill();
+    }
+    g2.globalAlpha = 1;
+    // Walrossbucht: breite Schleifspuren (dort robbt das Walross)
+    for (i = 0; i < 7; i++) {
+      var sa = zf() * 6.283, sr0 = zf() * (AR - 1.2), sx0 = AX + Math.cos(sa) * sr0, sz0 = AZ + Math.sin(sa) * sr0, sd = zf() * 6.283, sl = 1.2 + zf() * 1.4;
+      var s0 = wp(sx0, sz0), s1 = wp(sx0 + Math.cos(sd) * sl, sz0 + Math.sin(sd) * sl);
+      g2.strokeStyle = 'rgba(40,38,34,0.32)'; g2.lineWidth = 0.75 * PPM; g2.lineCap = 'round'; g2.beginPath(); g2.moveTo(s0[0], s0[1]); g2.lineTo(s1[0], s1[1]); g2.stroke();
+    }
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.5);
+  };
+
+  /* ---------- kalte Quelle: klares, tiefblaues Wasser über hellem Grund, bemooste Steine ringsum (zum Ruheplatz hin offen) ---------- */
+  Insel11.prototype.quelleBauen = function (szene, zf) {
+    var wg = new T.CircleGeometry(QR + 0.08, 44), wpa = wg.attributes.position, i;
+    for (i = 1; i < wpa.count; i++) { var wx = wpa.getX(i), wy = wpa.getY(i), wa = Math.atan2(wy, wx), wk = 1 + 0.06 * Math.sin(wa * 3 + 1.4) + 0.04 * Math.sin(wa * 5 + 2); wpa.setXY(i, wx * wk, wy * wk); }
+    var qc = [0.12, 0.42, 0.95]; for (i = 1; i < wpa.count; i++) qc.push(0.6, 0.95, 1.0);   // Mitte tiefblau, am Rand hell
+    wg.setAttribute('color', new T.Float32BufferAttribute(qc, 3)); wg.rotateX(-Math.PI / 2); wg.translate(QX, 0.06, QZ);
+    var wm = wasserMat(0x3a9ad0, 0.72, 'kk-quelle11'); wm.vertexColors = true;
+    szene.add(new T.Mesh(wg, wm));
+    this.hindernisse.push({ x: QX, z: QZ, r: QR + 0.05 });
+    var ruhe = Math.atan2(QH[1] - QZ, QH[0] - QX);
+    for (i = 0; i < 12; i++) {
+      var qa = i / 12 * 6.283 + zf() * 0.3; if (Math.abs(Math.atan2(Math.sin(qa - ruhe), Math.cos(qa - ruhe))) < 0.7) continue;
+      var px = QX + Math.cos(qa) * (QR + 0.3), pz = QZ + Math.sin(qa) * (QR + 0.3); if (!this.platzFrei(px, pz)) continue;
+      this.felsOrte.push([px, pz, 0.12 + zf() * 0.12, i * 3.1 + 500]);
+    }
+  };
+
+  /* ---------- Wasserfall: Felsen am Bergfuß, über die Kante stürzt ein heller Wasserschleier nach Süden in den Fjord,
+     unten Gischt und weißer Schaum (nur zwei Bilder wandern nach unten – Akku) ---------- */
+  function fallBild(dicht) {
+    var c = document.createElement('canvas'); c.width = 64; c.height = 256; var g = c.getContext('2d');
+    g.fillStyle = 'rgba(200,230,245,' + (dicht ? 0.55 : 0.0) + ')'; g.fillRect(0, 0, 64, 256);
+    for (var i = 0; i < (dicht ? 90 : 60); i++) {
+      var x = Math.random() * 64, l = 20 + Math.random() * 90, y = Math.random() * 256, w = 1 + Math.random() * (dicht ? 3 : 2);
+      g.fillStyle = 'rgba(255,255,255,' + (0.35 + Math.random() * 0.5) + ')'; g.fillRect(x, y, w, l); if (y + l > 256) g.fillRect(x, y - 256, w, l);
+    }
+    var t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; return t;
+  }
+  Insel11.prototype.wasserfall = function (szene, zf) {
+    var ST = this.steinTeile, y0 = grund(WF.x, WF.z);
+    felsKlotz(ST, WF.x, y0 + 0.9, WF.z - 0.1, 1.05, 1.55, 0.95, 0.2, 0.05, 211, 0.9, 0.6);
+    felsKlotz(ST, WF.x - 1.05, y0 + 0.5, WF.z + 0.2, 0.75, 1.05, 0.75, -0.4, 0.08, 223, 0.85, 0.7);
+    felsKlotz(ST, WF.x + 1.0, y0 + 0.45, WF.z + 0.25, 0.7, 0.95, 0.7, 0.7, -0.06, 237, 0.88, 0.7);
+    felsKlotz(ST, WF.x - 0.2, y0 + 1.95, WF.z - 0.55, 0.85, 0.6, 0.7, 1.1, 0.1, 241, 0.92, 0.5);
+    this.hindernisse.push({ x: WF.x, z: WF.z, r: 1.1 }, { x: WF.x - 1.05, z: WF.z + 0.2, r: 0.7 }, { x: WF.x + 1.0, z: WF.z + 0.25, r: 0.65 });
+    // Wasserschleier: oben an der Kante leicht nach vorn gewölbt, unten im Fjord (zwei Schichten, die verschieden schnell laufen)
+    var oben = y0 + 2.35, unten = W.WASSER - 0.05, zO = WF.z + 0.62, zU = fjordZ(WF.x) - fjordBreite(WF.x) + 0.45;
+    var self = this;
+    [[0.82, true, 0.0], [0.62, false, 0.04]].forEach(function (q, n) {
+      var g = new T.PlaneGeometry(q[0], oben - unten, 2, 12), pa = g.attributes.position;
+      for (var i = 0; i < pa.count; i++) {
+        var t = (pa.getY(i) + (oben - unten) / 2) / (oben - unten), lip = Math.pow(t, 3);   // t = 1 oben
+        pa.setXYZ(i, WF.x + pa.getX(i) * (0.85 + 0.15 * t), unten + t * (oben - unten), zU + (zO - zU) * t + 0.22 * lip * (1 - t) * 4 + q[2]);
+      }
+      g.computeVertexNormals();
+      var tex = fallBild(q[1]); tex.repeat.set(1, 1.6);
+      var m = new T.Mesh(g, new T.MeshBasicMaterial({ map: tex, color: n ? 0xffffff : 0xdff2ff, transparent: true, opacity: n ? 0.85 : 0.9, depthWrite: false, side: T.DoubleSide }));
+      m.renderOrder = 5; szene.add(m);
+      if (n) self.fallTex2 = tex; else self.fallTex = tex;
+    });
+    // unten: Gischt (ruhige, weiße Wolken) und ein Schaumteppich auf dem Wasser
+    schein(szene, WF.x, W.WASSER + 0.25, zU + 0.05, 0xffffff, 1.3, 0.75, true);
+    schein(szene, WF.x - 0.35, W.WASSER + 0.15, zU + 0.25, 0xf0f8ff, 0.9, 0.6, true);
+    schein(szene, WF.x + 0.4, W.WASSER + 0.12, zU + 0.3, 0xf0f8ff, 0.8, 0.55, true);
+    var sg = new T.CircleGeometry(1, 28), spa = sg.attributes.position, sc = [];
+    for (var i = 0; i < spa.count; i++) { var sx = spa.getX(i), sy = spa.getY(i), rr = Math.hypot(sx, sy); spa.setXY(i, sx * 0.95, sy * 0.6); sc.push(0.92, 0.96, 1.0); }
+    sg.setAttribute('color', new T.Float32BufferAttribute(sc, 3)); sg.rotateX(-Math.PI / 2); sg.translate(WF.x, W.WASSER + 0.015, zU + 0.25);
+    var schaum = new T.Mesh(sg, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false, map: glutTex() })); schaum.renderOrder = 4; szene.add(schaum);
+    this.baumOrte.push({ x: WF.x, z: WF.z, y: y0 + 1.5, r: 1.3 });   // steht er vor Grollo, wird er durchsichtig
+  };
+
+  /* ---------- Drachenboot: Rumpf aus überlappenden Planken (geteert, oben ein roter Plankengang), hoher Steven vorn mit
+     goldenem Drachenkopf, hinten eine eingerollte Schnecke; Mast, Rah und rot-weiß gestreiftes Segel, Rundschilde an der Bordwand ---------- */
+  function bootGeo() {
+    var L = 5.4, HB = 0.66, NU = 44, NV = 20, P = [], C = [], I = [], iu, iv, teile = [];
+    function hb(u) { var e = Math.abs(2 * u - 1); return HB * Math.pow(Math.max(0, 1 - e * e), 0.6); }
+    function yG(u) { return 0.42 + 0.38 * Math.pow(Math.abs(2 * u - 1), 2.4); }
+    function yK(u) { return -0.3 + 0.32 * Math.pow(Math.abs(2 * u - 1), 2.6); }
+    for (iu = 0; iu <= NU; iu++) {
+      var u = iu / NU, X = (u - 0.5) * L, b = hb(u), g0 = yG(u), k0 = yK(u);
+      for (iv = 0; iv <= NV; iv++) {
+        var th = (iv / NV - 0.5) * Math.PI, strake = Math.abs(th) / (Math.PI / 2) * 7, fr = strake % 1, pl = Math.min(6, Math.floor(strake));
+        var Z = b * Math.sin(th) * (1 + 0.035 * fr), Y = k0 + (g0 - k0) * (1 - Math.cos(th));
+        P.push(X, Y, Z);
+        var sh = 0.85 + 0.15 * vrausch(pl * 3.1 + (th > 0 ? 7 : 0), X * 1.3), col = pl >= 6 ? [0.42, 0.1, 0.05] : [0.13 * sh, 0.075 * sh, 0.04 * sh];
+        if (fr < 0.14) col = [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5];   // dunkle Fuge zwischen den Planken
+        C.push(col[0], col[1], col[2]);
+      }
+    }
+    for (iu = 0; iu < NU; iu++) for (iv = 0; iv < NV; iv++) { var q = iu * (NV + 1) + iv; I.push(q, q + 1, q + NV + 1, q + 1, q + NV + 2, q + NV + 1); }
+    teile.push({ g: geoAus(P, C, I), m: null });
+    // Boden innen: Planken quer, etwas heller
+    var BP = [], BC = [], BI = [], NB = 30;
+    for (iu = 0; iu <= NB; iu++) {
+      var ub = 0.12 + 0.76 * iu / NB, xb = (ub - 0.5) * L, wb = hb(ub) * 0.72, yb = yK(ub) + 0.14, lb = 0.24 + 0.05 * ((iu % 2) ? 1 : 0.4);
+      BP.push(xb, yb, -wb, xb, yb, wb); BC.push(lb * 0.9, lb * 0.6, lb * 0.32, lb * 0.9, lb * 0.6, lb * 0.32);
+    }
+    for (iu = 0; iu < NB; iu++) { var qb = iu * 2; BI.push(qb, qb + 1, qb + 2, qb + 1, qb + 3, qb + 2); }
+    teile.push({ g: geoAus(BP, BC, BI), m: null });
+    // Ruderbänke
+    for (var rb = 0; rb < 7; rb++) {
+      var ur = 0.24 + rb * 0.085, wr = hb(ur) * 1.9, bank = new T.BoxGeometry(0.12, 0.045, wr); farbig(bank, [0.3, 0.19, 0.09]);
+      bank.translate((ur - 0.5) * L, yG(ur) - 0.2, 0); teile.push({ g: bank, m: null });
+    }
+    // Steven: vorn hoch geschwungen mit Drachenkopf, hinten eine Schnecke
+    function rohr(punkte, r, farbe) { var kv = new T.CatmullRomCurve3(punkte.map(function (p) { return new T.Vector3(p[0], p[1], p[2]); })); var tg = new T.TubeGeometry(kv, 24, r, 8, false); farbig(tg, farbe); teile.push({ g: tg, m: null }); }
+    var e = L / 2;
+    rohr([[e - 0.08, 0.72, 0], [e + 0.12, 1.1, 0], [e + 0.26, 1.5, 0], [e + 0.3, 1.82, 0], [e + 0.42, 2.0, 0]], 0.065, [0.15, 0.085, 0.045]);
+    rohr([[-e + 0.08, 0.72, 0], [-e - 0.14, 1.15, 0], [-e - 0.22, 1.55, 0], [-e - 0.08, 1.86, 0], [-e + 0.1, 1.82, 0], [-e + 0.12, 1.66, 0], [-e + 0.0, 1.62, 0]], 0.06, [0.15, 0.085, 0.045]);
+    var GOLD = [0.78, 0.52, 0.12], ROT = [0.6, 0.08, 0.04];
+    var kopf = new T.SphereGeometry(0.13, 12, 9); kopf.scale(1.35, 0.95, 0.8); kopf.translate(e + 0.5, 2.03, 0); farbig(kopf, GOLD); teile.push({ g: kopf, m: null });
+    var schnauze = new T.ConeGeometry(0.085, 0.32, 10); schnauze.rotateZ(-Math.PI / 2); schnauze.translate(e + 0.74, 2.04, 0); farbig(schnauze, GOLD); teile.push({ g: schnauze, m: null });
+    var kiefer = new T.ConeGeometry(0.06, 0.26, 8); kiefer.rotateZ(-Math.PI / 2 - 0.28); kiefer.translate(e + 0.7, 1.93, 0); farbig(kiefer, GOLD); teile.push({ g: kiefer, m: null });
+    var rachen = new T.SphereGeometry(0.05, 8, 6); rachen.scale(1.6, 0.6, 0.8); rachen.translate(e + 0.66, 1.99, 0); farbig(rachen, ROT); teile.push({ g: rachen, m: null });
+    [-1, 1].forEach(function (s) {
+      var au = new T.SphereGeometry(0.03, 8, 6); au.translate(e + 0.58, 2.09, s * 0.085); farbig(au, [0.9, 0.85, 0.3]); teile.push({ g: au, m: null });
+      var pu = new T.SphereGeometry(0.015, 6, 5); pu.translate(e + 0.6, 2.09, s * 0.108); farbig(pu, [0.02, 0.02, 0.02]); teile.push({ g: pu, m: null });
+      var horn = new T.ConeGeometry(0.03, 0.2, 6); horn.rotateZ(Math.PI / 2 + 0.5); horn.translate(e + 0.32, 2.14, s * 0.06); farbig(horn, GOLD); teile.push({ g: horn, m: null });   // Hörner zeigen nach hinten
+    });
+    for (var kz = 0; kz < 5; kz++) { var zack = new T.ConeGeometry(0.035, 0.1, 5); zack.translate(e + 0.24 - kz * 0.06, 1.78 - kz * 0.12 + 0.12, 0); zack.rotateZ(0); farbig(zack, GOLD); teile.push({ g: zack, m: null }); }   // Zacken im Nacken
+    // Mast, Rah, Stagen
+    var mast = new T.CylinderGeometry(0.045, 0.06, 3.1, 10); mast.translate(0.1, 1.25, 0); farbig(mast, [0.2, 0.12, 0.06]); teile.push({ g: mast, m: null });
+    var rah = new T.CylinderGeometry(0.035, 0.035, 2.7, 8); rah.rotateX(Math.PI / 2); rah.translate(0.14, 2.62, 0); farbig(rah, [0.2, 0.12, 0.06]); teile.push({ g: rah, m: null });
+    [[e - 0.05, 0.85], [-e + 0.05, 0.85]].forEach(function (q) { teile.push(stab([0.1, 2.78, 0], [q[0], q[1], 0], 0.008, 0.008, [0.35, 0.3, 0.22], 4)); });
+    [-1, 1].forEach(function (s) { teile.push(stab([0.1, 2.5, 0], [0.0, yG(0.5), s * HB * 0.98], 0.007, 0.007, [0.35, 0.3, 0.22], 4)); });
+    // Rundschilde an der Bordwand: gelb und schwarz im Wechsel, Eisenbuckel in der Mitte
+    var schilde = [];
+    for (var si = 0; si < 9; si++) {
+      var us = 0.24 + si * 0.065, xs = (us - 0.5) * L, ys = yG(us) - 0.08, zs = hb(us) + 0.03;
+      [-1, 1].forEach(function (s) {
+        var sch = new T.CircleGeometry(0.15, 18); farbig(sch, (si + (s > 0 ? 0 : 1)) % 2 ? [0.82, 0.6, 0.08] : [0.06, 0.06, 0.055]);
+        sch.rotateY(s > 0 ? 0 : Math.PI); sch.translate(xs, ys, s * zs); schilde.push({ g: sch, m: null });
+        var rand = new T.TorusGeometry(0.15, 0.012, 4, 20); farbig(rand, [0.3, 0.28, 0.26]); rand.translate(xs, ys, s * (zs + 0.003)); schilde.push({ g: rand, m: null });
+        var bu = new T.SphereGeometry(0.035, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2); bu.rotateX(s * Math.PI / 2); farbig(bu, [0.45, 0.45, 0.47]); bu.translate(xs, ys, s * (zs + 0.005)); schilde.push({ g: bu, m: null });
+      });
+    }
+    teile = teile.concat(schilde);
+    // Segel: hängt an der Rah, wölbt sich nach vorn, sechs rote und weiße Bahnen
+    var sg = new T.PlaneGeometry(2.4, 1.75, 12, 8), spa = sg.attributes.position, scl = [];
+    for (var i = 0; i < spa.count; i++) {
+      var zz = spa.getX(i), yy = spa.getY(i), zn = (zz + 1.2) / 2.4, yn = (yy + 0.875) / 1.75;
+      spa.setXYZ(i, 0.17 + 0.32 * Math.sin(zn * Math.PI) * Math.sin((0.15 + 0.85 * yn) * Math.PI) * (1 - 0.3 * yn), 0.86 + yn * 1.74, zz);
+      var bahn = Math.floor(zn * 6 - 1e-6); scl.push.apply(scl, bahn % 2 ? [0.86, 0.8, 0.7] : [0.62, 0.07, 0.05]);
+    }
+    sg.setAttribute('color', new T.Float32BufferAttribute(scl, 3));
+    var brass = new T.Matrix4().makeTranslation(0.1, 0, 0).multiply(new T.Matrix4().makeRotationY(-0.85)).multiply(new T.Matrix4().makeTranslation(-0.1, 0, 0));   // Rah und Segel schräg gestellt (gebrasst): so sieht man das Segel von vorn
+    sg.applyMatrix4(brass); rah.applyMatrix4(brass); sg.computeVertexNormals();
+    return { holz: W.zusammen(teile), segel: sg };
+  }
+  Insel11.prototype.boot = function (szene) {
+    var dx = BUG[0] - HECK[0], dz = BUG[1] - HECK[1], L = Math.hypot(dx, dz), mx = (BUG[0] + HECK[0]) / 2, mz = (BUG[1] + HECK[1]) / 2;
+    var bg = bootGeo(), mat = lage(mx, W.WASSER + 0.12, mz, 0, Math.atan2(-dz / L, dx / L), 0);
+    bg.holz.applyMatrix4(mat); bg.segel.applyMatrix4(mat);
+    this.treibTeile.push({ g: bg.holz, m: null }); this.segelTeile.push({ g: bg.segel, m: null });
+    // Pfahl am Ufer, Tau zum Heck
+    var py = grund(PF[0], PF[1]);
+    this.holzTeile.push(stab([PF[0], py - 0.2, PF[1]], [PF[0] + 0.02, py + 0.85, PF[1]], 0.075, 0.065, [0.22, 0.15, 0.09], 8));
+    var heck = new T.Vector3(-2.7 - 0.05, 0.85, 0).applyMatrix4(mat);
+    this.holzTeile.push(stab([PF[0], py + 0.7, PF[1]], [heck.x, heck.y, heck.z], 0.012, 0.012, [0.42, 0.34, 0.2], 5));
+    this.hindernisse.push({ x: PF[0], z: PF[1], r: 0.15 });
+  };
+
+  /* ---------- Langhaus: gebogene Wände aus geteerten Bohlen, Grasdach mit durchhängendem First und Blumen, an den Giebeln
+     gekreuzte Bretter mit geschnitzten Köpfen, Tür nach Süden mit warmem Licht, Schilde an der Wand, Holzstapel ---------- */
+  Insel11.prototype.langhaus = function (szene, zf) {
+    var HT = this.holzTeile, RT = this.rasenTeile, GT = this.glutTeile, y0 = grund(LX, LZ), i, j, s;
+    function wandZ(x) { return LB * (1 - 0.12 * (x / LL) * (x / LL)); }
+    // Längswände: viele senkrechte Bohlen (dunkle Fugen)
+    [-1, 1].forEach(function (s) {
+      var P = [], C = [], I = [], NW = 64;
+      for (i = 0; i <= NW; i++) {
+        var x = -LL + 2 * LL * i / NW, z = s * wandZ(x), wh = 1.35 - 0.08 * (x / LL) * (x / LL), fuge = i % 2 === 0, sh = 0.85 + 0.15 * vrausch(i * 1.3 + s, 3);
+        var c = fuge ? [0.05, 0.035, 0.02] : [0.15 * sh, 0.095 * sh, 0.055 * sh];
+        P.push(LX + x, y0 - 0.15, LZ + z, LX + x, y0 + wh, LZ + z); C.push(c[0] * 0.7, c[1] * 0.7, c[2] * 0.7, c[0], c[1], c[2]);
+      }
+      for (i = 0; i < NW; i++) { var q = i * 2; I.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+      HT.push({ g: geoAus(P, C, I), m: null });
+    });
+    // First und Traufe: der First hängt zur Mitte nicht durch, sondern biegt sich zu den Enden hin herunter (wie ein umgedrehtes Boot)
+    var LR = LL + 0.38;
+    function firstY(x) { return 2.95 - 0.28 * (x / LR) * (x / LR); }
+    function traufZ(x) { return wandZ(Math.max(-LL, Math.min(LL, x))) + 0.34; }
+    var traufY = 1.22;
+    // Giebelwände (Fünfecke) aus Bohlen
+    [-1, 1].forEach(function (s) {
+      var sh = new T.Shape(), zb = wandZ(LL) * 0.995, yt = 1.35 - 0.08, yf = firstY(LL) - 0.12;
+      sh.moveTo(-zb, -0.15); sh.lineTo(zb, -0.15); sh.lineTo(zb, yt); sh.lineTo(0, yf); sh.lineTo(-zb, yt); sh.lineTo(-zb, -0.15);
+      var g = new T.ShapeGeometry(sh); g.rotateY(-s * Math.PI / 2); g.translate(LX + s * LL, y0, LZ);
+      var pa = g.attributes.position, c = [];
+      for (i = 0; i < pa.count; i++) { var lz = pa.getZ(i) - LZ, sh2 = 0.85 + 0.15 * vrausch(lz * 7, s * 3); c.push(0.14 * sh2, 0.09 * sh2, 0.05 * sh2); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); HT.push({ g: g, m: null });
+      for (j = 0; j < 9; j++) {   // Fugen als schmale dunkle Leisten
+        var lz2 = -zb + (j + 0.5) * 2 * zb / 9, hoch = Math.min(yt + (yf - yt) * (1 - Math.abs(lz2) / zb), yf) + 0.15;
+        var lei = new T.BoxGeometry(0.02, hoch, 0.02); farbig(lei, [0.05, 0.035, 0.02]); lei.translate(LX + s * (LL + 0.012), y0 - 0.15 + hoch / 2, LZ + lz2); HT.push({ g: lei, m: null });
+      }
+    });
+    // Grasdach: dicke Soden, am First heller, an der Traufe dunkler, mit Blumen; die Unterkante zeigt die braune Sodenschicht
+    var NX = 80, NQ = 28, P2 = [], C2 = [], I2 = [], dach = this.dachOrte = [];
+    for (i = 0; i <= NX; i++) {
+      var x = -LR + 2 * LR * i / NX, yf2 = firstY(x), zt = traufZ(x);
+      for (j = 0; j <= NQ; j++) {
+        var w = -1 + 2 * j / NQ, aw = Math.abs(w), y = traufY + (yf2 - traufY) * (1 - Math.pow(aw, 1.25)) + 0.05 * (vrausch(x * 3, w * 4) - 0.5) * (1 - aw);
+        P2.push(LX + x, y0 + y, LZ + w * zt);
+        var n = vrausch(x * 23 + 3, w * 27), n2 = fbm(x * 1.3 + 5, w * 2.2, 2), n3 = vrausch(x * 7 + 11, w * 9), hell = 0.62 + 0.45 * (1 - aw) + 0.3 * (n2 - 0.5) + 0.18 * (n3 - 0.5);
+        hell *= 0.88 + 0.12 * Math.sin(w * 26 + 0.8 * Math.sin(x * 2.2));   // Reihen von Grassoden
+        var moos = glatt(0.55, 0.72, fbm(x * 0.9 + 40, w * 1.6, 2));
+        var c = [(0.1 + 0.03 * moos) * hell, (0.23 - 0.04 * moos) * hell, (0.045 + 0.005 * moos) * hell];
+        if (n > 0.95) c = [[0.75, 0.7, 0.2], [0.8, 0.8, 0.75], [0.5, 0.25, 0.6]][(i + j) % 3];   // Blumen im Dach
+        if (aw < 0.85 && (i * 7 + j * 3) % 11 === 0 && n3 > 0.45) dach.push([LX + x, y0 + y - 0.02, LZ + w * zt]);   // dort wachsen Grasbüschel
+        if (aw > 0.94) c = [0.16, 0.1, 0.05];
+        C2.push(c[0], c[1], c[2]);
+      }
+    }
+    for (i = 0; i < NX; i++) for (j = 0; j < NQ; j++) { var q2 = i * (NQ + 1) + j; I2.push(q2, q2 + NQ + 1, q2 + 1, q2 + 1, q2 + NQ + 1, q2 + NQ + 2); }
+    RT.push({ g: geoAus(P2, C2, I2), m: null });
+    [-1, 1].forEach(function (s) {   // Sodenkante unter der Traufe (braun) – damit das Dach dick aussieht
+      var P3 = [], C3 = [], I3 = [];
+      for (i = 0; i <= NX; i++) { var x = -LR + 2 * LR * i / NX, zt = traufZ(x); P3.push(LX + x, y0 + traufY + 0.01, LZ + s * zt, LX + x, y0 + traufY - 0.16, LZ + s * (zt - 0.04)); C3.push(0.13, 0.085, 0.04, 0.07, 0.045, 0.025); }
+      for (i = 0; i < NX; i++) { var q3 = i * 2; I3.push(q3, q3 + 1, q3 + 2, q3 + 1, q3 + 3, q3 + 2); }
+      RT.push({ g: geoAus(P3, C3, I3), m: null });
+    });
+    // Windbretter an den Giebeln, oben gekreuzt und als geschnitzte Köpfe verlängert (sie zeigen schräg zur Seite, nicht nach oben)
+    [-1, 1].forEach(function (s) {
+      var xg = LX + s * (LR + 0.02), yf3 = y0 + firstY(LR);
+      [-1, 1].forEach(function (w) {
+        var zt = traufZ(LR), von = [xg, y0 + traufY - 0.05, LZ + w * zt], bis = [xg, yf3 + 0.42, LZ - w * 0.34];
+        var br = stab(von, bis, 0.035, 0.035, [0.2, 0.12, 0.06], 4); HT.push(br);
+        var kpf = new T.SphereGeometry(0.07, 8, 6); kpf.scale(1, 0.8, 1.6); kpf.translate(bis[0], bis[1] + 0.02, bis[2] - w * 0.05); farbig(kpf, [0.22, 0.13, 0.06]); HT.push({ g: kpf, m: null });
+      });
+    });
+    // Tür nach Süden: dunkle Öffnung mit warmem Licht, Rahmen aus hellerem Holz
+    var tx = LX + 0.4, tz = LZ + wandZ(0.4) + 0.012;
+    var tuer = new T.PlaneGeometry(0.62, 0.86), tc = [];
+    for (i = 0; i < tuer.attributes.position.count; i++) { var ty = tuer.attributes.position.getY(i); tc.push(0.16 - 0.1 * (ty + 0.43), 0.07 - 0.05 * (ty + 0.43), 0.02); }
+    tuer.setAttribute('color', new T.Float32BufferAttribute(tc, 3)); tuer.translate(tx, y0 + 0.43, tz); GT.push({ g: tuer, m: null, schwarz: true });
+    [[-0.34, 0.47, 0.06, 0.94], [0.34, 0.47, 0.06, 0.94], [0, 0.93, 0.76, 0.07]].forEach(function (q) { var rb = new T.BoxGeometry(q[2], q[3], 0.06); farbig(rb, [0.3, 0.2, 0.1]); rb.translate(tx + q[0], y0 + q[1], tz + 0.02); HT.push({ g: rb, m: null }); });
+    schein(szene, tx, y0 + 0.45, tz + 0.15, 0xff9a40, 1.0, 0.35);
+    // Schilde an der Südwand
+    [[-1.7, [0.62, 0.1, 0.05], [0.85, 0.82, 0.72]], [-1.05, [0.82, 0.6, 0.08], [0.06, 0.06, 0.055]], [1.35, [0.15, 0.25, 0.5], [0.85, 0.82, 0.72]], [1.95, [0.62, 0.1, 0.05], [0.82, 0.6, 0.08]]].forEach(function (q) {
+      var sx = LX + q[0], sz = LZ + wandZ(q[0]) + 0.03;
+      for (var hv = 0; hv < 2; hv++) { var hs = new T.CircleGeometry(0.19, 16, hv * Math.PI, Math.PI); farbig(hs, hv ? q[2] : q[1]); hs.translate(sx, y0 + 0.78, sz); HT.push({ g: hs, m: null }); }
+      var bu = new T.SphereGeometry(0.04, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2); bu.rotateX(Math.PI / 2); farbig(bu, [0.45, 0.45, 0.47]); bu.translate(sx, y0 + 0.78, sz + 0.005); HT.push({ g: bu, m: null });
+    });
+    // Holzstapel am Ostgiebel
+    for (i = 0; i < 3; i++) for (j = 0; j < 4 - i; j++) {
+      var lg = new T.CylinderGeometry(0.09, 0.09, 0.95, 9); lg.rotateX(Math.PI / 2); farbig(lg, [0.3, 0.2, 0.11]);
+      lg.translate(LX + LL + 0.55, y0 + 0.08 + i * 0.16, LZ - 0.3 + (j + i * 0.5) * 0.19 - 0.2); HT.push({ g: lg, m: null });
+      [-1, 1].forEach(function (s) { var sc = new T.CircleGeometry(0.088, 9); farbig(sc, [0.55, 0.4, 0.22]); sc.rotateY(s > 0 ? 0 : Math.PI); sc.translate(0, 0, s * 0.476); var m4 = new T.Matrix4().makeTranslation(LX + LL + 0.55, y0 + 0.08 + i * 0.16, LZ - 0.3 + (j + i * 0.5) * 0.19 - 0.2); sc.applyMatrix4(m4); HT.push({ g: sc, m: null }); });
+    }
+    for (i = 0; i <= 6; i++) this.hindernisse.push({ x: LX - LL + i * LL / 3, z: LZ, r: LB * 0.95 });
+    this.hindernisse.push({ x: LX + LL + 0.55, z: LZ - 0.2, r: 0.5 });
+    this.baumOrte.push({ x: LX, z: LZ, y: y0 + 1.8, r: LL });   // steht es vor Grollo, wird es durchsichtig
+  };
+
+  /* ---------- Runensteine: ein großer Stein mit einem rot bemalten Schlangenband voller Runen, zwei kleinere daneben ---------- */
+  Insel11.prototype.runensteine = function (zf) {
+    var L = this.steinTeile, H = this.hindernisse;
+    [[0, 0, 0.78, 1.75, 0.32, 0.12], [-1.05, 0.4, 0.52, 1.05, 0.26, -0.25], [0.95, 0.55, 0.46, 0.9, 0.24, 0.3]].forEach(function (q, n) {
+      var b = q[2], h = q[3], t = q[4], g = new T.BoxGeometry(b, h, t, 18, 34, 2), p = g.attributes.position, muster = [];
+      for (var i = 0; i < p.count; i++) {
+        var vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i), oben = (vy + h / 2) / h;
+        var k = 1 - 0.3 * Math.pow(Math.max(0, oben - 0.66) / 0.34, 2) + 0.06 * (vrausch(vx * 6 + n * 9, vy * 5) - 0.5);
+        var uu = vx / (b / 2), vv = vy / (h / 2), r = Math.hypot(uu / 0.74, (vv + 0.04) / 0.84);
+        var band = Math.abs(r - 1) < 0.1 && Math.abs(vz) > t * 0.45, a = Math.atan2(vv, uu), rune = band && ((a * 9 + 20) % 1) < 0.16;
+        var mitte = Math.abs(vz) > t * 0.45 && n === 0 && Math.abs(uu) < 0.07 && vv > -0.5 && vv < 0.45;   // in der Mitte ein schlichter Stab mit Querstrich
+        mitte = mitte || (Math.abs(vz) > t * 0.45 && n === 0 && Math.abs(vv - 0.2) < 0.04 && Math.abs(uu) < 0.32);
+        muster.push(rune ? 2 : (band || mitte ? 1 : 0));
+        p.setXYZ(i, vx * k, vy, vz * k);
+      }
+      var x = RUX + q[0], z = RUZ + q[1];
+      g.translate(0, h / 2 - 0.2, 0); g.applyMatrix4(lage(x, grund(x, z), z, (zf() - 0.5) * 0.06, q[5], 0));
+      steinFaerben(g, 0.25, 1.1);
+      var c = g.attributes.color;
+      for (var m = 0; m < muster.length; m++) { if (muster[m] === 1) c.setXYZ(m, 0.5, 0.06, 0.04); else if (muster[m] === 2) c.setXYZ(m, 0.05, 0.04, 0.035); }
+      L.push({ g: g, m: null });
+      H.push({ x: x, z: z, r: b * 0.55 });
+    });
+  };
+
+  /* ---------- Stockfisch-Gestell: drei Böcke aus Stangen, oben eine Querstange, daran hängen paarweise getrocknete Fische ---------- */
+  Insel11.prototype.gestell = function (zf) {
+    var HT = this.holzTeile, FT = this.fischTeile, y0 = grund(FGX, FGZ), H = 1.55, i;
+    [-0.95, 0, 0.95].forEach(function (dx) {
+      HT.push(stab([FGX + dx, y0 - 0.05, FGZ - 0.42], [FGX + dx, y0 + H + 0.12, FGZ + 0.06], 0.035, 0.03, [0.25, 0.18, 0.11], 6));
+      HT.push(stab([FGX + dx, y0 - 0.05, FGZ + 0.42], [FGX + dx, y0 + H + 0.12, FGZ - 0.06], 0.035, 0.03, [0.25, 0.18, 0.11], 6));
+    });
+    HT.push(stab([FGX - 1.1, y0 + H, FGZ], [FGX + 1.1, y0 + H, FGZ], 0.03, 0.03, [0.28, 0.2, 0.12], 6));
+    for (i = 0; i < 11; i++) {
+      var fx = FGX - 0.82 + i * 0.165;
+      [-1, 1].forEach(function (s) {
+        var fg = new T.SphereGeometry(0.05, 8, 7), pa = fg.attributes.position, c = [];
+        for (var k = 0; k < pa.count; k++) { var yy = pa.getY(k) / 0.05; c.push(0.5 - 0.18 * Math.max(0, -yy), 0.46 - 0.17 * Math.max(0, -yy), 0.36 - 0.14 * Math.max(0, -yy)); }   // unten (Kopf) dunkler
+        fg.setAttribute('color', new T.Float32BufferAttribute(c, 3)); fg.scale(0.75, 4.4, 0.32);
+        fg.applyMatrix4(lage(fx, y0 + H - 0.24, FGZ + s * 0.05, s * 0.12, 0.2 * (zf() - 0.5), 0)); FT.push({ g: fg, m: null });
+        var sw = new T.ConeGeometry(0.035, 0.07, 4); farbig(sw, [0.4, 0.37, 0.3]); sw.scale(1, 1, 0.3); sw.translate(fx, y0 + H - 0.01, FGZ + s * 0.035); FT.push({ g: sw, m: null });
+      });
+    }
+    this.hindernisse.push({ x: FGX - 0.8, z: FGZ, r: 0.45 }, { x: FGX, z: FGZ, r: 0.45 }, { x: FGX + 0.8, z: FGZ, r: 0.45 });
+  };
+
+  /* ---------- Walrossbucht: große runde Strandsteine rundherum (Eingang im Nordosten), dazwischen silbergraue Treibholz-Pfähle,
+     am Eingang zwei hohe geschnitzte Pfähle; vorn (zur Kamera hin) bleibt alles niedrig ---------- */
+  Insel11.prototype.bucht = function (zf) {
+    var TT = this.treibTeile, orte = this.felsOrte, bogen = 2 * Math.PI - 2 * TOR, n = Math.round(bogen * AR / 0.5), i;
+    for (i = 0; i <= n; i++) {
+      var a = TORW + TOR + bogen * i / n, x = AX + Math.cos(a) * AR, z = AZ + Math.sin(a) * AR, vorn = z > AZ + 1.2;
+      orte.push([x, z, (vorn ? 0.2 : 0.28) + zf() * 0.07, 2000 + i * 2.3]);
+    }
+    function pfahl(x, z, h, r, neig) {
+      var y = grund(x, z), g = new T.CylinderGeometry(r * 0.75, r, h, 9, 6), pa = g.attributes.position, c = [];
+      for (var k = 0; k < pa.count; k++) { var px = pa.getX(k), py = pa.getY(k), pz = pa.getZ(k), a = Math.atan2(pz, px), rille = 0.85 + 0.15 * Math.sin(a * 7 + py * 2 + x); pa.setXYZ(k, px * rille, py, pz * rille); var gr = 0.36 + 0.1 * vrausch(a * 3 + x, py * 8); c.push(gr * 0.95, gr * 0.93, gr * 0.88); }   // verwittert: silbergrau mit Rillen
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); g.translate(0, h / 2 - 0.15, 0); g.applyMatrix4(lage(x, y, z, neig, zf() * 6.283, neig * 0.6));
+      TT.push({ g: g, m: null });
+    }
+    var np = 9;
+    for (i = 0; i < np; i++) {
+      var pa = TORW + TOR + 0.3 + (bogen - 0.6) * i / (np - 1), px = AX + Math.cos(pa) * (AR + 0.12), pz = AZ + Math.sin(pa) * (AR + 0.12), vorn2 = pz > AZ + 0.8;
+      pfahl(px, pz, vorn2 ? 0.55 : 1.0 + zf() * 0.4, 0.09, (zf() - 0.5) * 0.14);
+    }
+    [-1, 1].forEach(function (s) {   // Torpfähle mit geschnitzten Köpfen
+      var ea = TORW + s * (TOR + 0.1), ex = AX + Math.cos(ea) * (AR + 0.15), ez = AZ + Math.sin(ea) * (AR + 0.15), ey = grund(ex, ez);
+      pfahl(ex, ez, 1.75, 0.13, 0);
+      var kp = new T.SphereGeometry(0.15, 10, 8); kp.scale(1, 1.25, 1); farbig(kp, [0.32, 0.31, 0.29]); kp.translate(ex, ey + 1.72, ez); TT.push({ g: kp, m: null });
+      [0.0, 0.5, 1.0].forEach(function (hq) { var ring = new T.TorusGeometry(0.125 - 0.02 * hq, 0.018, 5, 14); ring.rotateX(Math.PI / 2); farbig(ring, [0.5, 0.12, 0.06]); ring.translate(ex, ey + 0.7 + hq * 0.7, ez); TT.push({ g: ring, m: null }); });   // rot bemalte Ringe
+    });
+    for (i = 0; i < 3; i++) {   // Treibholz liegt draußen am Strand
+      var la = TORW + Math.PI + (i - 1) * 0.9, lr = AR + 1.1, lx = AX + Math.cos(la) * lr, lz = AZ + Math.sin(la) * lr;
+      if (kueste(lx, lz) < 1.3 || !this.platzFrei(lx, lz)) continue;
+      var ly = grund(lx, lz) + 0.06, lw = la + Math.PI / 2, L2 = 0.7 + zf() * 0.4;
+      TT.push(stab([lx - Math.cos(lw) * L2, ly, lz - Math.sin(lw) * L2], [lx + Math.cos(lw) * L2, ly + 0.03, lz + Math.sin(lw) * L2], 0.1, 0.07, [0.4, 0.38, 0.35], 8));
+      this.hindernisse.push({ x: lx, z: lz, r: 0.35 });
+    }
+  };
+
+  /* ---------- Felsen: Granitbrocken an den Fjordufern, verstreut in der Wiese, am Ufer ringsum dunklere ---------- */
+  Insel11.prototype.felsen = function (szene, zf) {
+    var self = this, hm = heime(), orte = this.felsOrte;
+    function weitWeg(x, z, r) { return !hm.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < r; }); }
+    // Ufer des Fjords: Brocken auf beiden Seiten (an der Südseite niedriger: Kamera), nicht ums Boot und nicht am Wasserfall
+    for (var i = 0; i < 40; i++) {
+      var fx = MX - 15 + zf() * 16.5, s = zf() < 0.35 ? 1 : -1, fz = fjordZ(fx) + s * (fjordBreite(fx) + 0.55 + zf() * 0.6);
+      if (kueste(fx, fz) < 0.25 || !self.platzFrei(fx, fz) || fallAbst(fx, fz) < 1.8 || bootAbst(fx, fz) < 1.0 || wegAbst(fx, fz) < 0.9 || bergAbst(fx, fz) < BERG.r * 0.9 || !weitWeg(fx, fz, 1.3)) continue;
+      if (Math.hypot(fx - PF[0], fz - PF[1]) < 1.0 || gestellAbst(fx, fz) < 0.8) continue;
+      if (orte.some(function (o) { return Math.hypot(o[0] - fx, o[1] - fz) < 1.3; })) continue;
+      orte.push([fx, fz, (s > 0 ? 0.13 : 0.2) + zf() * (s > 0 ? 0.08 : 0.18), 3000 + i * 4.1]);
+    }
+    [[MX + 3.6, MZ - 12.0, 0.4], [MX + 10.4, MZ + 2.8, 0.36], [MX - 7.4, MZ + 11.2, 0.32], [MX + 6.6, MZ + 11.4, 0.3]].forEach(function (q, n) {   // ein paar große Findlinge
+      if (self.platzFrei(q[0], q[1]) && kueste(q[0], q[1]) > 1.2 && weitWeg(q[0], q[1], 1.4)) orte.push([q[0], q[1], q[2], 1200 + n * 9]);
+    });
+    for (i = 0; i < 50; i++) {
+      var fa = zf() * 6.283, kk = -0.4 + zf() * 1.6, R = randR(fa) - kk, gx = MX + Math.cos(fa) * R, gz = MZ + Math.sin(fa) * R;
+      if (!self.platzFrei(gx, gz) || zf() < 0.35 || bergAbst(gx, gz) < BERG.r * 0.95 || hausAbst(gx, gz) < 0.6 || !weitWeg(gx, gz, 1.3)) continue;
+      orte.push([gx, gz, 0.15 + zf() * 0.3, i * 5.3]);
+    }
+    W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.09, 0.2, 0.04], 0.9);
+  };
+
+  /* ---------- alle festen Teile der Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel11.prototype.stueckeFertig = function (szene) {
+    function stueck(teile, mat, schatten) { if (!teile.length) return null; var m = new T.Mesh(W.zusammen(teile), mat); m.castShadow = schatten !== false; m.receiveShadow = true; szene.add(m); return m; }
+    stueck(this.steinTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'grob', 0.004, 0.3, 0.2)));
+    stueck(this.holzTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: T.DoubleSide }), 'holz', 0.003, 0.5, 0.25)));
+    stueck(this.treibTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide }), 'holz', 0.002, 0.6, 0.25)));
+    stueck(this.rasenTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: T.DoubleSide }), 'grob', 0.006, 0.9, 0.3)));
+    stueck(this.fischTeile, KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 'grob', 0.002, 0.6, 0.25));
+    stueck(this.segelTeile, KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), 'stroh', 0.0015, 1.2, 0.3));
+    var schwarz = this.glutTeile.filter(function (t) { return t.schwarz; }), glut = this.glutTeile.filter(function (t) { return !t.schwarz; });
+    stueck(schwarz, new T.MeshBasicMaterial({ vertexColors: true }), false);
+    stueck(glut, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, side: T.DoubleSide, depthWrite: false }), false);
+    this.steinTeile = this.holzTeile = this.treibTeile = this.rasenTeile = this.fischTeile = this.glutTeile = this.segelTeile = null;
+  };
+
+  /* ---------- Bäume: Fichten (Bausatz wie die Tannen, ohne Schnee) und Birken im Sommer (weiße Rinde mit schwarzen Flecken,
+     lockere grüne Krone aus knubbeligen Laubballen) ---------- */
+  function birkenKrone(seed, s) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 6; k++) {
+      var g = new T.IcosahedronGeometry(1, 2), a = k / 6 * 6.283 + z2(), r = k ? 0.32 * s : 0, gr = (k ? 0.36 : 0.44) * s * (0.85 + z2() * 0.3), p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.2 * (vrausch(ux * 3.7 + seed + k, uz * 3.7 + uy * 3) - 0.5) + 0.1 * (vrausch(ux * 9 + k, uy * 9 + uz * 7) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(gr, gr * 1.25, gr); g.translate(Math.cos(a) * r, (k ? 0.1 + z2() * 0.4 : 0.5) * s, Math.sin(a) * r);
+      for (i = 0; i < p.count; i++) {
+        var y = p.getY(i), n = vrausch(p.getX(i) * 18 + seed, p.getZ(i) * 18 + y * 15), oben = Math.min(1, Math.max(0, y / (0.9 * s))), sch = 0.55 + 0.45 * oben;
+        var f = n > 0.62 ? [0.26, 0.45, 0.08] : (n > 0.35 ? [0.13, 0.3, 0.05] : [0.06, 0.15, 0.03]);   // hellgrün, grün, dunkelgrün
+        c.push(f[0] * sch, f[1] * sch, f[2] * sch);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  Insel11.prototype.baeumeBauen = function (szene, zf) {
+    var self = this, stamm = [], kronen = [];
+    var fichten = this.baeume.filter(function (o) { return o[3] === 0; }).map(function (o) { return [o[0], o[1], o[2]]; });
+    if (fichten.length) B.tannenBauen(szene, zf, fichten, { gruen: [0.025, 0.07, 0.04], schnee: 0 }, this.baumOrte, this.hindernisse, grund);
+    this.baeume.forEach(function (o, n) {
+      if (o[3] !== 1) return;
+      var x = o[0], z = o[1], s = o[2], y0 = grund(x, z) - 0.05, H = 2.6 * s, la = zf() * 6.283, lean = 0.18 * s, sd = n * 3.3;
+      var sg = new T.CylinderGeometry(0.05 * s, 0.1 * s, H, 9, 10, true); sg.translate(0, H / 2, 0);
+      var pa = sg.attributes.position, col = [], v = new T.Vector3();
+      for (var i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); var t = v.y / H, b = lean * t * t;
+        pa.setXYZ(i, x + v.x + Math.cos(la) * b, y0 + v.y, z + v.z + Math.sin(la) * b);
+        var a = Math.atan2(v.z, v.x), fleck = vrausch(a * 2.5 + sd, v.y * 14) > 0.68 || (t < 0.18 && vrausch(a * 4, v.y * 30) > 0.35);   // schwarze Querflecken, unten dunkle Borke
+        var w = 0.62 + 0.08 * vrausch(a * 6, v.y * 20); col.push(fleck ? 0.05 : w, fleck ? 0.045 : w * 0.97, fleck ? 0.04 : w * 0.9);
+      }
+      sg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); sg.computeVertexNormals(); stamm.push({ g: sg, m: null });
+      var top = [x + Math.cos(la) * lean, y0 + H, z + Math.sin(la) * lean];
+      for (var k = 0; k < 3; k++) { var aa = k / 3 * 6.283 + la, ast = [top[0] + Math.cos(aa) * 0.4 * s, top[1] + 0.35 * s, top[2] + Math.sin(aa) * 0.4 * s]; var ag = stab([x + Math.cos(la) * lean * 0.6, y0 + H * 0.78, z + Math.sin(la) * lean * 0.6], ast, 0.03 * s, 0.015 * s, [0.5, 0.48, 0.44], 5); stamm.push(ag); }
+      var kg = birkenKrone(4400 + n * 17, s); kg.translate(top[0], top[1] - 0.25 * s, top[2]); kronen.push({ g: kg, m: null });
+      self.baumOrte.push({ x: top[0], z: top[2], y: top[1] + 0.4 * s, r: 1.1 * s });
+      self.hindernisse.push({ x: x, z: z, r: 0.18 * s });
+    });
+    if (stamm.length) {
+      var st = new T.Mesh(W.zusammen(stamm), W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), 'rinde', 0.003, 0.4, 0.2))); st.castShadow = true; st.receiveShadow = true; szene.add(st);
+      var km = new T.Mesh(W.zusammen(kronen), W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }))); km.castShadow = true; km.receiveShadow = true; szene.add(km);
+    }
+  };
+
+  /* ---------- Pflanzen: Heidelbeerbüsche (dunkelgrün mit blauen Beeren), Farn, saftiges Gras ---------- */
+  function beerenGeo(seed) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 5; k++) {
+      var g = new T.IcosahedronGeometry(1, 2), a = k / 5 * 6.283, r = k ? 0.11 : 0, s = 0.1 + z2() * 0.04, p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.25 * (vrausch(ux * 5 + seed + k, uz * 5 + uy * 4) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(s, s * 0.75, s); g.translate(Math.cos(a) * r, 0.06, Math.sin(a) * r);
+      for (i = 0; i < p.count; i++) { var y = p.getY(i), n = vrausch(p.getX(i) * 70 + seed, p.getZ(i) * 70 + y * 60), oben = Math.min(1, Math.max(0, y / 0.13)); var f = n > 0.86 ? [0.07, 0.09, 0.32] : [0.04 + 0.04 * oben, 0.1 + 0.08 * oben, 0.03]; c.push(f[0], f[1], f[2]); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  Insel11.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), farbe = new T.Color(), hm = heime();
+    function inHindernis(x, z) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * 0.9 + 0.08) return true; } return false; }
+    function ok(x, z, rand, wegR) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < (wegR || 0.75) || arenaAbst(x, z) < AR + 0.55 || quellAbst(x, z) < QR + 0.35 || bergAbst(x, z) < BERG.r * 0.95 || hausAbst(x, z) < 0.5) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || fallAbst(x, z) < 1.6 || runenAbst(x, z) < 1.0 || gestellAbst(x, z) < 0.6 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function weitWeg(x, z, r) { return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); }); }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, fb, schatten) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = gr0 + zf() * grS; Q.setFromEuler(E.set((zf() - 0.5) * kipp, zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (fb) im.setColorAt(n, farbe.setRGB(fb[0] + zf() * 0.15, fb[1] + zf() * 0.1, fb[2])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    function irgendwo() { return [MX - 13 + zf() * 26, MZ - 13 + zf() * 26]; }
+    // Heidelbeeren: in Gruppen, gern am Rand und unter den Bäumen
+    var be = streuen(80, 6000, function () { var p = irgendwo(); if (fbm(p[0] * 0.5 + 20, p[1] * 0.5, 2) < 0.5) return null; return ok(p[0], p[1], 1.6, 0.7) && weitWeg(p[0], p[1], 0.8) ? p : null; });
+    setzen(beerenGeo(11301), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), be, 0.9, 0.5, 0.1, null, false);
+    // Farn: an schattigen Stellen, am Bergfuß, an der Quelle und ums Langhaus
+    var farnGeo = W.bueschel(9, 0.24, 0.42, 0.05, 11311, 0.0, 0.05, [0.02, 0.05, 0.015], [0.1, 0.3, 0.05]);
+    var fa = streuen(60, 5000, function () { var p = irgendwo(); var nah = bergAbst(p[0], p[1]) < BERG.r * 1.6 || quellAbst(p[0], p[1]) < QR + 2 || hausAbst(p[0], p[1]) < 1.6 || fbm(p[0] * 0.4 + 60, p[1] * 0.4, 2) > 0.62; if (!nah) return null; return ok(p[0], p[1], 1.6, 0.7) && weitWeg(p[0], p[1], 0.9) ? p : null; });
+    setzen(farnGeo, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide }), 0.25, 0.02), fa, 0.9, 0.5, 0.15, [0.85, 0.9, 0.8]);
+    // Gras: saftig grün, in der Wiese dicht, auf Pfaden und Felsbuckeln nie
+    var gras = W.bueschel(12, 0.13, 0.3, 0.018, 11321, 0.08, 0.07, [0.025, 0.06, 0.012], [0.13, 0.32, 0.05]);
+    var go = streuen(900, 12000, function () { var p = irgendwo(); if (glatt(0.62, 0.8, fbm(p[0] * 0.6 + 3, p[1] * 0.6 + 11, 2)) > 0.5 || fjordK(p[0], p[1]) < 1.6) return null; return ok(p[0], p[1], 1.6, 0.6) && weitWeg(p[0], p[1], 0.55) ? p : null; });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.3, 0.03), go, 0.8, 0.7, 0.2, [0.85, 0.9, 0.8]);
+    if (this.dachOrte && this.dachOrte.length) {   // Grasbüschel auf dem Dach des Langhauses
+      var dg = W.bueschel(10, 0.12, 0.28, 0.016, 11331, 0.08, 0.06, [0.03, 0.07, 0.015], [0.16, 0.38, 0.06]), dO = this.dachOrte;
+      var dim = new T.InstancedMesh(dg, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.3, 0.03), dO.length);
+      dO.forEach(function (p, n) { var gr = 0.8 + zf() * 0.7; Q.setFromEuler(E.set(0, zf() * 6.283, 0)); M4.compose(P.set(p[0], p[1], p[2]), Q, S.set(gr, gr, gr)); dim.setMatrixAt(n, M4); });
+      dim.computeBoundingSphere(); szene.add(dim);
+    }
+  };
+
+  KK.Insel11 = Insel11;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 11, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel11(szene, renderer, welt, vorige, opts); } });
+})();
+/* Kettenkrach – Insel 12: Die Mangroven.
+   Warme, feuchte Insel östlich vom Fjord (Steg von dort). Ringsum am Ufer Mangroven: ihre Stelzwurzeln stehen im Schlamm und im
+   Wasser, aus dem Watt ragen die spitzen Atemwurzeln. Im Norden eine stille Lagune mit Seerosen (ein Kanal führt hinaus aufs Meer),
+   an ihrem Ostufer ein Pfahlhaus mit Palmdach und Veranda, davor liegt ein Einbaum im Wasser. Ein Bohlenweg führt durch den Sumpf.
+   Im Osten eine Süßwasserquelle mit Bambusrohr (der Heilplatz). Im Süden der Krokodilsumpf: Schlamm und Pfützen, ringsum halb
+   versunkene Baumstämme und Schilf – dort lauert das Krokodil (Endgegner). Nipapalmen, Schilf, Rohrkolben, Farn, Hibiskus.
+   Sumpf-Wichte mit Paddeln, Muschelwerfer, schwarze Panther, Kaimane, ein Trupp Winkerkrabben.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel (die Küste braucht nichts aus KK.WELT: die Nachbarinsel fragt sie schon vor dem Bauen ab) ---------- */
+  var MX = -14.5, MZ = 166.0;
+  function randR(a) { return 13.6 + 0.5 * Math.sin(3 * a + 0.9) + 0.32 * Math.sin(5 * a + 2.1) + 0.2 * Math.sin(7 * a + 0.3); }
+  function segA(px, pz, ax, az, bx, bz) { var dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, segA(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  var LAG = { x: MX + 0.5, z: MZ - 6.0, a: 4.6, b: 2.4 };                    // Lagune im Norden
+  var KAN = [[MX + 2.4, MZ - 7.0], [MX + 3.6, MZ - 10.4], [MX + 4.2, MZ - 15.8]];   // Kanal von der Lagune hinaus aufs Meer
+  function lagK(x, z) { var dx = (x - LAG.x) / LAG.a, dz = (z - LAG.z) / LAG.b, w = Math.atan2(dz, dx), q = Math.hypot(dx, dz) / (1 + 0.07 * Math.sin(3 * w + 1.1) + 0.04 * Math.sin(5 * w + 0.2)); return (q - 1) * 2.9; }
+  function kanK(x, z) { return linie(KAN, x, z) - 0.95; }
+  function wasserK(x, z) { return Math.min(lagK(x, z), kanK(x, z)); }
+  function randK(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  function kueste(x, z) { return Math.min(randK(x, z), wasserK(x, z)); }
+  var X0 = MX - 16, Z0 = MZ - 16, GROESSE = 32;
+  var KW = 0.68, LW = 0.15;                                                  // dort (Abstand zur Küste) steht das Wasser: am Meer, in der Lagune
+  var PH = { x: MX + 5.6, z: MZ - 6.2, hx: 1.4, hz: 1.15 };                 // Pfahlhaus: Plattform (halbe Maße), steht zum Teil über der Lagune; Tür nach Süden
+  var EB = { x: MX + 3.0, z: MZ - 5.25, dreh: 0.16, L: 1.35 };             // Einbaum in der Lagune
+  var NG = { x: MX + 8.4, z: MZ - 7.2 };                                     // Netz-Gestell hinter dem Pfahlhaus
+  var AX = MX - 2.5, AZ = MZ + 6.2, AR = 3.7, TOR = 0.55, TORW = -0.75;     // Krokodilsumpf, Eingang nach Nordosten
+  var QX = MX + 8.2, QZ = MZ + 3.0, QR = 1.05, QH = [MX + 6.8, MZ + 4.6];   // Süßwasserquelle + Ruheplatz daneben
+  var WEG = [[MX - 13, MZ - 3], [MX - 8.6, MZ - 1.4], [MX - 4.6, MZ + 0.0], [MX - 0.6, MZ + 0.6], [MX + 3.2, MZ - 0.4], [MX + 5.6, MZ - 3.0]];   // vom Steg durch den Sumpf zum Pfahlhaus
+  var WEG2 = [[MX - 0.6, MZ + 0.6], [MX + 0.3, MZ + 2.3], [AX + Math.cos(TORW) * (AR + 0.6), AZ + Math.sin(TORW) * (AR + 0.6)]];   // zum Krokodilsumpf
+  var WEG3 = [[MX + 3.2, MZ - 0.4], [MX + 5.6, MZ + 2.4], [QH[0], QH[1]]];   // zur Quelle
+  var LAUF = [[PH.x, MZ - 3.15], [PH.x, PH.z + PH.hz]];                      // Laufsteg vom Ufer auf die Veranda
+  var PLAETZE = {
+    wichte: [[MX - 8.0, MZ + 2.4, 2230740], [MX - 4.2, MZ - 2.6, 2361960], [MX + 1.6, MZ - 1.8, 2493180], [MX + 6.4, MZ + 0.6, 2624400], [MX + 3.6, MZ + 4.8, 2821230], [MX - 6.8, MZ - 3.6, 3018060]],
+    panther: [[MX + 10.2, MZ + 0.4, 3674160], [MX + 4.4, MZ + 8.8, 3936600], [MX - 7.6, MZ - 7.4, 4264650]],
+    kaimane: [[MX + 7.4, MZ + 6.4, 4592700], [MX - 10.4, MZ + 1.6, 5248800]],
+    werfer: [[MX + 0.8, MZ + 10.6, 2952450], [MX + 10.0, MZ - 3.6, 4592700]],
+    rudel: [[MX - 8.6, MZ + 6.0, 3149280], [MX - 7.6, MZ + 6.8, 3149280], [MX - 9.2, MZ + 7.0, 3346110], [MX - 8.0, MZ + 5.2, 3346110]],
+    krokodil: [AX + 0.2, AZ + 0.3, 8857350]
+  };
+  function heime() { return [].concat(PLAETZE.wichte, PLAETZE.panther, PLAETZE.kaimane, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.krokodil]); }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z)); }
+  function bohlenAbst(x, z) { return linie([WEG[1], WEG[2], WEG[3]], x, z); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, z - QZ); }
+  function hausAbst(x, z) { var dx = Math.max(0, Math.abs(x - PH.x) - PH.hx), dz = Math.max(0, Math.abs(z - PH.z) - PH.hz); return Math.hypot(dx, dz); }   // 0 = auf der Plattform
+  function laufAbst(x, z) { return linie(LAUF, x, z); }
+  function bootAbst(x, z) { var c = Math.cos(EB.dreh), s = Math.sin(EB.dreh); return segA(x, z, EB.x - c * EB.L, EB.z + s * EB.L, EB.x + c * EB.L, EB.z - s * EB.L); }
+  function netzAbst(x, z) { return segA(x, z, NG.x - 0.95, NG.z, NG.x + 0.95, NG.z); }
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.26 + 0.07 * Math.sin(x * 0.29 + 1.3) * Math.cos(z * 0.31 - 0.4) + 0.05 * Math.sin(x * 0.7 - z * 0.45) + 0.1 * (fbm(x * 0.33 + 5, z * 0.33, 2) - 0.5);
+    h -= 0.12 * glatt(3.0, 1.0, kueste(x, z));                                                       // Watt: zum Wasser hin flach
+    h -= 0.02 * glatt(0.8, 0.2, wegAbst(x, z));                                                       // Pfade liegen etwas tiefer
+    var ad = arenaAbst(x, z); h += (0.14 - h) * glatt(AR + 1.2, AR - 0.2, ad);                       // Krokodilsumpf: eben
+    var qd = quellAbst(x, z); h += (0.24 - h) * glatt(QR + 1.6, QR + 0.3, qd); h -= 0.4 * glatt(QR, QR * 0.4, qd);   // Quelle: Rand knapp über dem Wasser
+    var ul = glatt(0.9, -0.6, wasserK(x, z)); h = h * (1 - ul) - 0.7 * ul;                           // Lagune und Kanal: flach
+    var u = glatt(2.0, -1.7, randK(x, z)); h = h * (1 - u) - 1.34 * u;                                // Meer
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (quellAbst(x, z) < QR + 0.05 + r) return false;                 // Quelle
+    if (hausAbst(x, z) < r + 0.1) return false;                        // Pfahlhaus
+    var ad = arenaAbst(x, z);
+    if (Math.abs(ad - AR) < r + 0.25) {   // Stämme und Schilf um den Krokodilsumpf, Eingang im Nordosten
+      var a = Math.atan2(z - AZ, x - AX), da = Math.atan2(Math.sin(a - TORW), Math.cos(a - TORW));
+      if (Math.abs(da) > TOR - 0.04) return false;
+    }
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel12(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(12161226);
+    var lg = B.stegLage(vorige, { mx: MX, mz: MZ, kueste: kueste }); WEG[0] = [lg.Bx, lg.Bz];   // der Pfad beginnt genau am Steg
+    this.nr = 12; this.mx = MX; this.mz = MZ; this.R = 14.7; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: QH };
+    // Steg vom Fjord: zuerst, damit Bäume, Steine und Pflanzen seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.holzTeile = []; this.dachTeile = []; this.laubTeile = []; this.steinTeile = []; this.wurzelTeile = []; this.dunkelTeile = []; this.tonTeile = [];   // je ein Stück am Ende (Akku)
+    this.felsOrte = [];
+    this.baeumePlanen(zf);
+    this.boden(szene, renderer, zf);
+    this.lagune(szene, zf);
+    this.quelleBauen(szene, zf);
+    this.pfahlhaus(szene, zf);
+    this.einbaum(zf);
+    this.netzGestell(szene, zf);
+    this.bohlenweg(zf);
+    this.sumpf(szene, zf);
+    this.felsen(szene, zf);
+    this.baeumeBauen(szene, zf);
+    this.stueckeFertig(szene);
+    this.pflanzen(szene, zf);
+    this.wahrzeichen = [{ art: 'pfahlhaus', name: 'Pfahlhaus', x: PH.x, z: PH.z }, { art: 'einbaum', name: 'Einbaum', x: EB.x, z: EB.z }];
+    // für die Karte
+    this.info = { nr: 12, name: 'Die Mangroven', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#1e4a24',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'krokosumpf', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'steg', punkte: LAUF }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: warme, feuchte Luft (leicht grünlicher Dunst), sattes Licht; Treffer werfen Schlammklumpen und Blätter auf
+    this.licht = { nebel: 0xbccab0, oben: 0xfff2d8, unten: 0x4a5a2c };
+    this.bodenArt = { staub: 0x5a4a32, splitter: 'mangrove' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Insel 12: Die Mangroven', klein: 'Sumpf-Wichte mit Paddeln, Muschelwerfer, schwarze Panther, Kaimane, ein Trupp Winkerkrabben – und im Krokodilsumpf lauert das Krokodil.',
+      der: 'Die Mangroven', die: 'die Mangroven', hin: 'in die Mangroven', hinB: 'in die <b>Mangroven</b>',
+      boss: { art: 'krokodil', p: PLAETZE.krokodil, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'winkerkrabbe',
+        texte: { schild: 'Das Krokodil', den: 'das <b>Krokodil</b>', zum: 'zum <b>Krokodil</b>', der: 'Das Krokodil', wo: 'es lauert im Krokodilsumpf im Süden der Insel.', ort: 'Krokodilsumpf', ikon: '🐊' } },
+      top: 5248800,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['sumpfwicht', p]; }),
+        PLAETZE.panther.map(function (p) { return ['panther', p]; }),
+        PLAETZE.kaimane.map(function (p) { return ['kaiman', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['muschelwerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['winkerkrabbe', p]; }))
+    };
+  }
+  Insel12.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+  Insel12.prototype.tick = function () {};   // nichts bewegt sich (Akku) – nur das Wasser kräuselt sich im Shader
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Ast von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function brett(x, y, z, lx, ly, lz, dreh, farbe, kipp) { var g = new T.BoxGeometry(lx, ly, lz); farbig(g, farbe); return { g: g, m: lage(x, y, z, kipp || 0, dreh || 0, 0) }; }
+  function geoAus(P, C, I) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  function holzFarbe(n, hell) { var v = (0.85 + 0.3 * ((n * 7919) % 13) / 13) * (hell || 1); return [0.3 * v, 0.2 * v, 0.11 * v]; }
+  // Fels einfärben (Geometrie liegt schon an ihrem Platz): dunkler, feuchter Stein mit Moos, unten nass
+  function steinFaerben(g, moos) {
+    g.computeVertexNormals();
+    var p = g.attributes.position, n = g.attributes.normal, c = [];
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i);
+      var b = 0.22 + 0.06 * fbm(x * 1.4 + 3, z * 1.4 + y * 1.2, 2) + 0.04 * vrausch(x * 8 + y * 3, y * 8 + z * 7);
+      var r = b * 0.98, gg = b * 0.96, bb = b * 0.88;
+      var ms = moos * glatt(0.45, 0.65, fbm(x * 2.2 + 11, z * 2.2 + y * 2.0, 2)) * (0.3 + 0.7 * glatt(-0.2, 0.7, ny));
+      r += (0.08 - r) * ms; gg += (0.17 - gg) * ms; bb += (0.04 - bb) * ms;
+      var tief = glatt(0.3, 0.0, y - grund(x, z)), dk = 1 - 0.4 * tief; c.push(r * dk, gg * dk, bb * dk);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    return g;
+  }
+  function felsKlotz(L, x, y, z, sx, sy, sz, dreh, seed, moos) {
+    var g = new T.IcosahedronGeometry(1, 3), p = g.attributes.position, v = new T.Vector3();
+    for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); var f = 0.8 + 0.3 * fbm(v.x * 1.7 + seed, v.z * 1.7 + v.y * 1.4, 3) + 0.06 * vrausch(v.x * 6 + seed, v.y * 6 + v.z * 4); v.multiplyScalar(f); p.setXYZ(i, v.x, v.y, v.z); }
+    g.scale(sx, sy, sz); g.applyMatrix4(lage(x, y, z, 0, dreh || 0, 0));
+    steinFaerben(g, moos === undefined ? 0.6 : moos); L.push({ g: g, m: null });
+  }
+  var SCHEIN_TEX = null;
+  function scheinTex() {
+    if (SCHEIN_TEX) return SCHEIN_TEX;
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
+    SCHEIN_TEX = new T.CanvasTexture(c); SCHEIN_TEX.colorSpace = T.SRGBColorSpace; return SCHEIN_TEX;
+  }
+  function wasserMat(farbe, deckkraft, key, emi) {   // stilles Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.06, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: emi || 0x0a2a3a, emissiveIntensity: 0.3 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.02;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.008;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+
+  /* ---------- Bäume planen: Mangroven am Ufer ringsum und an der Lagune (die Wurzeln stehen im Wasser), Nipapalmen am Wasser;
+     nie vor die Gegner, nie vor den Krokodilsumpf ---------- */
+  Insel12.prototype.baeumePlanen = function (zf) {
+    var alle = [], hm = heime(), self = this;
+    function ok(x, z, abst, rand) {
+      if (wegAbst(x, z) < (rand || 1.3) || laufAbst(x, z) < 1.1 || arenaAbst(x, z) < AR + 1.3 || quellAbst(x, z) < QR + 1.4 || hausAbst(x, z) < 0.9 || bootAbst(x, z) < 1.3 || netzAbst(x, z) < 1.2 || !self.platzFrei(x, z)) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.7) return false;
+      if (z > AZ - 1 && Math.abs(x - AX) < AR + 2.6 && z - AZ < AR + 6) return false;   // vor dem Krokodilsumpf (zur Kamera hin) kein Baum: der Kampf bleibt frei sichtbar
+      if (hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < 1.8 || (dz > 0 && dz < 4.6 && Math.abs(x - h[0]) < 1.4 + dz * 0.15); })) return false;   // Baum nie vor einem Gegner (zur Kamera hin)
+      return !alle.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    var i;
+    for (i = 0; i < 4000 && alle.length < 22; i++) {   // Mangroven am Ufer: mit den Wurzeln im Wasser und im Watt
+      var a = zf() * 6.283, rr = randR(a) - 0.1 - zf() * 1.6, x = MX + Math.cos(a) * rr, z = MZ + Math.sin(a) * rr, k = randK(x, z);
+      if (k < -0.2 || k > 1.8 || wasserK(x, z) < 1.2 || (z > MZ + 3 && k > 1.0)) continue;   // an der Südküste nur ganz vorn am Wasser
+      if (ok(x, z, 2.3, 1.0)) alle.push([x, z, 0.85 + zf() * 0.35, 0]);
+    }
+    for (i = 0; i < 3000 && alle.length < 31; i++) {   // Mangroven in der Lagune, nahe am Ufer
+      var w = zf() * 6.283, f = 0.78 + zf() * 0.2, lx = LAG.x + Math.cos(w) * LAG.a * f, lz = LAG.z + Math.sin(w) * LAG.b * f, lk = lagK(lx, lz);
+      if (lk < -0.8 || lk > 0.1 || kanK(lx, lz) < 0.6 || lz > LAG.z + 1.6) continue;   // nicht im Kanal, nicht ans Südufer (der Weg ist davor)
+      if (ok(lx, lz, 2.0, 1.4)) alle.push([lx, lz, 0.8 + zf() * 0.3, 0]);
+    }
+    for (i = 0; i < 3000 && alle.length < 42; i++) {   // Nipapalmen: Wedel direkt aus dem Boden, am Wasser und an der Lagune
+      var px = MX - 12 + zf() * 24, pz = MZ - 12 + zf() * 24, pk = kueste(px, pz);
+      if (pk < 1.3 || pk > 3.2 || (pz > MZ + 3 && pk > 2.0)) continue;
+      if (ok(px, pz, 2.2, 2.1)) alle.push([px, pz, 0.8 + zf() * 0.35, 1]);
+    }
+    this.baeume = alle;   // [x, z, Größe, 0 = Mangrove | 1 = Nipapalme]
+  };
+
+  /* ---------- Boden: sattes Grün im Inneren, zum Wasser hin dunkles, nasses Watt mit Algen und glänzenden Pfützen, Pfade aus
+     festgetretener Erde, im Krokodilsumpf Schlamm mit Schleifspuren; das Meer türkis, die Lagune brackig grün ---------- */
+  Insel12.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var GRUEN = [0.06, 0.15, 0.035], GRUEN2 = [0.12, 0.24, 0.05], MOOS = [0.07, 0.13, 0.035];
+    var SCHLAMM = [0.075, 0.056, 0.036], SCHLAMM2 = [0.12, 0.09, 0.055], NASS = [0.045, 0.04, 0.03], ALGE = [0.07, 0.13, 0.045];
+    var PFAD = [0.17, 0.13, 0.08], PFAD2 = [0.24, 0.19, 0.12];
+    var SCHAUM = [0.6, 0.68, 0.6], FLACH = [0.05, 0.28, 0.24], MITTEL = [0.02, 0.15, 0.15], TIEF = [0.01, 0.06, 0.09], BRACK = [0.06, 0.13, 0.07], BRACK2 = [0.03, 0.08, 0.05];
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, rk = randK(x, z), o = (py * N + px) * 4, f;
+        if (rk < -3.4) f = TIEF;
+        else {
+          var wk = wasserK(x, z), k = Math.min(rk, wk);
+          var n1 = fbm(x * 0.3, z * 0.3, 3), n2 = fbm(x * 1.4 + 40, z * 1.4, 2), n3 = vrausch(x * 6, z * 6), n4 = vrausch(x * 17 + 3, z * 4.5);
+          f = mix(GRUEN, GRUEN2, n1 * 0.85 + n4 * 0.25);                                                                 // Wiese: helle und dunkle Halme
+          f = mix(f, MOOS, glatt(0.55, 0.72, fbm(x * 0.5 + 30, z * 0.5, 3)) * 0.6);                                     // moosige Senken
+          var watt = glatt(3.2, 1.2, k + (n1 - 0.5) * 1.2);                                                              // Watt: zum Wasser hin Schlamm
+          watt = Math.max(watt, glatt(1.3, 0.6, bohlenAbst(x, z) + (n2 - 0.5) * 0.5) * 0.85);                            // der Bohlenweg führt durch Sumpf
+          f = mix(f, mix(SCHLAMM, SCHLAMM2, n2 * 0.8 + n3 * 0.2), watt * 0.92);
+          f = mix(f, ALGE, glatt(0.6, 0.75, fbm(x * 0.8 + 60, z * 0.8, 2)) * watt * 0.6);
+          f = mix(f, NASS, glatt(0.62, 0.7, fbm(x * 1.1 + 80, z * 1.1, 2)) * watt * 0.8);                                // nasse, glänzende Pfützen
+          var ad = arenaAbst(x, z);
+          if (ad < AR + 0.9) { f = mix(f, mix(SCHLAMM, NASS, n3 * 0.5 + n2 * 0.3), glatt(AR + 0.9, AR - 0.3, ad + (n2 - 0.5) * 0.5) * 0.95); }   // Krokodilsumpf: Schlamm
+          var hd = hausAbst(x, z); if (hd < 1.0) f = mix(f, mix(SCHLAMM2, PFAD, n3 * 0.6), glatt(1.0, 0.2, hd + (n2 - 0.5) * 0.3) * 0.8);
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.18; if (wr < 0.8) f = mix(f, mix(PFAD, PFAD2, n3 * 0.7), glatt(0.8, 0.48, wr) * 0.85);   // Pfade
+          var qd = quellAbst(x, z); if (qd < QR + 1.0) { f = mix(f, mix(MOOS, GRUEN2, n3), glatt(QR + 1.0, QR + 0.4, qd) * 0.7); f = mix(f, NASS, glatt(QR + 0.2, QR, qd) * 0.7); }   // sattes Moos an der Quelle
+          var lagune = wk < rk;
+          var wl = lagune ? LW : KW;
+          if (k < wl + 1.0) {
+            f = mix(f, NASS, glatt(wl + 1.0, wl + 0.15, k) * 0.8);
+            var sw = k - wl - 0.06 * Math.sin(x * 2.3 + z * 1.7) - 0.04 * (n2 - 0.5);
+            if (!lagune) f = mix(f, SCHAUM, glatt(0.1, 0.0, Math.abs(sw - 0.04)) * 0.35);
+            var wf = lagune ? mix(BRACK, BRACK2, glatt(wl - 0.1, wl - 1.2, k)) : (k > wl - 1.6 ? mix(FLACH, MITTEL, glatt(wl - 0.1, wl - 1.4, k)) : mix(MITTEL, TIEF, glatt(wl - 1.6, -3.4, k)));
+            f = mix(f, wf, glatt(wl - 0.02, wl - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    var PPM = 2048 / GROESSE, i;
+    function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
+    function wiese(x, z) { return kueste(x, z) > 2.6 && wegAbst(x, z) > 0.6 && arenaAbst(x, z) > AR + 0.6 && quellAbst(x, z) > QR + 0.6 && hausAbst(x, z) > 0.9 && bohlenAbst(x, z) > 1.3; }
+    // Halme: kurze helle und dunkle Striche in der Wiese
+    for (i = 0; i < 22000; i++) {
+      var hx = X0 + zf() * GROESSE, hz = Z0 + zf() * GROESSE; if (!wiese(hx, hz)) continue;
+      var hq = wp(hx, hz), hl = 2.5 + zf() * 5;
+      g2.strokeStyle = zf() < 0.55 ? 'rgba(110,160,50,0.5)' : 'rgba(16,40,10,0.5)'; g2.lineWidth = 0.6 + zf() * 0.5; g2.beginPath(); g2.moveTo(hq[0], hq[1]); g2.lineTo(hq[0] + hl * 0.3, hq[1] - hl); g2.stroke();
+    }
+    // Watt: kleine Krabbenlöcher und Muschelschalen, angeschwemmte Blätter
+    for (i = 0; i < 9000; i++) {
+      var mx = X0 + zf() * GROESSE, mz = Z0 + zf() * GROESSE, mk = kueste(mx, mz), wl2 = wasserK(mx, mz) < randK(mx, mz) ? LW : KW;
+      if (!(mk > wl2 + 0.1 && mk < 2.6)) continue;
+      var mq = wp(mx, mz), w3 = zf();
+      if (w3 < 0.5) { g2.fillStyle = 'rgba(14,10,6,0.75)'; g2.beginPath(); g2.arc(mq[0], mq[1], 0.9 + zf() * 1.2, 0, 7); g2.fill(); }
+      else if (w3 < 0.75) { g2.fillStyle = zf() < 0.5 ? 'rgba(220,210,190,0.8)' : 'rgba(40,46,70,0.8)'; g2.beginPath(); g2.ellipse(mq[0], mq[1], 1.6 + zf(), 1.0 + zf() * 0.6, zf() * 3, 0, 7); g2.fill(); }
+      else { g2.fillStyle = zf() < 0.6 ? 'rgba(120,100,30,0.75)' : 'rgba(40,70,20,0.75)'; g2.beginPath(); g2.ellipse(mq[0], mq[1], 3 + zf() * 2, 1.2 + zf(), zf() * 3, 0, 7); g2.fill(); }
+    }
+    // Pfade: Kiesel und Wurzeln
+    for (i = 0; i < 6000; i++) {
+      var kx = X0 + zf() * GROESSE, kz = Z0 + zf() * GROESSE; if (wegAbst(kx, kz) > 0.55 || kueste(kx, kz) < 1.2) continue;
+      var kp = wp(kx, kz); g2.fillStyle = zf() < 0.5 ? 'rgba(150,130,100,0.6)' : 'rgba(30,24,16,0.55)'; g2.beginPath(); g2.ellipse(kp[0], kp[1], 1.2 + zf() * 1.6, 1 + zf() * 1.2, zf() * 3, 0, 7); g2.fill();
+    }
+    // Krokodilsumpf: breite Schleifspuren (Bauch und Schwanz) und Fußabdrücke mit Krallen
+    for (i = 0; i < 6; i++) {
+      var sa = zf() * 6.283, sr0 = zf() * (AR - 1.3), sx0 = AX + Math.cos(sa) * sr0, sz0 = AZ + Math.sin(sa) * sr0, sd = zf() * 6.283, sl = 1.4 + zf() * 1.4;
+      var s0 = wp(sx0, sz0), s1 = wp(sx0 + Math.cos(sd) * sl, sz0 + Math.sin(sd) * sl);
+      g2.strokeStyle = 'rgba(16,12,8,0.35)'; g2.lineWidth = 0.55 * PPM; g2.lineCap = 'round'; g2.beginPath(); g2.moveTo(s0[0], s0[1]); g2.lineTo(s1[0], s1[1]); g2.stroke();
+      g2.strokeStyle = 'rgba(16,12,8,0.4)'; g2.lineWidth = 0.08 * PPM; g2.beginPath(); g2.moveTo(s0[0], s0[1]); g2.lineTo(s1[0] + (zf() - 0.5) * 20, s1[1] + (zf() - 0.5) * 20); g2.stroke();
+      for (var fu = 0; fu < 6; fu++) {
+        var ft = fu / 6, fs = fu % 2 ? 1 : -1, fx = sx0 + Math.cos(sd) * sl * ft - Math.sin(sd) * 0.42 * fs, fz = sz0 + Math.sin(sd) * sl * ft + Math.cos(sd) * 0.42 * fs, fq = wp(fx, fz);
+        g2.fillStyle = 'rgba(12,9,6,0.5)'; g2.beginPath(); g2.ellipse(fq[0], fq[1], 0.07 * PPM, 0.055 * PPM, sd, 0, 7); g2.fill();
+      }
+    }
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.5);
+  };
+
+  /* ---------- Lagune: Seerosenblätter (einige blühen weiß und rosa) auf dem stillen, brackigen Wasser ---------- */
+  Insel12.prototype.lagune = function (szene, zf) {
+    var orte = [], i, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), c = new T.Color();
+    for (i = 0; i < 1500 && orte.length < 70; i++) {
+      var w = zf() * 6.283, f = Math.sqrt(zf()) * 0.85, x = LAG.x + Math.cos(w) * LAG.a * f, z = LAG.z + Math.sin(w) * LAG.b * f;
+      if (lagK(x, z) > -0.25 || bootAbst(x, z) < 0.6 || hausAbst(x, z) < 0.5 || fbm(x * 0.9 + 7, z * 0.9, 2) < 0.42) continue;
+      if (orte.some(function (o) { return Math.hypot(o[0] - x, o[1] - z) < 0.3; })) continue;
+      orte.push([x, z]);
+    }
+    var g = new T.CircleGeometry(0.17, 14, 0.35, Math.PI * 2 - 0.35); g.rotateX(-Math.PI / 2);   // rundes Blatt mit Kerbe
+    var im = new T.InstancedMesh(g, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, side: T.DoubleSide }), Math.max(1, orte.length));
+    orte.forEach(function (o, n) { var gr = 0.6 + zf() * 0.8; Q.setFromEuler(E.set(0, zf() * 6.283, 0)); M4.compose(P.set(o[0], W.WASSER + 0.012, o[1]), Q, S.set(gr, 1, gr)); im.setMatrixAt(n, M4); im.setColorAt(n, c.setRGB(0.06 + zf() * 0.05, 0.2 + zf() * 0.1, 0.04)); });
+    im.count = orte.length; im.receiveShadow = true; im.computeBoundingSphere(); szene.add(im);
+    var bl = orte.filter(function (o, n) { return n % 5 === 0; });
+    var bg = new T.ConeGeometry(0.05, 0.06, 8, 1, true); bg.rotateX(Math.PI); bg.translate(0, 0.03, 0);   // offene Blüte
+    var bim = new T.InstancedMesh(bg, new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, side: T.DoubleSide, emissive: 0x201018, emissiveIntensity: 0.4 }), Math.max(1, bl.length));
+    bl.forEach(function (o, n) { M4.compose(P.set(o[0] + 0.04, W.WASSER + 0.02, o[1] + 0.03), Q.identity(), S.set(1, 1, 1)); bim.setMatrixAt(n, M4); bim.setColorAt(n, n % 2 ? c.setRGB(0.95, 0.94, 0.9) : c.setRGB(0.95, 0.55, 0.7)); });
+    bim.count = bl.length; bim.computeBoundingSphere(); szene.add(bim);
+  };
+
+  /* ---------- Süßwasserquelle: klares Becken mit bemoosten Steinen, aus einem Felsen fließt Wasser durch ein Bambusrohr ---------- */
+  Insel12.prototype.quelleBauen = function (szene, zf) {
+    var wg = new T.CircleGeometry(QR + 0.08, 44), wpa = wg.attributes.position, i;
+    for (i = 1; i < wpa.count; i++) { var wx = wpa.getX(i), wy = wpa.getY(i), wa = Math.atan2(wy, wx), wk = 1 + 0.06 * Math.sin(wa * 3 + 1.4) + 0.04 * Math.sin(wa * 5 + 2); wpa.setXY(i, wx * wk, wy * wk); }
+    var qc = [0.1, 0.4, 0.5]; for (i = 1; i < wpa.count; i++) qc.push(0.55, 0.9, 0.85);   // Mitte tief türkis, am Rand hell
+    wg.setAttribute('color', new T.Float32BufferAttribute(qc, 3)); wg.rotateX(-Math.PI / 2); wg.translate(QX, 0.06, QZ);
+    var wm = wasserMat(0x3ab0b0, 0.72, 'kk-quelle12'); wm.vertexColors = true;
+    szene.add(new T.Mesh(wg, wm));
+    this.hindernisse.push({ x: QX, z: QZ, r: QR + 0.05 });
+    var ruhe = Math.atan2(QH[1] - QZ, QH[0] - QX);
+    for (i = 0; i < 12; i++) {
+      var qa = i / 12 * 6.283 + zf() * 0.3; if (Math.abs(Math.atan2(Math.sin(qa - ruhe), Math.cos(qa - ruhe))) < 0.7) continue;
+      var px = QX + Math.cos(qa) * (QR + 0.3), pz = QZ + Math.sin(qa) * (QR + 0.3); if (!this.platzFrei(px, pz)) continue;
+      this.felsOrte.push([px, pz, 0.12 + zf() * 0.12, i * 3.1 + 500]);
+    }
+    // Quellfelsen im Norden, daraus ein Bambusrohr übers Becken; ein dünner Wasserstrahl fällt hinein
+    var fx = QX + 0.15, fz = QZ - QR - 0.55, fy = grund(fx, fz);
+    felsKlotz(this.steinTeile, fx, fy + 0.3, fz, 0.6, 0.6, 0.5, 0.4, 61, 0.8);
+    this.hindernisse.push({ x: fx, z: fz, r: 0.55 });
+    var ry = fy + 0.62, ende = [QX + 0.05, ry - 0.06, QZ - QR * 0.45];
+    this.holzTeile.push(stab([fx, ry, fz + 0.2], ende, 0.035, 0.035, [0.5, 0.46, 0.2], 9));
+    [0.35, 0.7].forEach(function (t) { var kn = new T.TorusGeometry(0.037, 0.008, 5, 12); kn.rotateX(Math.PI / 2 - 0.1); farbig(kn, [0.36, 0.33, 0.14]); kn.translate(fx + (ende[0] - fx) * t, ry + (ende[1] - ry) * t, fz + 0.2 + (ende[2] - fz - 0.2) * t); this.holzTeile.push({ g: kn, m: null }); }, this);
+    var strahl = new T.Mesh(new T.CylinderGeometry(0.012, 0.02, ry - 0.06 - 0.06, 8, 1, true), new T.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.55, depthWrite: false }));
+    strahl.position.set(ende[0] + 0.02, (ry - 0.06 + 0.06) / 2, ende[2] + 0.02); szene.add(strahl);
+    var sp = new T.Sprite(new T.SpriteMaterial({ map: scheinTex(), color: 0xffffff, transparent: true, depthWrite: false, opacity: 0.6 }));
+    sp.position.set(ende[0] + 0.02, 0.12, ende[2] + 0.02); sp.scale.set(0.35, 0.25, 1); szene.add(sp);
+  };
+
+  /* ---------- Pfahlhaus: Plattform auf Pfählen (zum Teil über der Lagune), Wände aus geflochtenen Matten, steiles Dach aus
+     Palmblättern mit ausgefranstem Rand, Veranda mit Geländer nach Süden, Leiter zum Wasser, Laufsteg zum Ufer ---------- */
+  function dachGeo(xa, xb, zFirst, zTrauf, yFirst, yTrauf, seed) {
+    var NX = 44, NQ = 30, P = [], C = [], I = [], i, q;
+    for (q = 0; q <= NQ; q++) {
+      var t = q / NQ, reihe = (t * 6) % 1;
+      for (i = 0; i <= NX; i++) {
+        var u = i / NX, x = xa + (xb - xa) * u, z = zFirst + (zTrauf - zFirst) * t, y = yFirst + (yTrauf - yFirst) * t + 0.06 * (1 - reihe);
+        if (q === NQ) { y -= 0.05 + 0.08 * vrausch(u * 30 + seed, 3.1); z += (zTrauf - zFirst) * 0.04 * vrausch(u * 23 + seed, 7); }   // ausgefranster Rand
+        P.push(x, y, z);
+        var n = vrausch(u * 90 + seed, t * 5), alt = glatt(0.45, 0.7, fbm(u * 4 + seed, t * 3, 2)), b = (0.42 + 0.75 * reihe) * (0.78 + 0.35 * n) * (q === 0 ? 0.55 : 1);   // Reihen: unten im Schatten der nächsten Lage dunkel; Halme als feine Streifen; alte, graue Flecken
+        C.push((0.46 - 0.1 * alt) * b, (0.35 - 0.05 * alt) * b, (0.16 + 0.02 * alt) * b);
+      }
+    }
+    for (q = 0; q < NQ; q++) for (i = 0; i < NX; i++) { var a = q * (NX + 1) + i, b2 = a + NX + 1; I.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
+    return geoAus(P, C, I);
+  }
+  function matteGeo(lx, ly, seed) {   // geflochtene Wandmatte (in der x-y-Ebene, Mitte unten bei 0)
+    var g = new T.PlaneGeometry(lx, ly, Math.max(4, Math.round(lx * 22)), Math.max(4, Math.round(ly * 22))), p = g.attributes.position, c = [];
+    g.translate(0, ly / 2, 0);
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), web = Math.sin(x * 70) * Math.sin(y * 70) > 0 ? 1 : 0.78, n = 0.88 + 0.2 * vrausch(x * 9 + seed, y * 9);
+      c.push(0.5 * web * n, 0.41 * web * n, 0.24 * web * n);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g;
+  }
+  Insel12.prototype.pfahlhaus = function (szene, zf) {
+    var HT = this.holzTeile, DT = this.dachTeile, DK = this.dunkelTeile, TN = this.tonTeile, py = W.WASSER + 1.0, x0 = PH.x, z0 = PH.z, hx = PH.hx, hz = PH.hz, i, j;
+    var PFAHL = [0.26, 0.2, 0.13];
+    for (i = -1; i <= 1; i++) for (j = -1; j <= 1; j++) { var px = x0 + i * hx * 0.92, pz = z0 + j * hz * 0.92; HT.push(stab([px, grund(px, pz) - 0.25, pz], [px, py, pz], 0.075, 0.065, PFAHL, 8)); }
+    var nb = Math.round(2 * hz / 0.2);   // Bodenbretter quer
+    for (i = 0; i < nb; i++) HT.push(brett(x0, py + 0.025, z0 - hz + 0.1 + i * (2 * hz - 0.2) / (nb - 1), 2 * hx + 0.2, 0.05, 0.19, (zf() - 0.5) * 0.02, holzFarbe(i, 1.1)));
+    // Wände: Haus hinten, Veranda vorn (Süden)
+    var WH = 1.15, ha = x0 - hx + 0.14, hb = x0 + hx - 0.14, za = z0 - hz + 0.14, zb = z0 + hz - 0.62, yB = py + 0.05;
+    var m1 = matteGeo(hb - ha, WH, 1); m1.translate((ha + hb) / 2, yB, za); HT.push({ g: m1, m: null });                       // Nordwand
+    var mw = matteGeo(zb - za, WH, 2); mw.rotateY(Math.PI / 2); mw.translate(ha, yB, (za + zb) / 2); HT.push({ g: mw, m: null });  // Westwand
+    var me = matteGeo(zb - za, WH, 3); me.rotateY(Math.PI / 2); me.translate(hb, yB, (za + zb) / 2); HT.push({ g: me, m: null });  // Ostwand
+    var tb = 0.55, tl = (hb - ha - tb) / 2;   // Südwand mit Türöffnung in der Mitte
+    var ms1 = matteGeo(tl, WH, 4); ms1.translate(ha + tl / 2, yB, zb); HT.push({ g: ms1, m: null });
+    var ms2 = matteGeo(tl, WH, 5); ms2.translate(hb - tl / 2, yB, zb); HT.push({ g: ms2, m: null });
+    var ms3 = matteGeo(tb, 0.25, 6); ms3.translate(x0, yB + WH - 0.25, zb); HT.push({ g: ms3, m: null });
+    var tuer = new T.PlaneGeometry(tb, WH - 0.25); farbig(tuer, [0.03, 0.025, 0.02]); tuer.translate(x0, yB + (WH - 0.25) / 2, zb - 0.06); DK.push({ g: tuer, m: null });   // dunkles Inneres
+    var fen = new T.PlaneGeometry(0.4, 0.3); farbig(fen, [0.03, 0.025, 0.02]); fen.rotateY(Math.PI / 2); fen.translate(hb + 0.01, yB + 0.62, (za + zb) / 2); DK.push({ g: fen, m: null });   // Fenster nach Osten
+    [-1, 1].forEach(function (s) { HT.push(brett(hb + 0.03, yB + 0.62, (za + zb) / 2 + s * 0.26, 0.025, 0.36, 0.14, 0, [0.36, 0.25, 0.13], 0)); });   // Fensterläden, aufgeklappt
+    [[ha, za], [hb, za], [ha, zb], [hb, zb]].forEach(function (q) { HT.push(stab([q[0], yB, q[1]], [q[0], yB + WH + 0.05, q[1]], 0.045, 0.04, PFAHL, 7)); });   // Eckpfosten
+    // Dach: First in Ost-West-Richtung, steil, weit über die Wände hinaus (über der Veranda)
+    var yF = yB + WH + 1.05, yT = yB + WH - 0.12, zm = (za + zb) / 2, ue = 0.26;
+    DT.push({ g: dachGeo(ha - ue, hb + ue, zm, za - ue - 0.1, yF, yT, 11), m: null });
+    DT.push({ g: dachGeo(ha - ue, hb + ue, zm, zb + 0.55, yF, yT - 0.05, 23), m: null });
+    HT.push(stab([ha - ue - 0.05, yF + 0.04, zm], [hb + ue + 0.05, yF + 0.04, zm], 0.06, 0.06, [0.22, 0.17, 0.08], 8));   // Firstbündel
+    for (i = 0; i < 5; i++) {   // gekreuzte Stangen auf dem First halten das Dach (typisch für Palmdächer), mit Bast gebunden
+      var fx = ha - ue + 0.1 + i * (hb - ha + 2 * ue - 0.2) / 4;
+      [-1, 1].forEach(function (s) { HT.push(stab([fx, yF - 0.12, zm + s * 0.32], [fx, yF + 0.3, zm - s * 0.22], 0.022, 0.018, [0.3, 0.22, 0.12], 5)); });
+      var bast = new T.TorusGeometry(0.035, 0.012, 4, 8); bast.rotateY(Math.PI / 2); farbig(bast, [0.5, 0.42, 0.22]); bast.translate(fx, yF + 0.06, zm); HT.push({ g: bast, m: null });
+    }
+    [-1, 1].forEach(function (s) {   // Giebel: dreieckige Matten
+      var gx_ = s < 0 ? ha : hb, P = [gx_, yB + WH, za, gx_, yB + WH, zb, gx_, yF, zm], C = [0.42, 0.34, 0.2, 0.42, 0.34, 0.2, 0.3, 0.24, 0.13];
+      HT.push({ g: geoAus(P, C, [0, 1, 2]), m: null });
+    });
+    // Veranda: Geländer vorn und an den Seiten, Pfosten tragen das Dach vorn
+    var vz = z0 + hz - 0.04, gh = 0.5;
+    [x0 - hx + 0.05, x0 - 0.35, x0 + 0.35, x0 + hx - 0.05].forEach(function (xx) { HT.push(stab([xx, py, vz], [xx, yT - 0.06, vz], 0.04, 0.035, PFAHL, 7)); });
+    HT.push(stab([x0 - hx + 0.05, py + gh, vz], [x0 - 0.35, py + gh, vz], 0.025, 0.025, PFAHL, 6)); HT.push(stab([x0 + 0.35, py + gh, vz], [x0 + hx - 0.05, py + gh, vz], 0.025, 0.025, PFAHL, 6));
+    [-1, 1].forEach(function (s) { var xs = x0 + s * (hx - 0.05); HT.push(stab([xs, py + gh, zb], [xs, py + gh, vz], 0.025, 0.025, PFAHL, 6)); });
+    // Tontöpfe und eine Fischreuse auf der Veranda, ein Seilknäuel
+    [[x0 - 0.8, zb + 0.25, 0.13], [x0 - 0.58, zb + 0.3, 0.1]].forEach(function (q) { var tg = new T.SphereGeometry(q[2], 12, 9); tg.scale(1, 1.15, 1); farbig(tg, [0.5, 0.24, 0.12]); tg.translate(q[0], py + 0.05 + q[2] * 1.05, q[1]); TN.push({ g: tg, m: null }); var rg = new T.TorusGeometry(q[2] * 0.55, 0.018, 5, 12); rg.rotateX(Math.PI / 2); farbig(rg, [0.42, 0.2, 0.1]); rg.translate(q[0], py + 0.05 + q[2] * 2.2, q[1]); TN.push({ g: rg, m: null }); });
+    var reuse = new T.ConeGeometry(0.16, 0.55, 10, 4, true); reuse.rotateZ(Math.PI / 2 - 0.15); farbig(reuse, [0.46, 0.38, 0.2]); reuse.translate(x0 + 0.85, py + 0.2, zb + 0.28); HT.push({ g: reuse, m: null });
+    for (i = 0; i < 4; i++) { var rr2 = new T.TorusGeometry(0.06 + i * 0.012, 0.012, 4, 14); rr2.rotateX(Math.PI / 2); farbig(rr2, [0.55, 0.47, 0.3]); rr2.translate(x0 + 0.5, py + 0.06 + i * 0.022, zb + 0.32); HT.push({ g: rr2, m: null }); }
+    // Leiter auf der Westseite hinunter zum Wasser (dort ist der Einbaum festgemacht)
+    var lx = x0 - hx - 0.06;
+    [-0.18, 0.18].forEach(function (s) { HT.push(stab([lx - 0.25, W.WASSER - 0.2, z0 + 0.3 + s], [lx, py + 0.1, z0 + 0.3 + s], 0.03, 0.03, PFAHL, 6)); });
+    for (i = 0; i < 4; i++) { var lt = (i + 0.6) / 4.6, ly = W.WASSER - 0.2 + (py + 0.1 - W.WASSER + 0.2) * lt; HT.push(stab([lx - 0.25 * (1 - lt), ly, z0 + 0.12], [lx - 0.25 * (1 - lt), ly, z0 + 0.48], 0.018, 0.018, PFAHL, 5)); }
+    // Laufsteg vom Ufer zur Veranda: Bretter quer auf zwei Balken, kleine Pfosten, steigt zur Plattform an
+    var la = LAUF[0], lb = LAUF[1], LL = Math.hypot(lb[0] - la[0], lb[1] - la[1]), y0 = grund(la[0], la[1]) + 0.1, nl = Math.round(LL / 0.22);
+    for (i = 0; i <= nl; i++) { var lt2 = i / nl, xx = la[0] + (lb[0] - la[0]) * lt2, zz = la[1] + (lb[1] - la[1]) * lt2, yy = y0 + (py - y0) * lt2; HT.push(brett(xx, yy, zz, 0.75, 0.04, 0.19, (zf() - 0.5) * 0.06, holzFarbe(i + 5, 0.95))); }
+    for (i = 0; i <= 3; i++) { var pt = i / 3, ppx = la[0] + (lb[0] - la[0]) * pt, ppz = la[1] + (lb[1] - la[1]) * pt, ppy = y0 + (py - y0) * pt; [-1, 1].forEach(function (s) { HT.push(stab([ppx + s * 0.34, Math.min(grund(ppx, ppz), ppy) - 0.2, ppz], [ppx + s * 0.34, ppy + 0.02, ppz], 0.035, 0.03, PFAHL, 6)); }); this.hindernisse.push({ x: ppx, z: ppz, r: 0.45 }); }
+    this.baumOrte.push({ x: x0, z: z0, y: yF - 0.2, r: 1.8 });   // steht es vor Grollo, wird es durchsichtig
+  };
+
+  /* ---------- Einbaum: aus einem Stamm gehöhltes Boot, mit einem Seil an der Leiter festgemacht, ein Paddel liegt darin ---------- */
+  Insel12.prototype.einbaum = function (zf) {
+    var HT = this.holzTeile, g = new T.SphereGeometry(1, 22, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), p = g.attributes.position, c = [], i;
+    for (i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), spitz = 1 - 0.45 * Math.pow(Math.abs(x), 3);
+      p.setXYZ(i, x * EB.L, y * 0.2 + 0.035 * x * x, z * 0.3 * spitz);
+      var n = 0.85 + 0.2 * vrausch(x * 14, z * 8), rand = y > -0.12 ? 1.35 : 1; c.push(0.24 * n * rand, 0.14 * n * rand, 0.07 * n * rand);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals();
+    var by = W.WASSER + 0.1;
+    g.applyMatrix4(lage(EB.x, by, EB.z, 0, EB.dreh, 0)); HT.push({ g: g, m: null });
+    var c0 = Math.cos(EB.dreh), s0 = Math.sin(EB.dreh);
+    HT.push(stab([EB.x - c0 * 0.6, by - 0.05, EB.z + s0 * 0.6 + 0.02], [EB.x + c0 * 0.7, by + 0.02, EB.z - s0 * 0.7 - 0.06], 0.018, 0.018, [0.4, 0.28, 0.15], 6));   // Paddel: Schaft
+    var pb = new T.SphereGeometry(0.1, 10, 6); pb.scale(1.9, 0.15, 0.7); farbig(pb, [0.42, 0.3, 0.16]); pb.applyMatrix4(lage(EB.x + c0 * 0.85, by + 0.02, EB.z - s0 * 0.85 - 0.07, 0, EB.dreh, 0)); HT.push({ g: pb, m: null });
+    var bug = [EB.x + c0 * EB.L * 0.95, by + 0.06, EB.z - s0 * EB.L * 0.95], an = [PH.x - PH.hx - 0.06, W.WASSER + 0.5, PH.z + 0.3];   // Seil zur Leiter
+    var kurve = new T.QuadraticBezierCurve3(new T.Vector3(bug[0], bug[1], bug[2]), new T.Vector3((bug[0] + an[0]) / 2, W.WASSER + 0.05, (bug[2] + an[2]) / 2), new T.Vector3(an[0], an[1], an[2]));
+    var seil = new T.TubeGeometry(kurve, 10, 0.012, 4, false); farbig(seil, [0.5, 0.42, 0.26]); HT.push({ g: seil, m: null });
+  };
+
+  /* ---------- Netz-Gestell: zwei Pfähle mit Querstange, ein Fischernetz hängt zum Trocknen, unten Korkschwimmer ---------- */
+  var NETZ_TEX = null;
+  function netzTex() {
+    if (NETZ_TEX) return NETZ_TEX;
+    var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d');
+    g.strokeStyle = 'rgba(120,104,72,1)'; g.lineWidth = 2;
+    for (var i = -128; i < 256; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke(); g.beginPath(); g.moveTo(i + 128, 0); g.lineTo(i, 128); g.stroke(); }
+    NETZ_TEX = new T.CanvasTexture(c); NETZ_TEX.wrapS = NETZ_TEX.wrapT = T.RepeatWrapping; NETZ_TEX.colorSpace = T.SRGBColorSpace; return NETZ_TEX;
+  }
+  Insel12.prototype.netzGestell = function (szene, zf) {
+    var HT = this.holzTeile, y0 = grund(NG.x, NG.z), H = 1.75, PF = [0.28, 0.21, 0.13];
+    [-1, 1].forEach(function (s) { HT.push(stab([NG.x + s * 0.95, y0 - 0.15, NG.z], [NG.x + s * 0.95, y0 + H, NG.z], 0.05, 0.045, PF, 7)); });
+    HT.push(stab([NG.x - 1.1, y0 + H - 0.08, NG.z], [NG.x + 1.1, y0 + H - 0.08, NG.z], 0.035, 0.035, PF, 7));
+    var g = new T.PlaneGeometry(1.8, 1.3, 14, 8), p = g.attributes.position;
+    for (var i = 0; i < p.count; i++) { var x = p.getX(i), y = p.getY(i), t = (0.65 - y) / 1.3; p.setXYZ(i, NG.x + x, y0 + H - 0.1 - (0.65 - y) - 0.12 * Math.cos(x * 1.7) * t, NG.z + 0.06 * Math.sin(x * 3 + y * 2) * t); }
+    g.computeVertexNormals();
+    var tex = netzTex().clone(); tex.needsUpdate = true; tex.repeat.set(3.5, 2.5);
+    var m = new T.Mesh(g, new T.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.35, side: T.DoubleSide, roughness: 0.95 }));
+    m.castShadow = true; szene.add(m);
+    for (i = 0; i < 6; i++) { var kx = NG.x - 0.8 + i * 0.32, kg = new T.CylinderGeometry(0.035, 0.035, 0.06, 8); kg.rotateZ(Math.PI / 2); farbig(kg, [0.62, 0.36, 0.14]); kg.translate(kx, y0 + H - 1.48 - 0.12 * Math.cos((kx - NG.x) * 1.7), NG.z); HT.push({ g: kg, m: null }); }
+    this.hindernisse.push({ x: NG.x - 0.95, z: NG.z, r: 0.25 }, { x: NG.x + 0.95, z: NG.z, r: 0.25 }, { x: NG.x, z: NG.z, r: 0.45 });
+  };
+
+  /* ---------- Bohlenweg: quer liegende, verwitterte Bretter auf dem Pfad durch den Sumpf, an den Seiten kurze Pflöcke ---------- */
+  Insel12.prototype.bohlenweg = function (zf) {
+    var HT = this.holzTeile, n = 0;
+    for (var s = 1; s < 3; s++) {
+      var a = WEG[s], b = WEG[s + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dr = Math.atan2(b[0] - a[0], b[1] - a[1]), m = Math.round(L / 0.31);
+      for (var i = 0; i < m; i++) {
+        if (zf() < 0.06) continue;   // hier fehlt ein Brett
+        var t = (i + 0.5) / m, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+        HT.push(brett(x, grund(x, z) + 0.018, z, 1.05 + zf() * 0.15, 0.04, 0.24, dr + (zf() - 0.5) * 0.08, holzFarbe(n++, 0.85 + zf() * 0.3), (zf() - 0.5) * 0.04));
+        if (i % 4 === 0) [-1, 1].forEach(function (q) { var px = x + Math.cos(dr) * q * 0.62, pz = z - Math.sin(dr) * q * 0.62; HT.push(stab([px, grund(px, pz) - 0.1, pz], [px, grund(px, pz) + 0.2, pz], 0.035, 0.03, [0.22, 0.16, 0.1], 6)); });
+      }
+    }
+  };
+
+  /* ---------- Krokodilsumpf: Schlamm mit Pfützen, ringsum halb versunkene Stämme (vorn nur dünne), dazwischen Schilf;
+     am Eingang zwei Pfähle mit Muschelketten, drinnen alte Knochen ---------- */
+  Insel12.prototype.sumpf = function (szene, zf) {
+    var HT = this.holzTeile, self = this, bogen = 2 * Math.PI - 2 * TOR, i;
+    this.schilfOrte = [];
+    var a = TORW + TOR + 0.1;
+    while (a < TORW + TOR + bogen - 0.15) {
+      var L = 1.2 + zf() * 0.7, da = L / AR, am = a + da / 2, x = AX + Math.cos(am) * (AR + 0.1), z = AZ + Math.sin(am) * (AR + 0.1), vorn = z > AZ + 1.2;
+      var r = vorn ? 0.09 + zf() * 0.03 : 0.14 + zf() * 0.05, y = grund(x, z) + r * 0.35;
+      var x1 = AX + Math.cos(a) * (AR + 0.1), z1 = AZ + Math.sin(a) * (AR + 0.1), x2 = AX + Math.cos(a + da) * (AR + 0.1), z2 = AZ + Math.sin(a + da) * (AR + 0.1);
+      var sg = new T.CylinderGeometry(r * 0.85, r, Math.hypot(x2 - x1, z2 - z1) * 1.05, 10, 4);
+      sg.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(x2 - x1, 0, z2 - z1).normalize()), new T.Vector3(1, 1, 1)));
+      sg.computeVertexNormals();
+      var sp = sg.attributes.position, sn = sg.attributes.normal, sc = [];
+      for (var k = 0; k < sp.count; k++) { var oben = glatt(0.2, 0.75, sn.getY(k)), n = 0.8 + 0.3 * vrausch(sp.getX(k) * 7 + sp.getZ(k) * 5, sp.getY(k) * 9 + a * 10); sc.push((0.2 - 0.11 * oben) * n, (0.15 + 0.01 * oben) * n, (0.09 - 0.04 * oben) * n); }   // oben Moos, sonst nasse Rinde
+      sg.setAttribute('color', new T.Float32BufferAttribute(sc, 3));
+      HT.push({ g: sg, m: null });
+      self.schilfOrte.push([AX + Math.cos(a + da + 0.06) * (AR + 0.35), AZ + Math.sin(a + da + 0.06) * (AR + 0.35), vorn ? 0.45 : 1]);
+      a += da + 0.12;
+    }
+    [-1, 1].forEach(function (s) {   // Torpfähle mit Muschelketten
+      var ea = TORW + s * (TOR + 0.08), ex = AX + Math.cos(ea) * (AR + 0.15), ez = AZ + Math.sin(ea) * (AR + 0.15), ey = grund(ex, ez);
+      HT.push(stab([ex, ey - 0.2, ez], [ex, ey + 1.55, ez], 0.09, 0.07, [0.3, 0.22, 0.14], 9));
+      for (var m = 0; m < 7; m++) { var mg = new T.SphereGeometry(0.035, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2); mg.scale(1, 0.5, 1.3); farbig(mg, m % 2 ? [0.82, 0.78, 0.7] : [0.14, 0.16, 0.24]); mg.translate(ex + Math.cos(ea) * 0.09, ey + 1.38 - m * 0.09, ez + Math.sin(ea) * 0.09); self.tonTeile.push({ g: mg, m: null }); }
+    });
+    for (i = 0; i < 2; i++) {   // alte Knochen am Rand, halb im Schlamm
+      var ka = TORW + Math.PI + (i - 0.5) * 1.6, kx = AX + Math.cos(ka) * (AR - 0.7), kz = AZ + Math.sin(ka) * (AR - 0.7), ky = grund(kx, kz), kd = zf() * 3;
+      var kn = new T.CylinderGeometry(0.03, 0.03, 0.5, 7); kn.rotateZ(Math.PI / 2); farbig(kn, [0.62, 0.58, 0.48]); kn.applyMatrix4(lage(kx, ky + 0.02, kz, 0, kd, 0)); this.tonTeile.push({ g: kn, m: null });
+      [-1, 1].forEach(function (s) { var kk = new T.SphereGeometry(0.05, 8, 6); farbig(kk, [0.6, 0.56, 0.46]); kk.translate(s * 0.26, 0, 0); kk.applyMatrix4(lage(kx, ky + 0.03, kz, 0, kd, 0)); self.tonTeile.push({ g: kk, m: null }); });
+    }
+    // Pfützen im Schlamm (braungrünes, stilles Wasser), nicht in der Mitte
+    var pm = wasserMat(0x3a3a1e, 0.8, 'kk-pfuetze12', 0x0a0a02);
+    for (i = 0; i < 5; i++) {
+      var pa = i / 5 * 6.283 + zf() * 0.6, pr = 1.4 + zf() * (AR - 2.2), pxx = AX + Math.cos(pa) * pr, pzz = AZ + Math.sin(pa) * pr;
+      var pg = new T.CircleGeometry(0.35 + zf() * 0.3, 20), ppa = pg.attributes.position;
+      for (var v = 1; v < ppa.count; v++) { var wx = ppa.getX(v), wy = ppa.getY(v), wa = Math.atan2(wy, wx), wk = 1 + 0.18 * Math.sin(wa * 3 + i) + 0.1 * Math.sin(wa * 5 + 2 * i); ppa.setXY(v, wx * wk * 1.4, wy * wk); }
+      pg.rotateX(-Math.PI / 2); pg.rotateY(zf() * 3); pg.translate(pxx, grund(pxx, pzz) + 0.012, pzz);
+      var pme = new T.Mesh(pg, pm); pme.receiveShadow = true; szene.add(pme);
+    }
+  };
+
+  /* ---------- Felsen: nur wenige, dunkle und bemooste (an der Quelle, ein paar am Strand) ---------- */
+  Insel12.prototype.felsen = function (szene, zf) {
+    var self = this, hm = heime(), orte = this.felsOrte;
+    function weitWeg(x, z, r) { return !hm.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < r; }); }
+    for (var i = 0; i < 40; i++) {
+      var fa = zf() * 6.283, kk = 0.6 + zf() * 1.2, R = randR(fa) - kk, gx = MX + Math.cos(fa) * R, gz = MZ + Math.sin(fa) * R;
+      if (!self.platzFrei(gx, gz) || zf() < 0.5 || wasserK(gx, gz) < 1 || arenaAbst(gx, gz) < AR + 0.8 || !weitWeg(gx, gz, 1.3)) continue;
+      orte.push([gx, gz, 0.12 + zf() * 0.2, i * 5.3]);
+    }
+    W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.08, 0.17, 0.04], 0.75);
+  };
+
+  /* ---------- Bäume: Mangroven (Stamm auf einem Gerüst aus Stelzwurzeln, dichte, glänzend dunkelgrüne Krone) und Nipapalmen
+     (lange gefiederte Wedel direkt aus dem Boden) ---------- */
+  function mangrove(x, z, s, seed, holz, laub, wurzeln) {
+    var z2 = W.zufall(seed), yB = grund(x, z), yW = W.WASSER, basis = Math.max(yB, yW) + (0.62 + z2() * 0.28) * s;
+    var la = z2() * 6.283, lean = (0.1 + z2() * 0.2) * s, H = (1.4 + z2() * 0.5) * s;
+    var top = [x + Math.cos(la) * lean, basis + H, z + Math.sin(la) * lean];
+    holz.push(stab([x, basis - 0.3 * s, z], top, 0.1 * s, 0.065 * s, [0.3, 0.27, 0.22], 9));
+    var nw = 9 + Math.floor(z2() * 4), V = function (p) { return new T.Vector3(p[0], p[1], p[2]); };
+    for (var i = 0; i < nw + 3; i++) {
+      var hoch = i >= nw, a = i / nw * 6.283 + z2() * 0.5, R = (hoch ? 1.2 + z2() * 0.4 : 0.7 + z2() * 0.55) * s;
+      var h0 = hoch ? basis + (0.35 + z2() * 0.4) * s : basis - z2() * 0.22 * s, t0 = (h0 - basis + 0.3 * s) / (H + 0.3 * s);
+      var sx = x + Math.cos(la) * lean * Math.max(0, t0) * Math.max(0, t0), sz = z + Math.sin(la) * lean * Math.max(0, t0) * Math.max(0, t0);
+      var ex = x + Math.cos(a) * R, ez = z + Math.sin(a) * R, ey = grund(ex, ez) - 0.1;
+      var cx = x + Math.cos(a) * R * 0.5, cz = z + Math.sin(a) * R * 0.5, cy = h0 + (hoch ? 0.1 : 0.22) * s;
+      var tg = new T.TubeGeometry(new T.QuadraticBezierCurve3(V([sx, h0, sz]), V([cx, cy, cz]), V([ex, ey, ez])), 9, (hoch ? 0.024 : 0.032) * s, 5, false), tp = tg.attributes.position, tc = [];
+      for (var k = 0; k < tp.count; k++) { var ty = tp.getY(k), nass = glatt(yW + 0.32, yW + 0.05, ty), n = 0.85 + 0.25 * vrausch(tp.getX(k) * 9 + seed, ty * 12); tc.push((0.3 - 0.2 * nass) * n, (0.26 - 0.16 * nass) * n, (0.2 - 0.14 * nass) * n); }   // unten nass und dunkel (Algen, Schlamm), oben grau-braune Rinde
+      tg.setAttribute('color', new T.Float32BufferAttribute(tc, 3)); wurzeln.push({ g: tg, m: null });
+    }
+    for (var j = 0; j < 3; j++) { var aa = j / 3 * 6.283 + la, ast = [top[0] + Math.cos(aa) * 0.5 * s, top[1] + 0.3 * s, top[2] + Math.sin(aa) * 0.5 * s]; holz.push(stab([top[0], top[1] - 0.35 * s, top[2]], ast, 0.045 * s, 0.025 * s, [0.3, 0.27, 0.22], 6)); }
+    for (var b = 0; b < 8; b++) {   // Krone: dichte, glänzende Laubballen
+      var g = new T.IcosahedronGeometry(1, 2), ba = b / 8 * 6.283 + z2(), br = b ? (0.45 + z2() * 0.3) * s : 0, gr = (b ? 0.48 + z2() * 0.2 : 0.62) * s, p = g.attributes.position, c = [];
+      for (k = 0; k < p.count; k++) { var ux = p.getX(k), uy = p.getY(k), uz = p.getZ(k), kn = 1 + 0.22 * (vrausch(ux * 3.7 + seed + b, uz * 3.7 + uy * 3) - 0.5) + 0.1 * (vrausch(ux * 9 + b, uy * 9 + uz * 7) - 0.5); p.setXYZ(k, ux * kn, uy * kn, uz * kn); }
+      g.scale(gr, gr * 0.78, gr); g.translate(top[0] + Math.cos(ba) * br, top[1] + (b ? 0.05 + z2() * 0.3 : 0.4) * s, top[2] + Math.sin(ba) * br);
+      for (k = 0; k < p.count; k++) {
+        var y = p.getY(k), n2 = vrausch(p.getX(k) * 16 + seed, p.getZ(k) * 16 + y * 14), oben = Math.min(1, Math.max(0, (y - top[1]) / (0.8 * s))), sch = 0.55 + 0.45 * oben;
+        var f = n2 > 0.93 ? [0.5, 0.42, 0.08] : (n2 > 0.6 ? [0.1, 0.27, 0.07] : (n2 > 0.3 ? [0.05, 0.17, 0.045] : [0.025, 0.09, 0.025]));   // dunkelgrün mit gelben Blättern dazwischen
+        c.push(f[0] * sch, f[1] * sch, f[2] * sch);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); laub.push({ g: g, m: null });
+    }
+    return top;
+  }
+  function nipa(x, z, s, seed, wedel) {
+    var z2 = W.zufall(seed), y0 = grund(x, z) - 0.02, NW = 8 + Math.floor(z2() * 3);
+    for (var w = 0; w < NW; w++) {
+      var wa = w / NW * 6.283 + z2() * 0.5, L = (1.5 + z2() * 0.7) * s, auf = 1.6 + z2() * 0.5, SEGW = 14, WP = [], WC = [], WI = [], ca = Math.cos(wa), sa = Math.sin(wa);
+      for (var j = 0; j <= SEGW; j++) {
+        var u = j / SEGW, dist = L * (0.15 + 0.85 * u) * (0.35 + 0.65 * u), yy = y0 + L * (auf * u - 1.35 * u * u) * 0.75, breit = 0.26 * s * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.1)), 0.7) * (j % 2 ? 0.45 : 1) * (u < 0.12 ? 0.2 : 1);
+        var mx = x + ca * dist, mz = z + sa * dist, qx = -sa, qz = ca;
+        WP.push(mx - qx * breit, yy - 0.06 * breit, mz - qz * breit, mx, yy + 0.02, mz, mx + qx * breit, yy - 0.06 * breit, mz + qz * breit);
+        var gh = 0.8 + 0.3 * vrausch(j * 0.7 + w, seed), cr = 0.06 * gh, cg = (0.22 + 0.06 * u) * gh, cb = 0.05 * gh;
+        if (u < 0.15) { cr = 0.2 * gh; cg = 0.17 * gh; cb = 0.08 * gh; }   // unten der braune Blattstiel
+        WC.push(cr, cg, cb, cr * 1.35 + 0.02, cg * 1.2, cb, cr, cg, cb);
+      }
+      for (j = 0; j < SEGW; j++) { var q0 = j * 3; WI.push(q0, q0 + 3, q0 + 1, q0 + 1, q0 + 3, q0 + 4, q0 + 1, q0 + 4, q0 + 2, q0 + 2, q0 + 4, q0 + 5); }
+      wedel.push({ g: geoAus(WP, WC, WI), m: null });
+    }
+  }
+  Insel12.prototype.baeumeBauen = function (szene, zf) {
+    var self = this, holz = this.holzTeile, laub = this.laubTeile, wurzeln = this.wurzelTeile;
+    this.atemOrte = [];
+    this.baeume.forEach(function (o, n) {
+      var x = o[0], z = o[1], s = o[2];
+      if (o[3] === 1) {
+        nipa(x, z, s, 7700 + n * 13, laub);
+        self.baumOrte.push({ x: x, z: z, y: grund(x, z) + 0.9 * s, r: 1.2 * s });
+        self.hindernisse.push({ x: x, z: z, r: 0.4 * s });
+        return;
+      }
+      var top = mangrove(x, z, s, 5300 + n * 17, holz, laub, wurzeln);
+      self.baumOrte.push({ x: top[0], z: top[2], y: top[1] + 0.3 * s, r: 1.25 * s });
+      self.hindernisse.push({ x: x, z: z, r: 0.85 * s });
+      for (var k = 0; k < 22; k++) { var aa = zf() * 6.283, rr = (0.9 + zf() * 1.5) * s; self.atemOrte.push([x + Math.cos(aa) * rr, z + Math.sin(aa) * rr]); }   // Atemwurzeln ringsum
+    });
+  };
+
+  /* ---------- alle festen Teile der Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel12.prototype.stueckeFertig = function (szene) {
+    function stueck(teile, mat, schatten) { if (!teile.length) return null; var m = new T.Mesh(W.zusammen(teile), mat); m.castShadow = schatten !== false; m.receiveShadow = true; szene.add(m); return m; }
+    stueck(this.steinTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 'grob', 0.004, 0.3, 0.2)));
+    stueck(this.holzTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: T.DoubleSide }), 'holz', 0.003, 0.5, 0.25)));
+    stueck(this.wurzelTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), 'rinde', 0.006, 0.6, 0.2)));
+    stueck(this.dachTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: T.DoubleSide }), 'stroh', 0.006, 1.2, 0.35)));
+    stueck(this.laubTeile, W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: T.DoubleSide })));
+    stueck(this.tonTeile, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+    stueck(this.dunkelTeile, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), false);
+    this.steinTeile = this.holzTeile = this.wurzelTeile = this.dachTeile = this.laubTeile = this.tonTeile = this.dunkelTeile = null;
+  };
+
+  /* ---------- Pflanzen: Schilf am Wasser und um den Krokodilsumpf, Rohrkolben an der Lagune, Atemwurzeln im Watt,
+     Hibiskus mit roten Blüten, Farn und Gras ---------- */
+  function hibiskusGeo(seed) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 5; k++) {
+      var g = new T.IcosahedronGeometry(1, 2), a = k / 5 * 6.283, r = k ? 0.16 : 0, s = 0.17 + z2() * 0.06, p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.25 * (vrausch(ux * 5 + seed + k, uz * 5 + uy * 4) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(s, s * 0.8, s); g.translate(Math.cos(a) * r, 0.14 + (k ? 0 : 0.08), Math.sin(a) * r);
+      for (i = 0; i < p.count; i++) { var y = p.getY(i), n = vrausch(p.getX(i) * 40 + seed, p.getZ(i) * 40 + y * 30), oben = Math.min(1, Math.max(0, y / 0.3)); var f = n > 0.78 ? [0.78, 0.04, 0.06] : (n > 0.74 ? [0.9, 0.35, 0.45] : [0.03 + 0.04 * oben, 0.1 + 0.1 * oben, 0.03]); c.push(f[0], f[1], f[2]); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  function rohrkolbenGeo(seed) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 5; k++) {
+      var a = z2() * 6.283, r = z2() * 0.08, h = 0.8 + z2() * 0.45, x = Math.cos(a) * r, z = Math.sin(a) * r, kipp = (z2() - 0.5) * 0.2;
+      var st = new T.CylinderGeometry(0.006, 0.009, h, 4); st.translate(0, h / 2, 0); farbig(st, [0.2, 0.26, 0.08]); teile.push({ g: st, m: lage(x, 0, z, kipp, 0, kipp) });
+      var ko = new T.CylinderGeometry(0.024, 0.024, 0.16, 8); ko.translate(0, h - 0.12, 0); farbig(ko, [0.24, 0.13, 0.06]); teile.push({ g: ko, m: lage(x, 0, z, kipp, 0, kipp) });
+    }
+    return W.zusammen(teile);
+  }
+  Insel12.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), farbe = new T.Color(), hm = heime();
+    function inHindernis(x, z, f) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * (f || 0.9) + 0.08) return true; } return false; }
+    function ok(x, z, rand, wegR) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < (wegR || 0.75) || arenaAbst(x, z) < AR + 0.55 || quellAbst(x, z) < QR + 0.35 || hausAbst(x, z) < 0.4 || laufAbst(x, z) < 0.6) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || netzAbst(x, z) < 0.5 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function weitWeg(x, z, r) { return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); }); }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, fb, schatten, yAuf) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = (gr0 + zf() * grS) * (p[2] || 1); Q.setFromEuler(E.set((zf() - 0.5) * kipp, zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], (yAuf ? Math.max(grund(p[0], p[1]), W.WASSER) : grund(p[0], p[1])) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (fb) im.setColorAt(n, farbe.setRGB(fb[0] + zf() * 0.15, fb[1] + zf() * 0.1, fb[2])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    function irgendwo() { return [MX - 13 + zf() * 26, MZ - 13 + zf() * 26]; }
+    // Schilf: am Wasser (Meer und Lagune) und ringsum um den Krokodilsumpf
+    var schilf = W.bueschel(16, 0.55, 1.15, 0.014, 12301, 0.15, 0.08, [0.05, 0.07, 0.025], [0.36, 0.42, 0.14]);
+    var sch = streuen(70, 5000, function () { var p = irgendwo(), k = kueste(p[0], p[1]); if (k < 0.75 || k > 1.9 || wegAbst(p[0], p[1]) < 0.8 || laufAbst(p[0], p[1]) < 0.6 || hausAbst(p[0], p[1]) < 0.4 || bootAbst(p[0], p[1]) < 0.6 || !self.platzFrei(p[0], p[1]) || inHindernis(p[0], p[1], 0.5)) return null; if (p[1] > MZ + 3 && k > 1.3) return null; return weitWeg(p[0], p[1], 1.2) ? p : null; });
+    sch = sch.concat(this.schilfOrte.filter(function (p) { return Math.abs(Math.atan2(Math.sin(Math.atan2(p[1] - AZ, p[0] - AX) - TORW), Math.cos(Math.atan2(p[1] - AZ, p[0] - AX) - TORW))) > TOR + 0.2; }));
+    setzen(schilf, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.9, 0.05), sch, 0.9, 0.45, 0.15, [0.85, 0.9, 0.8], false, true);
+    // Rohrkolben an der Lagune
+    var rk = streuen(22, 3000, function () { var p = irgendwo(), k = lagK(p[0], p[1]); if (k < 0.55 || k > 1.4 || wegAbst(p[0], p[1]) < 0.9 || hausAbst(p[0], p[1]) < 0.5 || !self.platzFrei(p[0], p[1]) || inHindernis(p[0], p[1], 0.6)) return null; return weitWeg(p[0], p[1], 1.2) ? p : null; });
+    setzen(rohrkolbenGeo(12311), W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 1.0, 0.04), rk, 0.85, 0.35, 0.1, null, true, true);
+    // Atemwurzeln: spitze Stifte im Watt um die Mangroven
+    var at = this.atemOrte.filter(function (p) { var k = kueste(p[0], p[1]); return k > -0.2 && k < 2.4 && wegAbst(p[0], p[1]) > 0.7 && laufAbst(p[0], p[1]) > 0.5 && arenaAbst(p[0], p[1]) > AR + 0.4 && hausAbst(p[0], p[1]) > 0.3 && quellAbst(p[0], p[1]) > QR + 0.4 && self.platzFrei(p[0], p[1]) && weitWeg(p[0], p[1], 0.7); });
+    var ag = new T.ConeGeometry(0.014, 0.17, 5); ag.translate(0, 0.07, 0);
+    setzen(ag, KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5a4c38, roughness: 0.8 }), 'rinde', 0.002, 0.5, 0.2), at, 0.7, 0.8, 0.3, null, false, true);
+    // Hibiskus: Büsche mit roten Blüten, im Inneren und an den Wegen
+    var hb = streuen(26, 4000, function () { var p = irgendwo(); if (kueste(p[0], p[1]) < 2.4 || fbm(p[0] * 0.5 + 20, p[1] * 0.5, 2) < 0.45 || (p[1] > AZ - 1 && Math.abs(p[0] - AX) < AR + 1.8 && p[1] - AZ < AR + 4)) return null; return ok(p[0], p[1], 2.4, 0.9) && weitWeg(p[0], p[1], 1.0) ? p : null; });
+    setzen(hibiskusGeo(12321), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), hb, 0.9, 0.5, 0.1, null, true);
+    // Farn: im Schatten der Bäume und an der Quelle
+    var farnGeo = W.bueschel(9, 0.26, 0.46, 0.05, 12331, 0.0, 0.05, [0.02, 0.05, 0.015], [0.1, 0.3, 0.05]);
+    var fa = streuen(55, 5000, function () { var p = irgendwo(); var nah = quellAbst(p[0], p[1]) < QR + 2 || fbm(p[0] * 0.4 + 60, p[1] * 0.4, 2) > 0.58; if (!nah) return null; return ok(p[0], p[1], 2.0, 0.7) && weitWeg(p[0], p[1], 0.9) ? p : null; });
+    setzen(farnGeo, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide }), 0.25, 0.02), fa, 0.9, 0.5, 0.15, [0.85, 0.9, 0.8]);
+    // Gras: saftig, im Inneren dicht, im Watt kaum
+    var gras = W.bueschel(12, 0.14, 0.32, 0.018, 12341, 0.06, 0.07, [0.025, 0.06, 0.012], [0.13, 0.32, 0.05]);
+    var go = streuen(800, 12000, function () { var p = irgendwo(); if (kueste(p[0], p[1]) < 2.4 || bohlenAbst(p[0], p[1]) < 1.2) return null; return ok(p[0], p[1], 2.4, 0.6) && weitWeg(p[0], p[1], 0.55) ? p : null; });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.3, 0.03), go, 0.8, 0.7, 0.2, [0.85, 0.9, 0.8]);
+  };
+
+  KK.Insel12 = Insel12;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 12, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel12(szene, renderer, welt, vorige, opts); } });
+})();
+/* Kettenkrach – Insel 13: Die Savanne.
+   Weite, warme Insel östlich der Mangroven (Steg von dort). Goldenes Gras, dazwischen rote Erde, Schirmakazien mit flachen Kronen.
+   Im Nordwesten ein Wasserloch (der Heilplatz) mit schlammigem Rand voller Hufspuren, daneben Termitenhügel. Im Norden ein
+   Safari-Lager: Zelt aus Segeltuch, Feuerstelle mit Kessel, Kisten. Im Nordosten ein alter Baobab, im Osten eine Felsenkuppe aus
+   rundem Granit. Im Südosten der Nashornplatz: roter Staub, eine Schlammsuhle in der Mitte, ein blank gescheuerter Baumstumpf,
+   ein Büffelschädel – dort wartet das Nashorn (Endgegner).
+   Safari-Wichte mit Wanderstöcken, Eierwerfer, Hyänen, Gnus, eine Rotte Warzenschweine.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel (die Küste braucht nichts aus KK.WELT: die Nachbarinsel fragt sie schon vor dem Bauen ab) ---------- */
+  var MX = 16.0, MZ = 171.0;
+  function randR(a) { return 14.0 + 0.5 * Math.sin(3 * a + 0.4) + 0.35 * Math.sin(5 * a + 1.7) + 0.2 * Math.sin(7 * a + 2.6); }
+  function segA(px, pz, ax, az, bx, bz) { var dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, segA(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  function randK(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  function kueste(x, z) { return randK(x, z); }
+  var X0 = MX - 16, Z0 = MZ - 16, GROESSE = 32;
+  var KW = 0.68;                                                              // dort (Abstand zur Küste) steht das Meer
+  var QX = MX - 5.5, QZ = MZ - 4.6, QR = 1.45, QH = [MX - 3.7, MZ - 3.0];    // Wasserloch + Ruheplatz daneben
+  var AX = MX + 4.6, AZ = MZ + 4.2, AR = 4.4;                                 // Nashornplatz
+  var TORW = Math.atan2(MZ + 1.4 - AZ, MX + 1.6 - AX);                        // von dort kommt der Weg
+  var ZL = { x: MX - 1.2, z: MZ - 8.6, dreh: 0.12, hx: 0.9, hz: 1.2 };       // Safari-Zelt (First von Nord nach Süd, Eingang nach Süden)
+  var FS = { x: MX - 3.1, z: MZ - 7.6 };                                      // Feuerstelle
+  var KI = { x: MX + 0.4, z: MZ - 8.9 };                                      // Kisten
+  var BAO = { x: MX + 6.6, z: MZ - 8.0 };                                     // alter Baobab
+  var TERM = [[MX - 9.6, MZ - 6.0, 2.3], [MX - 8.7, MZ - 5.1, 1.25], [MX - 10.4, MZ - 5.0, 0.95]];   // Termitenhügel (x, z, Höhe)
+  var KOP = { x: MX + 11.0, z: MZ - 1.6 };                                    // Felsenkuppe
+  var STUMPF = { x: AX + Math.cos(-1.75) * (AR + 0.2), z: AZ + Math.sin(-1.75) * (AR + 0.2) };   // Scheuerpfahl am Nordrand des Nashornplatzes
+  var WEG = [[MX - 13, MZ - 2], [MX - 9.0, MZ - 0.6], [MX - 4.4, MZ + 0.6], [MX + 0.5, MZ + 0.2], [MX - 0.4, MZ - 3.6], [MX - 1.0, MZ - 7.0]];   // vom Steg über die Insel zum Lager
+  var WEG2 = [[MX + 0.5, MZ + 0.2], [AX + Math.cos(TORW) * (AR - 0.6), AZ + Math.sin(TORW) * (AR - 0.6)]];   // zum Nashornplatz
+  var WEG3 = [[MX - 4.4, MZ + 0.6], [QH[0], QH[1]]];                          // zum Wasserloch
+  var PLAETZE = {
+    wichte: [[MX - 10.2, MZ + 2.4, 6692220], [MX - 6.8, MZ + 4.2, 7085880], [MX - 2.2, MZ + 3.4, 7479540], [MX + 2.6, MZ - 2.4, 7873200], [MX - 3.6, MZ - 10.4, 8463690], [MX + 3.0, MZ - 10.6, 9054180]],
+    hyaenen: [[MX - 7.6, MZ + 8.2, 11022480], [MX + 0.6, MZ + 8.8, 11809800], [MX - 8.0, MZ - 2.6, 12793950]],
+    gnus: [[MX + 8.4, MZ - 4.4, 13778100], [MX - 6.6, MZ - 9.0, 15746400]],
+    werfer: [[MX - 4.2, MZ + 9.6, 8857350], [MX + 4.8, MZ - 3.6, 13778100]],
+    rudel: [[MX + 1.4, MZ - 6.2, 9447840], [MX + 2.2, MZ - 7.0, 9447840], [MX + 0.6, MZ - 7.0, 10038330], [MX + 1.8, MZ - 5.6, 10038330]],
+    nashorn: [AX + 0.2, AZ + 0.3, 26572050]
+  };
+  function heime() { return [].concat(PLAETZE.wichte, PLAETZE.hyaenen, PLAETZE.gnus, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.nashorn]); }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z)); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, (z - QZ) / 0.8); }
+  function lagerAbst(x, z) { return Math.min(Math.hypot(x - ZL.x, z - ZL.z) - 1.25, Math.hypot(x - FS.x, z - FS.z) - 0.5, Math.hypot(x - KI.x, z - KI.z) - 0.5); }
+  function termAbst(x, z) { var m = 1e9; TERM.forEach(function (t) { m = Math.min(m, Math.hypot(x - t[0], z - t[1]) - 0.36 * t[2]); }); return m; }
+  function kopAbst(x, z) { return Math.hypot(x - KOP.x, z - KOP.z); }
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.3 + 0.08 * Math.sin(x * 0.23 + 0.8) * Math.cos(z * 0.27 - 0.3) + 0.05 * Math.sin(x * 0.6 - z * 0.38) + 0.08 * (fbm(x * 0.3 + 7, z * 0.3, 2) - 0.5);
+    h -= 0.1 * glatt(3.0, 1.0, kueste(x, z));                                                        // Strand: zum Wasser hin flach
+    h -= 0.02 * glatt(0.8, 0.2, wegAbst(x, z));                                                       // Pfade liegen etwas tiefer
+    h += 0.3 * glatt(4.2, 0.8, kopAbst(x, z));                                                        // die Felsenkuppe steht auf einem Hügel
+    var ad = arenaAbst(x, z); h += (0.22 - h) * glatt(AR + 1.2, AR - 0.2, ad); h -= 0.05 * glatt(1.7, 0.7, ad);   // Nashornplatz: eben, in der Mitte die Suhle
+    var qd = quellAbst(x, z); h += (0.24 - h) * glatt(QR + 1.6, QR + 0.3, qd); h -= 0.45 * glatt(QR, QR * 0.4, qd);   // Wasserloch: Rand knapp über dem Wasser
+    var u = glatt(2.0, -1.7, randK(x, z)); h = h * (1 - u) - 1.34 * u;                                // Meer
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (quellAbst(x, z) < QR + 0.05 + r) return false;                 // Wasserloch
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel13(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(13171226);
+    var lg = B.stegLage(vorige, { mx: MX, mz: MZ, kueste: kueste }); WEG[0] = [lg.Bx, lg.Bz];   // der Pfad beginnt genau am Steg
+    this.nr = 13; this.mx = MX; this.mz = MZ; this.R = 15.2; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: QH };
+    // Steg von den Mangroven: zuerst, damit Bäume, Steine und Pflanzen seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.holzTeile = []; this.laubTeile = []; this.steinTeile = []; this.stoffTeile = []; this.tonTeile = []; this.dunkelTeile = []; this.glutTeile = [];   // je ein Stück am Ende (Akku)
+    this.felsOrte = [];
+    this.baeumePlanen(zf);
+    this.boden(szene, renderer, zf);
+    this.wasserloch(szene, zf);
+    this.lager(zf);
+    this.termiten(zf);
+    this.kopje(zf);
+    this.nashornplatz(szene, zf);
+    this.felsen(szene, zf);
+    this.baeumeBauen(szene, zf);
+    this.stueckeFertig(szene);
+    this.pflanzen(szene, zf);
+    this.wahrzeichen = [{ art: 'baobab', name: 'Baobab', x: BAO.x, z: BAO.z }, { art: 'termiten', name: 'Termitenhügel', x: TERM[0][0], z: TERM[0][1] }, { art: 'zelt', name: 'Safari-Zelt', x: ZL.x, z: ZL.z }];
+    // für die Karte
+    this.info = { nr: 13, name: 'Die Savanne', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#5a6a24',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'nashornplatz', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: warmes, goldenes Licht, die Luft flirrt leicht rötlich; Treffer werfen rote Erde und trockene Halme auf
+    this.licht = { nebel: 0xe6d0a4, oben: 0xfff0d0, unten: 0x8a6438 };
+    this.bodenArt = { staub: 0xa0704a, splitter: 'savanne' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Insel 13: Die Savanne', klein: 'Safari-Wichte mit Wanderstöcken, Eierwerfer, Hyänen, Gnus, eine Rotte Warzenschweine – und auf dem Nashornplatz wartet das Nashorn.',
+      der: 'Die Savanne', die: 'die Savanne', hin: 'in die Savanne', hinB: 'in die <b>Savanne</b>',
+      boss: { art: 'nashorn', p: PLAETZE.nashorn, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'warzenschwein',
+        texte: { schild: 'Das Nashorn', den: 'das <b>Nashorn</b>', zum: 'zum <b>Nashorn</b>', der: 'Das Nashorn', wo: 'es wartet auf dem Nashornplatz im Südosten der Insel.', ort: 'Nashornplatz', ikon: '🦏' } },
+      top: 15746400,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['safariwicht', p]; }),
+        PLAETZE.hyaenen.map(function (p) { return ['hyaene', p]; }),
+        PLAETZE.gnus.map(function (p) { return ['gnu', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['eierwerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['warzenschwein', p]; }))
+    };
+  }
+  Insel13.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+  Insel13.prototype.tick = function () {};   // nichts bewegt sich (Akku) – nur Wasser und Gras im Shader
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Ast von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function geoAus(P, C, I) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  // Granit einfärben (Geometrie liegt schon an ihrem Platz): warmes, rötliches Grau, dunkle Regenstreifen, orange und hellgrüne Flechten
+  function granitFaerben(g) {
+    g.computeVertexNormals();
+    var p = g.attributes.position, n = g.attributes.normal, c = [];
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), ny = n.getY(i);
+      var b = 0.31 + 0.07 * fbm(x * 1.3 + 3, z * 1.3 + y * 1.1, 2) + 0.05 * vrausch(x * 9 + y * 3, y * 9 + z * 7);
+      var r = b * 1.06, gg = b * 0.9, bb = b * 0.8;
+      var streif = glatt(0.55, 0.75, vrausch(x * 3 + z * 3, y * 0.6)) * glatt(0.6, -0.2, ny) * 0.35; r *= 1 - streif; gg *= 1 - streif; bb *= 1 - streif;
+      var fl = glatt(0.62, 0.72, fbm(x * 2.6 + 11, z * 2.6 + y * 2.2, 2)) * (0.3 + 0.7 * glatt(-0.1, 0.6, ny));
+      var flF = vrausch(x * 1.7, z * 1.7) > 0.5 ? [0.62, 0.34, 0.08] : [0.42, 0.44, 0.26];
+      r += (flF[0] - r) * fl; gg += (flF[1] - gg) * fl; bb += (flF[2] - bb) * fl;
+      var tief = glatt(0.25, 0.0, y - grund(x, z)), dk = 1 - 0.35 * tief; c.push(r * dk, gg * dk, bb * dk);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    return g;
+  }
+  function granitKlotz(L, x, y, z, sx, sy, sz, dreh, seed) {   // runder Granitblock (vom Wetter glatt geschliffen)
+    var g = new T.IcosahedronGeometry(1, 3), p = g.attributes.position, v = new T.Vector3();
+    for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); var f = 0.9 + 0.14 * fbm(v.x * 1.2 + seed, v.z * 1.2 + v.y * 1.1, 2) + 0.025 * vrausch(v.x * 6 + seed, v.y * 6 + v.z * 4); v.multiplyScalar(f); p.setXYZ(i, v.x, v.y, v.z); }
+    g.scale(sx, sy, sz); g.applyMatrix4(lage(x, y, z, 0, dreh || 0, 0));
+    granitFaerben(g); L.push({ g: g, m: null });
+  }
+  function wasserMat(farbe, deckkraft, key, emi) {   // stilles Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.08, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: emi || 0x0a2a3a, emissiveIntensity: 0.3 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.02;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.008;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+  function huelle(punkte, seg, seed, farbe) {   // Drehkörper (Baobab-Stamm, Termitenhügel) mit unregelmäßiger Oberfläche
+    var g = new T.LatheGeometry(punkte.map(function (q) { return new T.Vector2(q[0], q[1]); }), seg), p = g.attributes.position, c = [];
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), y = p.getY(i), z = p.getZ(i), w = Math.atan2(z, x), k = 1 + 0.07 * Math.sin(w * 5 + y * 1.3 + seed) + 0.06 * (fbm(w * 2 + seed, y * 1.4, 2) - 0.5) * 2;
+      p.setXYZ(i, x * k, y, z * k);
+      var f = farbe(w, y, k); c.push(f[0], f[1], f[2]);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals();
+    return g;
+  }
+
+  /* ---------- Bäume planen: Schirmakazien über die ganze Insel verteilt (lockerer als ein Wald), dazu der Baobab;
+     nie vor die Gegner, nie auf den Nashornplatz, nie davor ---------- */
+  Insel13.prototype.baeumePlanen = function (zf) {
+    var alle = [], hm = heime(), self = this;
+    function ok(x, z, abst) {
+      if (kueste(x, z) < 2.2 || wegAbst(x, z) < 2.1 || arenaAbst(x, z) < AR + 1.6 || quellAbst(x, z) < QR + 1.6 || lagerAbst(x, z) < 1.4 || termAbst(x, z) < 1.4 || kopAbst(x, z) < 3.0 || !self.platzFrei(x, z)) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.8 || Math.hypot(x - BAO.x, z - BAO.z) < 3.4) return false;
+      if (z > AZ - 1 && Math.abs(x - AX) < AR + 2.8 && z - AZ < AR + 6) return false;   // vor dem Nashornplatz (zur Kamera hin) kein Baum: der Kampf bleibt frei sichtbar
+      if (hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < 2.0 || (dz > 0 && dz < 5.2 && Math.abs(x - h[0]) < 1.6 + dz * 0.18); })) return false;   // Baum nie vor einem Gegner (zur Kamera hin)
+      return !alle.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    for (var i = 0; i < 6000 && alle.length < 14; i++) {
+      var a = zf() * 6.283, rr = Math.sqrt(zf()) * 13, x = MX + Math.cos(a) * rr, z = MZ + Math.sin(a) * rr;
+      if (ok(x, z, 4.0)) alle.push([x, z, 0.78 + zf() * 0.26]);
+    }
+    this.baeume = alle;   // [x, z, Größe]
+  };
+
+  /* ---------- Boden: goldenes, trockenes Gras, dazwischen Flecken roter Erde, am Strand heller Sand; Pfade aus roter Erde,
+     der Nashornplatz roter Staub mit Nashorn-Spuren, am Wasserloch Schlamm voller Hufspuren; das Meer türkis ---------- */
+  Insel13.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var GRAS = [0.4, 0.29, 0.1], GRAS2 = [0.55, 0.42, 0.16], GRUENLICH = [0.24, 0.24, 0.08];
+    var ERDE = [0.34, 0.12, 0.045], ERDE2 = [0.47, 0.19, 0.07], PFAD = [0.42, 0.18, 0.08], PFAD2 = [0.55, 0.27, 0.12];
+    var STAUB = [0.52, 0.26, 0.12], STAUB2 = [0.62, 0.36, 0.18], SCHLAMM = [0.13, 0.075, 0.035], NASS = [0.08, 0.05, 0.025];
+    var SAND = [0.66, 0.5, 0.3], SAND2 = [0.78, 0.64, 0.42], FELS = [0.36, 0.3, 0.26];
+    var SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.32, 0.3], MITTEL = [0.02, 0.16, 0.17], TIEF = [0.01, 0.06, 0.1];
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, k = randK(x, z), o = (py * N + px) * 4, f;
+        if (k < -3.4) f = TIEF;
+        else {
+          var n1 = fbm(x * 0.3, z * 0.3, 3), n2 = fbm(x * 1.4 + 40, z * 1.4, 2), n3 = vrausch(x * 6, z * 6), n4 = vrausch(x * 17 + 3, z * 4.5);
+          f = mix(GRAS, GRAS2, n1 * 0.8 + n4 * 0.3);                                                                     // goldenes Gras: helle und dunkle Halme
+          f = mix(f, GRUENLICH, glatt(0.6, 0.75, fbm(x * 0.45 + 30, z * 0.45, 3)) * 0.5);                               // ein paar grünere Senken
+          f = mix(f, mix(ERDE, ERDE2, n3 * 0.6 + n2 * 0.4), glatt(0.56, 0.68, fbm(x * 0.55 + 70, z * 0.55, 3)) * 0.85);  // Flecken roter Erde
+          var kd = kopAbst(x, z); if (kd < 3.6) f = mix(f, mix(FELS, ERDE2, n2), glatt(3.6, 1.6, kd + (n2 - 0.5)) * 0.7);   // um die Felsenkuppe steiniger Boden
+          var td = termAbst(x, z); if (td < 1.2) f = mix(f, ERDE2, glatt(1.2, 0.0, td + (n3 - 0.5) * 0.4) * 0.85);       // um die Termitenhügel rote Erde
+          var ld = lagerAbst(x, z); if (ld < 1.4) f = mix(f, mix(PFAD, STAUB, n3), glatt(1.4, 0.3, ld + (n2 - 0.5) * 0.4) * 0.75);   // festgetretener Platz im Lager
+          var ad = arenaAbst(x, z);
+          if (ad < AR + 1.0) { f = mix(f, mix(STAUB, STAUB2, n3 * 0.5 + n2 * 0.5), glatt(AR + 1.0, AR - 0.4, ad + (n2 - 0.5) * 0.6) * 0.95); f = mix(f, mix(SCHLAMM, NASS, n3), glatt(1.9, 1.3, ad + (n2 - 0.5) * 0.3) * 0.9); }   // Nashornplatz: roter Staub, in der Mitte die Suhle
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.2; if (wr < 0.8) f = mix(f, mix(PFAD, PFAD2, n3 * 0.7), glatt(0.8, 0.45, wr) * 0.85);   // Pfade
+          var qd = quellAbst(x, z); if (qd < QR + 1.3) { f = mix(f, mix(SCHLAMM, ERDE, n3 * 0.5), glatt(QR + 1.3, QR + 0.3, qd + (n2 - 0.5) * 0.4) * 0.85); f = mix(f, NASS, glatt(QR + 0.25, QR, qd) * 0.8); }   // Wasserloch: Schlamm
+          if (k < KW + 2.2) {
+            f = mix(f, mix(SAND, SAND2, n3 * 0.6 + n2 * 0.4), glatt(KW + 2.2, KW + 0.9, k + (n2 - 0.5) * 0.5));         // Strand
+            f = mix(f, mix(SAND, NASS, 0.45), glatt(KW + 0.5, KW + 0.1, k) * 0.7);
+            var sw = k - KW - 0.06 * Math.sin(x * 2.3 + z * 1.7) - 0.04 * (n2 - 0.5);
+            f = mix(f, SCHAUM, glatt(0.1, 0.0, Math.abs(sw - 0.04)) * 0.4);
+            var wf = k > KW - 1.6 ? mix(FLACH, MITTEL, glatt(KW - 0.1, KW - 1.4, k)) : mix(MITTEL, TIEF, glatt(KW - 1.6, -3.4, k));
+            f = mix(f, wf, glatt(KW - 0.02, KW - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    var PPM = 2048 / GROESSE, i;
+    function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
+    function wiese(x, z) { return kueste(x, z) > 2.6 && wegAbst(x, z) > 0.6 && arenaAbst(x, z) > AR + 0.6 && quellAbst(x, z) > QR + 0.9 && lagerAbst(x, z) > 0.8; }
+    // Halme: kurze goldene und braune Striche
+    for (i = 0; i < 26000; i++) {
+      var hx = X0 + zf() * GROESSE, hz = Z0 + zf() * GROESSE; if (!wiese(hx, hz)) continue;
+      var hq = wp(hx, hz), hl = 2.5 + zf() * 6;
+      g2.strokeStyle = zf() < 0.55 ? 'rgba(232,196,110,0.5)' : 'rgba(90,56,20,0.45)'; g2.lineWidth = 0.6 + zf() * 0.5; g2.beginPath(); g2.moveTo(hq[0], hq[1]); g2.lineTo(hq[0] + hl * 0.35, hq[1] - hl); g2.stroke();
+    }
+    // Risse in der trockenen roten Erde
+    for (i = 0; i < 260; i++) {
+      var rx = X0 + zf() * GROESSE, rz = Z0 + zf() * GROESSE; if (fbm(rx * 0.55 + 70, rz * 0.55, 3) < 0.6 || !wiese(rx, rz)) continue;
+      var rq = wp(rx, rz), ra = zf() * 6.283; g2.strokeStyle = 'rgba(40,14,6,0.4)'; g2.lineWidth = 0.8; g2.beginPath(); g2.moveTo(rq[0], rq[1]);
+      for (var rs = 0; rs < 4; rs++) { ra += (zf() - 0.5) * 1.4; rq = [rq[0] + Math.cos(ra) * 7, rq[1] + Math.sin(ra) * 7]; g2.lineTo(rq[0], rq[1]); } g2.stroke();
+    }
+    // Pfade: Kiesel
+    for (i = 0; i < 5000; i++) {
+      var kx = X0 + zf() * GROESSE, kz = Z0 + zf() * GROESSE; if (wegAbst(kx, kz) > 0.55 || kueste(kx, kz) < 1.2) continue;
+      var kp = wp(kx, kz); g2.fillStyle = zf() < 0.5 ? 'rgba(200,150,110,0.6)' : 'rgba(60,24,10,0.5)'; g2.beginPath(); g2.ellipse(kp[0], kp[1], 1.2 + zf() * 1.6, 1 + zf() * 1.2, zf() * 3, 0, 7); g2.fill();
+    }
+    // Strand: Muschelschalen und angeschwemmtes Gras
+    for (i = 0; i < 2500; i++) {
+      var sx = X0 + zf() * GROESSE, sz2 = Z0 + zf() * GROESSE, sk = kueste(sx, sz2); if (!(sk > KW + 0.15 && sk < KW + 1.8)) continue;
+      var sq = wp(sx, sz2); g2.fillStyle = zf() < 0.6 ? 'rgba(245,235,215,0.8)' : 'rgba(150,120,70,0.6)'; g2.beginPath(); g2.ellipse(sq[0], sq[1], 1.3 + zf(), 0.9 + zf() * 0.5, zf() * 3, 0, 7); g2.fill();
+    }
+    // Nashornplatz: große Fußabdrücke mit drei Zehen, kreuz und quer
+    for (i = 0; i < 16; i++) {
+      var sa = zf() * 6.283, sr0 = 1.6 + zf() * (AR - 2.0), fx0 = AX + Math.cos(sa) * sr0, fz0 = AZ + Math.sin(sa) * sr0, fd = zf() * 6.283;
+      for (var fu = 0; fu < 3; fu++) {
+        var fx = fx0 + Math.cos(fd) * fu * 0.75, fz = fz0 + Math.sin(fd) * fu * 0.75; if (arenaAbst(fx, fz) > AR - 0.2 || arenaAbst(fx, fz) < 1.7) continue;
+        var fq = wp(fx, fz); g2.fillStyle = 'rgba(70,30,12,0.26)'; g2.beginPath(); g2.ellipse(fq[0], fq[1], 0.11 * PPM, 0.1 * PPM, fd, 0, 7); g2.fill();
+        for (var ze = -1; ze <= 1; ze++) { var za = fd + ze * 0.75; g2.beginPath(); g2.ellipse(fq[0] + Math.cos(za) * 0.14 * PPM, fq[1] + Math.sin(za) * 0.14 * PPM, 0.04 * PPM, 0.032 * PPM, za, 0, 7); g2.fill(); }
+      }
+    }
+    // Wasserloch: Hufspuren im Schlamm (Gnus, Antilopen, Zebras)
+    for (i = 0; i < 160; i++) {
+      var ha = zf() * 6.283, hr = QR + 0.15 + zf() * 1.0, ux = QX + Math.cos(ha) * hr, uz = QZ + Math.sin(ha) * hr * 0.8, uq = wp(ux, uz), ud = zf() * 6.283;
+      g2.fillStyle = 'rgba(20,10,4,0.5)'; [-1, 1].forEach(function (s) { g2.beginPath(); g2.ellipse(uq[0] + Math.cos(ud + 1.57) * s * 2.2, uq[1] + Math.sin(ud + 1.57) * s * 2.2, 2.6, 1.6, ud, 0, 7); g2.fill(); });
+    }
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.55);
+  };
+
+  /* ---------- Wasserloch: trübes, grünbraunes Wasser in einer Senke, Schlammrand; ein paar Steine, auf denen Vögel sitzen könnten ---------- */
+  Insel13.prototype.wasserloch = function (szene, zf) {
+    var wg = new T.CircleGeometry(QR + 0.08, 44), wpa = wg.attributes.position, i;
+    for (i = 1; i < wpa.count; i++) { var wx = wpa.getX(i), wy = wpa.getY(i), wa = Math.atan2(wy, wx), wk = 1 + 0.07 * Math.sin(wa * 3 + 1.4) + 0.04 * Math.sin(wa * 5 + 2); wpa.setXY(i, wx * wk, wy * wk * 0.8); }
+    var qc = [0.16, 0.2, 0.1]; for (i = 1; i < wpa.count; i++) qc.push(0.5, 0.48, 0.3);   // Mitte dunkler, am Rand schlammig hell
+    wg.setAttribute('color', new T.Float32BufferAttribute(qc, 3)); wg.rotateX(-Math.PI / 2); wg.translate(QX, 0.06, QZ);
+    var wm = wasserMat(0x6a7448, 0.86, 'kk-wasserloch13', 0x141808); wm.vertexColors = true;
+    szene.add(new T.Mesh(wg, wm));
+    this.hindernisse.push({ x: QX, z: QZ, r: QR * 0.9 });
+    var ruhe = Math.atan2(QH[1] - QZ, QH[0] - QX);
+    for (i = 0; i < 9; i++) {
+      var qa = i / 9 * 6.283 + zf() * 0.4; if (Math.abs(Math.atan2(Math.sin(qa - ruhe), Math.cos(qa - ruhe))) < 0.9) continue;
+      var px = QX + Math.cos(qa) * (QR + 0.35), pz = QZ + Math.sin(qa) * (QR + 0.35) * 0.8; if (!this.platzFrei(px, pz) || zf() < 0.4) continue;
+      this.felsOrte.push([px, pz, 0.1 + zf() * 0.12, i * 3.7 + 600]);
+    }
+  };
+
+  /* ---------- Safari-Lager: Zelt aus Segeltuch (Eingang nach Süden, die Planen sind aufgerollt), Abspannseile mit Heringen;
+     Feuerstelle mit Steinring, verkohlten Scheiten und einem Kessel am Dreibein; Holzkisten und ein Wasserkanister ---------- */
+  Insel13.prototype.lager = function (zf) {
+    var HT = this.holzTeile, SF = this.stoffTeile, DK = this.dunkelTeile, TN = this.tonTeile, self = this, i;
+    var y0 = grund(ZL.x, ZL.z), M = lage(ZL.x, y0, ZL.z, 0, ZL.dreh, 0), hx = ZL.hx, hz = ZL.hz, HF = 1.5, HW = 0.32, hw = hx + 0.06;
+    function zeltStueck(g) { g.applyMatrix4(M); return { g: g, m: null }; }
+    function tuch(P, seed) {   // Segeltuch: khaki, mit Nähten, unten rötlich vom Staub
+      var C = [];
+      for (var k = 0; k < P.length; k += 3) { var x = P[k], y = P[k + 1], z = P[k + 2], naht = Math.abs(((z + 0.6) / 0.6) % 1 - 0.5) < 0.03 ? 0.82 : 1, n = 0.9 + 0.15 * vrausch(x * 7 + seed, y * 7 + z * 5), st = 1 - 0.25 * glatt(0.35, 0.0, y); C.push(0.62 * n * naht * (st + 0.06 * (1 - st)), 0.55 * n * naht * st, 0.36 * n * naht * st); }
+      return C;
+    }
+    // zwei Dachflächen (First in der Mitte, entlang z) und die Seitenwände bis zum Boden, fein unterteilt (das Tuch hängt etwas durch)
+    [-1, 1].forEach(function (s) {
+      var P = [], I = [], NZ = 10, NQ = 6, q, j;
+      for (j = 0; j <= NZ; j++) for (q = 0; q <= NQ; q++) {
+        var t = q / NQ, zz = -hz + 2 * hz * j / NZ, xx = s * hw * t, yy = HF + (HW - HF) * t - 0.05 * Math.sin(Math.PI * t) * (0.6 + 0.4 * Math.sin(Math.PI * j / NZ));
+        P.push(xx, yy, zz);
+      }
+      for (j = 0; j < NZ; j++) for (q = 0; q < NQ; q++) { var a = j * (NQ + 1) + q, b = a + NQ + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
+      SF.push(zeltStueck(geoAus(P, tuch(P, s + 3), I)));
+      var P2 = [s * hw, HW, -hz, s * hw, HW, hz, s * (hw + 0.04), 0, hz, s * (hw + 0.04), 0, -hz], I2 = [0, 1, 2, 0, 2, 3];
+      SF.push(zeltStueck(geoAus(P2, tuch(P2, s + 7), I2)));
+    });
+    // Rückwand (Norden) zu; vorn (Süden) das dunkle Innere, die Eingangsplanen sind zur Seite gerollt
+    var PR = [-hw, 0, -hz, hw, 0, -hz, hw, HW, -hz, 0, HF, -hz, -hw, HW, -hz];
+    SF.push(zeltStueck(geoAus(PR, tuch(PR, 11), [0, 1, 2, 0, 2, 3, 0, 3, 4])));
+    var PI_ = [-hw * 0.82, 0.02, hz - 0.01, hw * 0.82, 0.02, hz - 0.01, hw * 0.82, HW, hz - 0.01, 0, HF - 0.06, hz - 0.01, -hw * 0.82, HW, hz - 0.01];
+    var ig = geoAus(PI_, [0.04, 0.035, 0.03, 0.04, 0.035, 0.03, 0.05, 0.04, 0.03, 0.06, 0.05, 0.04, 0.05, 0.04, 0.03], [0, 1, 2, 0, 2, 3, 0, 3, 4]); DK.push(zeltStueck(ig));
+    [-1, 1].forEach(function (s) {   // aufgerollte Planen: Rollen schräg am Eingang
+      var rolle = new T.CylinderGeometry(0.075, 0.075, Math.hypot(hw, HF - HW) + 0.05, 10); rolle.rotateZ(s * Math.atan2(hw, HF - HW)); farbig(rolle, [0.56, 0.49, 0.31]);
+      rolle.translate(s * hw * 0.5, (HF + HW) / 2, hz + 0.05); SF.push(zeltStueck(rolle));
+    });
+    // Stangen und Firststange
+    function zeltStab(von, nach, r0, r1) { var s = stab(von, nach, r0, r1, [0.34, 0.25, 0.15], 7); s.g.applyMatrix4(s.m); return zeltStueck(s.g); }
+    HT.push(zeltStab([0, 0, hz + 0.12], [0, HF + 0.12, hz + 0.12], 0.025, 0.022));
+    HT.push(zeltStab([0, 0, -hz - 0.04], [0, HF + 0.08, -hz - 0.04], 0.025, 0.022));
+    HT.push(zeltStab([0, HF + 0.02, -hz - 0.04], [0, HF + 0.02, hz + 0.12], 0.02, 0.02));
+    // Abspannseile: von den Firstenden und den Ecken schräg zu Heringen im Boden
+    var seile = [[[0, HF + 0.08, hz + 0.12], [0, 0, hz + 1.0]], [[0, HF + 0.05, -hz - 0.04], [0, 0, -hz - 0.95]]];
+    [-1, 1].forEach(function (s) { [-1, 1].forEach(function (e) { seile.push([[s * hw, HW, e * hz * 0.9], [s * (hw + 0.75), 0, e * (hz + 0.2)]]); }); });
+    seile.forEach(function (sl) {
+      var a = new T.Vector3().fromArray(sl[0]).applyMatrix4(M), b = new T.Vector3().fromArray(sl[1]).applyMatrix4(M); b.y = grund(b.x, b.z) + 0.03;
+      HT.push(stab([a.x, a.y, a.z], [b.x, b.y, b.z], 0.006, 0.006, [0.74, 0.68, 0.52], 4));
+      HT.push(stab([b.x, b.y - 0.1, b.z], [b.x, b.y + 0.07, b.z], 0.012, 0.01, [0.3, 0.3, 0.3], 5));
+    });
+    this.hindernisse.push({ x: ZL.x, z: ZL.z, r: 1.15 }, { x: ZL.x, z: ZL.z + hz * 0.9, r: 0.75 }, { x: ZL.x, z: ZL.z - hz * 0.9, r: 0.75 });
+    this.baumOrte.push({ x: ZL.x, z: ZL.z, y: y0 + HF, r: 1.5 });   // steht es vor Grollo, wird es durchsichtig
+    // Feuerstelle: Ring aus Steinen, verkohlte Scheite, Asche, ein paar glimmende Stellen; Kessel an einem Dreibein
+    var fy = grund(FS.x, FS.z);
+    for (i = 0; i < 9; i++) { var fa = i / 9 * 6.283 + zf() * 0.2; granitKlotz(this.steinTeile, FS.x + Math.cos(fa) * 0.42, fy + 0.04, FS.z + Math.sin(fa) * 0.42, 0.1 + zf() * 0.04, 0.08, 0.09, zf() * 3, 700 + i); }
+    var asche = new T.CircleGeometry(0.36, 18); asche.rotateX(-Math.PI / 2); farbig(asche, [0.16, 0.15, 0.14]); asche.translate(FS.x, fy + 0.02, FS.z); TN.push({ g: asche, m: null });
+    for (i = 0; i < 3; i++) { var sa = i / 3 * 3.14 + 0.3; HT.push(stab([FS.x - Math.cos(sa) * 0.3, fy + 0.04, FS.z - Math.sin(sa) * 0.3], [FS.x + Math.cos(sa) * 0.3, fy + 0.09, FS.z + Math.sin(sa) * 0.3], 0.04, 0.035, [0.07, 0.055, 0.045], 6)); }
+    for (i = 0; i < 5; i++) { var gl = new T.SphereGeometry(0.025 + zf() * 0.02, 6, 5); farbig(gl, [1.0, 0.35 + zf() * 0.2, 0.06]); gl.scale(1, 0.5, 1); gl.translate(FS.x + (zf() - 0.5) * 0.3, fy + 0.07, FS.z + (zf() - 0.5) * 0.3); this.glutTeile.push({ g: gl, m: null }); }
+    var dH = 1.05;
+    for (i = 0; i < 3; i++) { var da = i / 3 * 6.283 + 0.4; HT.push(stab([FS.x + Math.cos(da) * 0.55, fy - 0.05, FS.z + Math.sin(da) * 0.55], [FS.x + Math.cos(da) * 0.04, fy + dH, FS.z + Math.sin(da) * 0.04], 0.022, 0.018, [0.32, 0.24, 0.15], 6)); }
+    HT.push(stab([FS.x, fy + dH - 0.02, FS.z], [FS.x, fy + 0.5, FS.z], 0.006, 0.006, [0.25, 0.25, 0.25], 4));   // Kette
+    var kessel = new T.SphereGeometry(0.15, 14, 10, 0, Math.PI * 2, 0.35, Math.PI - 0.35); kessel.scale(1, 0.85, 1); farbig(kessel, [0.08, 0.08, 0.085]); kessel.translate(FS.x, fy + 0.38, FS.z); TN.push({ g: kessel, m: null });
+    var henkel = new T.TorusGeometry(0.14, 0.008, 4, 16, Math.PI); farbig(henkel, [0.15, 0.15, 0.15]); henkel.translate(FS.x, fy + 0.48, FS.z); TN.push({ g: henkel, m: null });
+    this.hindernisse.push({ x: FS.x, z: FS.z, r: 0.55 });
+    // Holzkisten (eine offen, mit Stroh) und ein grüner Wasserkanister
+    var ky = grund(KI.x, KI.z);
+    [[0, 0, 0.55, 0.38, 0.42, 0.2], [0.05, 0.38, 0.42, 0.3, 0.34, -0.15], [0.55, 0, 0.45, 0.32, 0.36, 0.5]].forEach(function (q, n) {
+      var kg = new T.BoxGeometry(q[2], q[3], q[4]), kp = kg.attributes.position, kc = [];
+      for (var v = 0; v < kp.count; v++) { var lt = Math.abs(((kp.getY(v) + q[3] / 2) / (q[3] / 3)) % 1 - 0.5) < 0.06 ? 0.7 : 1; kc.push(0.52 * lt, 0.38 * lt, 0.22 * lt); }
+      kg.setAttribute('color', new T.Float32BufferAttribute(kc, 3)); kg.applyMatrix4(lage(KI.x + q[0], ky + q[1] + q[3] / 2, KI.z, 0, q[5], 0)); HT.push({ g: kg, m: null });
+      [-1, 1].forEach(function (s) { var ln = new T.BoxGeometry(0.03, q[3] + 0.01, q[4] + 0.01); farbig(ln, [0.32, 0.22, 0.12]); ln.translate(s * (q[2] / 2 - 0.04), 0, 0); ln.applyMatrix4(lage(KI.x + q[0], ky + q[1] + q[3] / 2, KI.z, 0, q[5], 0)); HT.push({ g: ln, m: null }); });
+    });
+    var kan = new T.BoxGeometry(0.2, 0.3, 0.12); farbig(kan, [0.16, 0.26, 0.1]); kan.applyMatrix4(lage(KI.x - 0.45, ky + 0.15, KI.z + 0.25, 0, 0.4, 0)); TN.push({ g: kan, m: null });
+    var dk = new T.CylinderGeometry(0.025, 0.025, 0.05, 8); farbig(dk, [0.1, 0.1, 0.1]); dk.applyMatrix4(lage(KI.x - 0.48, ky + 0.32, KI.z + 0.22, 0, 0, 0)); TN.push({ g: dk, m: null });
+    this.hindernisse.push({ x: KI.x + 0.25, z: KI.z, r: 0.6 });
+    void self;
+  };
+
+  /* ---------- Termitenhügel: hohe, rotbraune Türme aus Lehm mit Nebentürmen, vom Regen gefurcht ---------- */
+  Insel13.prototype.termiten = function (zf) {
+    var self = this;
+    TERM.forEach(function (t, n) {
+      var x = t[0], z = t[1], H = t[2], y0 = grund(x, z) - 0.15, s = H / 2.3;
+      var prof = [[0.85, 0], [0.82, 0.25], [0.66, 0.7], [0.5, 1.15], [0.36, 1.6], [0.22, 2.0], [0.1, 2.3], [0.0, 2.38]].map(function (q) { return [q[0] * s * (1.15 - 0.15 * s), q[1] * s + 0.15]; });
+      function farbe(w, y, k) { var oben = Math.min(1, y / (2.2 * s)), rille = 0.85 + 0.15 * Math.sin(w * 13 + y * 2 + n), b = (0.9 + 0.25 * (k - 1) * 4) * rille; return [(0.42 + 0.14 * oben) * b, (0.18 + 0.1 * oben) * b, (0.07 + 0.05 * oben) * b]; }
+      var g = huelle(prof, 22, n * 3.1 + 1, farbe); g.applyMatrix4(lage(x, y0, z, (zf() - 0.5) * 0.08, zf() * 6, (zf() - 0.5) * 0.08)); self.steinTeile.push({ g: g, m: null });
+      if (H > 1.5) {   // Nebentürme am großen Hügel
+        [[0.45, 0.3, 0.55], [-0.4, -0.25, 0.4], [0.1, -0.5, 0.32]].forEach(function (q, j) {
+          var s2 = s * q[2], prof2 = [[0.45, 0], [0.35, 0.5], [0.22, 1.0], [0.1, 1.35], [0.0, 1.42]].map(function (p) { return [p[0] * s2 * 1.4, p[1] * s2 * 1.6]; });
+          var g2 = huelle(prof2, 14, n * 5 + j * 2 + 7, farbe); g2.applyMatrix4(lage(x + q[0] * s, y0 + 0.3 * s, z + q[1] * s, 0, j, (q[0] > 0 ? -1 : 1) * 0.15)); self.steinTeile.push({ g: g2, m: null });
+        });
+      }
+      self.hindernisse.push({ x: x, z: z, r: 0.75 * s + 0.1 });
+      if (H > 1.5) self.baumOrte.push({ x: x, z: z, y: y0 + H * 0.7, r: 0.9 });
+    });
+  };
+
+  /* ---------- Felsenkuppe: ein Haufen runder Granitblöcke auf einem Hügel, einer liegt oben quer ---------- */
+  Insel13.prototype.kopje = function (zf) {
+    var L = this.steinTeile, self = this, y = grund(KOP.x, KOP.z);
+    [[0, 0, 1.5, 0.95, 1.2, 0.3], [1.3, 0.9, 0.95, 0.8, 0.85, 1.1], [-1.2, 0.8, 1.0, 0.75, 0.9, 2.0], [0.4, -1.3, 0.9, 0.7, 0.8, 0.6], [-0.9, -0.9, 0.7, 0.55, 0.65, 1.7], [0.15, 0.2, 0.85, 0.55, 0.7, 0.9, 1.25]].forEach(function (q, n) {
+      var bx = KOP.x + q[0], bz = KOP.z + q[1], by = q[6] ? y + q[6] : grund(bx, bz) + q[3] * 0.55;
+      granitKlotz(L, bx, by, bz, q[2], q[3], q[4], q[5], 800 + n * 7);
+      if (!q[6]) self.hindernisse.push({ x: bx, z: bz, r: Math.max(q[2], q[4]) * 0.88 });
+    });
+    this.baumOrte.push({ x: KOP.x, z: KOP.z, y: y + 1.6, r: 1.8 });
+  };
+
+  /* ---------- Nashornplatz: roter Staub, in der Mitte eine Schlammsuhle; am Nordrand ein blank gescheuerter Baumstumpf
+     (daran reibt sich das Nashorn), ein paar halb versunkene Steine und ein alter Büffelschädel ---------- */
+  Insel13.prototype.nashornplatz = function (szene, zf) {
+    var HT = this.holzTeile, TN = this.tonTeile, self = this, i;
+    var sg = new T.CircleGeometry(1.55, 30), sp = sg.attributes.position;
+    for (i = 1; i < sp.count; i++) { var sx = sp.getX(i), sy = sp.getY(i), sa = Math.atan2(sy, sx), sk = 1 + 0.12 * Math.sin(sa * 3 + 0.5) + 0.07 * Math.sin(sa * 5 + 1.9); sp.setXY(i, sx * sk * 1.15, sy * sk); }
+    sg.rotateX(-Math.PI / 2); sg.translate(AX, grund(AX, AZ) + 0.035, AZ);
+    var sme = new T.Mesh(sg, wasserMat(0x4a3420, 0.78, 'kk-suhle13', 0x0a0603)); sme.receiveShadow = true; szene.add(sme);
+    // Scheuerpfahl: toter, grauer Stamm, unten blank gescheuert (heller, glatt), oben zwei abgebrochene Äste
+    var x = STUMPF.x, z = STUMPF.z, y = grund(x, z);
+    var stg = new T.CylinderGeometry(0.16, 0.22, 1.7, 12, 6), stp = stg.attributes.position, stc = [];
+    for (i = 0; i < stp.count; i++) { var yy = stp.getY(i) + 0.85, bl = glatt(1.0, 0.6, yy), n = 0.85 + 0.2 * vrausch(stp.getX(i) * 12 + stp.getZ(i) * 9, yy * 6), rille = Math.sin(Math.atan2(stp.getZ(i), stp.getX(i)) * 9) > 0.6 && !bl ? 0.75 : 1; stc.push((0.42 + 0.16 * bl) * n * rille, (0.38 + 0.12 * bl) * n * rille, (0.33 + 0.08 * bl) * n * rille); }
+    stg.setAttribute('color', new T.Float32BufferAttribute(stc, 3)); stg.translate(0, 0.85, 0); stg.applyMatrix4(lage(x, y - 0.1, z, 0.06, 0, -0.05)); HT.push({ g: stg, m: null });
+    HT.push(stab([x, y + 1.25, z], [x + 0.5, y + 1.75, z - 0.15], 0.07, 0.04, [0.42, 0.38, 0.33], 7));
+    HT.push(stab([x - 0.02, y + 1.45, z], [x - 0.42, y + 1.85, z + 0.05], 0.06, 0.035, [0.4, 0.36, 0.31], 7));
+    this.hindernisse.push({ x: x, z: z, r: 0.3 });
+    // halb versunkene Steine am Nordrand (vorn bleibt alles frei)
+    for (i = 0; i < 7; i++) {
+      var ra = -Math.PI + 0.35 + i / 6 * (Math.PI - 0.7) + (zf() - 0.5) * 0.15; if (Math.abs(Math.atan2(Math.sin(ra - TORW), Math.cos(ra - TORW))) < 0.5) continue;
+      var rx = AX + Math.cos(ra) * (AR + 0.35), rz = AZ + Math.sin(ra) * (AR + 0.35); if (Math.hypot(rx - x, rz - z) < 0.8 || !this.platzFrei(rx, rz)) continue;
+      this.felsOrte.push([rx, rz, 0.16 + zf() * 0.14, 900 + i * 3]);
+    }
+    // Büffelschädel mit geschwungenen Hörnern
+    var ba = -0.6, bx = AX + Math.cos(ba) * (AR - 0.4), bz = AZ + Math.sin(ba) * (AR - 0.4), by = grund(bx, bz);
+    var sch = new T.SphereGeometry(0.15, 12, 9); sch.scale(0.9, 0.7, 1.4); farbig(sch, [0.78, 0.73, 0.62]); sch.applyMatrix4(lage(bx, by + 0.08, bz, -0.2, 2.1, 0)); TN.push({ g: sch, m: null });
+    [-1, 1].forEach(function (s) {
+      var kv = new T.QuadraticBezierCurve3(new T.Vector3(s * 0.08, 0.13, -0.1), new T.Vector3(s * 0.42, 0.12, -0.12), new T.Vector3(s * 0.38, 0.36, -0.02));
+      var hg = new T.TubeGeometry(kv, 10, 0.032, 6, false), hp = hg.attributes.position, hc = [];
+      for (var k = 0; k < hp.count; k++) { var tt = Math.min(1, Math.abs(hp.getX(k)) / 0.42); hc.push(0.42 - 0.3 * tt, 0.38 - 0.28 * tt, 0.32 - 0.24 * tt); }
+      hg.setAttribute('color', new T.Float32BufferAttribute(hc, 3)); hg.applyMatrix4(lage(bx, by + 0.08, bz, -0.2, 2.1, 0)); TN.push({ g: hg, m: null });
+    });
+    for (i = 0; i < 2; i++) {   // zwei Knochen daneben
+      var ka = ba + 0.5 + i * 0.35, kx = AX + Math.cos(ka) * (AR - 0.5), kz = AZ + Math.sin(ka) * (AR - 0.5), ky = grund(kx, kz), kd = zf() * 3;
+      var kn = new T.CylinderGeometry(0.028, 0.028, 0.45, 7); kn.rotateZ(Math.PI / 2); farbig(kn, [0.74, 0.7, 0.6]); kn.applyMatrix4(lage(kx, ky + 0.02, kz, 0, kd, 0)); TN.push({ g: kn, m: null });
+      [-1, 1].forEach(function (s) { var kk = new T.SphereGeometry(0.045, 8, 6); farbig(kk, [0.72, 0.68, 0.58]); kk.translate(s * 0.23, 0, 0); kk.applyMatrix4(lage(kx, ky + 0.03, kz, 0, kd, 0)); TN.push({ g: kk, m: null }); });
+    }
+    void self;
+  };
+
+  /* ---------- Felsen: verstreute, helle Steine mit goldgelben Flechten ---------- */
+  Insel13.prototype.felsen = function (szene, zf) {
+    var self = this, hm = heime(), orte = this.felsOrte;
+    function weitWeg(x, z, r) { return !hm.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < r; }); }
+    for (var i = 0; i < 60; i++) {
+      var fa = zf() * 6.283, R = Math.sqrt(zf()) * 12.5, gx = MX + Math.cos(fa) * R, gz = MZ + Math.sin(fa) * R;
+      if (!self.platzFrei(gx, gz) || zf() < 0.6 || kueste(gx, gz) < 1.4 || wegAbst(gx, gz) < 0.7 || arenaAbst(gx, gz) < AR + 0.8 || quellAbst(gx, gz) < QR + 0.6 || lagerAbst(gx, gz) < 0.8 || termAbst(gx, gz) < 0.6 || !weitWeg(gx, gz, 1.3) || !this.frei(gx, gz, 0.35)) continue;
+      orte.push([gx, gz, 0.1 + zf() * 0.18, i * 5.3 + 300]);
+    }
+    W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.5, 0.38, 0.12], 0.9);
+  };
+
+  /* ---------- Bäume: Schirmakazien (dünner Stamm, gabelt sich, flache, weite Krone) und der Baobab
+     (dicker, flaschenförmiger Stamm, kurze Äste wie Wurzeln, wenig Laub, hängende Früchte) ---------- */
+  function akazie(x, z, s, seed, holz, laub) {
+    var z2 = W.zufall(seed), y0 = grund(x, z), la = z2() * 6.283, lean = (0.15 + z2() * 0.25) * s;
+    var F = [x + Math.cos(la) * lean, y0 + (1.0 + z2() * 0.3) * s, z + Math.sin(la) * lean], RINDE = [0.3, 0.25, 0.2];
+    holz.push(stab([x, y0 - 0.1, z], F, 0.12 * s, 0.09 * s, RINDE, 9));
+    var C = [F[0] + Math.cos(la) * lean * 0.8, y0 + (2.75 + z2() * 0.35) * s, F[2] + Math.sin(la) * lean * 0.8], enden = [];
+    for (var i = 0; i < 3; i++) {
+      var a = la + i / 3 * 6.283 + z2() * 0.6, E = [C[0] + Math.cos(a) * 0.85 * s, C[1] - (0.25 + z2() * 0.15) * s, C[2] + Math.sin(a) * 0.85 * s];
+      holz.push(stab(F, E, 0.08 * s, 0.05 * s, RINDE, 7));
+      for (var j = 0; j < 2; j++) { var a2 = a + (j - 0.5) * 1.1, E2 = [E[0] + Math.cos(a2) * 0.55 * s, E[1] + 0.2 * s, E[2] + Math.sin(a2) * 0.55 * s]; holz.push(stab(E, E2, 0.04 * s, 0.025 * s, RINDE, 5)); enden.push(E2); }
+    }
+    for (var b = 0; b < 9; b++) {   // Krone: flache, breite Laubschichten
+      var g = new T.IcosahedronGeometry(1, 2), ba = b / 9 * 6.283 + z2(), br = b ? (0.7 + z2() * 0.5) * s : 0, gr = (b ? 0.75 + z2() * 0.3 : 1.05) * s, p = g.attributes.position, c = [], k;
+      for (k = 0; k < p.count; k++) { var ux = p.getX(k), uy = p.getY(k), uz = p.getZ(k), kn = 1 + 0.22 * (vrausch(ux * 3.7 + seed + b, uz * 3.7 + uy * 3) - 0.5) + 0.12 * (vrausch(ux * 9 + b, uy * 9 + uz * 7) - 0.5); p.setXYZ(k, ux * kn, uy * kn, uz * kn); }
+      g.scale(gr, gr * 0.24, gr); g.translate(C[0] + Math.cos(ba) * br, C[1] + (z2() - 0.5) * 0.16 * s, C[2] + Math.sin(ba) * br);
+      for (k = 0; k < p.count; k++) {
+        var y = p.getY(k), n2 = vrausch(p.getX(k) * 15 + seed, p.getZ(k) * 15 + y * 12), oben = Math.min(1, Math.max(0, (y - C[1] + 0.15 * s) / (0.35 * s))), sch = 0.45 + 0.55 * oben;
+        var f = n2 > 0.55 ? [0.2, 0.26, 0.07] : (n2 > 0.25 ? [0.13, 0.19, 0.05] : [0.07, 0.11, 0.03]);   // olivgrün, oben sonnig, unten schattig
+        c.push(f[0] * sch, f[1] * sch, f[2] * sch);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); laub.push({ g: g, m: null });
+    }
+    return C;
+  }
+  Insel13.prototype.baobab = function (zf) {
+    var x = BAO.x, z = BAO.z, y0 = grund(x, z) - 0.2, holz = this.holzTeile, laub = this.laubTeile, TN = this.tonTeile;
+    var prof = [[1.1, 0], [1.15, 0.5], [1.08, 1.2], [0.98, 2.0], [0.88, 2.8], [0.72, 3.4], [0.55, 3.7], [0.3, 3.85], [0.0, 3.9]];
+    function farbe(w, y, k) { var rille = 0.82 + 0.18 * Math.sin(w * 16 + Math.sin(y * 1.5) * 1.2), b = (0.85 + 0.6 * (k - 1)) * rille, unten = glatt(0.8, 0.0, y); return [(0.5 - 0.1 * unten) * b, (0.42 - 0.1 * unten) * b, (0.38 - 0.09 * unten) * b]; }
+    var g = huelle(prof, 30, 4.2, farbe); g.translate(x, y0, z); holz.push({ g: g, m: null });
+    var RINDE = [0.46, 0.39, 0.35], self = this;
+    for (var i = 0; i < 7; i++) {   // kurze, dicke Äste: sehen aus wie Wurzeln, die in den Himmel ragen
+      var a = i / 7 * 6.283 + zf() * 0.4, A0 = [x + Math.cos(a) * 0.4, y0 + 3.55, z + Math.sin(a) * 0.4], A1 = [x + Math.cos(a) * 1.5, y0 + 4.35 + zf() * 0.4, z + Math.sin(a) * 1.5];
+      holz.push(stab(A0, A1, 0.22, 0.12, RINDE, 8));
+      for (var j = 0; j < 2; j++) {
+        var a2 = a + (j - 0.5) * 0.9, A2 = [A1[0] + Math.cos(a2) * 0.7, A1[1] + 0.35 + zf() * 0.2, A1[2] + Math.sin(a2) * 0.7];
+        holz.push(stab(A1, A2, 0.09, 0.035, RINDE, 6));
+        var lb = new T.IcosahedronGeometry(1, 1), lp = lb.attributes.position, lc = [], gr = 0.3 + zf() * 0.15;   // spärliches Laub an den Astspitzen
+        for (var k = 0; k < lp.count; k++) { var n = vrausch(lp.getX(k) * 7 + i, lp.getZ(k) * 7 + j), sch = 0.6 + 0.4 * Math.max(0, lp.getY(k)); lc.push((n > 0.5 ? 0.2 : 0.12) * sch, (n > 0.5 ? 0.3 : 0.2) * sch, 0.06 * sch); }
+        lb.setAttribute('color', new T.Float32BufferAttribute(lc, 3)); lb.scale(gr, gr * 0.6, gr); lb.translate(A2[0], A2[1] + 0.05, A2[2]); laub.push({ g: lb, m: null });
+        if ((i + j) % 3 === 0) {   // hängende Frucht an einem dünnen Stiel
+          var fx = (A1[0] + A2[0]) / 2, fz = (A1[2] + A2[2]) / 2, fy = (A1[1] + A2[1]) / 2;
+          holz.push(stab([fx, fy, fz], [fx, fy - 0.35, fz], 0.006, 0.006, [0.3, 0.26, 0.18], 4));
+          var fr = new T.SphereGeometry(0.07, 10, 8); fr.scale(1, 1.6, 1); farbig(fr, [0.48, 0.44, 0.3]); fr.translate(fx, fy - 0.45, fz); TN.push({ g: fr, m: null });
+        }
+      }
+    }
+    this.hindernisse.push({ x: x, z: z, r: 1.2 });
+    this.baumOrte.push({ x: x, z: z, y: y0 + 3.9, r: 2.4 });
+    void self;
+  };
+  Insel13.prototype.baeumeBauen = function (szene, zf) {
+    var self = this, holz = this.holzTeile, laub = this.laubTeile;
+    this.baeume.forEach(function (o, n) {
+      var C = akazie(o[0], o[1], o[2], 6100 + n * 19, holz, laub);
+      self.baumOrte.push({ x: C[0], z: C[2], y: C[1], r: 2.0 * o[2] });
+      self.hindernisse.push({ x: o[0], z: o[1], r: 0.3 * o[2] });
+    });
+    this.baobab(zf);
+  };
+
+  /* ---------- alle festen Teile der Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel13.prototype.stueckeFertig = function (szene) {
+    function stueck(teile, mat, schatten) { if (!teile.length) return null; var m = new T.Mesh(W.zusammen(teile), mat); m.castShadow = schatten !== false; m.receiveShadow = true; szene.add(m); return m; }
+    stueck(this.steinTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'grob', 0.004, 0.35, 0.2)));
+    stueck(this.holzTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), 'rinde', 0.004, 0.6, 0.25)));
+    stueck(this.stoffTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: T.DoubleSide }), 'leder', 0.0015, 0.8, 0.3)));
+    stueck(this.laubTeile, W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: T.DoubleSide })));
+    stueck(this.tonTeile, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+    stueck(this.dunkelTeile, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), false);
+    stueck(this.glutTeile, new T.MeshBasicMaterial({ vertexColors: true }), false);
+    this.steinTeile = this.holzTeile = this.stoffTeile = this.laubTeile = this.tonTeile = this.dunkelTeile = this.glutTeile = null;
+  };
+
+  /* ---------- Pflanzen: hohes, goldenes Gras in Büscheln, kurzes Gras überall, am Wasserloch grünes Gras und Binsen,
+     Dornbüsche mit gelben Blütenbällchen, Aloen mit roten Blütenständen ---------- */
+  function dornbuschGeo(seed) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 6; k++) {
+      var g = new T.IcosahedronGeometry(1, 1), a = k / 6 * 6.283, r = k ? 0.17 : 0, s = 0.14 + z2() * 0.06, p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.35 * (vrausch(ux * 5 + seed + k, uz * 5 + uy * 4) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(s, s * 0.7, s); g.translate(Math.cos(a) * r, 0.16 + (k ? 0 : 0.08), Math.sin(a) * r);
+      for (i = 0; i < p.count; i++) { var y = p.getY(i), n = vrausch(p.getX(i) * 40 + seed, p.getZ(i) * 40 + y * 30), oben = Math.min(1, Math.max(0, y / 0.3)); var f = n > 0.9 ? [0.9, 0.72, 0.1] : [0.12 + 0.06 * oben, 0.15 + 0.07 * oben, 0.07]; c.push(f[0], f[1], f[2]); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  function aloeGeo(seed) {
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 10; k++) {   // dicke, spitze Blätter in einer Rosette, nach außen gebogen
+      var a = k / 10 * 6.283 + z2() * 0.3, kipp = 0.55 + (k % 2) * 0.35, L = 0.32 + z2() * 0.1;
+      var b = new T.ConeGeometry(0.035, L, 5, 3); b.translate(0, L / 2, 0); b.scale(1, 1, 0.45);
+      var bp = b.attributes.position, bc = []; for (var i = 0; i < bp.count; i++) { var t = bp.getY(i) / L; bc.push(0.2 + 0.18 * t, 0.3 + 0.08 * t, 0.2 - 0.06 * t); }
+      b.setAttribute('color', new T.Float32BufferAttribute(bc, 3));
+      teile.push({ g: b, m: lage(Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03, 0, -a + Math.PI / 2, 0).multiply(lage(0, 0, 0, kipp, 0, 0)) });
+    }
+    var st = new T.CylinderGeometry(0.008, 0.012, 0.55, 5); st.translate(0, 0.28, 0); farbig(st, [0.35, 0.3, 0.15]); teile.push({ g: st, m: null });
+    var bl = new T.ConeGeometry(0.04, 0.18, 8); bl.translate(0, 0.62, 0); var blp = bl.attributes.position, blc = []; for (var j = 0; j < blp.count; j++) { var tt = (blp.getY(j) - 0.53) / 0.18; blc.push(0.95, 0.3 + 0.35 * tt, 0.06); } bl.setAttribute('color', new T.Float32BufferAttribute(blc, 3)); teile.push({ g: bl, m: null });
+    return W.zusammen(teile);
+  }
+  Insel13.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), farbe = new T.Color(), hm = heime();
+    function inHindernis(x, z, f) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * (f || 0.9) + 0.08) return true; } return false; }
+    function ok(x, z, rand, wegR) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < (wegR || 0.75) || arenaAbst(x, z) < AR + 0.55 || quellAbst(x, z) < QR + 0.35 || lagerAbst(x, z) < 0.5 || termAbst(x, z) < 0.25) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function weitWeg(x, z, r) { return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); }); }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, fb, schatten) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = (gr0 + zf() * grS) * (p[2] || 1); Q.setFromEuler(E.set((zf() - 0.5) * kipp, zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (fb) im.setColorAt(n, farbe.setRGB(fb[0] + zf() * 0.15, fb[1] + zf() * 0.1, fb[2])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    function irgendwo() { return [MX - 13 + zf() * 26, MZ - 13 + zf() * 26]; }
+    // hohes, goldenes Gras in Büscheln (nie vor den Gegnern)
+    var hoch = W.bueschel(16, 0.55, 1.1, 0.012, 13301, 0.6, 0.11, [0.26, 0.17, 0.06], [0.8, 0.62, 0.26]);
+    var ho = streuen(150, 8000, function () { var p = irgendwo(); if (fbm(p[0] * 0.35 + 90, p[1] * 0.35, 2) < 0.47) return null; return ok(p[0], p[1], 2.2, 1.0) && weitWeg(p[0], p[1], 1.6) && kopAbst(p[0], p[1]) > 2.6 ? p : null; });
+    setzen(hoch, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), 1.0, 0.06), ho, 0.85, 0.4, 0.15, [0.85, 0.85, 0.8], false);
+    // kurzes, trockenes Gras überall
+    var gras = W.bueschel(12, 0.14, 0.32, 0.016, 13311, 0.5, 0.07, [0.24, 0.16, 0.05], [0.72, 0.58, 0.26]);
+    var go = streuen(900, 14000, function () { var p = irgendwo(); if (kueste(p[0], p[1]) < 2.2) return null; return ok(p[0], p[1], 2.2, 0.6) && weitWeg(p[0], p[1], 0.55) && kopAbst(p[0], p[1]) > 2.2 ? p : null; });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), 0.3, 0.03), go, 0.8, 0.7, 0.2, [0.85, 0.85, 0.8]);
+    // am Wasserloch: sattgrünes Gras und Binsen
+    var binse = W.bueschel(14, 0.4, 0.8, 0.01, 13321, 0.1, 0.07, [0.04, 0.07, 0.02], [0.24, 0.4, 0.1]);
+    var bo = streuen(26, 3000, function () { var a = zf() * 6.283, r = QR + 0.15 + zf() * 0.6, x = QX + Math.cos(a) * r, z = QZ + Math.sin(a) * r * 0.8; if (Math.hypot(x - QH[0], z - QH[1]) < 1.2 || wegAbst(x, z) < 0.6 || !self.platzFrei(x, z) || inHindernis(x, z, 0.6)) return null; return weitWeg(x, z, 1.0) ? [x, z] : null; });
+    setzen(binse, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.7, 0.04), bo, 0.8, 0.4, 0.15, [0.85, 0.9, 0.8]);
+    // Dornbüsche mit gelben Blütenbällchen
+    var db = streuen(30, 5000, function () { var p = irgendwo(); return ok(p[0], p[1], 2.4, 0.9) && weitWeg(p[0], p[1], 1.2) && kopAbst(p[0], p[1]) > 2.2 ? p : null; });
+    setzen(dornbuschGeo(13331), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), db, 0.55, 0.35, 0.1, null, true);
+    // Aloen: einzeln und in kleinen Gruppen, gern an den Felsen
+    var al = streuen(22, 5000, function () { var p = irgendwo(); var nah = kopAbst(p[0], p[1]) < 4.5 || fbm(p[0] * 0.5 + 20, p[1] * 0.5, 2) > 0.6; if (!nah) return null; return ok(p[0], p[1], 2.0, 0.8) && weitWeg(p[0], p[1], 1.0) ? p : null; });
+    setzen(aloeGeo(13341), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), al, 0.9, 0.5, 0.08, null, true);
+  };
+
+  KK.Insel13 = Insel13;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 13, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel13(szene, renderer, welt, vorige, opts); } });
+})();
+/* Kettenkrach – Insel 14: Der Canyon.
+   Rote Felseninsel nordöstlich der Savanne (Steg von dort). Im Norden ragt ein Tafelberg aus geschichtetem Sandstein auf
+   (tiefrot, orange, cremefarben, oben ein heller Deckfels), darin der Stolleneingang einer alten Goldmine mit Schienen und
+   einer Lore voller Goldnuggets. Am Fuß der Felswand eine Wasserstelle (der Heilplatz), daraus läuft ein ausgetrocknetes
+   Flussbett nach Westen – unter einem Felsbogen hindurch. Im Nordosten Felsnadeln, ein Planwagen; im Südosten die Koppel:
+   ein staubiger Platz mit Holzzaun (nur hinten, die Kamera-Seite bleibt frei) – dort wartet der Bison (Endgegner).
+   Saguaro-Kakteen, Feigenkakteen, Agaven, Beifuß, Wacholder und ein paar Steppenläufer.
+   Goldgräber-Wichte mit Spitzhacken, Kaktusfeigen-Werfer, Pumas, Dickhornschafe, ein Rudel Kojoten.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel (die Küste braucht nichts aus KK.WELT: die Nachbarinsel fragt sie schon vor dem Bauen ab) ---------- */
+  var MX = 42.0, MZ = 150.0;
+  function randR(a) { return 14.2 + 0.55 * Math.sin(3 * a + 1.1) + 0.3 * Math.sin(5 * a + 0.3) + 0.2 * Math.sin(7 * a + 2.2); }
+  function segA(px, pz, ax, az, bx, bz) { var dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, segA(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  function randK(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  function kueste(x, z) { return randK(x, z); }
+  var X0 = MX - 16, Z0 = MZ - 16, GROESSE = 32;
+  var KW = 0.68;                                                              // dort (Abstand zur Küste) steht das Meer
+  var MINE = { x: MX + 1.6 };                                                 // Stolleneingang in der Felswand
+  function klippe(x) {   // z der Felswand (Südkante des Tafelbergs) bei x
+    var u = x - MX, z = MZ - 8.9 + 0.55 * Math.sin(u * 0.55 + 0.4) + 0.3 * Math.sin(u * 1.37 + 2.0);
+    z -= 0.55 * Math.exp(-Math.pow((x - MINE.x) / 0.95, 2));                // Nische für den Stollen
+    if (u > 5.2) z -= (u - 5.2) * (u - 5.2) * 0.9;
+    if (u < -9.6) z -= (-9.6 - u) * (-9.6 - u) * 0.7;
+    return z;
+  }
+  MINE.z = klippe(MINE.x) + 0.45;                                             // dort steht der Holzrahmen
+  var QX = MX - 5.6, QZ = MZ - 6.2, QR = 1.25, QH = [MX - 3.7, MZ - 4.4];    // Wasserstelle + Ruheplatz daneben
+  var AX = MX + 4.6, AZ = MZ + 4.6, AR = 4.4;                                 // Koppel
+  var TORW = Math.atan2(MZ + 0.5 - AZ, MX - 0.2 - AX);                        // dort ist das Tor (zum Weg hin)
+  var BOG = { x: MX - 9.6, z: MZ - 1.2, w: 1.65, h: 2.9 };                    // Felsbogen (spannt sich von West nach Ost)
+  var WAG = { x: MX + 8.4, z: MZ - 4.3, dreh: 0.12 };                         // Planwagen (längs von West nach Ost)
+  var HOO = [[MX + 7.7, MZ - 9.0, 2.7], [MX + 9.5, MZ - 7.9, 3.3], [MX + 11.0, MZ - 6.3, 2.2]];   // Felsnadeln (x, z, Höhe)
+  var WEG = [[MX - 11, MZ + 9], [MX - 8.0, MZ + 6.2], [MX - 4.2, MZ + 3.2], [MX - 0.6, MZ + 0.8], [MX + 1.0, MZ - 2.6], [MX + 1.6, MZ - 4.4]];   // vom Steg über die Insel zur Mine
+  var TOR = [AX + Math.cos(TORW) * (AR - 0.6), AZ + Math.sin(TORW) * (AR - 0.6)];
+  var WEG2 = [[MX - 0.6, MZ + 0.8], TOR];                                      // zur Koppel
+  var WEG3 = [[MX - 4.2, MZ + 3.2], [QH[0], QH[1]]];                          // zur Wasserstelle
+  var ARR = [[MX - 6.8, MZ - 7.4], [MX - 7.6, MZ - 4.6], [MX - 9.0, MZ - 2.0], [MX - 9.7, MZ - 0.6], [MX - 11.0, MZ + 1.6], [MX - 13.8, MZ + 3.4]];   // ausgetrocknetes Flussbett (unter dem Felsbogen durch)
+  var PLAETZE = {
+    wichte: [[MX - 9.0, MZ + 4.6, 20076660], [MX - 5.4, MZ + 6.6, 21257640], [MX - 1.8, MZ + 5.0, 22438620], [MX + 3.0, MZ - 2.8, 23619600], [MX - 2.6, MZ - 6.0, 25391070], [MX + 4.6, MZ - 6.6, 27162540]],
+    pumas: [[MX - 4.6, MZ + 10.2, 33067440], [MX - 6.6, MZ - 3.0, 35429400], [MX + 10.4, MZ + 3.0, 38381850]],
+    schafe: [[MX + 10.8, MZ - 1.4, 41334300], [MX - 9.6, MZ - 6.2, 47239200]],
+    werfer: [[MX - 1.0, MZ + 10.4, 26572050], [MX + 6.4, MZ - 1.8, 41334300]],
+    rudel: [[MX - 2.4, MZ - 1.4, 28343520], [MX - 1.6, MZ - 2.2, 28343520], [MX - 3.2, MZ - 2.2, 30114990], [MX - 2.4, MZ - 3.0, 30114990]],
+    bison: [AX + 0.2, AZ + 0.3, 79716150]
+  };
+  function heime() { return [].concat(PLAETZE.wichte, PLAETZE.pumas, PLAETZE.schafe, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.bison]); }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z)); }
+  function arrAbst(x, z) { return linie(ARR, x, z); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, z - QZ); }
+  function wandAbst(x, z) { return z - klippe(x); }                           // > 0: südlich vor der Felswand
+  function bogenAbst(x, z) { return Math.min(Math.hypot(x - BOG.x + BOG.w, z - BOG.z), Math.hypot(x - BOG.x - BOG.w, z - BOG.z)); }
+  function nadelAbst(x, z) { var m = 1e9; HOO.forEach(function (h) { m = Math.min(m, Math.hypot(x - h[0], z - h[1]) - 0.6); }); return m; }
+  function wagenAbst(x, z) { var c = Math.cos(WAG.dreh), s = Math.sin(WAG.dreh), lx = (x - WAG.x) * c - (z - WAG.z) * s, lz = (x - WAG.x) * s + (z - WAG.z) * c; return Math.hypot(Math.max(0, Math.abs(lx) - 1.3), Math.max(0, Math.abs(lz) - 0.6)); }
+  function mineAbst(x, z) { return Math.hypot(Math.max(0, Math.abs(x - MINE.x) - 0.45), Math.max(0, z - MINE.z - 4.0, MINE.z - 0.6 - z)); }   // Stollen + Schienen
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.3 + 0.07 * Math.sin(x * 0.21 + 0.5) * Math.cos(z * 0.25 - 0.4) + 0.05 * Math.sin(x * 0.55 - z * 0.4) + 0.08 * (fbm(x * 0.3 + 3, z * 0.3, 2) - 0.5);
+    h -= 0.1 * glatt(3.0, 1.0, kueste(x, z));                                                        // Strand: zum Wasser hin flach
+    h -= 0.02 * glatt(0.8, 0.2, wegAbst(x, z));                                                       // Pfade liegen etwas tiefer
+    h -= 0.13 * glatt(0.75, 0.2, arrAbst(x, z));                                                      // das trockene Flussbett
+    h += 0.22 * glatt(2.4, 0.0, wandAbst(x, z));                                                      // Geröllhang am Fuß der Felswand
+    var ad = arenaAbst(x, z); h += (0.24 - h) * glatt(AR + 1.2, AR - 0.2, ad);                         // Koppel: eben
+    var qd = quellAbst(x, z); h += (0.3 - h) * glatt(QR + 1.6, QR + 0.3, qd); h -= 0.45 * glatt(QR, QR * 0.4, qd);   // Wasserstelle
+    var u = glatt(2.0, -1.7, randK(x, z)); h = h * (1 - u) - 1.34 * u;                                // Meer
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (wandAbst(x, z) < 0.3 + r) return false;                         // Tafelberg
+    if (quellAbst(x, z) < QR + 0.05 + r) return false;                 // Wasserstelle
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel14(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(14150412);
+    var lg = B.stegLage(vorige, { mx: MX, mz: MZ, kueste: kueste }); WEG[0] = [lg.Bx, lg.Bz];   // der Pfad beginnt genau am Steg
+    this.nr = 14; this.mx = MX; this.mz = MZ; this.R = 15.4; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: QH };
+    // Steg von der Savanne: zuerst, damit Bäume, Steine und Pflanzen seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.holzTeile = []; this.laubTeile = []; this.steinTeile = []; this.stoffTeile = []; this.tonTeile = []; this.dunkelTeile = []; this.glutTeile = []; this.goldTeile = []; this.kaktusTeile = [];   // je ein Stück am Ende (Akku)
+    this.felsOrte = [];
+    this.baeumePlanen(zf);
+    this.boden(szene, renderer, zf);
+    this.tafelberg(zf);
+    this.mine(zf);
+    this.wasserstelle(szene, zf);
+    this.felsbogen(zf);
+    this.nadeln(zf);
+    this.planwagen(zf);
+    this.koppel(szene, zf);
+    this.felsen(szene, zf);
+    this.baeumeBauen(szene, zf);
+    this.stueckeFertig(szene);
+    this.pflanzen(szene, zf);
+    this.wahrzeichen = [{ art: 'mine', name: 'Goldmine', x: MINE.x, z: MINE.z }, { art: 'bogen', name: 'Felsbogen', x: BOG.x, z: BOG.z }, { art: 'wagen', name: 'Planwagen', x: WAG.x, z: WAG.z }];
+    // für die Karte
+    this.info = { nr: 14, name: 'Der Canyon', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#3a5a3e',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'koppel', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: warmes Abendlicht, die Felsen leuchten rot; Treffer werfen roten Sand und Steinchen auf
+    this.licht = { nebel: 0xe0a882, oben: 0xffe6c8, unten: 0x7a3e22 };
+    this.bodenArt = { staub: 0xb8683a, splitter: 'canyon' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Insel 14: Der Canyon', klein: 'Goldgräber-Wichte mit Spitzhacken, Kaktusfeigen-Werfer, Pumas, Dickhornschafe, ein Rudel Kojoten – und in der Koppel wartet der Bison.',
+      der: 'Der Canyon', die: 'der Canyon', hin: 'in den Canyon', hinB: 'in den <b>Canyon</b>',
+      boss: { art: 'bison', p: PLAETZE.bison, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'kojote',
+        texte: { schild: 'Der Bison', den: 'den <b>Bison</b>', zum: 'zum <b>Bison</b>', der: 'Der Bison', wo: 'er wartet in der Koppel im Südosten der Insel.', ort: 'Koppel', ikon: '🦬' } },
+      top: 47239200,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['goldgraeber', p]; }),
+        PLAETZE.pumas.map(function (p) { return ['puma', p]; }),
+        PLAETZE.schafe.map(function (p) { return ['dickhornschaf', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['feigenwerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['kojote', p]; }))
+    };
+  }
+  Insel14.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+  Insel14.prototype.tick = function () {};   // nichts bewegt sich (Akku) – nur Wasser und Gras im Shader
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Ast von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function geoAus(P, C, I) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  function wasserMat(farbe, deckkraft, key, emi) {   // stilles Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.08, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: emi || 0x0a2a3a, emissiveIntensity: 0.3 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.02;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.008;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+  // Sandstein einfärben: Schichten nach der Höhe (tiefrot, orange, creme, rot, heller Deckfels), feine Schichtlinien,
+  // dunkle Streifen von „Wüstenlack“, die von oben herablaufen, auf Absätzen heller Sand, unten am Fuß etwas dunkler
+  var SCHICHTEN = [[-9, [0.26, 0.1, 0.05]], [0.06, [0.5, 0.17, 0.08]], [0.72, [0.66, 0.3, 0.13]], [1.32, [0.74, 0.52, 0.32]], [1.96, [0.56, 0.21, 0.09]], [3.02, [0.7, 0.44, 0.24]]];
+  function sandstein(x, y, z, ny, y0) {
+    var n = fbm(x * 0.9 + y * 0.3, z * 0.9 - y * 0.5, 2), v = vrausch(x * 5 + z * 3, y * 7), hy = y - y0, c = SCHICHTEN[0][1], k;
+    for (k = SCHICHTEN.length - 1; k >= 0; k--) if (hy >= SCHICHTEN[k][0]) { c = SCHICHTEN[k][1]; break; }
+    c = [c[0], c[1], c[2]];
+    var linien = 0.9 + 0.1 * Math.sin(hy * 38 + n * 4), grenze = 1;
+    for (k = 1; k < SCHICHTEN.length; k++) if (Math.abs(hy - SCHICHTEN[k][0]) < 0.035) grenze = 0.72;
+    var lack = glatt(0.55, 0.75, vrausch(x * 1.7 + z * 1.1, 3.3)) * glatt(0.5, 3.4, hy) * 0.42;
+    var f = linien * grenze * (0.84 + 0.3 * n) * (0.94 + 0.12 * v) * (1 - lack);
+    c = [c[0] * f, c[1] * f, c[2] * (f + lack * 0.25)];
+    var oben = glatt(0.45, 0.9, ny); c = mix(c, [0.72 * (0.9 + 0.2 * n), 0.42 * (0.9 + 0.2 * n), 0.22], oben * 0.75);
+    var fuss = 1 - 0.35 * glatt(0.45, 0.0, y - grund(x, z)); return [c[0] * fuss, c[1] * fuss, c[2] * fuss];
+  }
+  function sandFaerben(g, y0) { g.computeVertexNormals(); var p = g.attributes.position, nn = g.attributes.normal, c = []; for (var i = 0; i < p.count; i++) { var f = sandstein(p.getX(i), p.getY(i), p.getZ(i), nn.getY(i), y0 === undefined ? 0 : y0); c.push(f[0], f[1], f[2]); } g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g; }
+  function sandKlotz(L, x, y, z, sx, sy, sz, dreh, seed) {   // kantiger Sandsteinblock (für Geröll am Fuß der Wand, am Stollen, an den Bogenfüßen)
+    var g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position, v = new T.Vector3();
+    for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); var f = 0.86 + 0.2 * fbm(v.x * 1.4 + seed, v.z * 1.4 + v.y * 1.2, 2); v.multiplyScalar(f); v.y = Math.max(-0.8, Math.min(0.8, v.y * 1.1)); p.setXYZ(i, v.x, v.y, v.z); }
+    g.scale(sx, sy, sz); g.applyMatrix4(lage(x, y, z, 0, dreh || 0, 0));
+    sandFaerben(g); L.push({ g: g, m: null });
+  }
+
+  /* ---------- Bäume planen: knorrige Wacholder und hohe Saguaro-Kakteen über die Insel verteilt;
+     nie vor die Gegner, nie in die Koppel, nie davor ---------- */
+  Insel14.prototype.baeumePlanen = function (zf) {
+    var alle = [], kakteen = [], hm = heime(), self = this;
+    function ok(x, z, abst, liste) {
+      if (kueste(x, z) < 2.2 || wegAbst(x, z) < 1.6 || wandAbst(x, z) < 1.2 || arenaAbst(x, z) < AR + 1.6 || quellAbst(x, z) < QR + 1.4 || arrAbst(x, z) < 0.9 || bogenAbst(x, z) < 1.8 || nadelAbst(x, z) < 1.4 || wagenAbst(x, z) < 1.6 || mineAbst(x, z) < 1.3 || !self.platzFrei(x, z)) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.8) return false;
+      if ([[WAG.x, WAG.z, 2.2], [BOG.x, BOG.z, 2.4], [MINE.x, MINE.z, 1.8]].some(function (q) { var dz = z - q[1]; return dz > -0.5 && dz < 4.5 && Math.abs(x - q[0]) < q[2] + dz * 0.2; })) return false;   // nie vor ein Wahrzeichen (zur Kamera hin)
+      if (z > AZ - 1 && Math.abs(x - AX) < AR + 2.8 && z - AZ < AR + 6) return false;   // vor der Koppel (zur Kamera hin) nichts Hohes: der Kampf bleibt frei sichtbar
+      if (hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < 2.0 || (dz > 0 && dz < 5.2 && Math.abs(x - h[0]) < 1.6 + dz * 0.18); })) return false;   // nie vor einem Gegner (zur Kamera hin)
+      return !alle.concat(kakteen).some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    for (var i = 0; i < 6000 && alle.length < 9; i++) {
+      var a = zf() * 6.283, rr = Math.sqrt(zf()) * 13, x = MX + Math.cos(a) * rr, z = MZ + Math.sin(a) * rr;
+      if (ok(x, z, 3.6)) alle.push([x, z, 0.85 + zf() * 0.35]);
+    }
+    for (i = 0; i < 6000 && kakteen.length < 13; i++) {
+      var a2 = zf() * 6.283, r2 = Math.sqrt(zf()) * 13, x2 = MX + Math.cos(a2) * r2, z2 = MZ + Math.sin(a2) * r2;
+      if (ok(x2, z2, 2.4)) kakteen.push([x2, z2, 0.8 + zf() * 0.45]);
+    }
+    this.baeume = alle; this.saguaros = kakteen;   // [x, z, Größe]
+  };
+
+  /* ---------- Boden: rotoranger Sand, dunklere rote Erde, helle Kalkflecken; Pfade festgetreten; das trockene Flussbett
+     hell mit runden Kieseln und aufgesprungenem Schlamm; die Koppel staubig mit Hufspuren; das Meer türkis ---------- */
+  Insel14.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var SAND = [0.44, 0.16, 0.06], SAND2 = [0.54, 0.23, 0.09], ROT = [0.3, 0.09, 0.035], ROT2 = [0.38, 0.13, 0.05], KALK = [0.6, 0.42, 0.27];
+    var PFAD = [0.42, 0.22, 0.11], PFAD2 = [0.52, 0.3, 0.16], STAUB = [0.5, 0.28, 0.15], STAUB2 = [0.6, 0.36, 0.2], BETT = [0.66, 0.48, 0.32], BETT2 = [0.54, 0.38, 0.25];
+    var GERO = [0.34, 0.13, 0.06], SCHLAMM = [0.2, 0.1, 0.05], NASS = [0.12, 0.06, 0.03], GRUEN = [0.16, 0.22, 0.06];
+    var STRAND = [0.64, 0.44, 0.28], STRAND2 = [0.74, 0.56, 0.38], SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.3, 0.3], MITTEL = [0.02, 0.15, 0.17], TIEF = [0.01, 0.06, 0.1];
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, k = randK(x, z), o = (py * N + px) * 4, f;
+        if (k < -3.4) f = TIEF;
+        else {
+          var n1 = fbm(x * 0.3, z * 0.3, 3), n2 = fbm(x * 1.4 + 40, z * 1.4, 2), n3 = vrausch(x * 6, z * 6), n4 = vrausch(x * 15 + 3, z * 15);
+          f = mix(SAND, SAND2, n1 * 0.8 + n4 * 0.25);                                                                     // rotoranger Sand
+          f = mix(f, mix(ROT, ROT2, n3 * 0.6 + n2 * 0.4), glatt(0.55, 0.68, fbm(x * 0.5 + 70, z * 0.5, 3)) * 0.8);        // dunklere rote Erde
+          f = mix(f, KALK, glatt(0.64, 0.74, fbm(x * 0.7 + 20, z * 0.7 + 9, 3)) * 0.6);                                   // helle Kalkflecken
+          var wd = wandAbst(x, z); if (wd < 2.6) f = mix(f, mix(GERO, SAND2, n3 * 0.5), glatt(2.6, 0.4, wd + (n2 - 0.5)) * 0.7);   // Geröll am Fuß der Wand
+          var ad = arenaAbst(x, z); if (ad < AR + 1.0) f = mix(f, mix(STAUB, STAUB2, n3 * 0.5 + n2 * 0.5), glatt(AR + 1.0, AR - 0.4, ad + (n2 - 0.5) * 0.6) * 0.92);   // Koppel: Staub
+          var ar = arrAbst(x, z) + (n2 - 0.5) * 0.2; if (ar < 0.9) f = mix(f, mix(BETT, BETT2, n3 * 0.6), glatt(0.9, 0.5, ar) * 0.9);   // trockenes Flussbett
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.2; if (wr < 0.75) f = mix(f, mix(PFAD, PFAD2, n3 * 0.7), glatt(0.75, 0.42, wr) * 0.85);   // Pfade
+          var qd = quellAbst(x, z); if (qd < QR + 1.3) { f = mix(f, mix(GRUEN, SCHLAMM, n3 * 0.5), glatt(QR + 1.3, QR + 0.3, qd + (n2 - 0.5) * 0.4) * 0.8); f = mix(f, NASS, glatt(QR + 0.22, QR, qd) * 0.8); }   // Wasserstelle: grüner Rand, nasser Schlamm
+          if (k < KW + 2.2) {
+            f = mix(f, mix(STRAND, STRAND2, n3 * 0.6 + n2 * 0.4), glatt(KW + 2.2, KW + 0.9, k + (n2 - 0.5) * 0.5));        // Strand
+            f = mix(f, mix(STRAND, NASS, 0.45), glatt(KW + 0.5, KW + 0.1, k) * 0.7);
+            var sw = k - KW - 0.06 * Math.sin(x * 2.3 + z * 1.7) - 0.04 * (n2 - 0.5);
+            f = mix(f, SCHAUM, glatt(0.1, 0.0, Math.abs(sw - 0.04)) * 0.4);
+            var wf = k > KW - 1.6 ? mix(FLACH, MITTEL, glatt(KW - 0.1, KW - 1.4, k)) : mix(MITTEL, TIEF, glatt(KW - 1.6, -3.4, k));
+            f = mix(f, wf, glatt(KW - 0.02, KW - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    var PPM = 2048 / GROESSE, i;
+    function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
+    function land(x, z) { return kueste(x, z) > 2.4 && wegAbst(x, z) > 0.6 && arenaAbst(x, z) > AR + 0.6 && quellAbst(x, z) > QR + 0.9 && arrAbst(x, z) > 0.9 && wandAbst(x, z) > 0.2; }
+    // Steinchen und Sandkörner
+    for (i = 0; i < 16000; i++) {
+      var sx = X0 + zf() * GROESSE, sz2 = Z0 + zf() * GROESSE; if (!land(sx, sz2)) continue;
+      var sq = wp(sx, sz2), sh = zf(); g2.fillStyle = sh < 0.4 ? 'rgba(90,30,12,0.45)' : (sh < 0.75 ? 'rgba(235,170,110,0.4)' : 'rgba(60,40,30,0.4)');
+      g2.beginPath(); g2.ellipse(sq[0], sq[1], 0.8 + zf() * 1.6, 0.6 + zf() * 1.1, zf() * 3, 0, 7); g2.fill();
+    }
+    // Flussbett: runde, helle Kiesel und Risse im ausgetrockneten Schlamm
+    for (i = 0; i < 5000; i++) {
+      var kx = X0 + zf() * GROESSE, kz = Z0 + zf() * GROESSE; if (arrAbst(kx, kz) > 0.6 || kueste(kx, kz) < 1.0) continue;
+      var kp = wp(kx, kz); g2.fillStyle = zf() < 0.6 ? 'rgba(225,200,170,0.75)' : 'rgba(110,70,45,0.55)'; g2.beginPath(); g2.ellipse(kp[0], kp[1], 1.4 + zf() * 2.2, 1.1 + zf() * 1.6, zf() * 3, 0, 7); g2.fill();
+    }
+    for (i = 0; i < 360; i++) {
+      var rx = X0 + zf() * GROESSE, rz = Z0 + zf() * GROESSE; if (arrAbst(rx, rz) > 0.55) continue;
+      var rq = wp(rx, rz), ra = zf() * 6.283; g2.strokeStyle = 'rgba(70,40,24,0.45)'; g2.lineWidth = 0.8; g2.beginPath(); g2.moveTo(rq[0], rq[1]);
+      for (var rs = 0; rs < 3; rs++) { ra += (zf() - 0.5) * 1.8; rq = [rq[0] + Math.cos(ra) * 6, rq[1] + Math.sin(ra) * 6]; g2.lineTo(rq[0], rq[1]); } g2.stroke();
+    }
+    // Pfade: Kiesel und Wagenspuren
+    for (i = 0; i < 4500; i++) {
+      var px2 = X0 + zf() * GROESSE, pz2 = Z0 + zf() * GROESSE; if (wegAbst(px2, pz2) > 0.55 || kueste(px2, pz2) < 1.2) continue;
+      var pp = wp(px2, pz2); g2.fillStyle = zf() < 0.5 ? 'rgba(215,160,115,0.6)' : 'rgba(70,30,14,0.5)'; g2.beginPath(); g2.ellipse(pp[0], pp[1], 1.2 + zf() * 1.5, 1 + zf() * 1.1, zf() * 3, 0, 7); g2.fill();
+    }
+    // Strand: Muschelschalen und angeschwemmtes Treibholz
+    for (i = 0; i < 2200; i++) {
+      var tx = X0 + zf() * GROESSE, tz = Z0 + zf() * GROESSE, tk = kueste(tx, tz); if (!(tk > KW + 0.15 && tk < KW + 1.8)) continue;
+      var tq = wp(tx, tz); g2.fillStyle = zf() < 0.6 ? 'rgba(245,232,212,0.8)' : 'rgba(120,80,50,0.6)'; g2.beginPath(); g2.ellipse(tq[0], tq[1], 1.3 + zf(), 0.9 + zf() * 0.5, zf() * 3, 0, 7); g2.fill();
+    }
+    // Koppel: Hufspuren (Paarhufe) kreuz und quer
+    for (i = 0; i < 70; i++) {
+      var ha = zf() * 6.283, hr = 0.6 + zf() * (AR - 0.9), ux = AX + Math.cos(ha) * hr, uz = AZ + Math.sin(ha) * hr, uq = wp(ux, uz), ud = zf() * 6.283;
+      g2.fillStyle = 'rgba(70,32,14,0.3)'; [-1, 1].forEach(function (s) { g2.beginPath(); g2.ellipse(uq[0] + Math.cos(ud + 1.57) * s * 2.6, uq[1] + Math.sin(ud + 1.57) * s * 2.6, 3.4, 2.0, ud, 0, 7); g2.fill(); });
+    }
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.55);
+  };
+
+  /* ---------- Tafelberg: ringsum steile Wände aus geschichtetem Sandstein mit Absätzen (jede Schicht springt etwas zurück),
+     senkrechten Rinnen und dunklen Streifen; im Norden steigt er direkt aus dem Meer ---------- */
+  Insel14.prototype.tafelberg = function (zf) {
+    var CMX = MX - 2.4, CMZ = MZ - 11.9, NA = 240, i, j;
+    function drin(x, z) { return z < klippe(x) && kueste(x, z) > -1.3; }
+    var rO = [];
+    for (i = 0; i < NA; i++) { var a = i / NA * 6.283, ca = Math.cos(a), sa = Math.sin(a), r = 0.3; while (r < 14 && drin(CMX + ca * r, CMZ + sa * r)) r += 0.04; rO.push(r); }
+    // Ringe: (Höhe, wie weit die Wand dort zurückspringt, Schicht) – je zwei dicht übereinander bilden einen Absatz
+    var LV = [[-1.5, -0.35, 0], [-0.3, -0.2, 0], [0.0, -0.12, 0], [0.7, 0.0, 0], [0.73, 0.2, 1], [1.3, 0.25, 1], [1.33, 0.32, 2], [1.94, 0.4, 2], [1.97, 0.56, 3], [3.0, 0.65, 3], [3.03, 0.8, 4], [3.6, 0.86, 4], [3.82, 1.08, 4], [3.9, 1.6, 4]];
+    var P = [], I = [], NR = LV.length, radien = [];
+    for (i = 0; i < NA; i++) {
+      var a2 = i / NA * 6.283, c2 = Math.cos(a2), s2 = Math.sin(a2), x0 = CMX + c2 * rO[i], z0 = CMZ + s2 * rO[i];
+      var ruhig = 1 - 0.85 * Math.exp(-Math.pow((x0 - MINE.x) / 1.3, 2)) * glatt(-0.2, 0.3, s2);   // am Stollen glatte Wand
+      var rinne = 0.16 * Math.pow(Math.max(0, Math.sin(x0 * 2.1 + z0 * 1.3 + 3 * fbm(x0 * 0.4, z0 * 0.4, 2))), 6);
+      var rv = 1e9;
+      for (j = 0; j < NR; j++) {
+        var L = LV[j], nb = (fbm(x0 * 0.55 + L[2] * 3.1, z0 * 0.55 - L[2] * 1.7, 2) - 0.5) * 0.5 * ruhig, rr = rO[i] - L[1] + nb - rinne * (j > 2 ? 1 : 0.4) * ruhig;
+        rr = Math.min(rr, rv); rv = rr;
+        var y = L[0] + (j === NR - 1 ? 0.06 * fbm(x0, z0, 2) : 0);
+        P.push(CMX + c2 * rr, y, CMZ + s2 * rr);
+      }
+      radien.push(rv);
+    }
+    for (i = 0; i < NA; i++) { var i2 = (i + 1) % NA; for (j = 0; j < NR - 1; j++) { var q0 = i * NR + j, q1 = i2 * NR + j; I.push(q0, q0 + 1, q1, q0 + 1, q1 + 1, q1); } }
+    // Deckfläche: nach innen leicht gewölbt
+    var mitte = P.length / 3; P.push(CMX, 4.0, CMZ);
+    for (i = 0; i < NA; i++) { var i3 = (i + 1) % NA; I.push(mitte, i3 * NR + NR - 1, i * NR + NR - 1); }
+    var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+    var pa = g.attributes.position, nn = g.attributes.normal, C = [];
+    for (i = 0; i < pa.count; i++) {
+      var x = pa.getX(i), yy = pa.getY(i), z = pa.getZ(i), f = sandstein(x, yy, z, nn.getY(i), 0);
+      if (yy > 3.85) { var n2 = fbm(x * 1.2, z * 1.2, 2); f = mix([0.5, 0.26, 0.12], [0.3, 0.28, 0.12], glatt(0.55, 0.7, n2) * 0.6); }   // oben: roter Sand mit dunklen Flecken (Gestrüpp)
+      var nass = Math.exp(-Math.pow((x - QX) / 0.55, 2)) * glatt(-8.0, -7.0, z - MZ) * glatt(2.8, 0.5, yy); f = [f[0] * (1 - 0.45 * nass), f[1] * (1 - 0.3 * nass), f[2] * (1 - 0.2 * nass)];   // nasser Streifen über der Wasserstelle
+      C.push(f[0], f[1], f[2]);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    this.steinTeile.push({ g: g, m: null });
+    // Geröll am Fuß der Wand (nie in den Stollen, nie in die Wasserstelle)
+    for (i = 0; i < 40; i++) {
+      var gx = MX - 10 + zf() * 15.5, gz = klippe(gx) + 0.25 + zf() * 0.9; if (Math.abs(gx - MINE.x) < 1.3 || quellAbst(gx, gz) < QR + 0.5 || kueste(gx, gz) < 1.0 || !this.platzFrei(gx, gz)) continue;
+      if (heime().some(function (h) { return Math.hypot(h[0] - gx, h[1] - gz) < 1.2; })) continue;
+      var gs = 0.12 + zf() * 0.22; sandKlotz(this.steinTeile, gx, grund(gx, gz) + gs * 0.4, gz, gs * (1 + zf() * 0.5), gs * 0.8, gs, zf() * 6, 40 + i * 3);
+    }
+  };
+
+  /* ---------- Goldmine: Holzrahmen vor dem Stollen (zwei Pfosten, Querbalken, Bretterdach), dahinter Dunkelheit; eine Laterne;
+     Schienen mit Schwellen führen heraus, darauf eine Lore voller Goldnuggets; eine Spitzhacke lehnt am Pfosten ---------- */
+  Insel14.prototype.mine = function (zf) {
+    var HT = this.holzTeile, TN = this.tonTeile, DK = this.dunkelTeile, GL = this.goldTeile, ST = this.steinTeile, x = MINE.x, z = MINE.z, y = grund(x, z), i;
+    var HOLZ = [0.4, 0.27, 0.15], HOLZ2 = [0.3, 0.2, 0.11];
+    // Dunkelheit im Stollen: Rückwand + Seiten + Decke, ganz schwarz (sie stecken in der Felswand)
+    var dg = new T.BoxGeometry(1.0, 1.5, 1.6); dg.translate(0, 0.75, -0.8); farbig(dg, [0.02, 0.015, 0.01]); dg.applyMatrix4(lage(x, y - 0.02, z - 0.06, 0, 0, 0)); DK.push({ g: dg, m: null });
+    // Pfosten und Balken
+    [-1, 1].forEach(function (s) { var p = stab([x + s * 0.58, y - 0.1, z], [x + s * 0.55, y + 1.62, z], 0.075, 0.07, HOLZ, 7); HT.push(p); });
+    var qb = new T.BoxGeometry(1.5, 0.16, 0.18); farbig(qb, HOLZ); qb.translate(x, y + 1.66, z); HT.push({ g: qb, m: null });
+    var qb2 = new T.BoxGeometry(1.36, 0.1, 0.12); farbig(qb2, HOLZ2); qb2.translate(x, y + 1.82, z - 0.05); HT.push({ g: qb2, m: null });
+    for (i = 0; i < 5; i++) { var br = new T.BoxGeometry(0.28, 0.035, 0.7); farbig(br, i % 2 ? HOLZ : HOLZ2); br.applyMatrix4(lage(x - 0.62 + i * 0.31, y + 1.9, z - 0.12, 0.18, (zf() - 0.5) * 0.08, 0)); HT.push({ g: br, m: null }); }   // Bretterdach
+    [-1, 1].forEach(function (s) { HT.push(stab([x + s * 0.5, y + 0.95, z], [x + s * 0.2, y + 1.58, z], 0.035, 0.03, HOLZ2, 6)); });   // Streben
+    // Felsbrocken rings um den Rahmen (der Stollen ist in den Berg gehauen)
+    [[-0.95, 0.4, 0.42], [-1.0, 1.25, 0.38], [0.98, 0.35, 0.4], [1.02, 1.2, 0.36], [-0.5, 2.15, 0.36], [0.4, 2.2, 0.4]].forEach(function (q, n) { sandKlotz(ST, x + q[0], y + q[1], z - 0.25, q[2] * 1.1, q[2], q[2] * 0.9, n, 70 + n * 5); });
+    // Laterne am rechten Pfosten: warm leuchtendes Glas (flackert nicht)
+    var lx = x + 0.58, ly = y + 1.25, lz = z + 0.12;
+    var lg = new T.BoxGeometry(0.09, 0.13, 0.09); farbig(lg, [1.0, 0.72, 0.3]); lg.translate(lx, ly, lz); this.glutTeile.push({ g: lg, m: null });
+    var ld = new T.ConeGeometry(0.075, 0.06, 4); ld.rotateY(Math.PI / 4); farbig(ld, [0.12, 0.12, 0.12]); ld.translate(lx, ly + 0.095, lz); TN.push({ g: ld, m: null });
+    var lb = new T.BoxGeometry(0.1, 0.02, 0.1); farbig(lb, [0.12, 0.12, 0.12]); lb.translate(lx, ly - 0.075, lz); TN.push({ g: lb, m: null });
+    // Schienen mit Schwellen
+    var L = 4.0;
+    for (i = 0; i < 11; i++) { var sz_ = z + 0.1 + i * 0.38, sy = grund(x, sz_); var sw = new T.BoxGeometry(0.78, 0.05, 0.13); farbig(sw, i % 2 ? HOLZ2 : [0.34, 0.24, 0.14]); sw.applyMatrix4(lage(x, sy + 0.01, sz_, 0, (zf() - 0.5) * 0.06, 0)); HT.push({ g: sw, m: null }); }
+    [-1, 1].forEach(function (s) {
+      for (var k = 0; k < 8; k++) { var a = z + k * L / 8, b = z + (k + 1) * L / 8, ya = grund(x, a) + 0.06, yb = grund(x, b) + 0.06; var sch = stab([x + s * 0.27, ya, a], [x + s * 0.27, yb, b], 0.018, 0.018, [0.3, 0.27, 0.25], 5); TN.push(sch); }
+    });
+    // Lore: rostiger Kasten auf vier kleinen Rädern, voller Goldnuggets
+    var kz = z + 2.0, ky = grund(x, kz) + 0.1;
+    var kg = new T.CylinderGeometry(0.42, 0.32, 0.38, 4, 1, true); kg.rotateY(Math.PI / 4); kg.scale(1.0, 1, 1.35); kg.translate(x, ky + 0.32, kz);
+    var kc = [], kp = kg.attributes.position; for (i = 0; i < kp.count; i++) { var rn = vrausch(kp.getX(i) * 9, kp.getY(i) * 9 + kp.getZ(i) * 7); kc.push(0.28 + 0.12 * rn, 0.12 + 0.04 * rn, 0.06); } kg.setAttribute('color', new T.Float32BufferAttribute(kc, 3)); TN.push({ g: kg, m: null });
+    var kb = new T.BoxGeometry(0.44, 0.03, 0.62); farbig(kb, [0.2, 0.09, 0.05]); kb.translate(x, ky + 0.14, kz); TN.push({ g: kb, m: null });
+    var kr = new T.TorusGeometry(0.42, 0.022, 4, 4); kr.rotateX(Math.PI / 2); kr.rotateY(Math.PI / 4); kr.scale(1.0, 1, 1.35); farbig(kr, [0.16, 0.08, 0.05]); kr.translate(x, ky + 0.51, kz); TN.push({ g: kr, m: null });
+    [-1, 1].forEach(function (sx) { [-1, 1].forEach(function (sz) { var rd = new T.CylinderGeometry(0.09, 0.09, 0.04, 12); rd.rotateZ(Math.PI / 2); farbig(rd, [0.14, 0.13, 0.12]); rd.translate(x + sx * 0.27, ky + 0.0, kz + sz * 0.22); TN.push({ g: rd, m: null }); }); });
+    for (i = 0; i < 26; i++) { var ng = new T.DodecahedronGeometry(0.045 + zf() * 0.035, 0), nx = x + (zf() - 0.5) * 0.52, nz = kz + (zf() - 0.5) * 0.7; ng.applyMatrix4(lage(nx, ky + 0.47 + zf() * 0.06 + 0.04 * (1 - Math.hypot((nx - x) / 0.3, (nz - kz) / 0.4)), nz, zf() * 3, zf() * 3, zf() * 3)); var gb = 0.8 + zf() * 0.3; farbig(ng, [1.0 * gb, 0.68 * gb, 0.18 * gb]); GL.push({ g: ng, m: null }); }
+    // Spitzhacke lehnt am linken Pfosten (Stiel schräg nach unten, Kopf liegt am Boden)
+    var hx = x - 0.85, hz = z + 0.3, hy = grund(hx, hz);
+    HT.push(stab([hx, hy + 0.04, hz], [hx + 0.2, hy + 0.75, hz - 0.12], 0.02, 0.018, [0.46, 0.32, 0.18], 6));
+    var hk = new T.CylinderGeometry(0.018, 0.028, 0.5, 6); hk.rotateZ(Math.PI / 2); farbig(hk, [0.26, 0.25, 0.24]); hk.translate(hx, hy + 0.05, hz); TN.push({ g: hk, m: null });
+    this.hindernisse.push({ x: x, z: z + 0.1, r: 0.7 }, { x: x - 0.75, z: z, r: 0.45 }, { x: x + 0.75, z: z, r: 0.45 }, { x: x, z: kz, r: 0.55 });
+    this.baumOrte.push({ x: x, z: z - 0.3, y: y + 2.0, r: 1.2 });
+  };
+
+  /* ---------- Wasserstelle: klares, grünblaues Wasser in einer Mulde am Fuß der Felswand, roter Fels ringsum,
+     daneben ein hölzerner Trog mit einer gusseisernen Schwengelpumpe ---------- */
+  Insel14.prototype.wasserstelle = function (szene, zf) {
+    var wg = new T.CircleGeometry(QR + 0.08, 44), wpa = wg.attributes.position, i;
+    for (i = 1; i < wpa.count; i++) { var wx = wpa.getX(i), wy = wpa.getY(i), wa = Math.atan2(wy, wx), wk = 1 + 0.08 * Math.sin(wa * 3 + 0.4) + 0.04 * Math.sin(wa * 5 + 2); wpa.setXY(i, wx * wk, wy * wk); }
+    var qc = [0.1, 0.24, 0.24]; for (i = 1; i < wpa.count; i++) qc.push(0.42, 0.56, 0.48);   // Mitte tief, am Rand flach und hell
+    wg.setAttribute('color', new T.Float32BufferAttribute(qc, 3)); wg.rotateX(-Math.PI / 2); wg.translate(QX, 0.1, QZ);
+    var wm = wasserMat(0x4a9a98, 0.86, 'kk-quelle14', 0x0a2a2a); wm.vertexColors = true;
+    szene.add(new T.Mesh(wg, wm));
+    this.hindernisse.push({ x: QX, z: QZ, r: QR * 0.9 });
+    var ruhe = Math.atan2(QH[1] - QZ, QH[0] - QX);
+    for (i = 0; i < 10; i++) {
+      var qa = i / 10 * 6.283 + zf() * 0.4; if (Math.abs(Math.atan2(Math.sin(qa - ruhe), Math.cos(qa - ruhe))) < 0.9) continue;
+      var px = QX + Math.cos(qa) * (QR + 0.32), pz = QZ + Math.sin(qa) * (QR + 0.32); if (!this.platzFrei(px, pz) || zf() < 0.3) continue;
+      sandKlotz(this.steinTeile, px, grund(px, pz) + 0.05, pz, 0.2 + zf() * 0.14, 0.14 + zf() * 0.08, 0.18 + zf() * 0.1, zf() * 6, 500 + i * 7);
+    }
+    // Trog mit Pumpe (östlich, zum Weg hin)
+    var tx = QX + 1.55, tz = QZ - 0.95, ty = grund(tx, tz), HT = this.holzTeile, TN = this.tonTeile;
+    var tr = new T.BoxGeometry(1.1, 0.34, 0.42), tp = tr.attributes.position, tc = [];
+    for (i = 0; i < tp.count; i++) { var ln = Math.abs(((tp.getY(i) + 0.17) / 0.113) % 1 - 0.5) < 0.07 ? 0.7 : 1; tc.push(0.36 * ln, 0.24 * ln, 0.13 * ln); }
+    tr.setAttribute('color', new T.Float32BufferAttribute(tc, 3)); tr.applyMatrix4(lage(tx, ty + 0.17, tz, 0, 0.35, 0)); HT.push({ g: tr, m: null });
+    var tw = new T.PlaneGeometry(1.0, 0.33); tw.rotateX(-Math.PI / 2); tw.applyMatrix4(lage(tx, ty + 0.3, tz, 0, 0.35, 0)); szene.add(new T.Mesh(tw, wasserMat(0x3a7a78, 0.9, 'kk-trog14', 0x081a1a)));
+    var pmx = tx - Math.cos(0.35) * 0.62, pmz = tz + Math.sin(0.35) * 0.62, pmy = grund(pmx, pmz);
+    TN.push(stab([pmx, pmy - 0.05, pmz], [pmx, pmy + 0.78, pmz], 0.05, 0.045, [0.14, 0.15, 0.16], 10));
+    TN.push(stab([pmx, pmy + 0.62, pmz], [pmx + Math.cos(0.35) * 0.22, pmy + 0.5, pmz - Math.sin(0.35) * 0.22], 0.022, 0.018, [0.14, 0.15, 0.16], 6));   // Auslauf über dem Trog
+    TN.push(stab([pmx, pmy + 0.82, pmz], [pmx - Math.cos(0.35) * 0.38, pmy + 0.66, pmz + Math.sin(0.35) * 0.38], 0.016, 0.014, [0.12, 0.12, 0.13], 6));   // Schwengel (hängt nach unten)
+    var kap = new T.SphereGeometry(0.055, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); farbig(kap, [0.14, 0.15, 0.16]); kap.translate(pmx, pmy + 0.78, pmz); TN.push({ g: kap, m: null });
+    this.hindernisse.push({ x: tx, z: tz, r: 0.55 }, { x: pmx, z: pmz, r: 0.2 });
+  };
+
+  /* ---------- Felsbogen: ein mächtiger Bogen aus geschichtetem Sandstein über dem trockenen Flussbett, an den Füßen Felsbrocken ---------- */
+  Insel14.prototype.felsbogen = function (zf) {
+    var w = BOG.w, h = BOG.h, y0 = grund(BOG.x, BOG.z) - 0.05;
+    var pts = [[-w - 0.05, -0.4], [-w - 0.1, 0.8], [-w + 0.1, 1.85], [-w * 0.55, 2.55], [0, h], [w * 0.55, 2.55], [w - 0.1, 1.85], [w + 0.1, 0.8], [w + 0.05, -0.4]].map(function (q) { return new T.Vector3(q[0], q[1], 0); });
+    var kurve = new T.CatmullRomCurve3(pts), NT = 64, NQ = 12, g = new T.TubeGeometry(kurve, NT, 0.5, NQ, false), p = g.attributes.position, v = new T.Vector3();
+    for (var i = 0; i <= NT; i++) {
+      var t = i / NT, mp = kurve.getPointAt(t), dicke = 0.68 - 0.3 * Math.sin(Math.PI * t), tiefe = 1.5 + 0.3 * Math.sin(Math.PI * t);
+      for (var j = 0; j <= NQ; j++) {
+        var k = i * (NQ + 1) + j; v.fromBufferAttribute(p, k).sub(mp);
+        var n = 1 + 0.18 * (fbm(mp.x * 1.6 + j * 0.4, mp.y * 1.6, 2) - 0.5) * 2;
+        v.x *= dicke / 0.5 * n; v.y *= dicke / 0.5 * n; v.z *= tiefe * 0.5 / 0.5 * n * 0.7;
+        p.setXYZ(k, BOG.x + mp.x + v.x, y0 + mp.y + v.y, BOG.z + mp.z + v.z);
+      }
+    }
+    sandFaerben(g, y0 - 0.4); this.steinTeile.push({ g: g, m: null });
+    var self = this;
+    [-1, 1].forEach(function (s, n) {
+      sandKlotz(self.steinTeile, BOG.x + s * (w + 0.1), y0 + 0.35, BOG.z, 0.75, 0.6, 0.95, n * 1.3, 90 + n * 11);
+      sandKlotz(self.steinTeile, BOG.x + s * (w + 0.55), y0 + 0.15, BOG.z + 0.5, 0.35, 0.3, 0.4, n * 2.1, 95 + n * 11);
+      self.hindernisse.push({ x: BOG.x + s * (w + 0.1), z: BOG.z, r: 0.85 });
+    });
+    this.baumOrte.push({ x: BOG.x, z: BOG.z, y: y0 + h, r: 2.2 });
+  };
+
+  /* ---------- Felsnadeln: schlanke, eingeschnürte Säulen aus Sandstein, oben ein dunklerer Deckstein ---------- */
+  Insel14.prototype.nadeln = function (zf) {
+    var self = this;
+    HOO.forEach(function (q, n) {
+      var x = q[0], z = q[1], H = q[2], y0 = grund(x, z) - 0.2, s = H / 3;
+      var prof = [[0.62, 0], [0.56, 0.3], [0.42, 0.7], [0.5, 1.05], [0.36, 1.5], [0.42, 1.85], [0.3, 2.3], [0.34, 2.65], [0.26, 2.95], [0.0, 3.0]].map(function (r) { return new T.Vector2(r[0] * (0.85 + 0.15 * s), r[1] * s); });
+      var g = new T.LatheGeometry(prof, 18), pa = g.attributes.position;
+      for (var i = 0; i < pa.count; i++) { var px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i), w = Math.atan2(pz, px), kk = 1 + 0.1 * Math.sin(w * 3 + py * 1.5 + n) + 0.08 * (fbm(w * 1.5 + n, py * 1.2, 2) - 0.5) * 2; pa.setXYZ(i, px * kk + x, py + y0, pz * kk + z); }
+      sandFaerben(g, y0 + 0.2); self.steinTeile.push({ g: g, m: null });
+      var kap = new T.IcosahedronGeometry(1, 2), kp = kap.attributes.position, vv = new T.Vector3();
+      for (var k = 0; k < kp.count; k++) { vv.fromBufferAttribute(kp, k); vv.multiplyScalar(0.88 + 0.22 * fbm(vv.x * 1.6 + n, vv.z * 1.6 + vv.y, 2)); kp.setXYZ(k, vv.x, vv.y, vv.z); }
+      kap.scale(0.5 * (0.85 + 0.15 * s), 0.22, 0.46 * (0.85 + 0.15 * s)); kap.applyMatrix4(lage(x + 0.03, y0 + 3.0 * s + 0.1, z, 0.1, n, 0.08));
+      kap.computeVertexNormals(); var kc = [], kn = kap.attributes.normal; for (k = 0; k < kp.count; k++) { var b = 0.3 + 0.08 * vrausch(kp.getX(k) * 7, kp.getZ(k) * 7), o = glatt(0.3, 0.9, kn.getY(k)); kc.push(b * 1.05 + o * 0.12, b * 0.75 + o * 0.08, b * 0.55 + o * 0.04); } kap.setAttribute('color', new T.Float32BufferAttribute(kc, 3));
+      self.steinTeile.push({ g: kap, m: null });
+      self.hindernisse.push({ x: x, z: z, r: 0.6 * (0.85 + 0.15 * s) });
+      self.baumOrte.push({ x: x, z: z, y: y0 + H, r: 1.0 });
+      sandKlotz(self.steinTeile, x + 0.55, grund(x + 0.55, z + 0.35) + 0.1, z + 0.35, 0.22, 0.17, 0.2, n, 120 + n * 4);
+    });
+  };
+
+  /* ---------- Planwagen: Holzkasten auf vier Speichenrädern (hinten größer), darüber die gewölbte Plane auf Bügeln,
+     vorn die Deichsel auf dem Boden, an der Seite ein festgezurrtes Wasserfass ---------- */
+  Insel14.prototype.planwagen = function (zf) {
+    var HT = this.holzTeile, SF = this.stoffTeile, DK = this.dunkelTeile, TN = this.tonTeile, y = grund(WAG.x, WAG.z), M = lage(WAG.x, y, WAG.z, 0, WAG.dreh, 0), i;
+    function teil(g) { g.applyMatrix4(M); return { g: g, m: null }; }
+    var HOLZ = [0.42, 0.29, 0.16];
+    // Kasten: Bretter (dunkle Fugen), etwas schräg nach vorn
+    var kg = new T.BoxGeometry(2.1, 0.46, 0.96), kp = kg.attributes.position, kc = [];
+    for (i = 0; i < kp.count; i++) { var ln = Math.abs(((kp.getY(i) + 0.23) / 0.115) % 1 - 0.5) < 0.07 ? 0.68 : 1, nn = 0.9 + 0.15 * vrausch(kp.getX(i) * 5, kp.getZ(i) * 5); kc.push(HOLZ[0] * ln * nn, HOLZ[1] * ln * nn, HOLZ[2] * ln * nn); }
+    kg.setAttribute('color', new T.Float32BufferAttribute(kc, 3)); kg.translate(0, 0.8, 0); HT.push(teil(kg));
+    // Räder: Felge, Nabe, Speichen (Achse quer)
+    [[-0.72, 0.5], [0.78, 0.42]].forEach(function (q) {
+      [-1, 1].forEach(function (s) {
+        var cx = q[0], cy = q[1], cz = s * 0.56, R = q[1];
+        var fe = new T.TorusGeometry(R, 0.035, 5, 26); farbig(fe, [0.2, 0.16, 0.12]); fe.translate(cx, cy, cz); HT.push(teil(fe));
+        var nb = new T.CylinderGeometry(0.07, 0.07, 0.12, 10); nb.rotateX(Math.PI / 2); farbig(nb, [0.3, 0.22, 0.13]); nb.translate(cx, cy, cz); HT.push(teil(nb));
+        for (var k = 0; k < 10; k++) { var a = k / 10 * 6.283, sp = new T.CylinderGeometry(0.015, 0.018, R - 0.05, 5); sp.translate(0, (R - 0.05) / 2 + 0.03, 0); sp.rotateZ(a); farbig(sp, [0.42, 0.3, 0.17]); sp.translate(cx, cy, cz); HT.push(teil(sp)); }
+      });
+      var ach = new T.CylinderGeometry(0.035, 0.035, 1.2, 6); ach.rotateX(Math.PI / 2); farbig(ach, [0.2, 0.15, 0.1]); ach.translate(q[0], q[1], 0); HT.push(teil(ach));
+    });
+    // Plane: über 5 Bügel gespannt, hängt zwischen den Bügeln etwas durch, die Enden sind zusammengezogen
+    var P = [], C = [], I = [], NX = 24, NQ = 16, j;
+    for (i = 0; i <= NX; i++) {
+      var u = i / NX, xx = -1.05 + 2.1 * u, bg = Math.abs(Math.sin(Math.PI * (u * 4))), ende = glatt(0.85, 1.0, Math.abs(xx) / 1.05);
+      for (j = 0; j <= NQ; j++) {
+        var th = j / NQ * Math.PI, R2 = 0.62 * (1 - 0.035 * bg) * (1 - 0.18 * ende * Math.sin(th));
+        var yy = 1.03 + Math.sin(th) * R2 * 1.05, zz = Math.cos(th) * R2 * 0.85;
+        P.push(xx * (1 + 0.04 * ende), yy, zz);
+        var sch = 0.92 + 0.1 * vrausch(xx * 6, th * 4) - 0.12 * glatt(0.3, 0.0, Math.sin(th)), dreck = glatt(0.5, 0.0, Math.sin(th)) * 0.25;
+        C.push(0.8 * sch - dreck * 0.2, 0.74 * sch - dreck * 0.3, 0.6 * sch - dreck * 0.35);
+      }
+    }
+    for (i = 0; i < NX; i++) for (j = 0; j < NQ; j++) { var a0 = i * (NQ + 1) + j, a1 = a0 + NQ + 1; I.push(a0, a1, a0 + 1, a0 + 1, a1, a1 + 1); }
+    SF.push(teil(geoAus(P, C, I)));
+    [-1, 1].forEach(function (s) { var dk = new T.CircleGeometry(0.42, 20, 0, Math.PI); dk.scale(1, 1.05, 1); dk.rotateY(s * Math.PI / 2); farbig(dk, [0.03, 0.025, 0.02]); dk.translate(s * 1.02, 1.04, 0); DK.push(teil(dk)); });
+    for (i = 0; i < 5; i++) { var bu = new T.TorusGeometry(0.6, 0.018, 4, 20, Math.PI); bu.scale(0.89, 1.1, 1); bu.rotateY(Math.PI / 2); farbig(bu, [0.32, 0.22, 0.12]); bu.translate(-0.84 + i * 0.42, 1.03, 0); HT.push(teil(bu)); }
+    // Deichsel: liegt vorn schräg auf dem Boden
+    var dx0 = 1.1, de = stab([dx0, 0.45, 0], [dx0 + 1.4, 0.05, 0.1], 0.035, 0.03, [0.36, 0.25, 0.14], 7); de.g.applyMatrix4(de.m); HT.push(teil(de.g));
+    var dq = stab([dx0 + 1.0, 0.18, -0.35], [dx0 + 1.05, 0.16, 0.5], 0.025, 0.025, [0.32, 0.22, 0.12], 6); dq.g.applyMatrix4(dq.m); HT.push(teil(dq.g));
+    // Wasserfass an der Seite (zur Kamera hin)
+    var fg = new T.CylinderGeometry(0.17, 0.17, 0.42, 14), fp = fg.attributes.position, fc = []; for (i = 0; i < fp.count; i++) { var ri = Math.abs(fp.getY(i)) > 0.16 || Math.abs(fp.getY(i)) < 0.02 ? 0.4 : 1; fc.push(0.4 * ri, 0.27 * ri, 0.14 * ri); } fg.setAttribute('color', new T.Float32BufferAttribute(fc, 3));
+    fg.translate(-0.2, 0.82, 0.68); HT.push(teil(fg));
+    var o = new T.Vector3(), self = this;
+    [-0.9, 0.0, 0.9].forEach(function (lx) { o.set(lx, 0, 0).applyMatrix4(M); self.hindernisse.push({ x: o.x, z: o.z, r: 0.72 }); });
+    o.set(1.9, 0, 0.05).applyMatrix4(M); this.hindernisse.push({ x: o.x, z: o.z, r: 0.3 });
+    this.baumOrte.push({ x: WAG.x, z: WAG.z, y: y + 1.7, r: 1.4 });
+  };
+
+  /* ---------- Koppel: staubiger Platz; ein grober Holzzaun nur hinten (Norden), vorn bleibt alles frei; ein Tor mit Querbalken
+     und einem Bisonschädel; draußen Heuballen und eine Tränke ---------- */
+  Insel14.prototype.koppel = function (szene, zf) {
+    var HT = this.holzTeile, TN = this.tonTeile, self = this, i, ZAUN = [0.36, 0.27, 0.18];
+    function torNah(a) { return Math.abs(Math.atan2(Math.sin(a - TORW), Math.cos(a - TORW))) < 0.3; }
+    var posten = [], a0 = -Math.PI + 0.22, a1 = -0.22, nP = 15;
+    for (i = 0; i <= nP; i++) { var a = a0 + (a1 - a0) * i / nP; if (torNah(a)) continue; posten.push(a); }
+    var RZ = AR + 0.45;
+    posten.forEach(function (a, n) {
+      var x = AX + Math.cos(a) * RZ, z = AZ + Math.sin(a) * RZ, y = grund(x, z);
+      HT.push(stab([x, y - 0.1, z], [x + (zf() - 0.5) * 0.04, y + 1.0, z], 0.06, 0.05, [ZAUN[0] * (0.9 + zf() * 0.2), ZAUN[1], ZAUN[2]], 7));
+      var b = posten[n + 1]; if (b === undefined || b - a > 0.6) return;   // Lücke am Tor
+      var x2 = AX + Math.cos(b) * RZ, z2 = AZ + Math.sin(b) * RZ, y2 = grund(x2, z2);
+      HT.push(stab([x, y + 0.42, z], [x2, y2 + 0.46, z2], 0.035, 0.03, ZAUN, 6));
+      HT.push(stab([x, y + 0.84, z], [x2, y2 + 0.8, z2], 0.035, 0.03, ZAUN, 6));
+    });
+    posten.forEach(function (a) { self.hindernisse.push({ x: AX + Math.cos(a) * RZ, z: AZ + Math.sin(a) * RZ, r: 0.15 }); });
+    // Tor: zwei hohe Pfosten, oben ein Querbalken, daran hängt ein ausgebleichter Bisonschädel
+    var tp = [-1, 1].map(function (s) { var a = TORW + s * 0.3; return [AX + Math.cos(a) * RZ, AZ + Math.sin(a) * RZ]; });
+    tp.forEach(function (q) { var y = grund(q[0], q[1]); HT.push(stab([q[0], y - 0.1, q[1]], [q[0], y + 1.75, q[1]], 0.08, 0.07, ZAUN, 8)); self.hindernisse.push({ x: q[0], z: q[1], r: 0.18 }); });
+    var ty = Math.max(grund(tp[0][0], tp[0][1]), grund(tp[1][0], tp[1][1])) + 1.68;
+    HT.push(stab([tp[0][0] - (tp[1][0] - tp[0][0]) * 0.08, ty, tp[0][1] - (tp[1][1] - tp[0][1]) * 0.08], [tp[1][0] + (tp[1][0] - tp[0][0]) * 0.08, ty, tp[1][1] + (tp[1][1] - tp[0][1]) * 0.08], 0.06, 0.06, ZAUN, 8));
+    var mx = (tp[0][0] + tp[1][0]) / 2, mz = (tp[0][1] + tp[1][1]) / 2, sd = Math.atan2(AX - mx, AZ - mz);
+    var sch = new T.SphereGeometry(0.15, 12, 9); sch.scale(1.0, 1.15, 0.7); farbig(sch, [0.8, 0.75, 0.64]); sch.applyMatrix4(lage(mx, ty - 0.26, mz, 0, sd + Math.PI, 0)); TN.push({ g: sch, m: null });
+    [-1, 1].forEach(function (s) {
+      var kv = new T.QuadraticBezierCurve3(new T.Vector3(s * 0.1, 0.06, 0), new T.Vector3(s * 0.28, 0.08, 0), new T.Vector3(s * 0.26, 0.24, 0.02));
+      var hg = new T.TubeGeometry(kv, 8, 0.028, 6, false); farbig(hg, [0.16, 0.14, 0.12]); hg.applyMatrix4(lage(mx, ty - 0.26, mz, 0, sd + Math.PI, 0)); TN.push({ g: hg, m: null });
+      var au = new T.SphereGeometry(0.03, 6, 5); farbig(au, [0.08, 0.06, 0.05]); au.applyMatrix4(lage(mx, ty - 0.24, mz, 0, sd + Math.PI, 0).multiply(lage(s * 0.06, 0, 0.09))); TN.push({ g: au, m: null });
+    });
+    HT.push(stab([mx, ty - 0.02, mz], [mx, ty - 0.12, mz], 0.006, 0.006, [0.6, 0.55, 0.42], 4));
+    // Heuballen hinter dem Zaun (Norden) und eine Tränke im Nordosten
+    var SF = this.stoffTeile;
+    [[-1.75, 0, 0], [-1.45, 0, 0.15], [-1.6, 0.45, 0.08], [-2.0, 0, -0.05]].forEach(function (q, n) {
+      var a = q[0], x = AX + Math.cos(a) * (AR + 1.2) + n * 0.02, z = AZ + Math.sin(a) * (AR + 1.2), y = grund(x, z) + q[1];
+      var hb = new T.BoxGeometry(0.85, 0.42, 0.5, 4, 2, 2), hp = hb.attributes.position, hc = [];
+      for (var k = 0; k < hp.count; k++) { var sn = 0.85 + 0.3 * vrausch(hp.getX(k) * 18, hp.getY(k) * 30 + hp.getZ(k) * 11), schnur = Math.abs(Math.abs(hp.getX(k)) - 0.22) < 0.025 ? 0.55 : 1; hc.push(0.68 * sn * schnur, 0.54 * sn * schnur, 0.24 * sn * schnur); }
+      hb.setAttribute('color', new T.Float32BufferAttribute(hc, 3)); hb.applyMatrix4(lage(x, y + 0.21, z, 0, a + Math.PI / 2 + q[2], 0)); SF.push({ g: hb, m: null });
+      if (!q[1]) self.hindernisse.push({ x: x, z: z, r: 0.45 });
+    });
+    var ta = -0.55, tx = AX + Math.cos(ta) * (AR + 1.05), tz = AZ + Math.sin(ta) * (AR + 1.05), tyy = grund(tx, tz);
+    var tg = new T.BoxGeometry(1.2, 0.36, 0.45), tpp = tg.attributes.position, tcc = []; for (i = 0; i < tpp.count; i++) { var l2 = Math.abs(((tpp.getY(i) + 0.18) / 0.12) % 1 - 0.5) < 0.07 ? 0.7 : 1; tcc.push(0.36 * l2, 0.25 * l2, 0.14 * l2); } tg.setAttribute('color', new T.Float32BufferAttribute(tcc, 3));
+    tg.applyMatrix4(lage(tx, tyy + 0.18, tz, 0, ta + Math.PI / 2, 0)); HT.push({ g: tg, m: null });
+    var tw = new T.PlaneGeometry(1.1, 0.36); tw.rotateX(-Math.PI / 2); tw.applyMatrix4(lage(tx, tyy + 0.32, tz, 0, ta + Math.PI / 2, 0)); szene.add(new T.Mesh(tw, wasserMat(0x3a6a66, 0.9, 'kk-traenke14', 0x081a1a)));
+    this.hindernisse.push({ x: tx, z: tz, r: 0.6 });
+  };
+
+  /* ---------- Felsen: verstreute Sandsteinbrocken ---------- */
+  Insel14.prototype.felsen = function (szene, zf) {
+    var self = this, hm = heime(), orte = this.felsOrte;
+    function weitWeg(x, z, r) { return !hm.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < r; }); }
+    for (var i = 0; i < 70; i++) {
+      var fa = zf() * 6.283, R = Math.sqrt(zf()) * 12.5, gx = MX + Math.cos(fa) * R, gz = MZ + Math.sin(fa) * R;
+      if (!self.platzFrei(gx, gz) || zf() < 0.5 || kueste(gx, gz) < 1.4 || wegAbst(gx, gz) < 0.7 || arenaAbst(gx, gz) < AR + 1.0 || quellAbst(gx, gz) < QR + 0.6 || wandAbst(gx, gz) < 0.6 || mineAbst(gx, gz) < 0.8 || !weitWeg(gx, gz, 1.3) || !this.frei(gx, gz, 0.35)) continue;
+      orte.push([gx, gz, 0.1 + zf() * 0.18, i * 5.3 + 300]);
+    }
+    W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.62, 0.3, 0.16], 0.95);
+  };
+
+  /* ---------- Bäume: knorrige Wacholder (gedrehter, grauer Stamm, dichte blaugrüne Büschel) und Saguaro-Kakteen
+     (hohe, gerippte Säulen mit Armen; oben ein paar weiße Blüten) ---------- */
+  function wacholder(x, z, s, seed, holz, laub) {
+    var z2 = W.zufall(seed), y0 = grund(x, z), la = z2() * 6.283, RINDE = [0.32, 0.27, 0.23];
+    var A = [x, y0 - 0.1, z], Bp = [x + Math.cos(la) * 0.25 * s, y0 + 0.7 * s, z + Math.sin(la) * 0.25 * s], Cp = [Bp[0] - Math.cos(la) * 0.15 * s, y0 + 1.3 * s, Bp[2] - Math.sin(la) * 0.15 * s];
+    holz.push(stab(A, Bp, 0.13 * s, 0.1 * s, RINDE, 8)); holz.push(stab(Bp, Cp, 0.1 * s, 0.07 * s, RINDE, 7));
+    var enden = [Cp];
+    for (var i = 0; i < 5; i++) { var a = la + i * 1.3 + z2() * 0.6, E = [Bp[0] + Math.cos(a) * (0.42 + z2() * 0.18) * s, Bp[1] + (0.25 + z2() * 0.45) * s, Bp[2] + Math.sin(a) * (0.42 + z2() * 0.18) * s]; holz.push(stab(Bp, E, 0.06 * s, 0.03 * s, RINDE, 6)); enden.push(E); }
+    enden.forEach(function (E, n) {   // je Astende 2–3 dichte, zerzauste Nadelbüschel (blaugrün, oben heller, mit ein paar bläulichen Beeren)
+      for (var bb = 0; bb < (n ? 2 : 3); bb++) {
+        var g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position, c = [], k, gr = (n ? 0.27 + z2() * 0.1 : 0.34) * s, ox = (z2() - 0.5) * 0.3 * s, oz = (z2() - 0.5) * 0.3 * s, oy = (z2() - 0.3) * 0.18 * s;
+        for (k = 0; k < p.count; k++) { var ux = p.getX(k), uy = p.getY(k), uz = p.getZ(k), kn = 1 + 0.22 * (vrausch(ux * 3 + seed + n * 7 + bb, uz * 3 + uy * 2) - 0.5) + 0.16 * (vrausch(ux * 11 + seed, uz * 11 + uy * 9) - 0.5); p.setXYZ(k, ux * kn, uy * kn, uz * kn); }
+        g.scale(gr, gr * 0.72, gr); g.translate(E[0] + ox, E[1] + 0.1 * s + oy, E[2] + oz);
+        for (k = 0; k < p.count; k++) { var y = p.getY(k), nz = vrausch(p.getX(k) * 22 + seed, p.getZ(k) * 22 + y * 16), oben = Math.min(1, Math.max(0, (y - E[1]) / (0.35 * s))), sch = 0.55 + 0.55 * oben; var f = nz > 0.95 ? [0.24, 0.3, 0.46] : (nz > 0.45 ? [0.1, 0.17, 0.1] : [0.05, 0.1, 0.06]); c.push(f[0] * sch, f[1] * sch, f[2] * sch); }
+        g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); laub.push({ g: g, m: null });
+      }
+    });
+    return Cp;
+  }
+  function saguaro(x, z, s, seed, liste) {
+    var z2 = W.zufall(seed), y0 = grund(x, z) - 0.05, H = (2.0 + z2() * 1.1) * s, R = 0.17 * s;
+    function rippen(g, r0) {   // Rippen + Farbe: grüne Säule, helle Dornenreihen auf den Rippen, unten verholzt
+      var p = g.attributes.position, c = [];
+      for (var i = 0; i < p.count; i++) {
+        var px = p.getX(i), py = p.getY(i), pz = p.getZ(i), w = Math.atan2(pz, px), rp = Math.cos(w * 12), k = 1 + 0.07 * rp;
+        p.setXYZ(i, px * k, py, pz * k);
+        var dorn = rp > 0.85 && vrausch(w * 30, py * 22) > 0.55 ? 1 : 0, unten = glatt(0.5, 0.0, py), f = 0.8 + 0.25 * (rp * 0.5 + 0.5);
+        c.push((0.16 * f + 0.4 * dorn) * (1 - unten) + 0.3 * unten, (0.3 * f + 0.36 * dorn) * (1 - unten) + 0.24 * unten, (0.12 * f + 0.24 * dorn) * (1 - unten) + 0.16 * unten);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
+    }
+    var st = new T.CylinderGeometry(R * 0.92, R, H, 24, 10); st.translate(0, H / 2, 0); rippen(st); st.translate(x, y0, z); liste.push({ g: st, m: null });
+    var kp = new T.SphereGeometry(R * 0.92, 24, 6, 0, Math.PI * 2, 0, Math.PI / 2); kp.scale(1, 0.7, 1); rippen(kp); kp.translate(x, y0 + H, z); liste.push({ g: kp, m: null });
+    for (var b = 0; b < 3; b++) { var ba = z2() * 6.283, bl = new T.SphereGeometry(0.035 * s, 6, 5); farbig(bl, [0.95, 0.92, 0.82]); bl.translate(x + Math.cos(ba) * R * 0.5, y0 + H + 0.08 * s, z + Math.sin(ba) * R * 0.5); liste.push({ g: bl, m: null }); }
+    var nA = Math.floor(z2() * 3.2), a0 = z2() * 6.283;
+    for (var i = 0; i < nA; i++) {
+      var a = a0 + i * (2.2 + z2() * 0.8), hA = H * (0.42 + z2() * 0.2), aus = (0.32 + z2() * 0.15) * s, hoch = (0.55 + z2() * 0.45) * s, ca = Math.cos(a), sa = Math.sin(a);
+      var kv = new T.CubicBezierCurve3(new T.Vector3(ca * R * 0.6, hA, sa * R * 0.6), new T.Vector3(ca * (R + aus), hA - 0.05 * s, sa * (R + aus)), new T.Vector3(ca * (R + aus), hA + 0.05 * s, sa * (R + aus)), new T.Vector3(ca * (R + aus * 0.95), hA + hoch, sa * (R + aus * 0.95)));
+      var arm = new T.TubeGeometry(kv, 14, R * 0.7, 16, false), ap = arm.attributes.position, ac = [];
+      for (var k = 0; k < ap.count; k++) { var rr = vrausch(ap.getX(k) * 40, ap.getY(k) * 30 + ap.getZ(k) * 40); var f2 = 0.85 + 0.2 * (Math.cos(k * 1.57) * 0.5 + 0.5); ac.push(0.16 * f2 + (rr > 0.9 ? 0.35 : 0), 0.3 * f2 + (rr > 0.9 ? 0.3 : 0), 0.12 * f2 + (rr > 0.9 ? 0.2 : 0)); }
+      arm.setAttribute('color', new T.Float32BufferAttribute(ac, 3)); arm.translate(x, y0, z); liste.push({ g: arm, m: null });
+      var ak = new T.SphereGeometry(R * 0.7, 16, 5, 0, Math.PI * 2, 0, Math.PI / 2); ak.scale(1, 0.75, 1); rippen(ak); ak.translate(x + ca * (R + aus * 0.95), y0 + hA + hoch, z + sa * (R + aus * 0.95)); liste.push({ g: ak, m: null });
+    }
+    return y0 + H;
+  }
+  Insel14.prototype.baeumeBauen = function (szene, zf) {
+    var self = this, holz = this.holzTeile, laub = this.laubTeile;
+    this.baeume.forEach(function (o, n) {
+      var C = wacholder(o[0], o[1], o[2], 7100 + n * 19, holz, laub);
+      self.baumOrte.push({ x: C[0], z: C[2], y: C[1], r: 1.2 * o[2] });
+      self.hindernisse.push({ x: o[0], z: o[1], r: 0.3 * o[2] });
+    });
+    this.saguaros.forEach(function (o, n) {
+      var top = saguaro(o[0], o[1], o[2], 7300 + n * 23, self.kaktusTeile);
+      self.baumOrte.push({ x: o[0], z: o[1], y: top - 0.6, r: 0.7 });
+      self.hindernisse.push({ x: o[0], z: o[1], r: 0.24 * o[2] });
+    });
+  };
+
+  /* ---------- alle festen Teile der Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel14.prototype.stueckeFertig = function (szene) {
+    function stueck(teile, mat, schatten) { if (!teile.length) return null; var m = new T.Mesh(W.zusammen(teile), mat); m.castShadow = schatten !== false; m.receiveShadow = true; szene.add(m); return m; }
+    stueck(this.steinTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), 'grob', 0.005, 0.35, 0.22)));
+    stueck(this.holzTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), 'rinde', 0.004, 0.6, 0.25)));
+    stueck(this.stoffTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: T.DoubleSide }), 'leder', 0.0015, 0.8, 0.3)));
+    stueck(this.laubTeile, W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide })));
+    stueck(this.kaktusTeile, W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 })));
+    stueck(this.tonTeile, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+    stueck(this.goldTeile, new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.28, emissive: 0x3a2400, emissiveIntensity: 0.35 }));
+    stueck(this.dunkelTeile, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), false);
+    stueck(this.glutTeile, new T.MeshBasicMaterial({ vertexColors: true }), false);
+    this.steinTeile = this.holzTeile = this.stoffTeile = this.laubTeile = this.tonTeile = this.dunkelTeile = this.glutTeile = this.goldTeile = this.kaktusTeile = null;
+  };
+
+  /* ---------- Pflanzen: trockenes Gras, Beifuß-Büsche, Feigenkakteen mit roten Früchten, Agaven, Steppenläufer;
+     an der Wasserstelle sattgrünes Gras ---------- */
+  function buschGeo(seed) {   // Beifuß: graugrüne, lockere Kugeln
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 6; k++) {
+      var g = new T.IcosahedronGeometry(1, 1), a = k / 6 * 6.283, r = k ? 0.16 : 0, s = 0.13 + z2() * 0.06, p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.4 * (vrausch(ux * 5 + seed + k, uz * 5 + uy * 4) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(s, s * 0.75, s); g.translate(Math.cos(a) * r, 0.15 + (k ? 0 : 0.07), Math.sin(a) * r);
+      for (i = 0; i < p.count; i++) { var y = p.getY(i), oben = Math.min(1, Math.max(0, y / 0.28)), n = vrausch(p.getX(i) * 30 + seed, p.getZ(i) * 30); c.push((0.16 + 0.1 * oben) * (0.85 + 0.3 * n), (0.19 + 0.1 * oben) * (0.85 + 0.3 * n), (0.13 + 0.06 * oben) * (0.85 + 0.3 * n)); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); teile.push({ g: g, m: null });
+    }
+    var holz = new T.CylinderGeometry(0.012, 0.02, 0.18, 5); holz.translate(0, 0.09, 0); farbig(holz, [0.25, 0.2, 0.15]); teile.push({ g: holz, m: null });
+    return W.zusammen(teile);
+  }
+  function feigenkaktusGeo(seed) {   // Feigenkaktus: flache, ovale Glieder übereinander, oben ein paar rote Kaktusfeigen
+    var z2 = W.zufall(seed), teile = [];
+    function glied(cx, cy, cz, dreh, kipp, gr, frucht) {
+      var g = new T.SphereGeometry(1, 14, 10), p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var px = p.getX(i), py = p.getY(i), pz = p.getZ(i), dn = vrausch(px * 9 + seed, py * 9) > 0.86 ? 1 : 0, rand = glatt(0.6, 1.0, Math.abs(px)); c.push(0.2 + 0.35 * dn + 0.05 * rand, 0.34 + 0.28 * dn - 0.04 * rand, 0.16 + 0.2 * dn); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.scale(0.12 * gr, 0.16 * gr, 0.032 * gr);
+      g.applyMatrix4(lage(cx, cy, cz, 0, dreh, kipp)); teile.push({ g: g, m: null });
+      if (frucht) for (var f = 0; f < 3; f++) { var fa = -0.7 + f * 0.7, fr = new T.SphereGeometry(0.03, 8, 6); fr.scale(0.85, 1.25, 0.85); farbig(fr, [0.55, 0.04, 0.16]); fr.applyMatrix4(lage(cx, cy, cz, 0, dreh, kipp).multiply(lage(Math.sin(fa) * 0.12 * gr, Math.cos(fa) * 0.16 * gr + 0.02, 0))); teile.push({ g: fr, m: null }); }
+      return [cx, cy, cz];
+    }
+    var basis = [];
+    for (var b = 0; b < 3; b++) { var a = b * 2.1 + z2() * 0.5; basis.push(glied(Math.cos(a) * 0.09, 0.15, Math.sin(a) * 0.09, a, (z2() - 0.5) * 0.4, 1, false)); }
+    basis.forEach(function (q, n) { var d = z2() * 6.283; glied(q[0] + Math.cos(d) * 0.04, q[1] + 0.24, q[2] + Math.sin(d) * 0.04, d, (z2() - 0.5) * 0.9, 0.85, n !== 1); });
+    return W.zusammen(teile);
+  }
+  function agaveGeo(seed) {   // Agave: dicke, spitze, blaugraue Blätter in einer Rosette, dunkle Spitzen
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 16; k++) {
+      var a = k / 16 * 6.283 + z2() * 0.3, kipp = 0.35 + (k % 3) * 0.3, L = 0.36 + z2() * 0.12;
+      var b = new T.ConeGeometry(0.045, L, 5, 3); b.translate(0, L / 2, 0); b.scale(1, 1, 0.4);
+      var bp = b.attributes.position, bc = []; for (var i = 0; i < bp.count; i++) { var t = bp.getY(i) / L; bc.push(t > 0.9 ? 0.18 : 0.3 + 0.08 * t, t > 0.9 ? 0.12 : 0.4 + 0.05 * t, t > 0.9 ? 0.08 : 0.36 + 0.02 * t); }
+      b.setAttribute('color', new T.Float32BufferAttribute(bc, 3));
+      teile.push({ g: b, m: lage(Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03, 0, -a + Math.PI / 2, 0).multiply(lage(0, 0, 0, kipp, 0, 0)) });
+    }
+    return W.zusammen(teile);
+  }
+  function steppenlaeuferGeo(seed) {   // Steppenläufer: eine Kugel aus dürren, verflochtenen Zweigen
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 30; k++) {
+      var a = z2() * 6.283, b = Math.acos(2 * z2() - 1), d = new T.Vector3(Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)), L = 0.36 + z2() * 0.12;
+      var g = new T.CylinderGeometry(0.006, 0.006, L, 3); farbig(g, [0.5 + z2() * 0.12, 0.38 + z2() * 0.08, 0.22]);
+      g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d)); g.translate((z2() - 0.5) * 0.12, 0.22 + (z2() - 0.5) * 0.12, (z2() - 0.5) * 0.12); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  Insel14.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), farbe = new T.Color(), hm = heime();
+    function inHindernis(x, z, f) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * (f || 0.9) + 0.08) return true; } return false; }
+    function ok(x, z, rand, wegR) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < (wegR || 0.75) || arenaAbst(x, z) < AR + 0.55 || quellAbst(x, z) < QR + 0.35 || wandAbst(x, z) < 0.5 || arrAbst(x, z) < 0.6 || mineAbst(x, z) < 0.5 || wagenAbst(x, z) < 0.2) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function weitWeg(x, z, r) { return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); }); }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, fb, schatten) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = (gr0 + zf() * grS) * (p[2] || 1); Q.setFromEuler(E.set((zf() - 0.5) * kipp, zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (fb) im.setColorAt(n, farbe.setRGB(fb[0] + zf() * 0.15, fb[1] + zf() * 0.1, fb[2])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    function irgendwo() { return [MX - 13 + zf() * 26, MZ - 13 + zf() * 26]; }
+    // trockenes, kurzes Gras in lockeren Büscheln
+    var gras = W.bueschel(12, 0.14, 0.34, 0.016, 14311, 0.5, 0.07, [0.3, 0.2, 0.08], [0.74, 0.58, 0.32]);
+    var go = streuen(620, 14000, function () { var p = irgendwo(); if (fbm(p[0] * 0.4 + 50, p[1] * 0.4, 2) < 0.42) return null; return ok(p[0], p[1], 2.2, 0.6) && weitWeg(p[0], p[1], 0.55) ? p : null; });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), 0.3, 0.03), go, 0.8, 0.7, 0.2, [0.85, 0.85, 0.8]);
+    // an der Wasserstelle: sattgrünes Gras
+    var gruen = W.bueschel(14, 0.25, 0.5, 0.012, 14321, 0.2, 0.07, [0.05, 0.1, 0.03], [0.3, 0.46, 0.14]);
+    var qo = streuen(30, 3000, function () { var a = zf() * 6.283, r = QR + 0.15 + zf() * 0.75, x = QX + Math.cos(a) * r, z = QZ + Math.sin(a) * r; if (Math.hypot(x - QH[0], z - QH[1]) < 1.1 || wegAbst(x, z) < 0.6 || wandAbst(x, z) < 0.35 || !self.platzFrei(x, z) || inHindernis(x, z, 0.6)) return null; return weitWeg(x, z, 1.0) ? [x, z] : null; });
+    setzen(gruen, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: T.DoubleSide }), 0.6, 0.04), qo, 0.8, 0.4, 0.15, [0.85, 0.9, 0.8]);
+    // Beifuß
+    var bu = streuen(40, 6000, function () { var p = irgendwo(); return ok(p[0], p[1], 2.2, 0.85) && weitWeg(p[0], p[1], 1.2) ? p : null; });
+    setzen(buschGeo(14331), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), bu, 0.75, 0.45, 0.1, null, true);
+    // Feigenkakteen
+    var fk = streuen(26, 6000, function () { var p = irgendwo(); return ok(p[0], p[1], 2.2, 0.9) && weitWeg(p[0], p[1], 1.3) ? p : null; });
+    setzen(feigenkaktusGeo(14341), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), fk, 0.85, 0.45, 0.08, null, true);
+    // Agaven, gern am Fels
+    var ag = streuen(20, 6000, function () { var p = irgendwo(); var nah = wandAbst(p[0], p[1]) < 3.0 || nadelAbst(p[0], p[1]) < 2.0 || fbm(p[0] * 0.5 + 20, p[1] * 0.5, 2) > 0.62; if (!nah) return null; return ok(p[0], p[1], 2.0, 0.8) && weitWeg(p[0], p[1], 1.0) ? p : null; });
+    setzen(agaveGeo(14351), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), ag, 0.85, 0.45, 0.06, null, true);
+    // Steppenläufer: ein paar dürre Kugeln, liegen am Zaun und an Steinen
+    var sl = streuen(9, 4000, function () { var p = irgendwo(); return ok(p[0], p[1], 2.0, 0.7) && weitWeg(p[0], p[1], 1.4) ? p : null; });
+    setzen(steppenlaeuferGeo(14361), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), sl, 0.9, 0.5, 0.6, null, true);
+  };
+
+  KK.Insel14 = Insel14;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 14, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel14(szene, renderer, welt, vorige, opts); } });
+})();
+/* Kettenkrach – Insel 15: Das Lavendelland.
+   Sanfte Hügel östlich des Canyons (Steg von dort), ganz in Lila: geschwungene Lavendelreihen, dazwischen rote Erde.
+   Im Nordwesten eine weiß gekalkte Windmühle auf ihrem Hügel (die Flügel stehen still), im Nordosten ein Bauernhaus aus
+   hellem Stein mit Ziegeldach und blauen Fensterläden, daneben ein Sonnenblumenfeld. Mitten auf dem Dorfplatz ein runder
+   Brunnen (der Heilplatz), bunte Bienenkästen am Feldrand, dunkle Zypressen, silbrige Olivenbäume, zwei Pinien.
+   Im Südosten die Hirschwiese: roter Mohn im Gras, eine Trockenmauer nur hinten – dort wartet der Hirsch (Endgegner).
+   Lavendel-Wichte mit Sicheln, Tomatenwerfer, Wildschweine, Hirschkühe, ein Rudel Rotfüchse.
+   Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
+(function () {
+  'use strict';
+  var KK = window.KK = window.KK || {};
+  var T, W, B, glatt, fbm, vrausch;
+
+  /* ---------- Form der Insel (die Küste braucht nichts aus KK.WELT: die Nachbarinsel fragt sie schon vor dem Bauen ab) ---------- */
+  var MX = 73.0, MZ = 156.0;
+  function randR(a) { return 14.3 + 0.5 * Math.sin(3 * a + 0.4) + 0.35 * Math.sin(5 * a + 2.1) + 0.2 * Math.sin(7 * a + 0.9); }
+  function segA(px, pz, ax, az, bx, bz) { var dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+  function linie(L, x, z) { var m = 1e9; for (var i = 0; i < L.length - 1; i++) m = Math.min(m, segA(x, z, L[i][0], L[i][1], L[i + 1][0], L[i + 1][1])); return m; }
+  function randK(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
+  function kueste(x, z) { return randK(x, z); }
+  var X0 = MX - 16, Z0 = MZ - 16, GROESSE = 32;
+  var KW = 0.68;                                                              // dort (Abstand zur Küste) steht das Meer
+  var MUE = { x: MX - 6.2, z: MZ - 8.4, r: 1.2 };                             // Windmühle (Turm) oben auf ihrem Hügel
+  var MAS = { x: MX + 5.6, z: MZ - 7.6, dreh: -0.06 };                        // Bauernhaus, der Anbau steht im Osten
+  var KAE = [{ lx: 0, lz: 0, hw: 2.15, hd: 1.45 }, { lx: 3.1, lz: -0.15, hw: 1.0, hd: 1.15 }];   // Grundrisse (Hauptbau, Anbau) im Haus-Raum
+  KAE.forEach(function (k) { var c = Math.cos(MAS.dreh), s = Math.sin(MAS.dreh); k.x = MAS.x + k.lx * c + k.lz * s; k.z = MAS.z - k.lx * s + k.lz * c; });
+  var QX = MX - 3.8, QZ = MZ + 2.6, QR = 1.0, QH = [MX - 2.0, MZ + 1.4];      // Brunnen + Ruheplatz daneben
+  var AX = MX + 4.0, AZ = MZ + 5.2, AR = 4.4;                                 // Hirschwiese
+  var SONNE = { x: MX + 10.4, z: MZ - 2.5, hw: 1.8, hd: 2.0 };                // Sonnenblumenfeld
+  var FELDER = [   // Lavendelfelder: Mitte, Halbachsen, Drehung (die Reihen laufen nach Norden, von der Kamera weg), wie stark die Reihen schwingen
+    { x: MX - 7.4, z: MZ + 5.4, rx: 3.3, rz: 3.4, dreh: 0.25, welle: 0.4 },
+    { x: MX - 0.6, z: MZ - 8.9, rx: 3.3, rz: 2.4, dreh: -0.15, welle: 0.3 },
+    { x: MX + 1.0, z: MZ + 10.3, rx: 2.6, rz: 1.9, dreh: 0.05, welle: 0.3 },
+    { x: MX + 10.6, z: MZ + 6.3, rx: 1.8, rz: 2.8, dreh: -0.3, welle: 0.3 }
+  ];
+  var ABST = 0.62;                                                            // Abstand der Lavendelreihen
+  var BIENEN = [[MX - 11.3, MZ + 1.1, 0], [MX - 10.6, MZ + 0.85, 1], [MX - 9.9, MZ + 0.95, 2], [MX - 9.2, MZ + 1.2, 3]];
+  var WEG = [[MX - 12, MZ - 2.4], [MX - 8.6, MZ - 1.4], [MX - 4.8, MZ + 0.1], [MX - 1.0, MZ + 0.5], [MX + 2.4, MZ - 1.2], [MX + 4.6, MZ - 4.4], [MX + 5.4, MZ - 6.0]];   // vom Steg über den Dorfplatz zum Bauernhaus
+  var TORW = Math.atan2(MZ - 1.2 - AZ, MX + 2.4 - AX);                        // dort ist das Tor in der Mauer (zum Weg hin)
+  var TOR = [AX + Math.cos(TORW) * (AR - 0.6), AZ + Math.sin(TORW) * (AR - 0.6)];
+  var WEG2 = [[MX + 2.4, MZ - 1.2], TOR];                                      // zur Hirschwiese
+  var WEG3 = [[MX - 4.8, MZ + 0.1], [MX - 5.6, MZ - 3.6], [MUE.x + 0.1, MUE.z + 1.8]];   // den Hügel hinauf zur Mühle
+  var WEG4 = [[MX - 2.4, MZ + 0.35], [QH[0], QH[1]]];                          // zum Brunnen
+  var PLAETZE = {
+    wichte: [[MX - 8.8, MZ + 3.2, 60229980], [MX - 7.0, MZ - 2.6, 63772920], [MX - 1.6, MZ + 4.4, 67315860], [MX + 1.2, MZ - 3.4, 70858800], [MX - 2.6, MZ - 6.4, 76173210], [MX + 2.6, MZ - 5.0, 81487620]],
+    schweine: [[MX - 4.6, MZ + 9.2, 99202320], [MX - 9.2, MZ - 5.4, 106288200], [MX + 11.5, MZ + 3.3, 115145550]],
+    kuehe: [[MX + 10.2, MZ + 1.0, 124002900], [MX - 6.2, MZ + 6.2, 141717600]],
+    werfer: [[MX - 0.8, MZ + 9.8, 79716150], [MX + 7.0, MZ - 2.6, 124002900]],
+    rudel: [[MX - 2.4, MZ - 1.6, 85030560], [MX - 1.6, MZ - 2.4, 85030560], [MX - 3.2, MZ - 2.4, 90344970], [MX - 2.4, MZ - 3.2, 90344970]],
+    hirsch: [AX + 0.2, AZ + 0.3, 239148450]
+  };
+  function heime() { return [].concat(PLAETZE.wichte, PLAETZE.schweine, PLAETZE.kuehe, PLAETZE.werfer, PLAETZE.rudel, [PLAETZE.hirsch]); }
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function wegAbst(x, z) { return Math.min(linie(WEG, x, z), linie(WEG2, x, z), linie(WEG3, x, z), linie(WEG4, x, z)); }
+  function arenaAbst(x, z) { return Math.hypot(x - AX, z - AZ); }
+  function quellAbst(x, z) { return Math.hypot(x - QX, z - QZ); }
+  function muehleAbst(x, z) { return Math.hypot(x - MUE.x, z - MUE.z) - MUE.r; }
+  function kastenAbst(k, x, z) { var c = Math.cos(MAS.dreh), s = Math.sin(MAS.dreh), dx = x - k.x, dz = z - k.z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.hypot(Math.max(0, Math.abs(lx) - k.hw), Math.max(0, Math.abs(lz) - k.hd)); }
+  function masAbst(x, z) { return Math.min(kastenAbst(KAE[0], x, z), kastenAbst(KAE[1], x, z)); }
+  function sonneAbst(x, z) { return Math.hypot(Math.max(0, Math.abs(x - SONNE.x) - SONNE.hw), Math.max(0, Math.abs(z - SONNE.z) - SONNE.hd)); }
+  function bienenAbst(x, z) { var m = 1e9; BIENEN.forEach(function (b) { m = Math.min(m, Math.hypot(x - b[0], z - b[1])); }); return m; }
+  function huegel(x, z) {   // sanfte Hügel: die Mühle steht oben auf dem höchsten
+    function h(cx, cz, H, r) { var d2 = ((x - cx) * (x - cx) + (z - cz) * (z - cz)) / (r * r); return d2 > 9 ? 0 : H * Math.exp(-d2); }
+    return h(MUE.x, MUE.z, 1.05, 3.4) + h(MX - 0.6, MZ - 9.8, 0.45, 3.6) + h(MX - 8.0, MZ + 6.6, 0.38, 3.0) + h(MX + 10.8, MZ + 6.8, 0.3, 2.6);
+  }
+  /* Lavendelfeld an (x, z)? Liefert { nr, e (0 Mitte … 1 Rand), d (0 = mitten auf einer Reihe … 0,5 = zwischen zwei Reihen) } oder null */
+  function feld(x, z) {
+    for (var i = 0; i < FELDER.length; i++) {
+      var F = FELDER[i], dx = x - F.x, dz = z - F.z;
+      if (Math.abs(dx) > F.rx + F.rz || Math.abs(dz) > F.rx + F.rz) continue;
+      var c = Math.cos(F.dreh), s = Math.sin(F.dreh), lx = dx * c + dz * s, lz = -dx * s + dz * c;
+      var rd = 1 + 0.12 * Math.sin(Math.atan2(lz / F.rz, lx / F.rx) * 3 + i * 2), e = Math.sqrt((lx / F.rx) * (lx / F.rx) + (lz / F.rz) * (lz / F.rz)) / rd;
+      if (e > 1) continue;
+      var q = (lx + F.welle * Math.sin(lz * 0.55 + i)) / ABST;
+      return { nr: i, e: e, d: Math.abs(q - Math.round(q)) };
+    }
+    return null;
+  }
+  function feldFrei(x, z) {   // dort darf Lavendel wachsen
+    return kueste(x, z) > 2.0 && wegAbst(x, z) > 0.75 && arenaAbst(x, z) > AR + 0.9 && quellAbst(x, z) > QR + 2.0 && muehleAbst(x, z) > 1.4 && masAbst(x, z) > 1.0 && sonneAbst(x, z) > 0.4 && bienenAbst(x, z) > 0.8;
+  }
+
+  var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
+  function grund(x, z) {
+    var ek = kueste(x, z);
+    if (ek < -1) for (var i = 0; i < NACHBARN.length; i++) { var nk = NACHBARN[i](x, z); if (nk > ek) return grundEigen(x, z) - 0.6 * glatt(0, 1.5, nk - ek); }
+    return grundEigen(x, z);
+  }
+  function grundEigen(x, z) {
+    var h = 0.3 + 0.06 * Math.sin(x * 0.21 + 0.5) * Math.cos(z * 0.25 - 0.4) + 0.04 * Math.sin(x * 0.55 - z * 0.4) + 0.07 * (fbm(x * 0.3 + 3, z * 0.3, 2) - 0.5);
+    h += huegel(x, z) * glatt(1.0, 4.0, kueste(x, z));                                                // Hügel (am Strand flach auslaufend)
+    h -= 0.1 * glatt(3.0, 1.0, kueste(x, z));                                                        // Strand: zum Wasser hin flach
+    h -= 0.02 * glatt(0.8, 0.2, wegAbst(x, z));                                                       // Pfade liegen etwas tiefer
+    var md = masAbst(x, z); h += (0.42 - h) * glatt(2.6, 0.9, md);                                    // ebener Platz ums Bauernhaus
+    var ad = arenaAbst(x, z); h += (0.26 - h) * glatt(AR + 1.2, AR - 0.2, ad);                         // Hirschwiese: eben
+    var qd = quellAbst(x, z); h += (0.32 - h) * glatt(QR + 2.4, QR + 1.6, qd);                         // Dorfplatz: eben
+    var u = glatt(2.0, -1.7, randK(x, z)); h = h * (1 - u) - 1.34 * u;                                // Meer
+    return h;
+  }
+  function frei(self, x, z, r) {
+    r = r || 0.3;
+    if (kueste(x, z) < 0.95 + r) return false;
+    if (quellAbst(x, z) < QR + 0.08 + r) return false;                 // Brunnen
+    if (kastenAbst(KAE[0], x, z) < r + 0.05 || kastenAbst(KAE[1], x, z) < r + 0.05) return false;   // Bauernhaus
+    var H = self.hindernisse;
+    for (var i = 0; i < H.length; i++) { var o = H[i]; if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < (o.r + r) * (o.r + r)) return false; }
+    return true;
+  }
+
+  function Insel15(szene, renderer, welt, vorige, opts) {
+    T = window.THREE; W = KK.WELT; B = KK.INSELBAU; glatt = W.glatt; fbm = W.fbm; vrausch = W.vrausch;
+    opts = opts || {};
+    NACHBARN = [vorige.kueste].concat(opts.nachbar ? [opts.nachbar] : []);
+    var self = this, zf = W.zufall(15156215);
+    var lg = B.stegLage(vorige, { mx: MX, mz: MZ, kueste: kueste }); WEG[0] = [lg.Bx, lg.Bz];   // der Pfad beginnt genau am Steg
+    this.nr = 15; this.mx = MX; this.mz = MZ; this.R = 15.2; this.randR = randR;
+    this.kueste = kueste; this.hindernisse = [];
+    this.meiden = opts.meiden || function () { return false; };   // Platz für weitere Stege (nächste Insel)
+    this.hoehe = function (x, z) { return grund(x, z); };
+    this.frei = function (x, z, r) { return frei(self, x, z, r); };
+    this.arena = { x: AX, z: AZ, r: AR };
+    this.quelle = { x: QX, z: QZ, r: QR + 1.15, heim: QH };
+    // Steg vom Canyon: zuerst, damit Bäume, Steine und Pflanzen seinen Platz frei lassen
+    var hoeheBeide = function (x, z) { return vorige.kueste(x, z) > kueste(x, z) ? vorige.hoehe(x, z) : grund(x, z); };
+    this.steg = new B.Steg(szene, zf, vorige, { mx: MX, mz: MZ, kueste: kueste }, hoeheBeide);
+    var st = this.steg;
+    Object.defineProperty(this, 'gesperrt', { get: function () { return st.gesperrt; } });
+    this.platzFrei = function (x, z) { return !st.frisch(x, z) && !self.meiden(x, z); };
+    this.baumOrte = [];
+    this.kalkTeile = []; this.holzTeile = []; this.dachTeile = []; this.laubTeile = []; this.stoffTeile = []; this.tonTeile = []; this.glasTeile = []; this.dunkelTeile = []; this.wasserTeile = [];   // je ein Stück am Ende (Akku)
+    this.felsOrte = [];
+    this.baeumePlanen(zf);
+    this.boden(szene, renderer, zf);
+    this.muehle(zf);
+    this.mas(zf);
+    this.brunnen(szene, zf);
+    this.bienen(zf);
+    this.mauer(zf);
+    this.felsen(szene, zf);
+    this.baeumeBauen(szene, zf);
+    this.stueckeFertig(szene);
+    this.pflanzen(szene, zf);
+    this.wahrzeichen = [{ art: 'muehle', name: 'Windmühle', x: MUE.x, z: MUE.z }, { art: 'mas', name: 'Bauernhaus', x: MAS.x, z: MAS.z }];
+    // für die Karte
+    this.info = { nr: 15, name: 'Das Lavendelland', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
+      baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#3a4a2e',
+      orte: [{ art: 'quelle', x: QX, z: QZ }, { art: 'hirschwiese', x: AX, z: AZ, r: AR }],
+      linien: [{ art: 'weg', punkte: WEG }, { art: 'weg', punkte: WEG2 }, { art: 'weg', punkte: WEG3 }, { art: 'weg', punkte: WEG4 }, { art: 'steg', punkte: st.linie }] };
+    Object.defineProperty(this.info, 'offen', { get: function () { return !st.gesperrt; } });
+    // Stimmung: warmes Sommerlicht, ein Hauch Lila in der Luft; Treffer werfen Lavendelblüten und Erde auf
+    this.licht = { nebel: 0xe6d6ea, oben: 0xfff0d8, unten: 0x5a4a6a };
+    this.bodenArt = { staub: 0xb89a6a, splitter: 'lavendel' };
+    // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
+    this.spiel = {
+      titel: 'Insel 15: Das Lavendelland', klein: 'Lavendel-Wichte mit Sicheln, Tomatenwerfer, Wildschweine, Hirschkühe, ein Rudel Rotfüchse – und auf der Hirschwiese wartet der Hirsch.',
+      der: 'Das Lavendelland', die: 'das Lavendelland', hin: 'ins Lavendelland', hinB: 'ins <b>Lavendelland</b>',
+      boss: { art: 'hirsch', p: PLAETZE.hirsch, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'rotfuchs',
+        texte: { schild: 'Der Hirsch', den: 'den <b>Hirsch</b>', zum: 'zum <b>Hirsch</b>', der: 'Der Hirsch', wo: 'er wartet auf der Hirschwiese im Südosten der Insel.', ort: 'Hirschwiese', ikon: '🦌' } },
+      top: 141717600,
+      gegner: [].concat(
+        PLAETZE.wichte.map(function (p) { return ['lavendelwicht', p]; }),
+        PLAETZE.schweine.map(function (p) { return ['wildschwein', p]; }),
+        PLAETZE.kuehe.map(function (p) { return ['hirschkuh', p]; }),
+        PLAETZE.werfer.map(function (p) { return ['tomatenwerfer', p]; }),
+        PLAETZE.rudel.map(function (p) { return ['rotfuchs', p]; }))
+    };
+  }
+  Insel15.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
+  Insel15.prototype.tick = function () {};   // nichts bewegt sich (Akku) – nur Wasser und Gras im Shader
+
+  /* ---------- kleine Helfer ---------- */
+  function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
+  function lage(px, py, pz, rx, ry, rz) { return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0, 'YXZ')), new T.Vector3(1, 1, 1)); }
+  function stab(von, nach, r0, r1, farbe, seg) {   // Rundholz/Ast von Punkt zu Punkt
+    var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length(), g = new T.CylinderGeometry(r1, r0, L, seg || 8, 1); g.translate(0, L / 2, 0); farbig(g, farbe);
+    return { g: g, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
+  }
+  function geoAus(P, C, I) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
+  function wasserMat(farbe, deckkraft, key, emi) {   // stilles Wasser mit feinen Ringen
+    var wm = new T.MeshStandardMaterial({ color: farbe, roughness: 0.08, metalness: 0.05, envMapIntensity: 1.2, transparent: true, opacity: deckkraft, emissive: emi || 0x0a2a3a, emissiveIntensity: 0.3 });
+    wm.onBeforeCompile = function (sh) {
+      sh.uniforms.uZeit = W.U.uZeit;
+      sh.vertexShader = 'varying vec2 vKkQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKkQ = ( modelMatrix * vec4( position, 1.0 ) ).xz;');
+      sh.fragmentShader = 'varying vec2 vKkQ;\nuniform float uZeit;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ vec2 g = vec2( sin( vKkQ.x * 6.0 + uZeit * 0.8 ), cos( vKkQ.y * 7.0 + uZeit * 0.9 ) ) * 0.02;',
+        '  g += vec2( sin( ( vKkQ.x + vKkQ.y ) * 12.0 - uZeit * 1.3 ), cos( ( vKkQ.x - vKkQ.y ) * 10.0 + uZeit * 1.1 ) ) * 0.008;',
+        '  normal = normalize( normal + ( viewMatrix * vec4( g.x, 0.0, g.y, 0.0 ) ).xyz ); }'].join('\n'));
+    };
+    wm.customProgramCacheKey = function () { return key; };
+    return wm;
+  }
+  // heller Kalkstein / gekalkter Bruchstein: warmes Cremeweiß, die Steine zeichnen sich mit dunkleren Fugen ab, unten etwas schmutziger
+  function kalk(x, y, z, hell, yBoden) {
+    var n = fbm(x * 0.9 + z * 0.7, y * 0.9, 2), st = vrausch(x * 4.1 + z * 3.7, y * 6.3), fu = vrausch(x * 9.3 - z * 8.1, y * 12.7);
+    var f = mix([0.62, 0.56, 0.46], [0.8, 0.75, 0.64], st * 0.7 + n * 0.3);
+    f = mix(f, [0.86, 0.83, 0.76], hell || 0);
+    if (fu > 0.84) f = mix(f, [0.36, 0.32, 0.27], 0.7);
+    var unten = yBoden === undefined ? 0 : glatt(0.5, 0.0, y - yBoden); f = mix(f, [0.42, 0.38, 0.3], unten * 0.5);
+    return f;
+  }
+  function kalkFaerben(g, hell, yBoden, faktor) { g.computeVertexNormals(); var p = g.attributes.position, c = [], fk = faktor || 1; for (var i = 0; i < p.count; i++) { var f = kalk(p.getX(i), p.getY(i), p.getZ(i), hell, yBoden); c.push(f[0] * fk, f[1] * fk, f[2] * fk); } g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g; }
+  function kalkKlotz(L, x, y, z, sx, sy, sz, dreh, seed, kipp, faktor) {   // grob behauener Kalkstein (Trockenmauer, Mühlensockel)
+    var g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, v = new T.Vector3();
+    for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); var f = 0.88 + 0.18 * fbm(v.x * 1.4 + seed, v.z * 1.4 + v.y * 1.2, 2); v.multiplyScalar(f); v.y = Math.max(-0.75, Math.min(0.75, v.y * 1.1)); p.setXYZ(i, v.x, v.y, v.z); }
+    g.scale(sx, sy, sz); g.applyMatrix4(lage(x, y, z, kipp || 0, dreh || 0, 0));
+    kalkFaerben(g, 0.15, undefined, faktor); L.push({ g: g, m: null });
+  }
+  function holzBrett(g, farbe, fugen, achse) {   // Bretter mit dunklen Fugen (achse: 'x' oder 'y' – in welche Richtung die Fugen laufen)
+    var p = g.attributes.position, c = [];
+    for (var i = 0; i < p.count; i++) { var w = achse === 'y' ? p.getY(i) : p.getX(i), ln = Math.abs((w / fugen) % 1) < 0.08 || Math.abs((w / fugen) % 1) > 0.92 ? 0.62 : 1, nn = 0.88 + 0.18 * vrausch(p.getX(i) * 7 + p.getZ(i) * 5, p.getY(i) * 3); c.push(farbe[0] * ln * nn, farbe[1] * ln * nn, farbe[2] * ln * nn); }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g;
+  }
+
+  /* ---------- Bäume planen: Zypressen (vor allem im Norden), silbrige Olivenbäume, zwei Pinien im Westen;
+     nie in die Felder, nie vor die Gegner, nie vor die Hirschwiese oder vor Mühle und Haus ---------- */
+  Insel15.prototype.baeumePlanen = function (zf) {
+    var alle = [], self = this, hm = heime();
+    function ok(x, z, abst) {
+      if (kueste(x, z) < 2.0 || wegAbst(x, z) < 1.4 || arenaAbst(x, z) < AR + 1.4 || quellAbst(x, z) < QR + 2.5 || muehleAbst(x, z) < 1.9 || masAbst(x, z) < 1.2 || sonneAbst(x, z) < 0.7 || bienenAbst(x, z) < 1.3 || !self.platzFrei(x, z)) return false;
+      if (feld(x, z) && feldFrei(x, z)) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.8) return false;
+      if ([[MUE.x, MUE.z, 2.4], [MAS.x + 1.2, MAS.z + 1.4, 3.6]].some(function (q) { var dz = z - q[1]; return dz > -0.5 && dz < 6 && Math.abs(x - q[0]) < q[2] + dz * 0.2; })) return false;   // nie vor ein Wahrzeichen (zur Kamera hin)
+      if (z > AZ - 1 && Math.abs(x - AX) < AR + 2.8 && z - AZ < AR + 6) return false;   // vor der Hirschwiese (zur Kamera hin) nichts Hohes
+      if (hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < 2.0 || (dz > 0 && dz < 5.2 && Math.abs(x - h[0]) < 1.6 + dz * 0.18); })) return false;   // nie vor einem Gegner (zur Kamera hin)
+      return !alle.some(function (b) { return Math.hypot(b[0] - x, b[1] - z) < abst; });
+    }
+    function streu(anz, art, abst, wo) {
+      for (var i = 0, n = 0; i < 9000 && n < anz; i++) {
+        var a = zf() * 6.283, rr = Math.sqrt(zf()) * 13, x = MX + Math.cos(a) * rr, z = MZ + Math.sin(a) * rr;
+        if (wo && !wo(x, z)) continue;
+        if (ok(x, z, abst)) { alle.push([x, z, 0.85 + zf() * 0.3, art]); n++; }
+      }
+    }
+    streu(2, 'pinie', 4.5, function (x, z) { return x < MX - 5 && z < MZ + 2 && muehleAbst(x, z) > 2.6; });
+    streu(11, 'zypresse', 1.6, function (x, z) { return z < MZ - 3.4 || (x > MX + 8.5 && z < MZ + 3); });
+    streu(8, 'olive', 3.0, null);
+    this.baeume = alle;   // [x, z, Größe, Art]
+  };
+
+  /* ---------- Boden: saftiges Sommergras mit trockenen Flecken, Lavendelfelder (rote Erde zwischen den Reihen), helle Kieswege,
+     der Dorfplatz gepflastert, die Hirschwiese voller Mohn, am Sonnenblumenfeld dunkle Erde, das Meer türkis ---------- */
+  Insel15.prototype.boden = function (szene, r, zf) {
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var bild = gx.createImageData(N, N), d = bild.data;
+    var GRAS = [0.07, 0.14, 0.025], GRAS2 = [0.13, 0.2, 0.035], TROCKEN = [0.28, 0.23, 0.08], TROCKEN2 = [0.36, 0.29, 0.11];
+    var ERDE = [0.25, 0.1, 0.045], ERDE2 = [0.32, 0.14, 0.055], REIHE = [0.12, 0.07, 0.12], SONNEN = [0.18, 0.1, 0.04];
+    var PFAD = [0.42, 0.34, 0.22], PFAD2 = [0.52, 0.43, 0.28], PLATZ = [0.44, 0.4, 0.32], PLATZ2 = [0.54, 0.49, 0.38], WIESE = [0.05, 0.14, 0.025], WIESE2 = [0.1, 0.19, 0.035];
+    var HOF = [0.38, 0.31, 0.2], NASS = [0.1, 0.08, 0.05];
+    var STRAND = [0.7, 0.6, 0.44], STRAND2 = [0.8, 0.71, 0.54], SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.3, 0.3], MITTEL = [0.02, 0.15, 0.17], TIEF = [0.01, 0.06, 0.1];
+    for (var py = 0; py < N; py++) {
+      var z = Z0 + (py + 0.5) / N * GROESSE;
+      for (var px = 0; px < N; px++) {
+        var x = X0 + (px + 0.5) / N * GROESSE, k = randK(x, z), o = (py * N + px) * 4, f;
+        if (k < -3.4) f = TIEF;
+        else {
+          var n1 = fbm(x * 0.3, z * 0.3, 3), n2 = fbm(x * 1.4 + 40, z * 1.4, 2), n3 = vrausch(x * 6, z * 6), n4 = vrausch(x * 15 + 3, z * 15);
+          f = mix(GRAS, GRAS2, n1 * 0.8 + n4 * 0.3);                                                                     // Sommergras
+          f = mix(f, mix(TROCKEN, TROCKEN2, n3 * 0.6 + n2 * 0.4), glatt(0.58, 0.72, fbm(x * 0.45 + 70, z * 0.45, 3)) * 0.55);   // trockene Flecken
+          var fd = feld(x, z);
+          if (fd && feldFrei(x, z)) {   // Lavendelfeld: rote Erde, auf den Reihen dunkel (dort stehen die Büsche)
+            var rf = glatt(1.0, 0.82, fd.e);
+            var reihe = mix(mix(ERDE, ERDE2, n3 * 0.5 + n4 * 0.3), mix(REIHE, [0.2, 0.1, 0.3], n3), glatt(0.3, 0.12, fd.d));
+            f = mix(f, reihe, rf * 0.95);
+          }
+          var sd = sonneAbst(x, z); if (sd < 0.4) f = mix(f, mix(SONNEN, ERDE2, n3 * 0.4), glatt(0.4, 0.0, sd + (n2 - 0.5) * 0.3) * 0.9);   // Sonnenblumenfeld: dunkle Erde
+          var ma = masAbst(x, z); if (ma < 1.6) f = mix(f, mix(HOF, PFAD2, n3 * 0.5), glatt(1.6, 0.6, ma + (n2 - 0.5) * 0.5) * 0.85);   // Hof ums Haus: festgetretener Kies
+          var ad = arenaAbst(x, z); if (ad < AR + 1.0) { f = mix(f, mix(WIESE, WIESE2, n1 * 0.6 + n3 * 0.4), glatt(AR + 1.0, AR - 0.4, ad + (n2 - 0.5) * 0.6) * 0.92); f = mix(f, mix(TROCKEN, PFAD, n3), glatt(1.6, 0.4, ad + (n2 - 0.5)) * 0.5); }   // Hirschwiese: sattgrün, in der Mitte zertrampelt
+          var wr = wegAbst(x, z) + (n2 - 0.5) * 0.2; if (wr < 0.75) f = mix(f, mix(PFAD, PFAD2, n3 * 0.7), glatt(0.75, 0.42, wr) * 0.88);   // Kieswege
+          var qd = quellAbst(x, z); if (qd < QR + 2.1) { f = mix(f, mix(PLATZ, PLATZ2, n3 * 0.6 + n4 * 0.3), glatt(QR + 2.1, QR + 1.7, qd + (n2 - 0.5) * 0.3) * 0.92); f = mix(f, NASS, glatt(QR + 0.25, QR + 0.05, qd) * 0.5); }   // Dorfplatz: Pflaster
+          var md = muehleAbst(x, z); if (md < 0.9) f = mix(f, mix(PFAD, TROCKEN, n3), glatt(0.9, 0.1, md + (n2 - 0.5) * 0.3) * 0.7);   // am Fuß der Mühle
+          if (k < KW + 2.2) {
+            f = mix(f, mix(STRAND, STRAND2, n3 * 0.6 + n2 * 0.4), glatt(KW + 2.2, KW + 0.9, k + (n2 - 0.5) * 0.5));        // Strand
+            f = mix(f, mix(STRAND, NASS, 0.45), glatt(KW + 0.5, KW + 0.1, k) * 0.7);
+            var sw = k - KW - 0.06 * Math.sin(x * 2.3 + z * 1.7) - 0.04 * (n2 - 0.5);
+            f = mix(f, SCHAUM, glatt(0.1, 0.0, Math.abs(sw - 0.04)) * 0.4);
+            var wf = k > KW - 1.6 ? mix(FLACH, MITTEL, glatt(KW - 0.1, KW - 1.4, k)) : mix(MITTEL, TIEF, glatt(KW - 1.6, -3.4, k));
+            f = mix(f, wf, glatt(KW - 0.02, KW - 0.3, k));
+          }
+        }
+        d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
+      }
+    }
+    gx.putImageData(bild, 0, 0);
+    var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
+    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    var PPM = 2048 / GROESSE, i;
+    function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
+    function wiese(x, z) { var fd = feld(x, z); return kueste(x, z) > 2.4 && wegAbst(x, z) > 0.6 && quellAbst(x, z) > QR + 2.0 && masAbst(x, z) > 1.4 && sonneAbst(x, z) > 0.3 && !(fd && feldFrei(x, z)); }
+    // Wiesenblumen: weiße Margeriten, gelber Hahnenfuß, blaue Kornblumen
+    for (i = 0; i < 6000; i++) {
+      var sx = X0 + zf() * GROESSE, sz2 = Z0 + zf() * GROESSE; if (!wiese(sx, sz2)) continue;
+      var sq = wp(sx, sz2), sh = zf(); g2.fillStyle = sh < 0.25 ? 'rgba(240,236,222,0.6)' : (sh < 0.55 ? 'rgba(235,195,30,0.7)' : (sh < 0.75 ? 'rgba(80,95,200,0.65)' : 'rgba(20,40,10,0.55)'));
+      g2.beginPath(); g2.arc(sq[0], sq[1], 0.8 + zf() * 1.2, 0, 7); g2.fill();
+    }
+    // Mohn: auf der Hirschwiese dicht, sonst in kleinen Nestern
+    for (i = 0; i < 9000; i++) {
+      var mx = X0 + zf() * GROESSE, mz = Z0 + zf() * GROESSE, ar = arenaAbst(mx, mz);
+      var dort = ar < AR + 0.6 ? zf() < 0.8 - 0.5 * glatt(2.0, 0.5, ar) : (wiese(mx, mz) && fbm(mx * 0.5 + 9, mz * 0.5, 2) > 0.62 && zf() < 0.5);
+      if (!dort || kueste(mx, mz) < 2.2) continue;
+      var mq = wp(mx, mz); g2.fillStyle = zf() < 0.85 ? 'rgba(220,30,20,0.85)' : 'rgba(250,90,40,0.8)'; g2.beginPath(); g2.arc(mq[0], mq[1], 1.2 + zf() * 1.4, 0, 7); g2.fill();
+      if (zf() < 0.5) { g2.fillStyle = 'rgba(20,10,10,0.8)'; g2.beginPath(); g2.arc(mq[0], mq[1], 0.5, 0, 7); g2.fill(); }
+    }
+    // Lavendelfelder: lila Tupfen auf den Reihen (auch zwischen den Büschen leuchtet es)
+    for (i = 0; i < 16000; i++) {
+      var lx = X0 + zf() * GROESSE, lz = Z0 + zf() * GROESSE, fl = feld(lx, lz); if (!fl || fl.d > 0.2 || !feldFrei(lx, lz)) continue;
+      var lq = wp(lx, lz); g2.fillStyle = zf() < 0.6 ? 'rgba(130,90,190,0.7)' : 'rgba(170,130,220,0.6)'; g2.beginPath(); g2.arc(lq[0], lq[1], 1.0 + zf() * 1.5, 0, 7); g2.fill();
+    }
+    // Dorfplatz: Pflastersteine mit Fugen
+    for (i = 0; i < 2600; i++) {
+      var pa = zf() * 6.283, pr = QR + 0.2 + Math.sqrt(zf()) * 1.6, ppx = QX + Math.cos(pa) * pr, ppz = QZ + Math.sin(pa) * pr; if (wegAbst(ppx, ppz) < 0.3 && pr > QR + 1.5) continue;
+      var pq = wp(ppx, ppz), hel = 118 + Math.floor(zf() * 55); g2.fillStyle = 'rgba(' + hel + ',' + Math.floor(hel * 0.9) + ',' + Math.floor(hel * 0.75) + ',0.85)';
+      g2.strokeStyle = 'rgba(60,50,40,0.5)'; g2.lineWidth = 0.8; g2.beginPath(); g2.ellipse(pq[0], pq[1], 3 + zf() * 2, 2.4 + zf() * 1.5, zf() * 3, 0, 7); g2.fill(); g2.stroke();
+    }
+    // Kieswege: helle Kiesel
+    for (i = 0; i < 5000; i++) {
+      var kx = X0 + zf() * GROESSE, kz = Z0 + zf() * GROESSE; if (wegAbst(kx, kz) > 0.55 || kueste(kx, kz) < 1.2) continue;
+      var kp = wp(kx, kz); g2.fillStyle = zf() < 0.5 ? 'rgba(215,198,165,0.55)' : 'rgba(90,72,48,0.55)'; g2.beginPath(); g2.ellipse(kp[0], kp[1], 1.1 + zf() * 1.4, 0.9 + zf(), zf() * 3, 0, 7); g2.fill();
+    }
+    // Strand: Muschelschalen
+    for (i = 0; i < 2200; i++) {
+      var tx = X0 + zf() * GROESSE, tz = Z0 + zf() * GROESSE, tk = kueste(tx, tz); if (!(tk > KW + 0.15 && tk < KW + 1.8)) continue;
+      var tq = wp(tx, tz); g2.fillStyle = zf() < 0.7 ? 'rgba(250,240,222,0.8)' : 'rgba(140,110,80,0.6)'; g2.beginPath(); g2.ellipse(tq[0], tq[1], 1.3 + zf(), 0.9 + zf() * 0.5, zf() * 3, 0, 7); g2.fill();
+    }
+    // Hirschwiese: Hufspuren (Paarhufe) kreuz und quer
+    for (i = 0; i < 60; i++) {
+      var ha = zf() * 6.283, hr = 0.6 + zf() * (AR - 0.9), ux = AX + Math.cos(ha) * hr, uz = AZ + Math.sin(ha) * hr, uq = wp(ux, uz), ud = zf() * 6.283;
+      g2.fillStyle = 'rgba(50,40,20,0.35)'; [-1, 1].forEach(function (s) { g2.beginPath(); g2.ellipse(uq[0] + Math.cos(ud + 1.57) * s * 2.0, uq[1] + Math.sin(ud + 1.57) * s * 2.0, 2.8, 1.6, ud, 0, 7); g2.fill(); });
+    }
+    this.bodenBild = cv2;
+    this.bodenMesh = W.bodenNetz(szene, r, cv2, X0, Z0, GROESSE, 190, grund, 0.55);
+  };
+
+  /* ---------- Windmühle: runder, nach oben schlanker Turm aus weiß gekalktem Bruchstein, eine dunkle Holztür, kleine Fenster,
+     darauf die Kappe aus verwittertem Holz; vorn (zur Kamera hin) vier Flügel aus Holzgittern mit Segeltuch – sie stehen still ---------- */
+  Insel15.prototype.muehle = function (zf) {
+    var x = MUE.x, z = MUE.z, y0 = grund(x, z) - 0.25, KT = this.kalkTeile, HT = this.holzTeile, SF = this.stoffTeile, DK = this.dunkelTeile, i, j;
+    var H = 3.9, NP = 22, prof = [];
+    for (i = 0; i <= NP; i++) { var t = i / NP; prof.push(new T.Vector2(1.22 - 0.3 * t - 0.04 * Math.sin(t * Math.PI), t * H)); }
+    prof.push(new T.Vector2(0.86, H + 0.03)); prof.push(new T.Vector2(0.0, H + 0.03));
+    var g = new T.LatheGeometry(prof, 40), pa = g.attributes.position;
+    for (i = 0; i < pa.count; i++) { var px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i), w = Math.atan2(pz, px), kk = py < H ? 1 + 0.018 * (fbm(w * 3, py * 1.5, 2) - 0.5) * 2 : 1; pa.setXYZ(i, px * kk + x, py + y0, pz * kk + z); }
+    kalkFaerben(g, 0.6, y0 + 0.25); KT.push({ g: g, m: null });
+    // Sockel: ein Ring aus groben Steinen
+    for (i = 0; i < 16; i++) { var sa = i / 16 * 6.283 + zf() * 0.2; if (Math.abs(Math.atan2(Math.sin(sa - Math.PI / 2), Math.cos(sa - Math.PI / 2))) < 0.35) continue; kalkKlotz(KT, x + Math.cos(sa) * 1.28, y0 + 0.25, z + Math.sin(sa) * 1.28, 0.24 + zf() * 0.08, 0.17, 0.2, -sa, 30 + i); }
+    // Tür (vorn, Süden) mit Steinrahmen, zwei kleine Fenster
+    var rT = 1.16, tg = new T.BoxGeometry(0.62, 1.3, 0.08, 6, 1, 1); holzBrett(tg, [0.3, 0.2, 0.12], 0.104, 'x'); tg.applyMatrix4(lage(x, y0 + 0.25 + 0.65, z + rT - 0.01, 0, 0, 0)); HT.push({ g: tg, m: null });
+    var bo = new T.TorusGeometry(0.33, 0.06, 6, 12, Math.PI); kalkFaerben(bo, 0.4); bo.applyMatrix4(lage(x, y0 + 0.25 + 1.3, z + rT + 0.02, 0, 0, 0)); KT.push({ g: bo, m: null });
+    [-1, 1].forEach(function (s) { var pf = new T.BoxGeometry(0.1, 1.3, 0.12); kalkFaerben(pf, 0.4); pf.applyMatrix4(lage(x + s * 0.36, y0 + 0.25 + 0.65, z + rT + 0.01, 0, 0, 0)); KT.push({ g: pf, m: null }); });
+    [[0.55, 2.3], [-0.6, 3.05], [2.6, 2.6]].forEach(function (q) {
+      var a = q[0], hy = q[1], rr = 1.22 - 0.3 * hy / H - 0.04 * Math.sin(hy / H * Math.PI) - 0.02, fx = x + Math.sin(a) * rr, fz = z + Math.cos(a) * rr;
+      var fg = new T.BoxGeometry(0.26, 0.34, 0.06); farbig(fg, [0.03, 0.025, 0.02]); fg.applyMatrix4(lage(fx, y0 + hy, fz, 0, a, 0)); DK.push({ g: fg, m: null });
+      var fr = new T.BoxGeometry(0.34, 0.05, 0.1); kalkFaerben(fr, 0.5); fr.applyMatrix4(lage(fx, y0 + hy - 0.19, fz, 0, a, 0)); KT.push({ g: fr, m: null });
+    });
+    // Kappe: verwittertes Holz in Schindelreihen, oben ein Knauf
+    var kp = [[0.98, 0], [0.97, 0.22], [0.86, 0.5], [0.66, 0.78], [0.4, 0.98], [0.14, 1.1], [0.0, 1.13]].map(function (q) { return new T.Vector2(q[0], q[1]); });
+    var kg = new T.LatheGeometry(kp, 36), kpa = kg.attributes.position, kc = [];
+    for (i = 0; i < kpa.count; i++) { var ky = kpa.getY(i), kw = Math.atan2(kpa.getZ(i), kpa.getX(i)), reihe = Math.abs((ky / 0.14) % 1 - 0.5) < 0.1 ? 0.62 : 1, nn = 0.85 + 0.25 * vrausch(kw * 12, ky * 9); kc.push(0.34 * reihe * nn, 0.29 * reihe * nn, 0.24 * reihe * nn); kpa.setXYZ(i, kpa.getX(i) + x, ky + y0 + H, kpa.getZ(i) + z); }
+    kg.setAttribute('color', new T.Float32BufferAttribute(kc, 3)); kg.computeVertexNormals(); HT.push({ g: kg, m: null });
+    var kn = new T.SphereGeometry(0.08, 10, 8); farbig(kn, [0.3, 0.24, 0.18]); kn.translate(x, y0 + H + 1.16, z); HT.push({ g: kn, m: null });
+    // Welle + Nabe, vorn (Süden) aus der Kappe heraus
+    var NB = [x, y0 + H + 0.42, z + 1.32];
+    var wl = stab([x, y0 + H + 0.5, z + 0.35], NB, 0.09, 0.08, [0.28, 0.22, 0.16], 10); HT.push(wl);
+    var nb = new T.CylinderGeometry(0.16, 0.16, 0.22, 12); nb.rotateX(Math.PI / 2); farbig(nb, [0.24, 0.19, 0.14]); nb.translate(NB[0], NB[1], NB[2]); HT.push({ g: nb, m: null });
+    // vier Flügel (über Eck, wie ein X): je ein Holm, daran ein Gitter aus Latten und darüber gespanntes Segeltuch
+    var HOLZ = [0.36, 0.28, 0.2], HOLZ2 = [0.28, 0.21, 0.15];
+    for (var f = 0; f < 4; f++) {
+      var a = Math.PI / 4 + f * Math.PI / 2, dx = Math.cos(a), dy = Math.sin(a), qx = -dy, qy = dx, L = 2.75, z0 = NB[2] + 0.13;
+      var P = function (u, v) { return [NB[0] + dx * u + qx * v, NB[1] + dy * u + qy * v, z0]; };
+      HT.push(stab(P(0.1, 0), P(L, 0), 0.05, 0.035, HOLZ2, 6));
+      HT.push(stab(P(0.5, 0.62), P(L - 0.02, 0.62), 0.02, 0.02, HOLZ, 4));   // äußere Längslatte
+      for (j = 0; j <= 9; j++) { var u = 0.5 + j * (L - 0.52) / 9; HT.push(stab(P(u, -0.06), P(u, 0.64), 0.014, 0.014, HOLZ, 4)); }   // Querlatten
+      // Segeltuch: leicht gebauscht, zum Ende hin etwas schmaler
+      var SP = [], SC = [], SI = [], NU = 10, NV = 4;
+      for (i = 0; i <= NU; i++) for (j = 0; j <= NV; j++) {
+        var uu = 0.56 + (L - 0.64) * i / NU, vv = 0.04 + 0.54 * j / NV, bausch = 0.06 * Math.sin(Math.PI * j / NV) * Math.sin(Math.PI * i / NU), q = P(uu, vv);
+        SP.push(q[0], q[1], q[2] + 0.03 + bausch);
+        var sch = 0.88 + 0.12 * vrausch(uu * 5 + f * 3, vv * 7), alt = 0.85 + 0.15 * glatt(0.0, 1.0, i / NU);
+        SC.push(0.86 * sch * alt, 0.8 * sch * alt, 0.68 * sch * alt);
+      }
+      for (i = 0; i < NU; i++) for (j = 0; j < NV; j++) { var a0 = i * (NV + 1) + j, a1 = a0 + NV + 1; SI.push(a0, a1, a0 + 1, a0 + 1, a1, a1 + 1); }
+      SF.push({ g: geoAus(SP, SC, SI), m: null });
+    }
+    this.hindernisse.push({ x: x, z: z, r: 1.3 });
+    this.baumOrte.push({ x: x, z: z + 0.6, y: y0 + H + 1.2, r: 2.0 });
+  };
+
+  /* ---------- Bauernhaus (Mas): zwei Stockwerke aus warmem, hellem Stein mit flachem Ziegeldach (Mönch-und-Nonne-Ziegel),
+     blaue Fensterläden, eine Holztür, ein Kamin; im Osten ein niedriger Anbau mit Scheunentor; vorn Tontöpfe mit Lavendel und Geranien
+     und eine Bank ---------- */
+  function dachFlaeche(L, M, x0, x1, yFirst, yTraufe, zFirst, zTraufe, zf) {   // eine Dachfläche aus Hohlziegeln (Reihen laufen vom First zur Traufe)
+    var P = [], C = [], I = [], NX = Math.round((x1 - x0) / 0.05), NT = 9, i, j, tb = 0.19;
+    for (i = 0; i <= NX; i++) {
+      var x = x0 + (x1 - x0) * i / NX, ziegel = Math.floor((x - x0) / tb), ph = ((x - x0) / tb) % 1, wulst = Math.sin(ph * Math.PI);
+      for (j = 0; j <= NT; j++) {
+        var t = j / NT, y = yFirst + (yTraufe - yFirst) * t + 0.045 * wulst, z = zFirst + (zTraufe - zFirst) * t;
+        var lage_ = ((t * 7) % 1), stufe = 0.012 * lage_;
+        P.push(x, y - stufe, z);
+        var hs = vrausch(ziegel * 3.7, Math.floor(t * 7) * 5.1), base = hs < 0.25 ? [0.5, 0.2, 0.09] : (hs > 0.75 ? [0.74, 0.38, 0.18] : [0.64, 0.29, 0.13]);
+        var rille = 0.55 + 0.45 * wulst, flechte = vrausch(x * 3.1 + 11, z * 3.3 + y) > 0.88 ? 1 : 0;
+        var c = mix([base[0] * rille, base[1] * rille, base[2] * rille], [0.62, 0.6, 0.42], flechte * 0.5);
+        C.push(c[0], c[1], c[2]);
+      }
+    }
+    for (i = 0; i < NX; i++) for (j = 0; j < NT; j++) { var a0 = i * (NT + 1) + j, a1 = a0 + NT + 1; I.push(a0, a1, a0 + 1, a0 + 1, a1, a1 + 1); }
+    var g = geoAus(P, C, I); g.applyMatrix4(M); L.push({ g: g, m: null });
+  }
+  Insel15.prototype.mas = function (zf) {
+    var y0 = grund(MAS.x, MAS.z) - 0.06, Mm = lage(MAS.x, y0, MAS.z, 0, MAS.dreh, 0), KT = this.kalkTeile, HT = this.holzTeile, DT = this.dachTeile, GT = this.glasTeile, TN = this.tonTeile, LT = this.laubTeile, self = this, i;
+    function teil(L, g) { g.applyMatrix4(Mm); L.push({ g: g, m: null }); }
+    var W2 = 4.3, H2 = 2.7, D2 = 2.9, BLAU = [0.28, 0.46, 0.6];
+    // Mauern: Hauptbau und Giebel-Dreiecke (ein Kasten, oben zur Firstlinie zusammengezogen)
+    var hb = new T.BoxGeometry(W2, H2, D2, 26, 14, 18); hb.translate(0, H2 / 2, 0); kalkFaerben(hb, 0.35, 0); teil(KT, hb);
+    var gb = new T.BoxGeometry(W2, 0.8, D2, 26, 5, 18), gp = gb.attributes.position;
+    for (i = 0; i < gp.count; i++) { var tt = (gp.getY(i) + 0.4) / 0.8; gp.setZ(i, gp.getZ(i) * (1 - tt)); gp.setY(i, gp.getY(i) + 0.4 + H2); }
+    kalkFaerben(gb, 0.35, 0); teil(KT, gb);
+    // Dach: zwei flache Flächen, Überstand 0.3; Firstziegel obenauf; dunkle Traufbretter
+    var yF = H2 + 0.86, yT = H2 - 0.04, zT = D2 / 2 + 0.34;
+    dachFlaeche(DT, Mm, -W2 / 2 - 0.25, W2 / 2 + 0.25, yF, yT, 0.0, zT, zf);
+    dachFlaeche(DT, Mm, -W2 / 2 - 0.25, W2 / 2 + 0.25, yF, yT, 0.0, -zT, zf);
+    var fi = new T.CylinderGeometry(0.1, 0.1, W2 + 0.55, 10, 1); fi.rotateZ(Math.PI / 2); farbig(fi, [0.6, 0.27, 0.12]); fi.translate(0, yF + 0.03, 0); teil(DT, fi);
+    [-1, 1].forEach(function (s) { var tb = new T.BoxGeometry(W2 + 0.5, 0.06, 0.05); farbig(tb, [0.2, 0.14, 0.1]); tb.translate(0, yT - 0.04, s * (zT - 0.01)); teil(HT, tb); });
+    // Kamin
+    var km = new T.BoxGeometry(0.42, 1.0, 0.42, 3, 6, 3); km.translate(-1.35, H2 + 0.85, -0.45); kalkFaerben(km, 0.3); teil(KT, km);
+    var kd = new T.BoxGeometry(0.52, 0.08, 0.52); farbig(kd, [0.55, 0.25, 0.12]); kd.translate(-1.35, H2 + 1.38, -0.45); teil(DT, kd);
+    // Fenster mit offenen, blauen Läden (Lamellen), Steinbank darunter; vorn unten zwei, oben drei; an der Westseite eines
+    var vorn = D2 / 2;
+    function fenster(lx, ly, b, h, seite) {
+      var M2 = seite ? new T.Matrix4().makeRotationY(seite * Math.PI / 2).premultiply(new T.Matrix4().makeTranslation(seite * W2 / 2, 0, 0)) : new T.Matrix4().makeTranslation(0, 0, vorn);
+      function hin(L, g) { g.applyMatrix4(M2); teil(L, g); }
+      var gl = new T.BoxGeometry(b, h, 0.04); var gc = []; for (var k = 0; k < gl.attributes.position.count; k++) { var gy = gl.attributes.position.getY(k); gc.push(0.08, 0.1 + 0.04 * (gy / h + 0.5), 0.14 + 0.08 * (gy / h + 0.5)); } gl.setAttribute('color', new T.Float32BufferAttribute(gc, 3)); gl.translate(lx, ly, 0.0); hin(GT, gl);
+      var kr = new T.BoxGeometry(0.025, h, 0.05); farbig(kr, [0.85, 0.82, 0.76]); kr.translate(lx, ly, 0.02); hin(HT, kr);
+      var kq = new T.BoxGeometry(b, 0.025, 0.05); farbig(kq, [0.85, 0.82, 0.76]); kq.translate(lx, ly + h * 0.12, 0.02); hin(HT, kq);
+      var bk = new T.BoxGeometry(b + 0.16, 0.07, 0.16); kalkFaerben(bk, 0.6); bk.translate(lx, ly - h / 2 - 0.04, 0.06); hin(KT, bk);
+      var st_ = new T.BoxGeometry(b + 0.1, 0.08, 0.08); kalkFaerben(st_, 0.6); st_.translate(lx, ly + h / 2 + 0.04, 0.02); hin(KT, st_);
+      [-1, 1].forEach(function (s) {
+        var la = new T.BoxGeometry(b / 2 + 0.02, h + 0.04, 0.035, 1, 12, 1), lp = la.attributes.position, lc = [];
+        for (var k = 0; k < lp.count; k++) { var ln = Math.abs(((lp.getY(k) + h / 2) / (h / 12)) % 1 - 0.5) < 0.18 ? 0.7 : 1, al = 0.9 + 0.15 * vrausch(lx * 9 + s, lp.getY(k) * 13); lc.push(BLAU[0] * ln * al, BLAU[1] * ln * al, BLAU[2] * ln * al); }
+        la.setAttribute('color', new T.Float32BufferAttribute(lc, 3)); la.translate(lx + s * (b / 2 + b / 4 + 0.04), ly, 0.03); hin(HT, la);
+      });
+    }
+    fenster(-1.35, 1.05, 0.5, 0.78); fenster(1.35, 1.05, 0.5, 0.78);
+    fenster(-1.35, 2.12, 0.44, 0.6); fenster(0, 2.12, 0.44, 0.6); fenster(1.35, 2.12, 0.44, 0.6);
+    fenster(0.4, 1.9, 0.44, 0.6, -1);
+    // Haustür: blaue Bretter, Steinrahmen, eine Laterne daneben (leuchtet nicht – es ist Tag)
+    var tu = new T.BoxGeometry(0.9, 1.78, 0.06, 7, 1, 1); holzBrett(tu, [BLAU[0] * 0.85, BLAU[1] * 0.85, BLAU[2] * 0.85], 0.13, 'x'); tu.translate(0, 0.89, vorn + 0.01); teil(HT, tu);
+    [-1, 1].forEach(function (s) { var tr = new T.BoxGeometry(0.14, 1.9, 0.1); kalkFaerben(tr, 0.6); tr.translate(s * 0.52, 0.95, vorn + 0.02); teil(KT, tr); });
+    var ts = new T.BoxGeometry(1.18, 0.16, 0.12); kalkFaerben(ts, 0.6); ts.translate(0, 1.96, vorn + 0.02); teil(KT, ts);
+    var gr_ = new T.SphereGeometry(0.035, 8, 6); farbig(gr_, [0.15, 0.14, 0.13]); gr_.translate(0.3, 0.92, vorn + 0.06); teil(TN, gr_);
+    var lt = new T.BoxGeometry(0.12, 0.18, 0.12); farbig(lt, [0.12, 0.12, 0.12]); lt.translate(0.72, 1.7, vorn + 0.12); teil(TN, lt);
+    // Anbau (Scheune) im Osten: niedriger, Pultdach, großes Holztor
+    var AW = 2.0, AH = 1.95, AD = 2.3, ax = W2 / 2 + AW / 2 - 0.05, az = -0.15;
+    var ab = new T.BoxGeometry(AW, AH, AD, 12, 10, 14); ab.translate(ax, AH / 2, az); kalkFaerben(ab, 0.2, 0); teil(KT, ab);
+    var ag = new T.BoxGeometry(AW, 0.42, AD, 12, 3, 14), agp = ag.attributes.position;
+    for (i = 0; i < agp.count; i++) { var at = (agp.getX(i) + AW / 2) / AW; agp.setY(i, agp.getY(i) + 0.21 + AH - 0.42 * at * ((agp.getY(i) + 0.21) / 0.42)); }
+    ag.translate(ax, 0, az); kalkFaerben(ag, 0.2, 0); teil(KT, ag);
+    // Pultdach: fällt von der Hauswand (oben) nach Osten zur Traufe ab
+    var aPF = new T.Matrix4().makeTranslation(ax - AW / 2, AH + 0.47, 0).premultiply(Mm), neigA = 0.42 / AW;
+    var aDach = []; dachFlaeche(aDach, new T.Matrix4().makeRotationY(Math.PI / 2), -AD / 2 - 0.3 - az, AD / 2 + 0.3 - az, 0, 0, 0, AW + 0.4, zf);
+    aDach.forEach(function (t2) { var pp = t2.g.attributes.position; for (var k = 0; k < pp.count; k++) pp.setY(k, pp.getY(k) - pp.getX(k) * neigA); t2.g.computeVertexNormals(); t2.g.applyMatrix4(aPF); DT.push(t2); });
+    var sc = new T.BoxGeometry(1.3, 1.45, 0.06, 9, 1, 1); holzBrett(sc, [0.36, 0.25, 0.15], 0.145, 'x'); sc.translate(ax, 0.73, az + AD / 2 + 0.01); teil(HT, sc);
+    [-1, 1].forEach(function (s) { var qb = stab([ax - 0.62, 0.35 + (s > 0 ? 0.75 : 0), az + AD / 2 + 0.05], [ax + 0.62, 0.35 + (s > 0 ? 0 : 0.75), az + AD / 2 + 0.05], 0.025, 0.025, [0.3, 0.2, 0.12], 5); qb.g.applyMatrix4(qb.m); teil(HT, qb.g); });
+    // vorn: Tontöpfe (Lavendel, rote Geranien) und eine Holzbank
+    function topf(lx, lz, gr, bluete) {
+      var tp = new T.CylinderGeometry(0.2 * gr, 0.14 * gr, 0.32 * gr, 14, 2), tpp = tp.attributes.position, tc = [];
+      for (var k = 0; k < tpp.count; k++) { var ry = tpp.getY(k) > 0.12 * gr ? 0.82 : 1; tc.push(0.62 * ry, 0.3 * ry, 0.16 * ry); }
+      tp.setAttribute('color', new T.Float32BufferAttribute(tc, 3)); tp.translate(lx, 0.16 * gr, lz); teil(TN, tp);
+      for (var b = 0; b < 7; b++) {
+        var ba = b / 7 * 6.283, bb = new T.IcosahedronGeometry(0.1 * gr, 1), bx = lx + Math.cos(ba) * 0.08 * gr, bz = lz + Math.sin(ba) * 0.08 * gr;
+        var cc = bluete === 'lav' ? (b % 2 ? [0.42, 0.28, 0.62] : [0.3, 0.36, 0.24]) : (b % 2 ? [0.78, 0.06, 0.05] : [0.12, 0.28, 0.06]);
+        farbig(bb, cc); bb.translate(bx, 0.36 * gr + (b % 3) * 0.04 * gr, bz); teil(LT, bb);
+      }
+    }
+    topf(-0.85, vorn + 0.4, 1.2, 'lav'); topf(0.85, vorn + 0.42, 1.0, 'ger'); topf(-2.35, vorn + 0.3, 1.1, 'ger'); topf(1.85, vorn + 0.75, 0.8, 'lav');
+    var bs = new T.BoxGeometry(1.1, 0.06, 0.34, 5, 1, 1); holzBrett(bs, [0.42, 0.3, 0.18], 0.22, 'x'); bs.translate(-1.45, 0.44, vorn + 0.38); teil(HT, bs);
+    [-1, 1].forEach(function (s) { var bl = new T.BoxGeometry(0.06, 0.42, 0.3); farbig(bl, [0.32, 0.22, 0.13]); bl.translate(-1.45 + s * 0.45, 0.21, vorn + 0.38); teil(HT, bl); });
+    var o = new T.Vector3();
+    [[-0.85, vorn + 0.4, 0.28], [0.85, vorn + 0.42, 0.24], [-2.35, vorn + 0.3, 0.25], [1.85, vorn + 0.75, 0.2], [-1.45, vorn + 0.38, 0.4]].forEach(function (q) { o.set(q[0], 0, q[1]).applyMatrix4(Mm); self.hindernisse.push({ x: o.x, z: o.z, r: q[2] }); });
+    this.baumOrte.push({ x: MAS.x, z: MAS.z, y: y0 + H2 + 0.9, r: 2.6 }, { x: KAE[1].x, z: KAE[1].z, y: y0 + AH + 0.4, r: 1.3 });
+  };
+
+  /* ---------- Brunnen auf dem Dorfplatz: runder Steintrog voll klarem Wasser, in der Mitte eine Säule mit einer Schale,
+     aus vier Röhren plätschert Wasser (die Strahlen stehen still – Akku); zwei Steinbänke ---------- */
+  Insel15.prototype.brunnen = function (szene, zf) {
+    var y0 = grund(QX, QZ) - 0.04, KT = this.kalkTeile, TN = this.tonTeile, WT = this.wasserTeile, i;
+    var rand = [[QR + 0.16, -0.12], [QR + 0.1, 0.04], [QR + 0.11, 0.46], [QR + 0.06, 0.54], [QR - 0.1, 0.54], [QR - 0.15, 0.48], [QR - 0.15, 0.3]].map(function (q) { return new T.Vector2(q[0], q[1]); });
+    var rg = new T.LatheGeometry(rand, 40); rg.translate(QX, y0, QZ); kalkFaerben(rg, 0.45, y0); KT.push({ g: rg, m: null });
+    var wg = new T.CircleGeometry(QR - 0.14, 36); wg.rotateX(-Math.PI / 2); wg.translate(QX, y0 + 0.4, QZ);
+    var wc = []; for (i = 0; i < wg.attributes.position.count; i++) wc.push(i ? 0.5 : 0.25, i ? 0.66 : 0.42, i ? 0.62 : 0.45); wg.setAttribute('color', new T.Float32BufferAttribute(wc, 3));
+    var wm = wasserMat(0x5aa8b0, 0.85, 'kk-brunnen15', 0x0a2a2e); wm.vertexColors = true; szene.add(new T.Mesh(wg, wm));
+    var saeule = [[0.26, 0.3], [0.2, 0.42], [0.13, 0.55], [0.12, 1.0], [0.17, 1.06], [0.4, 1.14], [0.44, 1.2], [0.4, 1.24], [0.12, 1.2], [0.09, 1.3], [0.1, 1.5], [0.16, 1.56], [0.1, 1.64], [0.0, 1.68]].map(function (q) { return new T.Vector2(q[0], q[1]); });
+    var sg = new T.LatheGeometry(saeule, 24); sg.translate(QX, y0, QZ); kalkFaerben(sg, 0.55, y0); KT.push({ g: sg, m: null });
+    var ow = new T.CircleGeometry(0.38, 20); ow.rotateX(-Math.PI / 2); ow.translate(QX, y0 + 1.215, QZ); farbig(ow, [0.45, 0.62, 0.6]); WT.push({ g: ow, m: null });
+    // vier Wasserröhren und die Strahlen (Bögen bis ins Becken)
+    for (i = 0; i < 4; i++) {
+      var a = i * Math.PI / 2 + Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a), sy = y0 + 1.42;
+      var ro = stab([QX + ca * 0.08, sy, QZ + sa * 0.08], [QX + ca * 0.3, sy - 0.02, QZ + sa * 0.3], 0.022, 0.018, [0.42, 0.34, 0.2], 6); TN.push(ro);
+      var kv = new T.QuadraticBezierCurve3(new T.Vector3(QX + ca * 0.3, sy - 0.03, QZ + sa * 0.3), new T.Vector3(QX + ca * 0.55, sy + 0.02, QZ + sa * 0.55), new T.Vector3(QX + ca * 0.72, y0 + 0.41, QZ + sa * 0.72));
+      var sg2 = new T.TubeGeometry(kv, 10, 0.02, 6, false); farbig(sg2, [0.75, 0.88, 0.92]); WT.push({ g: sg2, m: null });
+      var ri = new T.RingGeometry(0.05, 0.12, 14); ri.rotateX(-Math.PI / 2); farbig(ri, [0.85, 0.94, 0.96]); ri.translate(QX + ca * 0.72, y0 + 0.415, QZ + sa * 0.72); WT.push({ g: ri, m: null });
+    }
+    this.hindernisse.push({ x: QX, z: QZ, r: QR * 0.95 });
+    // Steinbänke am Rand des Platzes (nie auf dem Weg, nie am Ruheplatz)
+    var self = this;
+    [[QX - 2.3, QZ + 0.9, 1.25], [QX + 0.5, QZ + 2.3, 0.15]].forEach(function (q) {
+      if (wegAbst(q[0], q[1]) < 0.8 || Math.hypot(q[0] - QH[0], q[1] - QH[1]) < 1.2) return;
+      var y = grund(q[0], q[1]);
+      var pl = new T.BoxGeometry(1.0, 0.09, 0.34, 4, 1, 2); kalkFaerben(pl, 0.5); pl.applyMatrix4(lage(q[0], y + 0.42, q[1], 0, q[2], 0)); KT.push({ g: pl, m: null });
+      [-1, 1].forEach(function (s) { var fu = new T.BoxGeometry(0.16, 0.4, 0.28); kalkFaerben(fu, 0.4); fu.applyMatrix4(lage(q[0], y + 0.2, q[1], 0, q[2], 0).multiply(lage(s * 0.36, 0, 0))); KT.push({ g: fu, m: null }); });
+      self.hindernisse.push({ x: q[0], z: q[1], r: 0.45 });
+    });
+  };
+
+  /* ---------- Bienenkästen am Feldrand: bunt gestrichene Holzkisten auf Steinen, flacher Deckel, unten das Flugloch ---------- */
+  Insel15.prototype.bienen = function (zf) {
+    var HT = this.holzTeile, KT = this.kalkTeile, DK = this.dunkelTeile, self = this;
+    var FARBEN = [[0.3, 0.48, 0.66], [0.86, 0.66, 0.22], [0.86, 0.84, 0.78], [0.46, 0.66, 0.54]];
+    BIENEN.forEach(function (b, n) {
+      var x = b[0], z = b[1], y = grund(x, z), dr = (zf() - 0.5) * 0.25, M = lage(x, y, z, 0, dr, 0), f = FARBEN[b[2] % FARBEN.length];
+      [-1, 1].forEach(function (s) { var st = new T.BoxGeometry(0.16, 0.14, 0.4); kalkFaerben(st, 0.2); st.translate(s * 0.15, 0.07, 0); st.applyMatrix4(M); KT.push({ g: st, m: null }); });
+      var kb = new T.BoxGeometry(0.46, 0.36, 0.4, 1, 6, 1); holzBrett(kb, f, 0.12, 'y'); kb.translate(0, 0.32, 0); kb.applyMatrix4(M); HT.push({ g: kb, m: null });
+      var dk = new T.BoxGeometry(0.54, 0.06, 0.48); farbig(dk, [f[0] * 0.75, f[1] * 0.75, f[2] * 0.75]); dk.translate(0, 0.53, 0); dk.applyMatrix4(M); HT.push({ g: dk, m: null });
+      var dc = new T.BoxGeometry(0.5, 0.025, 0.44); farbig(dc, [0.32, 0.3, 0.28]); dc.translate(0, 0.575, 0); dc.applyMatrix4(M); HT.push({ g: dc, m: null });
+      var fl = new T.BoxGeometry(0.2, 0.025, 0.02); farbig(fl, [0.02, 0.02, 0.02]); fl.translate(0, 0.17, 0.205); fl.applyMatrix4(M); DK.push({ g: fl, m: null });
+      var br = new T.BoxGeometry(0.26, 0.015, 0.06); farbig(br, [f[0] * 0.8, f[1] * 0.8, f[2] * 0.8]); br.translate(0, 0.155, 0.23); br.applyMatrix4(M); HT.push({ g: br, m: null });
+      self.hindernisse.push({ x: x, z: z, r: 0.32 });
+    });
+  };
+
+  /* ---------- Hirschwiese: eine Trockenmauer aus Kalksteinen nur hinten (Norden) – vorn bleibt alles frei; am Tor zwei Pfeiler
+     mit Steinkugeln ---------- */
+  Insel15.prototype.mauer = function (zf) {
+    var KT = this.kalkTeile, self = this, RZ = AR + 0.5, a0 = -Math.PI + 0.2, a1 = -0.2, i, r, a;
+    function torNah(a) { return Math.abs(Math.atan2(Math.sin(a - TORW), Math.cos(a - TORW))) < 0.27; }
+    // Kern: ein dunkler, leicht gewölbter Wall (füllt die Lücken zwischen den Steinen)
+    for (a = a0; a < a1 - 0.001; a += 0.1) {
+      var aa = a + 0.05; if (torNah(aa)) continue;
+      var xc = AX + Math.cos(aa) * RZ, zc = AZ + Math.sin(aa) * RZ, yc = grund(xc, zc), kg = new T.BoxGeometry(0.1 * RZ + 0.04, 0.62, 0.3, 2, 3, 1);
+      kalkFaerben(kg, 0, yc, 0.5); kg.applyMatrix4(lage(xc, yc + 0.3, zc, 0, -aa + Math.PI / 2, 0)); KT.push({ g: kg, m: null });
+    }
+    for (r = 0; r < 3; r++) {
+      a = a0 + (r % 2) * 0.03;
+      while (a < a1) {
+        var L = 0.34 + zf() * 0.18, da = L / RZ, am = a + da / 2;
+        if (!torNah(am)) {
+          [-1, 1].forEach(function (sd) {   // beide Mauerseiten
+            var rr = RZ + sd * 0.13, x = AX + Math.cos(am) * rr, z = AZ + Math.sin(am) * rr, y = grund(x, z);
+            kalkKlotz(KT, x, y + 0.11 + r * 0.2, z, L * 0.56, 0.12 + zf() * 0.025, 0.13 + zf() * 0.03, -am + Math.PI / 2, 200 + r * 50 + Math.round(am * 30) + sd * 7, (zf() - 0.5) * 0.12, 0.62 + zf() * 0.2);
+          });
+        }
+        a += da;
+      }
+    }
+    for (a = a0; a < a1; a += 0.06) {   // Krone: hochkant gestellte, flache Steine
+      if (torNah(a)) continue;
+      var xk = AX + Math.cos(a) * RZ, zk = AZ + Math.sin(a) * RZ, yk = grund(xk, zk);
+      kalkKlotz(KT, xk, yk + 0.7, zk, 0.075, 0.13 + zf() * 0.04, 0.17, -a + Math.PI / 2, 400 + Math.round(a * 40), (zf() - 0.5) * 0.3, 0.6 + zf() * 0.18);
+    }
+    for (a = a0; a < a1; a += 0.32) if (!torNah(a)) this.hindernisse.push({ x: AX + Math.cos(a) * RZ, z: AZ + Math.sin(a) * RZ, r: 0.24 });
+    [-1, 1].forEach(function (s) {
+      var ta = TORW + s * 0.3, tx = AX + Math.cos(ta) * RZ, tz = AZ + Math.sin(ta) * RZ, ty = grund(tx, tz);
+      var pf = new T.BoxGeometry(0.42, 1.1, 0.42, 3, 6, 3); kalkFaerben(pf, 0.45, ty); pf.applyMatrix4(lage(tx, ty + 0.5, tz, 0, -ta, 0)); KT.push({ g: pf, m: null });
+      var kd = new T.BoxGeometry(0.5, 0.08, 0.5); kalkFaerben(kd, 0.6); kd.applyMatrix4(lage(tx, ty + 1.08, tz, 0, -ta, 0)); KT.push({ g: kd, m: null });
+      var ku = new T.SphereGeometry(0.15, 14, 10); kalkFaerben(ku, 0.6); ku.translate(tx, ty + 1.27, tz); KT.push({ g: ku, m: null });
+      self.hindernisse.push({ x: tx, z: tz, r: 0.3 });
+    });
+  };
+
+  /* ---------- Felsen: ein paar helle Kalksteine im Gras ---------- */
+  Insel15.prototype.felsen = function (szene, zf) {
+    var self = this, hm = heime(), orte = this.felsOrte;
+    function weitWeg(x, z, r) { return !hm.some(function (h) { return Math.hypot(h[0] - x, h[1] - z) < r; }); }
+    for (var i = 0; i < 60; i++) {
+      var fa = zf() * 6.283, R = Math.sqrt(zf()) * 12.5, gx = MX + Math.cos(fa) * R, gz = MZ + Math.sin(fa) * R, fd = feld(gx, gz);
+      if (!self.platzFrei(gx, gz) || zf() < 0.55 || kueste(gx, gz) < 1.4 || wegAbst(gx, gz) < 0.7 || arenaAbst(gx, gz) < AR + 1.0 || quellAbst(gx, gz) < QR + 2.2 || masAbst(gx, gz) < 1.0 || sonneAbst(gx, gz) < 0.5 || (fd && feldFrei(gx, gz)) || !weitWeg(gx, gz, 1.3) || !this.frei(gx, gz, 0.35)) continue;
+      orte.push([gx, gz, 0.08 + zf() * 0.15, i * 5.3 + 600]);
+    }
+    W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.3, 0.34, 0.16], 1.25);
+  };
+
+  /* ---------- Bäume: Zypressen (schlanke, dunkle Flammen), Olivenbäume (knorriger, grauer Stamm, silbrig-grüne Krone),
+     Pinien (hoher, krummer Stamm, oben ein flacher, breiter Schirm) ---------- */
+  function zypresse(x, z, s, seed, laub, holz) {
+    var z2 = W.zufall(seed), y0 = grund(x, z) - 0.05, H = (2.7 + z2() * 0.9) * s, R = (0.36 + z2() * 0.06) * s, NP = 18, prof = [];
+    holz.push(stab([x, y0 - 0.1, z], [x, y0 + 0.4, z], 0.08 * s, 0.07 * s, [0.3, 0.24, 0.18], 6));
+    for (var i = 0; i <= NP; i++) { var t = i / NP, r = t < 0.22 ? R * (0.55 + 2.05 * t) : R * Math.pow((1 - t) / 0.78, 0.85); prof.push(new T.Vector2(Math.max(0.001, r), 0.25 * s + t * (H - 0.25 * s))); }
+    var g = new T.LatheGeometry(prof, 16), p = g.attributes.position, c = [];
+    for (i = 0; i < p.count; i++) {
+      var px = p.getX(i), py = p.getY(i), pz = p.getZ(i), w = Math.atan2(pz, px), bu = vrausch(w * 2.5 + seed, py * 3.2), kn = 1 + 0.22 * (bu - 0.5) + 0.08 * Math.sin(py * 9 + w * 3);
+      p.setXYZ(i, px * kn + x, py + y0, pz * kn + z);
+      var hell = glatt(0.45, 0.75, bu) * (0.5 + 0.5 * glatt(0, H, py)), lic = 0.75 + 0.35 * glatt(-0.5, 0.8, Math.cos(w - 2.2));
+      c.push((0.05 + 0.05 * hell) * lic, (0.12 + 0.08 * hell) * lic, (0.05 + 0.03 * hell) * lic);
+    }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); laub.push({ g: g, m: null });
+    return y0 + H;
+  }
+  function olive(x, z, s, seed, holz, laub) {
+    var z2 = W.zufall(seed), y0 = grund(x, z), RINDE = [0.36, 0.33, 0.29], la = z2() * 6.283, enden = [];
+    // zwei verdrehte Stämme, die sich oben in kräftige Äste teilen
+    for (var st = 0; st < 2; st++) {
+      var sa = la + st * Math.PI + z2() * 0.6, A = [x + Math.cos(sa) * 0.06 * s, y0 - 0.1, z + Math.sin(sa) * 0.06 * s];
+      var Bp = [x + Math.cos(sa) * 0.28 * s, y0 + 0.75 * s, z + Math.sin(sa) * 0.28 * s];
+      holz.push(stab(A, Bp, 0.13 * s, 0.1 * s, RINDE, 8));
+      for (var k = 0; k < 3; k++) { var a = sa + (k - 1) * 0.9 + z2() * 0.4, E = [Bp[0] + Math.cos(a) * (0.45 + z2() * 0.2) * s, Bp[1] + (0.45 + z2() * 0.35) * s, Bp[2] + Math.sin(a) * (0.45 + z2() * 0.2) * s]; holz.push(stab(Bp, E, 0.07 * s, 0.04 * s, RINDE, 6)); enden.push(E); }
+    }
+    // Krone: lockere, silbrig-grüne Büschel (unten dunkler, oben hell und silbrig)
+    var top = y0;
+    enden.forEach(function (E, n) {
+      var g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position, c = [], gr = (0.42 + z2() * 0.12) * s;
+      for (var i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.28 * (vrausch(ux * 3 + seed + n * 7, uz * 3 + uy * 2) - 0.5) + 0.14 * (vrausch(ux * 9 + seed, uz * 9 + uy * 8) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(gr, gr * 0.62, gr); g.translate(E[0], E[1] + 0.12 * s, E[2]);
+      for (i = 0; i < p.count; i++) { var y = p.getY(i), nz = vrausch(p.getX(i) * 20 + seed, p.getZ(i) * 20 + y * 14), oben = Math.min(1, Math.max(0, (y - E[1]) / (0.3 * s))), sch = 0.55 + 0.55 * oben; var f = nz > 0.6 ? [0.22, 0.3, 0.18] : [0.09, 0.16, 0.07]; c.push(f[0] * sch, f[1] * sch, f[2] * sch); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); laub.push({ g: g, m: null });
+      top = Math.max(top, E[1] + gr * 0.6);
+    });
+    return top;
+  }
+  function pinie(x, z, s, seed, holz, laub) {
+    var z2 = W.zufall(seed), y0 = grund(x, z), RINDE = [0.4, 0.28, 0.2], neig = z2() * 6.283, H = 3.3 * s;
+    var A = [x, y0 - 0.1, z], Bp = [x + Math.cos(neig) * 0.25 * s, y0 + 1.6 * s, z + Math.sin(neig) * 0.25 * s], Cp = [x + Math.cos(neig) * 0.5 * s, y0 + H, z + Math.sin(neig) * 0.5 * s];
+    holz.push(stab(A, Bp, 0.17 * s, 0.14 * s, RINDE, 9)); holz.push(stab(Bp, Cp, 0.14 * s, 0.1 * s, RINDE, 8));
+    var enden = [];
+    for (var k = 0; k < 6; k++) { var a = k / 6 * 6.283 + z2() * 0.5, L = (0.7 + z2() * 0.4) * s, E = [Cp[0] + Math.cos(a) * L, Cp[1] + (0.25 + z2() * 0.2) * s, Cp[2] + Math.sin(a) * L]; holz.push(stab(Cp, E, 0.06 * s, 0.035 * s, RINDE, 5)); enden.push(E); }
+    enden.push([Cp[0], Cp[1] + 0.35 * s, Cp[2]]);
+    enden.forEach(function (E, n) {   // flacher Schirm aus dichten, dunkelgrünen Nadelpolstern
+      var g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position, c = [], gr = (0.62 + z2() * 0.18) * s;
+      for (var i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.25 * (vrausch(ux * 3 + seed + n * 5, uz * 3 + uy * 2) - 0.5) + 0.12 * (vrausch(ux * 10 + seed, uz * 10) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(gr, gr * 0.36, gr); g.translate(E[0], E[1] + 0.1 * s, E[2]);
+      for (i = 0; i < p.count; i++) { var y = p.getY(i), nz = vrausch(p.getX(i) * 18 + seed, p.getZ(i) * 18), oben = Math.min(1, Math.max(0, (y - E[1]) / (0.25 * s))), sch = 0.5 + 0.6 * oben; var f = nz > 0.55 ? [0.14, 0.24, 0.08] : [0.07, 0.15, 0.05]; c.push(f[0] * sch, f[1] * sch, f[2] * sch); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); laub.push({ g: g, m: null });
+    });
+    return Cp;
+  }
+  Insel15.prototype.baeumeBauen = function (szene, zf) {
+    var self = this, holz = this.holzTeile, laub = this.laubTeile;
+    this.baeume.forEach(function (o, n) {
+      if (o[3] === 'zypresse') { var top = zypresse(o[0], o[1], o[2], 8100 + n * 19, laub, holz); self.baumOrte.push({ x: o[0], z: o[1], y: top - 1.0, r: 0.6 }); self.hindernisse.push({ x: o[0], z: o[1], r: 0.32 * o[2] }); }
+      else if (o[3] === 'pinie') { var C = pinie(o[0], o[1], o[2], 8300 + n * 23, holz, laub); self.baumOrte.push({ x: C[0], z: C[2], y: C[1], r: 1.8 * o[2] }); self.hindernisse.push({ x: o[0], z: o[1], r: 0.3 * o[2] }); }
+      else { var t2 = olive(o[0], o[1], o[2], 8500 + n * 29, holz, laub); self.baumOrte.push({ x: o[0], z: o[1], y: t2 - 0.4, r: 1.3 * o[2] }); self.hindernisse.push({ x: o[0], z: o[1], r: 0.3 * o[2] }); }
+    });
+  };
+
+  /* ---------- alle festen Teile der Insel: je ein Stück (wenige Zeichen-Aufrufe) ---------- */
+  Insel15.prototype.stueckeFertig = function (szene) {
+    function stueck(teile, mat, schatten) { if (!teile.length) return null; var m = new T.Mesh(W.zusammen(teile), mat); m.castShadow = schatten !== false; m.receiveShadow = true; szene.add(m); return m; }
+    stueck(this.kalkTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: T.DoubleSide }), 'grob', 0.004, 0.35, 0.22)));
+    stueck(this.holzTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), 'rinde', 0.003, 0.6, 0.25)));
+    stueck(this.dachTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: T.DoubleSide }), 'grob', 0.003, 0.4, 0.25)));
+    stueck(this.stoffTeile, W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: T.DoubleSide }), 'leder', 0.0015, 0.8, 0.3)));
+    stueck(this.laubTeile, W.durchsicht(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: T.DoubleSide })));
+    stueck(this.tonTeile, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
+    stueck(this.glasTeile, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.35 }));
+    stueck(this.wasserTeile, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.7, emissive: 0x1a3a44, emissiveIntensity: 0.35 }), false);
+    stueck(this.dunkelTeile, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), false);
+    this.kalkTeile = this.holzTeile = this.dachTeile = this.stoffTeile = this.laubTeile = this.tonTeile = this.glasTeile = this.wasserTeile = this.dunkelTeile = null;
+  };
+
+  /* ---------- Pflanzen: Lavendelbüsche in Reihen, Sonnenblumen, Gras, Mohn, Rosmarin ---------- */
+  function lavendelGeo(seed) {   // Lavendel: graugrünes Polster, darüber viele schlanke, lila Blütenähren nach oben-außen
+    var z2 = W.zufall(seed), teile = [], i, k;
+    var g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, c = [];
+    for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.25 * (vrausch(ux * 4 + seed, uz * 4 + uy * 3) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+    g.scale(0.25, 0.16, 0.25); g.translate(0, 0.11, 0);
+    for (i = 0; i < p.count; i++) { var y = p.getY(i), o = Math.min(1, Math.max(0, (y - 0.02) / 0.22)), n = 0.85 + 0.3 * vrausch(p.getX(i) * 30 + seed, p.getZ(i) * 30), li = vrausch(p.getX(i) * 14 + seed, p.getZ(i) * 14 + y * 9) > 0.7 ? 1 : 0; c.push((0.08 + 0.06 * o + 0.14 * li) * n, (0.12 + 0.07 * o + 0.04 * li) * n, (0.08 + 0.04 * o + 0.3 * li) * n); }
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); teile.push({ g: g, m: null });
+    var up = new T.Vector3(0, 1, 0), dv = new T.Vector3(), q = new T.Quaternion();
+    for (k = 0; k < 20; k++) {
+      var a = k * 2.4 + z2() * 0.5, w = 0.1 + 0.55 * Math.sqrt((k + 0.5) / 20), L = 0.32 + z2() * 0.08;
+      var s = new T.CylinderGeometry(0.017, 0.004, L, 4, 3, true), sp = s.attributes.position, sc = [];
+      s.translate(0, L / 2, 0);
+      for (i = 0; i < sp.count; i++) { var t = sp.getY(i) / L; var f = t < 0.5 ? [0.14, 0.18, 0.11] : (t < 0.95 ? [0.17 + 0.2 * (t - 0.5), 0.06 + 0.06 * (t - 0.5), 0.4 + 0.25 * (t - 0.5)] : [0.3, 0.16, 0.58]); sc.push(f[0], f[1], f[2]); }
+      s.setAttribute('color', new T.Float32BufferAttribute(sc, 3));
+      dv.set(Math.sin(w) * Math.cos(a), Math.cos(w), Math.sin(w) * Math.sin(a)); q.setFromUnitVectors(up, dv);
+      teile.push({ g: s, m: new T.Matrix4().compose(new T.Vector3(Math.cos(a) * 0.06, 0.06, Math.sin(a) * 0.06), q, new T.Vector3(1, 1, 1)) });
+    }
+    return W.zusammen(teile);
+  }
+  function sonnenblumeGeo(seed) {   // Sonnenblume: hoher Stängel, große Blätter, der Kopf schaut nach Süden (zur Kamera) und ein wenig nach oben
+    var z2 = W.zufall(seed), teile = [], i;
+    var st = new T.CylinderGeometry(0.016, 0.024, 1.2, 6, 1, true); st.translate(0, 0.6, 0); farbig(st, [0.18, 0.3, 0.08]); teile.push({ g: st, m: null });
+    [[0.42, 0.5], [0.66, -1.9], [0.88, 1.2]].forEach(function (b) {
+      var bl = new T.SphereGeometry(1, 8, 5); bl.scale(0.12, 0.012, 0.075); bl.translate(0.11, 0, 0); farbig(bl, [0.14, 0.28, 0.06]);
+      teile.push({ g: bl, m: lage(0, b[0], 0, 0, b[1], -0.35) });
+    });
+    var KM = lage(0, 1.2, 0.03, -0.4, 0, 0);
+    var sch = new T.CylinderGeometry(0.135, 0.135, 0.045, 18, 1); sch.rotateX(Math.PI / 2);
+    var sp = sch.attributes.position, sc = [];
+    for (i = 0; i < sp.count; i++) { var r = Math.hypot(sp.getX(i), sp.getY(i)), vorn = sp.getZ(i) > 0; var f = vorn ? (r < 0.05 ? [0.22, 0.14, 0.04] : [0.14, 0.07, 0.02]) : [0.16, 0.26, 0.07]; sc.push(f[0], f[1], f[2]); }
+    sch.setAttribute('color', new T.Float32BufferAttribute(sc, 3)); teile.push({ g: sch, m: KM });
+    for (i = 0; i < 22; i++) {   // Blütenblätter: zwei Kränze, leicht nach vorn gebogen
+      var a = i / 22 * 6.283 + (i % 2) * 0.14, bb = new T.ConeGeometry(0.032, 0.12, 4), bp = bb.attributes.position, bc = [];
+      bb.scale(1, 1, 0.22); bb.translate(0, 0.06, 0);
+      for (var k = 0; k < bp.count; k++) { var t = bp.getY(k) / 0.12; bc.push(0.95, 0.6 + 0.12 * t, 0.04); }
+      bb.setAttribute('color', new T.Float32BufferAttribute(bc, 3));
+      teile.push({ g: bb, m: KM.clone().multiply(lage(Math.cos(a) * 0.125, Math.sin(a) * 0.125, 0.02 - (i % 2) * 0.008, 0, 0, a - Math.PI / 2)).multiply(lage(0, 0, 0, 0.25, 0, 0)) });
+    }
+    return W.zusammen(teile);
+  }
+  function mohnGeo(seed) {   // Mohn: dünner Stängel, eine rote, offene Blüte mit schwarzer Mitte
+    var z2 = W.zufall(seed), teile = [];
+    for (var b = 0; b < 3; b++) {
+      var a = b * 2.1 + z2(), r = b ? 0.06 : 0, h = 0.26 + z2() * 0.12, x = Math.cos(a) * r, z = Math.sin(a) * r;
+      var st = new T.CylinderGeometry(0.004, 0.005, h, 3, 1, true); st.translate(x, h / 2, z); farbig(st, [0.2, 0.32, 0.1]); teile.push({ g: st, m: null });
+      var bl = new T.CylinderGeometry(0.045, 0.014, 0.035, 8, 1, true); farbig(bl, [0.85, 0.06, 0.04]); bl.translate(x, h + 0.015, z); teile.push({ g: bl, m: null });
+      var mi = new T.SphereGeometry(0.012, 5, 4); farbig(mi, [0.04, 0.03, 0.03]); mi.translate(x, h + 0.02, z); teile.push({ g: mi, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  function rosmarinGeo(seed) {   // Rosmarin/Thymian: graugrüne, lockere Kügelchen mit hellblauen Blüten
+    var z2 = W.zufall(seed), teile = [];
+    for (var k = 0; k < 6; k++) {
+      var g = new T.IcosahedronGeometry(1, 1), a = k / 6 * 6.283, r = k ? 0.13 : 0, s = 0.11 + z2() * 0.05, p = g.attributes.position, c = [], i;
+      for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.4 * (vrausch(ux * 5 + seed + k, uz * 5 + uy * 4) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
+      g.scale(s, s * 0.8, s); g.translate(Math.cos(a) * r, 0.12 + (k ? 0 : 0.06), Math.sin(a) * r);
+      for (i = 0; i < p.count; i++) { var y = p.getY(i), n = vrausch(p.getX(i) * 30 + seed, p.getZ(i) * 30); var f = n > 0.86 && y > 0.12 ? [0.5, 0.56, 0.8] : [0.14 + 0.08 * (y / 0.25), 0.2 + 0.08 * (y / 0.25), 0.15 + 0.05 * (y / 0.25)]; c.push(f[0], f[1], f[2]); }
+      g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); teile.push({ g: g, m: null });
+    }
+    return W.zusammen(teile);
+  }
+  Insel15.prototype.pflanzen = function (szene, zf) {
+    var H = this.hindernisse, self = this, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3(), farbe = new T.Color(), hm = heime();
+    function inHindernis(x, z, f) { for (var k = 0; k < H.length; k++) { var o = H[k]; if (Math.hypot(x - o.x, z - o.z) < o.r * (f || 0.9) + 0.08) return true; } return false; }
+    function ok(x, z, rand, wegR) {
+      if (kueste(x, z) < (rand || 1.3) || wegAbst(x, z) < (wegR || 0.75) || quellAbst(x, z) < QR + 2.0 || masAbst(x, z) < 0.6 || muehleAbst(x, z) < 0.3 || sonneAbst(x, z) < 0.3) return false;
+      if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
+      return true;
+    }
+    function imFeld(x, z) { var fd = feld(x, z); return !!(fd && feldFrei(x, z)); }
+    function weitWeg(x, z, r) { return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); }); }
+    function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
+    function setzen(geo, mat, orte, gr0, grS, kipp, fb, schatten, drehFest) {
+      var im = new T.InstancedMesh(geo, mat, Math.max(1, orte.length));
+      orte.forEach(function (p, n) { var gr = (gr0 + zf() * grS) * (p[2] || 1); Q.setFromEuler(E.set((zf() - 0.5) * kipp, drehFest !== undefined ? drehFest + (zf() - 0.5) * 0.5 : zf() * 6.283, (zf() - 0.5) * kipp)); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.01, p[1]), Q, S.set(gr, gr * (0.85 + zf() * 0.3), gr)); im.setMatrixAt(n, M4); if (fb) im.setColorAt(n, farbe.setRGB(fb[0] + zf() * fb[3], fb[1] + zf() * fb[3] * 0.6, fb[2] + zf() * fb[3])); });
+      im.count = orte.length; im.receiveShadow = true; if (schatten) im.castShadow = true; im.computeBoundingSphere(); szene.add(im); return im;
+    }
+    function irgendwo() { return [MX - 13 + zf() * 26, MZ - 13 + zf() * 26]; }
+    // Lavendel: Busch an Busch entlang der geschwungenen Reihen
+    var lav = [];
+    FELDER.forEach(function (F, i) {
+      var c = Math.cos(F.dreh), s = Math.sin(F.dreh), n0 = Math.ceil((F.rx * 1.15) / ABST);
+      for (var r = -n0; r <= n0; r++) for (var lz = -F.rz * 1.15; lz <= F.rz * 1.15; lz += 0.4 + zf() * 0.06) {
+        var lx = r * ABST - F.welle * Math.sin(lz * 0.55 + i) + (zf() - 0.5) * 0.05, x = F.x + lx * c - lz * s, z = F.z + lx * s + lz * c;
+        var fd = feld(x, z); if (!fd || fd.nr !== i || !feldFrei(x, z) || !self.platzFrei(x, z) || inHindernis(x, z, 0.8)) continue;
+        lav.push([x, z, 1.05 - 0.35 * glatt(0.75, 1.0, fd.e)]);
+      }
+    });
+    setzen(lavendelGeo(15301), W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), 0.45, 0.02), lav, 0.95, 0.25, 0.12, [0.88, 0.86, 0.9, 0.2], false);
+    // Sonnenblumen: in Reihen, alle Köpfe nach Süden
+    var so = [];
+    for (var sx = SONNE.x - SONNE.hw + 0.25; sx <= SONNE.x + SONNE.hw - 0.2; sx += 0.52) for (var sz = SONNE.z - SONNE.hd + 0.25; sz <= SONNE.z + SONNE.hd - 0.2; sz += 0.46) {
+      var px = sx + (zf() - 0.5) * 0.12, pz = sz + (zf() - 0.5) * 0.12;
+      if (kueste(px, pz) < 1.8 || !self.platzFrei(px, pz) || inHindernis(px, pz, 0.8) || !weitWeg(px, pz, 1.1)) continue;
+      so.push([px, pz, 0.85 + 0.3 * zf()]);
+    }
+    setzen(sonnenblumeGeo(15311), W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: T.DoubleSide }), 1.2, 0.025), so, 0.9, 0.2, 0.08, null, true, 0);
+    // Sommergras in Büscheln (nicht in die Felder)
+    var gras = W.bueschel(12, 0.16, 0.38, 0.016, 15321, 0.3, 0.07, [0.05, 0.1, 0.02], [0.22, 0.36, 0.08]);
+    var go = streuen(700, 16000, function () { var p = irgendwo(); if (imFeld(p[0], p[1]) || fbm(p[0] * 0.4 + 50, p[1] * 0.4, 2) < 0.38) return null; return ok(p[0], p[1], 2.0, 0.6) && weitWeg(p[0], p[1], 0.55) ? p : null; });
+    setzen(gras, W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide }), 0.35, 0.035), go, 0.8, 0.7, 0.2, [0.85, 0.85, 0.8, 0.15]);
+    // Mohn: auf der Hirschwiese (am Rand dicht) und in Nestern in der Wiese
+    var mo = streuen(260, 12000, function () {
+      var p = irgendwo(), ad = arenaAbst(p[0], p[1]);
+      if (ad < AR + 0.5) { if (ad < 1.6 || zf() < 0.35) return null; }
+      else if (imFeld(p[0], p[1]) || fbm(p[0] * 0.5 + 9, p[1] * 0.5, 2) < 0.6) return null;
+      return ok(p[0], p[1], 2.0, 0.6) && weitWeg(p[0], p[1], 0.6) ? p : null;
+    });
+    setzen(mohnGeo(15331), W.wind(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: T.DoubleSide }), 0.35, 0.04), mo, 0.85, 0.4, 0.2, null);
+    // Rosmarin- und Thymianbüsche am Wegrand und an den Felsen
+    var ro = streuen(36, 6000, function () { var p = irgendwo(); if (imFeld(p[0], p[1]) || arenaAbst(p[0], p[1]) < AR + 0.6) return null; return ok(p[0], p[1], 2.0, 0.85) && weitWeg(p[0], p[1], 1.2) ? p : null; });
+    setzen(rosmarinGeo(15341), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), ro, 0.8, 0.45, 0.1, null, true);
+  };
+
+  KK.Insel15 = Insel15;
+  (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 15, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel15(szene, renderer, welt, vorige, opts); } });
+})();
 /* Kettenkrach – Bonus-Inseln (seine Wünsche 13.12.: „Bonusinseln, wo man sich nur Taler holen kann, indem man Steine oder
    Eis oder … klopft“ und „Wege von Insel zu Insel – ich will auch von drei auf eins kommen“).
    Keine Gegner, nur Dinge zum Draufhauen: jeder Treffer bringt Taler, ist es kaputt, gibt es eine Handvoll obendrauf,
@@ -8813,6 +16204,191 @@ window.KK = window.KK || {};
           this.krach(t, 0.7, 0.03, 'bandpass', 900, 600, 1.2, 0.1);
           break;
         case 'heul': if (!this.darf('heul', 0.8)) return; this.osz('triangle', 420, 640, t, 0.5, 0.05); this.osz('triangle', 640, 560, t + 0.5, 0.6, 0.045); break;
+        // Insel 8: Dschungeltempel
+        case 'zischen': if (!this.darf('zischen', 0.6)) return; this.krach(t, 0.7, 0.06, 'highpass', 4400, 3400, 0.7, 0.06); this.krach(t + 0.05, 0.55, 0.03, 'bandpass', 2600, 2200, 1.4, 0.08); break;   // Schlange zischt
+        case 'zischTief':   // Tempelschlange: langes, lautes Zischen, darunter ein tiefes Grollen aus der Brust
+          if (!this.darf('zischTief', 0.9)) return;
+          this.krach(t, 1.1, 0.1, 'highpass', 3900, 2700, 0.6, 0.12); this.krach(t, 1.0, 0.05, 'bandpass', 1800, 1300, 1.1, 0.18); this.osz('sine', 58, 42, t, 0.9, 0.09);
+          break;
+        case 'spucken':   // Gift spritzt aus dem Maul: scharfes „Pfft“
+          this.krach(t, 0.2, 0.13, 'bandpass', 1500, 3200, 1.6, 0.004); this.osz('sine', 320, 130, t, 0.1, 0.05);
+          break;
+        case 'aetzen': if (!this.darf('aetzen', 0.45)) return; this.krach(t, 0.4, 0.05, 'highpass', 3200, 2200, 0.9, 0.03); for (i = 0; i < 4; i++) this.osz('sine', 600 + Math.random() * 500, 900 + Math.random() * 400, t + i * 0.07, 0.04, 0.025); break;   // Grollo steht im Gift: blubbert und zischt
+        case 'frucht':   // Stachelfrucht platzt: dumpfes Klatschen, saftiges Spritzen
+          if (!this.darf('frucht', 0.08)) return;
+          this.osz('sine', 230, 150, t, 0.1, 0.14); this.krach(t, 0.14, 0.11, 'lowpass', 1400, 400, 1.2, 0.002); this.krach(t + 0.04, 0.25, 0.04, 'highpass', 2400, 1600, 0.8, 0.01);
+          break;
+        case 'schnappen':   // Schlange schnellt vor: Luft zischt vorbei, dann klappen die Kiefer zu
+          this.krach(t, 0.3, 0.1, 'bandpass', 700, 2600, 1.8, 0.01); this.krach(t + 0.28, 0.05, 0.16, 'bandpass', 1300, 1000, 2.4, 0.001); this.osz('sine', 140, 80, t + 0.28, 0.12, 0.08);
+          break;
+        // Insel 9: Kirschblütental
+        case 'drachenGrollen':   // Wolkendrache: tiefes, rollendes Grollen aus der Brust, dazu ein langer, rauschender Atemzug (keine Stimme)
+          if (!this.darf('drachenGrollen', 0.9)) return;
+          this.osz('sawtooth', 48, 34, t, 1.1, 0.045); this.osz('sawtooth', 51, 36, t + 0.05, 1.05, 0.035); this.osz('sine', 70, 44, t, 0.9, 0.1);
+          this.krach(t, 1.0, 0.07, 'lowpass', 420, 120, 1.0, 0.15); this.krach(t + 0.2, 0.9, 0.05, 'bandpass', 900, 600, 0.9, 0.25);
+          break;
+        case 'feuerAtem':   // Feuerstrahl: langes Fauchen, das heller wird, darin knistert und knackt es
+          if (!this.darf('feuerAtem', 0.6)) return;
+          this.krach(t, 1.0, 0.16, 'bandpass', 380, 1500, 0.8, 0.08); this.krach(t, 1.0, 0.07, 'lowpass', 300, 160, 0.9, 0.06); this.osz('sine', 60, 48, t, 0.9, 0.08);
+          for (i = 0; i < 9; i++) this.krach(t + 0.1 + i * 0.1 + Math.random() * 0.05, 0.03, 0.05, 'bandpass', 2400 + Math.random() * 2400, 2000, 2.5, 0.001);
+          break;
+        case 'feuerball':   // Feuerbälle verlassen das Maul: dumpfes „Wuff“ und Fauchen
+          this.krach(t, 0.35, 0.14, 'bandpass', 500, 1400, 1.0, 0.01); this.osz('sine', 110, 55, t, 0.2, 0.12);
+          break;
+        // Insel 10: Urzeittal
+        case 'troete': {   // Mammut: rauer Trompetenstoß durch den Rüssel (steigt an, zittert, bricht ab) – ein Tierlaut, keine Stimme
+          if (!this.darf('troete', 1.2)) return;
+          var A2 = this.A, o = A2.createOscillator(), vib = A2.createOscillator(), vg = A2.createGain(), fl = A2.createBiquadFilter(), g = A2.createGain();
+          o.type = 'sawtooth'; o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.22); o.frequency.setValueAtTime(520, t + 0.62); o.frequency.exponentialRampToValueAtTime(380, t + 0.9);
+          vib.frequency.value = 23; vg.gain.value = 14; vib.connect(vg); vg.connect(o.frequency);
+          fl.type = 'bandpass'; fl.frequency.value = 1100; fl.Q.value = 1.6;
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.08); g.gain.setValueAtTime(0.07, t + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.92);
+          o.connect(fl); fl.connect(g); g.connect(this.haupt); o.start(t); vib.start(t); o.stop(t + 0.95); vib.stop(t + 0.95);
+          this.krach(t, 0.9, 0.05, 'bandpass', 1500, 1900, 2.0, 0.1); this.osz('sine', 62, 48, t, 0.8, 0.07);
+          break;
+        }
+        case 'beben':   // Stampfwelle: der Boden bebt – tiefes Rollen, darin knirscht Geröll
+          this.osz('sine', 46, 24, t, 0.9, 0.34); this.krach(t, 0.85, 0.2, 'lowpass', 500, 60, 0.8, 0.004);
+          for (i = 0; i < 6; i++) this.krach(t + 0.08 + i * 0.09 + Math.random() * 0.04, 0.07, 0.05, 'bandpass', 900 + Math.random() * 800, 500, 1.5, 0.003);
+          break;
+        case 'felsKracht':   // Felsbrocken schlägt ein: schwerer Wumms, Splitter prasseln
+          if (!this.darf('felsKracht', 0.06)) return;
+          this.osz('sine', 90, 30, t, 0.4, 0.24); this.krach(t, 0.35, 0.2, 'lowpass', 1100, 90, 0.8, 0.002);
+          for (i = 0; i < 4; i++) this.krach(t + 0.04 + i * 0.05, 0.06, 0.05, 'bandpass', 1500 + Math.random() * 900, 800, 1.5, 0.002);
+          break;
+        // Insel 11: Der Fjord
+        case 'walross': {   // Walross: tiefes, blubberndes Brummen aus dem Bauch, dazu zwei dumpfe Glocken-Klopfer (so „läuten“ Walrosse) – ein Tierlaut, keine Stimme
+          if (!this.darf('walross', 1.2)) return;
+          var A3 = this.A, o3 = A3.createOscillator(), tr = A3.createOscillator(), tg = A3.createGain(), g3 = A3.createGain(), fl3 = A3.createBiquadFilter();
+          o3.type = 'sawtooth'; o3.frequency.setValueAtTime(78, t); o3.frequency.linearRampToValueAtTime(96, t + 0.3); o3.frequency.exponentialRampToValueAtTime(62, t + 0.85);
+          tr.frequency.value = 11; tg.gain.value = 0.03; tr.connect(tg); tg.connect(g3.gain);
+          fl3.type = 'lowpass'; fl3.frequency.value = 480; fl3.Q.value = 2.2;
+          g3.gain.setValueAtTime(0.0001, t); g3.gain.exponentialRampToValueAtTime(0.07, t + 0.1); g3.gain.setValueAtTime(0.07, t + 0.65); g3.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+          o3.connect(fl3); fl3.connect(g3); g3.connect(this.haupt); o3.start(t); tr.start(t); o3.stop(t + 0.95); tr.stop(t + 0.95);
+          this.krach(t, 0.8, 0.05, 'bandpass', 260, 180, 1.4, 0.06);
+          this.osz('sine', 420, 400, t + 0.95, 0.35, 0.05); this.osz('sine', 405, 390, t + 1.2, 0.35, 0.045);
+          break;
+        }
+        case 'wasserStrahl':   // Wasserstrahl: kräftiges Rauschen und Zischen, darin plätschert es
+          if (!this.darf('wasserStrahl', 0.6)) return;
+          this.krach(t, 1.0, 0.15, 'bandpass', 1400, 2600, 0.7, 0.06); this.krach(t, 1.0, 0.07, 'lowpass', 600, 300, 0.9, 0.06);
+          for (i = 0; i < 8; i++) this.krach(t + 0.1 + i * 0.11 + Math.random() * 0.05, 0.05, 0.05, 'bandpass', 800 + Math.random() * 700, 500, 2.2, 0.003);
+          break;
+        case 'welle':   // Bauchplatscher: das Walross klatscht auf, eine Wasserwelle rollt nach außen und bricht sich
+          this.osz('sine', 64, 24, t, 0.7, 0.34); this.krach(t, 0.5, 0.24, 'lowpass', 1300, 110, 0.9, 0.002);
+          this.krach(t + 0.05, 1.1, 0.12, 'bandpass', 900, 2200, 0.7, 0.12);
+          for (i = 0; i < 5; i++) this.krach(t + 0.3 + i * 0.12 + Math.random() * 0.05, 0.09, 0.05, 'bandpass', 600 + Math.random() * 600, 400, 2, 0.004);
+          break;
+        case 'roehr':   // Elch: tiefes, gedehntes Röhren – ein Tierlaut, keine Stimme
+          if (!this.darf('roehr', 1.0)) return;
+          this.osz('sawtooth', 120, 84, t, 0.8, 0.035); this.osz('sawtooth', 124, 80, t + 0.03, 0.75, 0.025); this.krach(t, 0.7, 0.07, 'bandpass', 380, 220, 1.8, 0.1);
+          break;
+        case 'hering':   // Hering klatscht auf: nasses, kurzes Klatschen
+          this.krach(t, 0.12, 0.16, 'bandpass', 1500, 600, 1.0, 0.002); this.krach(t + 0.02, 0.2, 0.07, 'highpass', 2500, 1500, 0.6, 0.01);
+          break;
+        // Insel 12: Die Mangroven
+        case 'kroko': {   // Krokodil: tiefes, grollendes Brummen (so tief, dass das Wasser zittert), danach ein heiseres Fauchen – ein Tierlaut, keine Stimme
+          if (!this.darf('kroko', 1.2)) return;
+          var A4 = this.A, o4 = A4.createOscillator(), tr4 = A4.createOscillator(), tg4 = A4.createGain(), g4 = A4.createGain(), fl4 = A4.createBiquadFilter();
+          o4.type = 'sawtooth'; o4.frequency.setValueAtTime(44, t); o4.frequency.linearRampToValueAtTime(52, t + 0.35); o4.frequency.exponentialRampToValueAtTime(38, t + 0.9);
+          tr4.frequency.value = 17; tg4.gain.value = 0.035; tr4.connect(tg4); tg4.connect(g4.gain);
+          fl4.type = 'lowpass'; fl4.frequency.value = 260; fl4.Q.value = 3;
+          g4.gain.setValueAtTime(0.0001, t); g4.gain.exponentialRampToValueAtTime(0.09, t + 0.12); g4.gain.setValueAtTime(0.09, t + 0.7); g4.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+          o4.connect(fl4); fl4.connect(g4); g4.connect(this.haupt); o4.start(t); tr4.start(t); o4.stop(t + 1.0); tr4.stop(t + 1.0);
+          this.krach(t + 0.85, 0.55, 0.09, 'bandpass', 2600, 1800, 1.1, 0.05);
+          break;
+        }
+        case 'schnapp':   // Krokodilmaul schnappt zu: harter, hohler Klapp mit dumpfem Nachhall, Schlamm spritzt
+          this.osz('sine', 140, 50, t, 0.18, 0.3); this.krach(t, 0.06, 0.3, 'bandpass', 1800, 700, 2.5, 0.001);
+          this.krach(t + 0.05, 0.4, 0.1, 'lowpass', 900, 200, 0.9, 0.01);
+          break;
+        case 'schwanzschlag':   // Krokodilschwanz peitscht in den Schlamm: Zischen durch die Luft, dann ein schwerer, nasser Klatscher
+          this.krach(t, 0.22, 0.08, 'bandpass', 900, 2600, 1.2, 0.04);
+          this.osz('sine', 80, 28, t + 0.18, 0.5, 0.3); this.krach(t + 0.18, 0.4, 0.22, 'lowpass', 1100, 120, 0.9, 0.002);
+          break;
+        // Insel 13: Die Savanne
+        case 'nashorn':   // Nashorn: zwei kräftige Schnauber durch die Nase, dazu ein tiefes, kehliges Grunzen – ein Tierlaut, keine Stimme
+          if (!this.darf('nashorn', 1.2)) return;
+          this.krach(t, 0.22, 0.13, 'bandpass', 700, 380, 1.3, 0.02); this.krach(t + 0.3, 0.28, 0.15, 'bandpass', 650, 320, 1.3, 0.02);
+          this.osz('sawtooth', 70, 52, t + 0.05, 0.5, 0.04); this.osz('sine', 58, 40, t + 0.05, 0.55, 0.12);
+          break;
+        case 'herde':   // Gnu-Herde donnert heran: tiefes Grollen, darin trommeln viele Hufe durcheinander
+          if (!this.darf('herde', 1.0)) return;
+          this.osz('sine', 40, 30, t, 1.6, 0.2); this.krach(t, 1.6, 0.12, 'lowpass', 300, 140, 0.8, 0.3);
+          for (i = 0; i < 26; i++) { var th = t + 0.1 + i * 0.055 + Math.random() * 0.04; this.osz('sine', 95 + Math.random() * 40, 45, th, 0.07, 0.06 + 0.04 * Math.sin(i / 26 * Math.PI)); }
+          break;
+        case 'muh':   // Gnu: kurzes, nasales Grunzen („gnu“) – ein Tierlaut, keine Stimme
+          if (!this.darf('muh', 0.9)) return;
+          this.osz('sawtooth', 150, 110, t, 0.28, 0.03); this.krach(t, 0.25, 0.05, 'bandpass', 520, 380, 2.2, 0.03);
+          break;
+        case 'eiKnack':   // Straußenei zerplatzt: Schale knackt, dann ein weicher, nasser Platscher
+          this.krach(t, 0.05, 0.22, 'highpass', 3000, 2200, 0.8, 0.001); this.krach(t + 0.03, 0.18, 0.12, 'bandpass', 900, 400, 1.2, 0.01);
+          break;
+        // Insel 14: Der Canyon
+        case 'bison':   // Bison: tiefes, rollendes Grunzen aus der Brust, am Ende ein Schnauben – ein Tierlaut, keine Stimme
+          if (!this.darf('bison', 1.2)) return;
+          this.osz('sawtooth', 62, 48, t, 0.75, 0.045); this.osz('sawtooth', 66, 46, t + 0.02, 0.7, 0.03); this.osz('sine', 50, 36, t, 0.8, 0.14);
+          this.krach(t, 0.7, 0.06, 'bandpass', 260, 180, 2.0, 0.12); this.krach(t + 0.75, 0.25, 0.12, 'bandpass', 700, 380, 1.3, 0.02);
+          break;
+        case 'spalte':   // Erdspalte reißt auf: tiefes Knacken im Fels, dann rieselnder Schotter
+          this.osz('sine', 55, 26, t, 0.6, 0.3); this.krach(t, 0.12, 0.3, 'bandpass', 1400, 500, 1.6, 0.001);
+          this.krach(t + 0.06, 0.7, 0.14, 'lowpass', 900, 160, 0.9, 0.02);
+          for (i = 0; i < 6; i++) this.krach(t + 0.25 + i * 0.09 + Math.random() * 0.04, 0.06, 0.05, 'bandpass', 1800 + Math.random() * 1200, 900, 2.0, 0.003);
+          break;
+        case 'windhose':   // Windhose: anschwellendes, heulendes Rauschen
+          if (!this.darf('windhose', 1.4)) return;
+          this.krach(t, 1.4, 0.12, 'bandpass', 500, 1400, 1.6, 0.5); this.krach(t + 0.1, 1.2, 0.06, 'highpass', 2200, 3500, 0.7, 0.4);
+          break;
+        case 'bloek':   // Dickhornschaf: kurzes, raues Blöken – ein Tierlaut, keine Stimme
+          if (!this.darf('bloek', 0.9)) return;
+          this.osz('sawtooth', 240, 200, t, 0.32, 0.025); this.osz('sawtooth', 247, 196, t + 0.01, 0.3, 0.018); this.krach(t, 0.3, 0.04, 'bandpass', 900, 700, 2.5, 0.03);
+          break;
+        case 'feige':   // Kaktusfeige zerplatzt: weiches, saftiges Klatschen
+          this.krach(t, 0.14, 0.14, 'bandpass', 1100, 500, 1.2, 0.002); this.krach(t + 0.02, 0.16, 0.06, 'highpass', 2600, 1600, 0.7, 0.01);
+          break;
+        // Insel 15: Die Lavendelhügel
+        case 'hirsch':   // Hirsch: kurzes, raues Brummen aus der Kehle – ein Tierlaut, keine Stimme
+          if (!this.darf('hirsch', 1.1)) return;
+          this.osz('sawtooth', 96, 70, t, 0.55, 0.035); this.osz('sawtooth', 100, 66, t + 0.02, 0.5, 0.025); this.krach(t, 0.5, 0.06, 'bandpass', 420, 260, 1.8, 0.08);
+          break;
+        case 'roehren':   // Hirsch röhrt: langes, tiefes Röhren – steigt an, bricht oben, fällt ab, am Ende ein paar kurze Stöße (ein Tierlaut, keine Stimme)
+          if (!this.darf('roehren', 1.6)) return;
+          this.osz('sawtooth', 78, 132, t, 0.55, 0.05); this.osz('sawtooth', 132, 70, t + 0.55, 0.7, 0.05); this.osz('sawtooth', 82, 128, t + 0.02, 0.5, 0.032); this.osz('sawtooth', 128, 66, t + 0.55, 0.7, 0.032);
+          this.osz('sine', 60, 44, t, 1.3, 0.16); this.krach(t, 1.25, 0.08, 'bandpass', 360, 520, 1.6, 0.25);
+          for (i = 0; i < 3; i++) { this.osz('sawtooth', 92, 70, t + 1.35 + i * 0.22, 0.16, 0.035); this.krach(t + 1.35 + i * 0.22, 0.15, 0.05, 'bandpass', 380, 260, 1.8, 0.01); }
+          break;
+        case 'schallwelle':   // die Schallwelle rollt: dumpfes, tiefes Wummern
+          this.osz('sine', 70, 34, t, 0.5, 0.26); this.krach(t, 0.45, 0.1, 'lowpass', 600, 120, 0.8, 0.02);
+          break;
+        case 'fiep':   // Hirschkuh: kurzes, helles Fiepen – ein Tierlaut, keine Stimme
+          if (!this.darf('fiep', 0.9)) return;
+          this.osz('triangle', 900, 1250, t, 0.12, 0.04); this.osz('triangle', 1250, 820, t + 0.12, 0.14, 0.035);
+          break;
+        case 'tomate':   // reife Tomate zerplatzt: nasses, weiches Platschen
+          this.krach(t, 0.12, 0.16, 'bandpass', 900, 400, 1.1, 0.002); this.krach(t + 0.02, 0.18, 0.07, 'highpass', 2200, 1400, 0.7, 0.01);
+          break;
+        // Insel 16: Der Teeberg
+        case 'elefant':   // Elefant: tiefes, rollendes Grollen aus dem Bauch – ein Tierlaut, keine Stimme
+          if (!this.darf('elefant', 1.3)) return;
+          this.osz('sine', 46, 38, t, 0.9, 0.2); this.osz('sawtooth', 52, 44, t, 0.8, 0.03); this.krach(t, 0.8, 0.05, 'lowpass', 300, 160, 0.9, 0.15);
+          break;
+        case 'trompete':   // Elefant trompetet: schmetternd, rau, steigt schnell an und bricht oben (Tierlaut, keine Stimme)
+          if (!this.darf('trompete', 1.6)) return;
+          this.osz('sawtooth', 380, 620, t, 0.18, 0.05); this.osz('sawtooth', 620, 560, t + 0.18, 0.62, 0.055); this.osz('sawtooth', 640, 450, t + 0.8, 0.28, 0.04);
+          this.osz('square', 391, 632, t, 0.18, 0.018); this.osz('square', 632, 570, t + 0.18, 0.62, 0.02);
+          this.krach(t, 1.05, 0.07, 'bandpass', 1500, 1300, 2.2, 0.12);
+          break;
+        case 'stamm':   // Baumstämme rollen: dumpfes Poltern und Rumpeln über den Boden
+          if (!this.darf('stamm', 0.3)) return;
+          this.osz('sine', 62, 40, t, 1.4, 0.2); this.krach(t, 1.5, 0.12, 'lowpass', 420, 140, 0.8, 0.3);
+          for (i = 0; i < 7; i++) this.krach(t + 0.1 + i * 0.18 + Math.random() * 0.05, 0.09, 0.09, 'bandpass', 260 + Math.random() * 200, 140, 1.4, 0.004);
+          break;
+        case 'rundschlag':   // der Rüssel saust herum: tiefes Wusch
+          this.krach(t, 0.55, 0.12, 'bandpass', 380, 1100, 1.1, 0.3); this.osz('sine', 90, 50, t, 0.4, 0.12);
+          break;
+        case 'mango':   // reife Mango platzt: saftiges, schweres Klatschen
+          this.krach(t, 0.14, 0.18, 'bandpass', 700, 320, 1.0, 0.002); this.krach(t + 0.02, 0.2, 0.07, 'highpass', 1900, 1200, 0.7, 0.01);
+          break;
       }
     } catch (e) {}
   };
@@ -8849,13 +16425,20 @@ window.KK = window.KK || {};
   function kritMal(S) { return 2 + sternWert(Math.max(0, S - 15), 0.25, 5); }
   function kritText(wort, S) { return wort + ' ' + Math.round(kritChance(S) * 100) + ' %' + (S > 15 ? ' · ×' + kritMal(S).toFixed(2).replace('.', ',') : ''); }
   function wirbelWucht(S) { return 1 + sternWert(S, 0.3, 10); }
+  var REICH_M = 1.45, REICH_MAX_F = 2;   // 📏 Lange Ketten: so weit greifen die Ketten ohne Verbesserung (m bis zum Gegner-Rand); ganz oben doppelt
   var VERB = [
+    // sein Wunsch 14.12.: „spürbar schneller“ – je Stufe +5 % (vorher +3,3 %), ganz oben doppelt so schnell wie am Anfang
     { id: 'lauf',   ico: '👟', name: 'Flinke Füße',     was: 'Grollo läuft schneller.',                    basis: 12, max: 20,
-      wert: function (L) { return 1.2 + 0.04 * L; },             zeig: function (L) { return 'Tempo ' + Math.round(100 * (1 + 0.04 * L / 1.2)) + ' %'; },
+      wert: function (L) { return 1.2 * (1 + 0.05 * L); },       zeig: function (L) { return 'Tempo ' + (100 + 5 * L) + ' %'; },
       m: { ico: '🪙', name: 'Goldene Sohlen', was: 'Jeder Stern: +5 % Taler für jeden Gegner.', zeig: function (S) { return 'Taler +' + 5 * S + ' %'; } } },
     { id: 'kette',  ico: '⛓️', name: 'Schnelle Ketten', was: 'Die Ketten schlagen öfter zu.',               basis: 18, max: 20,
       wert: function (L) { return 1.18 * Math.pow(0.965, L); },  zeig: function (L) { return 'Takt ' + Math.round(100 / Math.pow(0.965, L)) + ' %'; },
       m: { ico: '💥', name: 'Volltreffer', was: 'Manche Treffer hauen doppelt zu. Jeder Stern: öfter – später noch härter.', zeig: function (S) { return kritText('Volltreffer', S); } } },
+    // sein Wunsch 14.12. abends: „Reichweite der Waffen als Upgrade, min. nochmal 100 % drum rum“ – ganz oben reichen die Ketten doppelt
+    // so weit (auch im Wirbel); als Meister hauen die Ketten-Waffen dann härter
+    { id: 'reich',  ico: '📏', name: 'Lange Ketten',    was: 'Die Ketten-Waffen reichen weiter – auch beim Wirbel.', basis: 14, max: 20,
+      wert: function (L) { return 1 + 0.05 * L; },               zeig: function (L) { return 'Reichweite ' + (100 + 5 * L) + ' %'; },
+      m: { ico: '🎯', name: 'Ketten-Wucht', was: 'Jeder Stern: Die Ketten-Waffen hauen härter.', zeig: function (S) { return 'Ketten-Wucht +' + pz(100 * sternWert(S, 0.2, 10)) + ' %'; } } },
     { id: 'kraft',  ico: '💪', name: 'Wuchtige Hiebe',  was: 'Jeder Treffer haut mehr weg – Stärke steigt.', basis: 10, max: 30,
       wert: function (L, S) { return 1 + 0.08 * L + sternWert(S || 0, 0.15, 10); }, zeig: function (L, S) { return 'Wucht ' + pz(100 + 8 * L + 100 * sternWert(S || 0, 0.15, 10)) + ' %'; },
       m: { ico: '💪', name: 'Meister-Hiebe', was: 'Jeder Stern: mehr Wucht – Stärke steigt.' } },
@@ -8886,6 +16469,69 @@ window.KK = window.KK || {};
   var STUFE_F = 1.12, TOP = { 1: 16, 2: 90 };   // TOP = stärkster gewöhnlicher Gegner je Insel (Endgegner bringt 10 solche Happen)
   KK.STUFE_F = STUFE_F;
   KK.VERB = VERB; KK.verbPreis = verbPreis;
+  /* 🏅 Meilensteine + 🏆 Trophäen (sein Wunsch 14.12.: „von dem ganzen Upgrade verdienen highlevel low level Kram da müssen wir
+     i-wie mehr reinbringen“). Für Einsteiger: alle paar Käufe ein Meilenstein (Stufe 5, 10, 15 …) mit Jubel, Belohnung und für immer
+     mehr Taler. Für Profis: alle 10 Meister-Sterne wieder einer, dazu Trophäen je Endgegner in 5 Stufen (1, 5, 15, 40, 100 Siege).
+     Beides hängt nur an Stufen und Siegen, die im Spielstand schon stehen – alte Spielstände bekommen es gleich mit. */
+  var MEIL_STUFEN = [5, 10, 15, 20, 25, 30], MEIL_STERNE = 10, MEIL_TALER = 0.04;
+  function meilAnzahl(v, L) {
+    var n = 0; MEIL_STUFEN.forEach(function (m) { if (m <= v.max && L >= m) n++; });
+    return n + (L > v.max ? Math.floor((L - v.max) / MEIL_STERNE) : 0);
+  }
+  function meilNaechster(v, L) {   // nächster Meilenstein als Stufe (über der letzten Stufe: v.max + Sterne)
+    for (var i = 0; i < MEIL_STUFEN.length; i++) if (MEIL_STUFEN[i] <= v.max && L < MEIL_STUFEN[i]) return MEIL_STUFEN[i];
+    return v.max + (Math.floor(Math.max(0, L - v.max) / MEIL_STERNE) + 1) * MEIL_STERNE;
+  }
+  var TROPH_STUFEN = [{ ab: 1, name: 'Bronze', f: 'bronze' }, { ab: 5, name: 'Silber', f: 'silber' }, { ab: 15, name: 'Gold', f: 'gold' }, { ab: 40, name: 'Diamant', f: 'diamant' }, { ab: 100, name: 'Rubin', f: 'rubin' }];
+  var TROPH_TALER = 0.04, TROPH_ESSEN = 0.01;
+  var TROPH_DING = { 1: 'Stierhorn', 2: 'Eberzahn', 3: 'Eisbärkralle', 4: 'Löwenmähne', 5: 'Magmaschuppe', 6: 'Krötenkrone', 7: 'Krabbenschere', 8: 'Schlangenzahn', 9: 'Drachenschuppe', 10: 'Mammut-Stoßzahn', 11: 'Walross-Schnauzbart', 12: 'Krokodilzahn', 13: 'Nashorn-Horn', 14: 'Bison-Horn', 15: 'Hirschgeweih', 16: 'Elefanten-Stoßzahn' };
+  function trophStufe(siege) { var n = 0; TROPH_STUFEN.forEach(function (t) { if (siege >= t.ab) n++; }); return n; }
+  KK.meilAnzahl = meilAnzahl; KK.trophStufe = trophStufe;
+  /* ⭐ Erfolge: lebenslange Zähler in 5 Stufen (Bronze bis Rubin) – die ersten kommen schon in der ersten Viertelstunde,
+     die letzten erst nach vielen Wochen. Jede Stufe gibt für immer Taler +1 %. Zu sehen im Knopf „Aufgaben“. */
+  var ERFOLGE = [
+    { art: 'gegner',  ico: '⚔️', text: function (z) { return kurzZahl(z) + ' Gegner besiegt'; },           ziel: [100, 1000, 10000, 100000, 1000000] },
+    { art: 'haxe',    ico: '🍖', text: function (z) { return kurzZahl(z) + ' Haxen und Rüben verputzt'; },  ziel: [100, 1000, 10000, 100000, 1000000] },
+    { art: 'boss',    ico: '👑', text: function (z) { return kurzZahl(z) + (z === 1 ? ' Endgegner besiegt' : ' Endgegner-Siege'); }, ziel: [1, 10, 50, 250, 1000] },
+    { art: 'kombo',   ico: '🔥', text: function (z) { return 'Eine Kombo von ' + z; },                       ziel: [10, 25, 50, 100, 200], hoechst: true },
+    { art: 'raserei', ico: '😤', text: function (z) { return kurzZahl(z) + '× in Raserei geraten'; },               ziel: [5, 25, 100, 500, 2000] },
+    { art: 'wirbel',  ico: '🌀', text: function (z) { return kurzZahl(z) + '× herumgewirbelt'; },           ziel: [10, 100, 500, 2500, 10000] },
+    { art: 'truhe',   ico: '🧰', text: function (z) { return kurzZahl(z) + (z === 1 ? ' Schatztruhe' : ' Schatztruhen') + ' geöffnet'; }, ziel: [5, 25, 100, 500, 2000] },
+    { art: 'trank',   ico: '🧪', text: function (z) { return kurzZahl(z) + ' Zaubertränke getrunken'; },    ziel: [5, 25, 100, 500, 2000] },
+    { art: 'sauber',  ico: '🧹', text: function (z) { return kurzZahl(z) + (z === 1 ? ' Insel gesäubert' : ' Inseln gesäubert'); }, ziel: [1, 5, 25, 100, 500] },
+    { art: 'klopf',   ico: '⛏️', text: function (z) { return kurzZahl(z) + ' Felsen und Co. zerklopft'; },  ziel: [25, 250, 2500, 25000, 250000] }
+  ];
+  var ERF_TALER = 0.01;
+  function kurzZahl(z) { return z.toLocaleString('de-DE'); }
+  function erfStufe(E, wert) { var n = 0; E.ziel.forEach(function (z) { if (wert >= z) n++; }); return n; }
+  /* ⚔️ Waffen-Meisterschaft (Nachtschicht 14./15.12.): jede der sechs Waffen sammelt ihre eigenen Treffer und steigt ohne Ende auf.
+     Jede Stufe: diese Waffe haut 3 % härter. Gemessen trifft jede Waffe im Spiel rund 300-mal pro Stunde: Stufe 1 nach 15 Treffern
+     (ein paar Minuten), Stufe 3 nach gut 200 (rund 40 Min.), Stufe 5 nach gut 700 (gut 2 Std.), Stufe 10 nach knapp 3.800, Stufe 20
+     nach knapp 20.000 – danach immer langsamer, für Profis wochenlang. Alle 5 Stufen gibt es ein Meister-Schild.
+     Auf den Bonus-Inseln zählt jeder Schlag auf Felsen & Co. mit – dort kann man seine Waffen gezielt üben. */
+  var WAFFEN = [
+    { id: 'hackebeil',    name: 'Hackebeil' },
+    { id: 'klopfer',      name: 'Fleischklopfer' },
+    { id: 'stachelkugel', name: 'Stachelkugel' },
+    { id: 'haken',        name: 'Riesenhaken' },
+    { id: 'saege',        name: 'Sägeblatt' },
+    { id: 'amboss',       name: 'Amboss' }
+  ];
+  var WM_PLUS = 0.03;
+  function wmBraucht(n) { return n <= 0 ? 0 : Math.round(15 * Math.pow(n, 2.4)); }
+  function wmStufe(t) { var n = 0; while (t >= wmBraucht(n + 1)) n++; return n; }
+  function wmRang(L) { return L >= 50 ? 4 : L >= 35 ? 3 : L >= 20 ? 2 : L >= 10 ? 1 : L >= 5 ? 0 : -1; }   // Rahmenfarbe: Bronze ab 5, Silber 10, Gold 20, Diamant 35, Rubin 50
+  KK.wmBraucht = wmBraucht; KK.wmStufe = wmStufe;
+  /* WAFFE-BILD-ANFANG (erzeugt von kette_waffenbilder.py: die echten 3D-Waffen, einmal im Browser gerendert – kostet am Handy nichts) */
+  var WAFFE_BILD = {
+    hackebeil: 'data:image/webp;base64,UklGRsgJAABXRUJQVlA4WAoAAAAwAAAAnwAAnwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBIkwEAAAEnIBBI4WYXEZEBxMa23USkAmIBmwogFeDw+u/Jhud/pXv4ZpMU0X8HbttGktPZ3dTau84jFv/l62MPUxexRqmNiBtKfUTECqRt3PUF0htRDy1PoO1HbUBtPBqkGD0ukBoemAwQiDVISkbFwGS8gEmqGVi/JM23ARI1Scf6gUuQkU7+C5ikioHJqBlYvVHU8pLEA3mjqH/UGnSTWpxunIOfBTr4GeQo3y05k2hiYUDa2sZUHSBBml4QcHoxwMJCgIVaUYR6n6w8kRBgiQGAtHWKcq05IGVo3lV8KzcoaGNWO6j8Dm5Qad2gZLhBxXCDiuEGpdYMSsKBRzeoGG5QGR32UanMNrMhtW7hoh7Si5pBKepm8CkMs3hGL0XdDEqGGdRanmFO0gwbUtTNklpzkqSom0HN8ILPYcxwkniGWdqd9+RrL+qV1ppBKep1MWJ2jW2vGd6sn0XDvKnNIvNm8cFtlHvzKhiAzWIL2DwXWkTteq01H1npRe1HdsLA1Ht68CjIe1z6bIDwaxyzMH/gYfG7VwsAVlA4ID4GAAAQIwCdASqgAKAAPj0ejESiIaER+K0AIAPEsrdwuUVn+bf1XzRa82QugPLC5b/43Sj8wX9VelJ5gPOl9F/oAfuF1lnoAeWZ7HH91/7f7d5kCxz/CyMB8A7rU1NVjNK/6PlW+r/+37g38n/tn/C7BnobfpmQST2Btk+dmAHuobqZwhQ2pXRXki9d9MO4z/WL7VDHYwSaluxWBWin7Xg5A8j0NqWKOgN7nrMCsB8f9e9wwvzYv+Vs2U/LJcr9YyRiKB4tXulwlPsEu9m0wFtIm+14VawFejDsVIdMz5T7ARLHSPeQsCtCSUsXEZDVlraVh8riVXY6UQ6wAmUlyQR8XmDZUC9htCuHp5smWxDBrZtk8wzyb3KJ7/k+Pxr7iOYpAIgAAP7/wWyhv/wYYV3lg1BWmepF9iS3/bfINApOL//Y1z6+DCwxVDFy/EoLxWKQT8mrFzLibzPXqkIP//IiCtaugm37/Tt6uKqsT/iXwN92BHFjcVNdxfk7mcmkl0CZgr4H5ncaJwb1vzg5MDrI9HVEEV2eGSIbhTDeDwNtOdVDZ2hsgbBjcnaWHa2+kf8oZqz+qcoZbGAMi3L3+Rb87kwQcgwlPOgPawUVaY5m0AAEdB/D64fh4LA8LOC04+sI3jIR0wmO1Mvy9nzskIsfDn92hEq8gcfMf/JP5M69ayIPhXjjjx+q49a6g/AD5CgK/nfjeCPxuA/oSMHPMJQJf0YsG78kxZr0Qr15nxJA2eWKJKDa8Od/1213+R6vsIsQ4rfHJz7Ir0BPyAhl66Xgm76IlOWW0s7fchWXJg7Z6WR3KKlny/3rbsWMrTTaTwa3O4hm7++kJkJN0XP98sr2+sXsrtUqnwZyCO9B+zWHIr+a5HvVRDIVSCEfs1v6f9Ch45/6XjRUXZRh2Ln/5V3+/mzlosi9Bt6GNDA1xyfuyf//noS3/1MfSwVv8GnLSnD0G128ctzwH2igiIxrBPuYnLz8yWItLdzvqqLkmFbKiRoqXDMGJ0IGtvZova4JS8GV9Ww1hxSYjTff6HmAe/7AQshar4uxl+ksX6r9YGQip3AmqLe7bPo1ce6WXJ0R/4Y8TgEY5jHYRwGzoONShQMKzDcJqQPT5S5Q13dMyRJ0irP9YwU0Clc7ZHwpmo/EjJiDPhV0jB+FPCpzkdDqyccHQIObnsDmYZliFP3blWwHEz6fTxWBTrSu+aitFFCmJG4Ixyf4iEYcyVvPwyTyiRxJaF4a4jckcUy0BTndE7lJWQds//AggTJz7O0l/bnfsjjm4I8E2sGJSce3coa62u8RPjvX0rXXo4XIR0PeBr1l1yR0Dnl0enhZ5yAzYh3ckoKwRu/h5HIai1ATukr6xuSPI7VNYGppp8QBMKHziAUrzXejTdEohv0xeOTVzLhTbV8AzrnHlmWj0GcGJQZjW3ZlukIXv3rFpnhFDU1K06Zv+YshCIlBm9n0UW4JVs4EtM+PWzlzT568h+NELAiJNN0WwCMoBMaHbD+CvSsrHJQX8ENAe7eCdHclvf8ycD1mbUUydIArXaL5in7uvJDXtzY1pBOsz8gFeJv1uhYWWGMwf8EWxSLn127XKV98bIBZrzQsl3ySWr7VxRVe31hqOR5i9VZQlmXJWT8PmRmpmDiz2LbgFwl1MK6992PM7TUp7Hz+CmTUER74SELdO10zcw28nNpaxVH5267Jgv3MV4l6JOwu7PzeyvKwI6GQDvBNFD4WO8RAu74azAUpgUCU4UAn7fhMOmc5cVWunwS+nST7t71TQN81bdkYm8s+zYsSPw2kq3eGRztzkjYBWtmiP8rKzh20CdikzvV6oRhQAGhQhlPtQiX7SkUNU8VndFAp8f/BuT/VtPEWx/iSGK0zBNFFyz18W8kIS+YB5fLOQcyEmcX03LmW8JMlPQQFxGVLwslK8fIWytPK8RNFW+5KC2VyAF8VjL0gzEHcCB42gL8oByaYew8qF3pFczRX+wH1OKnidR7w8fnPBAqaueIVQjZa3z1osnpg2Vgc/YuBSAAMnoFYVIpeDJaR2E0pjihk/qb/i1+101nu+gGu2jnuT0/5Rq6Wog9G9kXM1LZd+8u3rP/dzdXdjfc4l+z9Ed66Be0X9EwCjuY/5uPiNKlVLaAAAA==',
+    klopfer: 'data:image/webp;base64,UklGRvYJAABXRUJQVlA4WAoAAAAwAAAAnwAAnwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBIuwEAAAEnIBBI4WYXEZEB7Nq24jYXrAKQlQJwQgEaKECC239TTiLesPKZFdH/CcC/xhOA4MQC7AHrArTFh15D45JZQ2MNHjTWTnZ+W2cXbi72rjvF3nmnusMaLCUA6y1+WFoX5OMeLWXWFwc+TI2thtIgRjsYNblTDPVBNBIAtFHRRl+wd1caa+foyYpgsXFJ0MYpEv8EWWRSl8SKuvMI6+bKSnbKqssUj+4UbckdyDFq63KTtiZX3OEcdF0KWHSdGhgUfO5PVZNcJvn13aqiyHWSfH6TVDBIJX5bj2cAmoootX73Xr82Z7RC+tQX3SlSWR/9iUJo+opU7mTVRSmk/RNp65qi1I/zoacGHUDauhIWLQDmQweLHiBtXQMXRQBehwIGVUBW8KEMTY5RWVZQlKHJMSq7FEzuFHeobNUQdUFDUHbJVSjPctSG+RAL2oAuFfWd7mR30Nw5hR4GssTuDtJuAU0gwqY/pztZ4GEE/jR3zkEHOVnJg5B2M2hjAgwPipayO7jcSUMeprCNmGyhuXPdwatbW/sdIBgD5varAA/T8ZvoApA2b4DDHaRXf3v4AeS3yROkrTsDYH568/9CAFZQOCBEBgAAMCYAnQEqoACgAD49Ho1EIiGhkwqM/CADxLO3cLjwgbjSsPwPU7lFLUg6+3X8xvnUelf/G75nvIn+QwE36APKT/KZH/uFd4kf6yrUG6RpJ7l4jHyggFZO5eIx4RmsAHf8FLkbUu0d9Dx1HQyH7H4OnOM/keuMIBPaicW1JLunlS4Kqq+oMpj3C7i6+KYRscbEdTlWovgqL5U66cruTR5eQSuhFOsN4CL8F2q7Pv7ie80Gge8xHXaCJkvIFLI1GhVyo4cLVWMa4lO1dBnnMQMMiaW5knG3vBWH+xGsNCQ4i4yeMb1q6ZyYPh5bsln1ecDTFT/Okhqe/4e23L2wj6bSZgDezOgEUPcs8CMmCcNsp0t9qnXh7ke2fWX5baMvxkQdS1Hb888wConDLqCH/xq8h4Wb6hPh3LxGOwAA/v+xzAAxP9ulbf7YUmBVMTmVlC+LbIw4NZ5aYOc1H1iaw6u20S6eEnviOewwC+CNlPgpg+JF+aZEd8SlHmkSrlWh+eQZT4hllviNW2uzjn1WZfaygY9uJZCIzbHxFqSwvB86FDlcb9nPIDPtaQ7jnU3MKUy9O+I6nZoinyYmQ/7TWU//t1DcNtffmSgSVLYDV0HSLa8UDKi0hA4YIdhAZjoyItJdCq734jCRFZF037UFSlv2pj4vcg+MlvipH4OMMDVpKPSWaQ/uuKFVeWVkk3TWM5aLIuhPzBouL2s2/6iB8dfxPal0+qH9AHkkg0y7ai3x/b+yS1Eh0GLwCROMoCSkiaAVUpErOIMF+3xxi9xDi88gTb3X5+qj6D464WxMWqzHrbgKEkIUUft1/E62T7oG2WK4vZw/DzCR3+DiHxRIAp9yrZnFtYx13pN2xdfwoVpTVXbKIB+GEaEpbRIOjfC/CY2JnZICaK7TN/5v+og23uYZIHnluRr3GRfxGY77TZiuInA1z8zzsNO779dJ9l3b/iGpCd+smqqQrzsYRMkDVlXNxYq8KAUUZ5nZYyIqMjztcqbiVCGtyjx/2eDlTPFHIZh/38d/Wcl2s+2E7vo/f4lGO9za5rJxFsyRtRGfRLTYX9qnalft6/Pw6fXJlV8QrX8iVFtQgib6zDuF/77iBg8Sg38VvyBR58vOc8RXP4tKLGpku8SLd5AeMfpEkxjrWk5BP4eY1oqJ2xGYubJDYmi8hLnW/qLiX/gW4VGswwTgnGXcMfyMaND5QP/lAXZqrmQc2/h1LI6wBG/6jvRN07roMCKX/EF5t12d7ltUEluLgQ5YEwc5BHIQUf0x9aLKzdWJ5yk6XqdhF8VJRG/rdDPAs8PvJIjGq+7MgxwWC8rONFH+R8NYKPjAIsGXoJr60kDNLAUhI399wfMsIIP3wHnrg5DhF8CaMWJmZmVf32xuiD8BGyIR3H0IJIdBfRotR2RNdQyLhcJfbnmJNgNgBtLN47+Qd56a8L7Ij9X40711bYLFK0odZFpNYeiGgwE7olAmX6OL26fGNT0p5MZTO91shkA8CNYf38q+PKy9DLb88UrE+loxuMeFWWozNZlDW1oWJ3fAlgJI5PXn+xKmncnCQ/r0aaFszrUeCTJqN0HFNc2nDEnLaXiBpg+/U9vbkmR2ze5fTxOIwE7v72i1mLvNdnGFSeH9ClTHCatao82IkXPe/BGr57nPLb6eOWnROkVClqzNu0wp/UwgqDIFBGqtKqXr8wJZqeWLYctGlGthd5aJ39isqpGeST/tDWNbXzho0kn/hpsS2Z8+oYd2b+6dtnqwCYFV4pL+wvHGx7tR8ptnjff/C3zP3F2vdnSWMKSkeionuAFMRLjMeKMMe9vi+OSOP9hSCCAUtady/sTuOOKYywcnPfSGK1PTfQs9tVmxTjDGaV6DYei4VW27eYVI4tnlG592uHfP35tFfK3Dd6bObCt4rDBEimNDvwCq+OfWzDgD02hVbjxb9w3Mhq2VvRal8ERSXtcmPS1SuH6WocrSuIZQ1ytCegpoIvJpWTm60GDVeAMM6xrcYino+fN3Ua3W6Yq9bARGG/XyofH9d/wQxEQuX8/fBewAiZ7x2n8uEYf1WDRCT5Mnc8OmRkf5dPde2/+DrBQBQdyYv7aabx38YN0poCRgHxSfVPH0cpXnuSCmeX+nb7/ieuyCY5lKAAAAAAA=',
+    stachelkugel: 'data:image/webp;base64,UklGRkIOAABXRUJQVlA4WAoAAAAwAAAAnwAAnwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBImwIAAAEnIBBI4WYXEZGB7Nq26rbagAsgCQVghQKQQwEW7P6b0iNiw8jXvWNE9H8C8A/a2JgMYKYRSbIAX7PwPHRIs9iOip9GO+KrTCLz4iQ2kp++7cwcGumAuLNT8GQBgDqTcOamkEm320g+/jxhFnbXSKZZPHacRiQTgHVXZsHlxeMpgJfnUC+ZKeRLdgqYT73i5rBdKZ9TeF8hixkv1mssZrRY+dtixoqVvy9mpFh5Zxmp8t4gl81J5N1WLfLrwPP2YsRQ+W0A1PsYjhaZTBaDyI5lF2uQAUl+1R50wEJancruKVYyAYBffhRiv0MHvzTSKaBKlOVFkgWSb4lTq+GFEkSrjlXJMgmqm4yVaSoJqp6qViarJMhuKlaniSTIehXbzX88l+Xnh7IJvSvlTS+scqEbVjX2w6pm+2EVSwJYp4NVihJYpYwEViWrgVXIiGQhiFadotJ0kkikrtOIVchIxEbdAsVI5aAQKW0FIicTKV66PSkfOi0c0HZZOGIxHSrHTPdVjuruqhy2mHv8sizL6+e8KfHrnl9nnU+oVpkg45sKrQqqTJKJMrQq0CkytVv6eLUdnUrs5gD456uRRiR3w6l/WpHaK5zJeva2crlXgvzGtHSxekxA7ZAgnxcAvt1n9Y7zbQmj+ruKmY3FsPmmB/4O75vCQNuk0vabNFA7sPnoe6lzSIgHAXgPx709cUA8KOP4XQH8gQFQB4s7B+BC3nGcvDMnBQD8BAIANJJhhzrWm6TdVZKPg7gzw2xkwpk7wFiVtAcbSXNUSdphGgsO3yRxHIci3YVygjaQZ8FxJsPZNlQ4iaQ7i6QbJdNcMWeoAyWc+mtvPkZ52zOw4GIc54kr4QrqMJfb41IOE6jukp+CuYRlBpjtOp3/CwMAVlA4ILAJAABwMgCdASqgAKAAPj0ci0OiIaEUWq2UIAPEsrdwYAAzL63z+yveW5wQ3A5T6p9ud5mfOW9Nv909I7qNt5vwE3+xfh3+pvlZ/rPxy/YD158Y3vf3B/bToBLaeb3hzwAoBcY7z4aWKaX5D/rP2D+j1+6Hsq/sqcS/mwJ4tfIvS+jQOiRf5dKnboIfbs/KtsV4+6h6ay81QSMEvB4/CyvnE1El5Ic62ZNnFOjufnSa4PXvkWeQx2CXHzdy5hprBXs+xCat00sZ9wfZk90Fqoj95wy3TCrJrihvFdVPfsWisLa7WRUlIMuw+5KAM6yIegSzVEj/jB336H5HQ0cFy7YUxD/PRqWR5xVMmCRQAwP2qa+h7B4lCGdyOpDLpmood1koTuh823JhPXiyRmNaXbKVWW43MgWG1Ovnz7SfDzeLITs5BzO+Hm7jJ5Ym7+m3VTHX4Irvg6ftnibUsOFZqZAhPXQRTmiswX8ew0UKzCxNXaVdIQ0NKrKE1FMBOwAKq38OIQ+srWyarpEdDx3U30UMNBjdqNBhcKzAMhkdaTWgAP7sQcbncyxKH6iZWNI4JIkBdFjwhRczWXH9JgVW9epZizR74xAQrcrjTpP/0XpKad8KE3v0+Uk+Vm5bYnuFzXn/f++JAp85TmhTjClE86aVMWbtKoRC/gvPvDkTcqA0YzlwcOznA7PUcJ68AUbFWZn2iKjkPkacrqMZmTHYjdeM6IOJCQ2ccrgb/4zFN+J39kLSh6ow/eT1qEk0N+mADJ9xE0IXk+BpORhBxCnOQzP7psjXA4GpyWZTzexuDl0p28mrWwffjuWdPris1pZuzdTOTmt824cmkmrulsnOCjytcqa5WYYutzzGXlkB4jcWXO552gmvCMSsTeEqhfHIjWIbQyBzWj2O0MGJ0TnoLy+0O8XNv5uUkXm6M1vLoAJWvap/A+wjuULr1l81JTj5dU5MO5SYzbfZv77ok5FGDZ3Eydbl91g5jsWF9Z53PHwWbljDxEw52zv6StSE+Mr0VFB//7uz/mR2AJ6nN2v/hCNhgFpd7oxY3VqBINjQhzsUggePLVoB8VfaNkXG8ajUb/PZ3dyIX56eXDNliTEDjuTeiPMjlAABoQGBMjA4GBmFTw+GzH1VGz2nZogezU4nc9mnnuex7bF74RvF8GeKMVCmfn7VOEAVzqqdD/6lXSP622FUt+2OfGqA1qdrjJOCqnEATGvNhk3kQnjK89wSme1Fa52tRd36MJBaO8U0ZfFIQHyKSrFc8DYgtUaBMJZzf/WpPot4AkR9UBik4rh6JL5AmI4RoOI93qIDx9w5yh6+hGXrFJxnPnfzUA2IkKiV6osotHD4Fi9bK6G16t96SdMAtzjtcA/uHuPa9CwcAdg66RxKkeF7O4wD0SmmwNwZUOzPLd+Z6cIyn18BeAirAdKTnt5tR3YcfvYHPfhSWCpnt3AaExkcDR9xLeZuo0LCqHX3hGLGVwODq8d+mrXBJZpkOM0cAPbgJgT/x4UIqBCAJmEIp8RA0jwY9nawAmUYWdjvgRKIBqgIpKQVD13hknkHPdYfa0UyaohlNFJFBfNE365M0gmsTYi4381Xi7nQcFQmlKMcekXmFdnqBeNUWG7NfE/iYG/ZIN+OMP3W4bemAi05FB7YH4MArh1+8134ZRsa+jveAUosy6TLf3o2UtCxepYlVk/LerDJyg2lGA0dgJsRkhY4cPwBxvLrcLOCk46fCaQiJi95L08mBPA+3E1sgCiRgQIO9ik76oUNYjmCaVD3AoBZ/gGi/x8OR6SfJ5B0MEppTn6y5Udo3btfqsfA7/ojTkm6V4V1K7KXj+xfmmFTBCRb13kvRrWTVvrRUbtrr3NfXGb0kBupO/pBAsptXuZrXDk6Jyc8fZdtJW0Spua3ERupmkwHRSb+Rjmttv8f35ZA4FY86Emomhq8e146Sf2/R3FBjRJF1ySt4d9omt1ve+EWBzbWN4SneGINSMqPzaYman0Jqjke1Osh2Hf/haNdNcBFjXsoCh80KGX33lB30azBxi0U61pEhF2VNvQrGo7ZBZznsLDi6jWKB56+aFOXBGZ6Y+oAdx4/fuNUMtHi3zd4w/+8uKC2kouY6MyLzsWJdyQysqAVzyaY0wcESDU6qJqZHIxNxAvIST97HbXkUKmqNUoTmMT4zGVHy88tEtoB12V8wvh3eaRTwhNOKxbidqR79lDsboUiNG/v0RHdtv+b5XiI7qn+eK9KPS8JfSlkKQlogWb0lb6JP2yRoe/T+wIhI+R+X+wcErhJBWsz+BPNkPMhjuj1UH7XRlav8CGu9uz4m3Bu4Zk+xMKWBePAHP/nCCF2LPe+YhU2xLXF8dymmCaS1uK6dEyRD29306a5yhdHL66qD8wqyKoUicQXr+fdeP9MDSnfiuug+M8jInO9RnXwYJGTXdo+FPXRxo2Rb46fV1LEAEKl7LXW1YOnjS6nUs596BMtw4NRUz+Pbw2QlX/M7JXdz7zfNidU7WG5RzD4aYenhKcFXXw8euGengn1VyeIZX6PvpsjGbqU7ScoNIUsut6TQLqdimVMwZnv5gnbK9yDV5ntRP4AbzuGOASPqtRzMvqNQvH9BDLi3u0XTpYkrQmSD/F5NpQVT+HElPzbbaVHjyt/LXxg1FnhwS6j4SSLd17EYAZIIfEk4eDP3xIP1af1X2GhoUkeG0sUTWLO9KzPY2W0ddv2RYXC/19WbmzMrQX6N2q1tZDVoFvxrcRiwEsKIOc9AgbHr8VUK8xoIIsfSek4R7kIvLa12Kr94yecD5bVNuN+XXU+E6BBeY0ZGR646Idz9cl68k6iiPeJhgwIzuFxeAt1kmQ+Zec65TCRXeGQbF0QB48yU7/conM0dOeblrbQuJpKC8nd+xoVkcAEmb1w4LupJKvjgCKl1bexGoYGHOzozn+hIu85Vgpq90nYcSDU5zLsrxsQAHo6PhkWZ7bZbJ0bZ9W/3fCGq5AQD8Z3UYef18m+kHfFFkJqPy97Gc1q/5mq6/SIz8ij70rElXjIbVSojSEJi5aZb26MTbQXv3I48WSazNL6+98tpfC/bGqzYTx4FkkD+O0BKIY7a68IO+zdwIE8+KvLVj2r+YOPRr7W8ZXU4by0J62CTX8vRBWN6WKEb6DAEAsetIeL5nQ9hVWKsW6px/AjEwrKFHc8xzILr7BNzjyRvwHbbxKzPe9hghy3gtbu85imHsUgX//Q3//4pM//9WjEgsh81+mPHvBXHeVJPD08EKAtRKt1Pf/fHCUsIt879H6dd5YXtadf0OYz52LEUtHJFGYN0QNyKSgAAAAAAA==',
+    haken: 'data:image/webp;base64,UklGRuQIAABXRUJQVlA4WAoAAAAwAAAAnwAAnwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBIvQIAAAEnIBBI4WYXEZEB9Np62zaSnQHcBqgD1AEa99+JIAACnz6n/4joPwNHUtucW4gBN45HDL8KZXdZc+FZSrmNVK2VIw+2RZcZDR4VZEMpZMPJwQeLrKzOTeSxvhl3JHiJb7POSAJZTS1Do9juQy3HgoV9r3spczKIKzJBOh4VHqh4kvtVq4gjEgghaeLevn9ZizvhJVPavb6UHU3iMIWDmC0DuSARLWiIVHOuQQswlmlWiFMauIokVKJTPDnYsFCTz9D7TaPomNHA61gMPTMWRc+MRdExo8HuaRV5lB1FGmUHNMqOIY2yVeTBS+PGo+gYfn6KPLBM5zP8QhV5mf6JKX5+TP+CFX/OTOdTHHkUv0NMf2R3NQHTr2yGiw2b4WkOUpwDZ8a0ItxVfRGUIU6WlJBVNMDJx/xBjSscxDJriHb1AjywBSrqawACTmoCH4m0YQf5V673h0c2zShkM5EhJgoSf/nA94kJeGRK5InkAxDUtzcGKOzfE8YRiEafICBxDwcXz7cYmLyLAiSvYSH5D5AKNAYcQF2NPyAAe8NC+IvCcQDxXDYI2JvCZgDlNQHgtx5RQATMruMVEISyxbSvzgi4RDHEzAMhhums5neIpCV7zGaNXtRjghrBcmEbDm2P2RljhnMlE8l3MAJQUSaSctcMwLomAuR5D7mLbKfOWDszQMP2KinZCXucoorCJIlULkVOtHPHR09GimoIj44MFdVOg15enjVWVENwQ1kSxR9b7XWMPUCORBmu6LcJNPmXzEFpsqwD/2DaoQvVtdtgY+zBTXWPVhtyjLx4f8v7IgXHoVhEOle63S93lyLF9TLJYAlT86JbTPxOU84m39jnQtrEM46+BdMmsAmTMNqm/BX5N3E9bnvf0iaus7pGr01dlsJutwUXxKckJ95XQ7TAc+bl2v5c94NbCFz/2y0DAFZQOCAwBAAAMB0AnQEqoACgAD49HItDoiGhFrqsNCADxLO3cLlIgUBtI+b6ORbz9IXlMdDTniPTDvFnoAdLx/i7sAO/Twm/gPIAJ5Wh5g/OueC5JiE3H+p75+g0gcQe9UQ8JNE4vM79fTp/6R30VUjXZtl07VOBxdKV86X71bvNoqnAvxObqUUJ8cioMXKt7mu3+EtJ15lbXd9Eg+JcuGi2iEc6XzXq/a7gp8k2gjQUDkfDpc1pnS07f+C2c9qMtc2UK77d2F5MZSbDPypajhqJtm1C0pxmPmbgsxDD5X/L3t3c1NF5bi9/7C8aUsesiZFQ0gglFUclKbAA/v+wyveZmOBKpBnUS7S5kyPf7RcMgodB1bTvMBgWxySP88FP80ojsCOoEced/3DCyO6EczP8+C0IgfZ0yXUO7TxWDrAevoIFeXp08lzEG32RX24kRx668TCmrd+JOyImHroXDSw2nmgEipxeMXUSvseMImd5zg6LIDnAFcCVQ3oFg1x6bGoDneM1OfKfU1RvgNHaAt10zuTYY8W0apaPoB/0RlsIRH31Ms9UcHZp0RNKXnAa17f3J55BNhDEdaD7nU1lP91ZpYMvVjh77sz5F4rqLowjkZUjWiP9yu1G01POUa77Y/F2yz9fxjji3/09HJ4jA5rPyAqwd6wKSQZRGnkItiOrqMQfEat65u5v6lW6Mz4VP84BgD/ayLeM1t5kE3zCAwZDCjEECnSVmxqEdT/R///uLzPFgRKJUO5ObDdmryi//1xgAHB2qO966/ITrEc/XAhFdiIx60RqLpW/P3DZjVjV0bBlNXQg30fMjMFEmRpbRbj4D+yI1wD/+yOjfsJjd9CctmWwTEL2bmi8hmvbx7D68oCFzZ37LkMyDSOoO3TOAY8RqJ/bAtNKzEzodWvgOoa85EZj5bSaoi0zIha7U0+es/ifQ0+4XIIYzyOvvFyGWzYb3uLoMXhp1yYyF2/xvrossVvXM6rm5EK4aLHJVAWD1Dw4p2A2TIJlJp16UCFCMizLwvy+ywgGRw0qGGGPDPulJK6yUGOt6rzZd5sTMLRlcM9wOzROxDIDD6I54KvFpzp/01P8dMWPu2+qyq/NH/6g18jNiecq08qTwzOXJ//rLP6g/uQNMXjkISmN1YWgRD3jCiZfdX3nZk+/BWHwLSg84HWyzsz1sqc1jlf/V/b+Ive4NaSi3rMJcrRkwCxXiTxTMW4BUa5ISF+i1dOxkfli8hhtRNz9SWHyk7nokg6mMumU2HJKVqFuHNaKRUEltyqueg0a3b19Sby2xtUTTv98YJ4Rty+7nffkkVNlVRIW/CbZ1+wRnWJzMdGwD+norEY38nYoDHeNbBQRsQ1xfhyv8PrIa1ZhczJupekTj4S5Hr4ffjetawg4PJf+fFQLkYuHvtidKgV5v5yrWprgOnf/1QIAAAAAAA==',
+    saege: 'data:image/webp;base64,UklGRhQPAABXRUJQVlA4WAoAAAAwAAAAnwAAnwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBI4AIAAAEnIBBI4WYXEZEhCUhSZEVEUA+5tq26zUVSAd8CsEMBWrEKsOD03xTJirlolklE/ycAQmzbcZunbwNQFgBKKgDOAiCWHn9SXf9NAUT0fwIgx7bdtrkAWIBsswAFFKBUAMLtvyllAUsvIvo/AfqvfKyS5le4jwtJB8OdDNKb6RZCldmliyQdr94ig6RCkkp1EbpLPzAIkMoNMEjANAPDDEN/STOQjuq4BYaKarpglEJvKVYFSKU6CH1sv/Fd1ScwKfdS0m9/nGZ6yaTP7EdH7B9JpZsL2D5x0s0b4PWBWn0e1aelNXQQmxyMN5MZOphbRAhW81qpRXaLnF9LG0DeAOdampxmmfZub4NkFg12M1nkzSq3mzL7vXzBZPVuB4xW0SI4zQ8Lmc6P5wvP06Vgu7u8fSaX6DO6KNsEBZPD5pEJHrMNnDLNPskl+kwuKjajS/QJJhHbU55PfHeLOWM8OsSCczB4YH3KMHql5/fSTJcVsLebi9nQTtFMjtlqt6iTtCC0kwqiGdyFHKQFMUwuhGZyF7AZfSIMln0qWcP4SGrGdyVP3pJVJ+2p9HqDnfOkG6sQtJG6kIMUiGZwF3KQzohm9IkwWD7lNdMjbdDOym6GP5U+aJHWDO9KH7TIm7Cu/Hp9PCaoAD430Amyg1wYk3RGNKMLYUc9g2B0CLihQsRBChGrwR9CbiQxBykQ1eQVsX2alE65FoyDoItUjV0RkjbOkbJTeog6IUdxzVzEbZAAvSAraEA6yNAnp1LM2WzfEYHZ7WMjPBbMcGhLKyLXkF5pwu9pBTfTAuf/pv47W97yDve/i9v0StvtviVIl+UNyiuF343M5ZShTuX2TYeRmtpfC6eBuub2BupQ8Q1AGyjzQru3CaNovNMfXLd6ZWQzN7moB3WlDXaKUDUd1dB0Yes61G3VsNUrTRP0GWS2urLVANtlAgk03TDFYoBuhHadAwegCdR1Erc1A8SJEG/+uQVWUDggPgoAABA0AJ0BKqAAoAA+PR6LRKIhoRF5zjwgA8SyhDgAy6H21SmVRvv24F+2u8xHnCeiT/AeoB/Sf9V1mXoMeXX7JP9+/537R+1vmJPoN8gsbnRaJKXgRAHdN1ByrGET1x7BP659XD0VTP7nkc5aCBKM79EfH9e9VwplN/fCxwYF53W/Dcgg54Ldm88M+/9hXy14ocenEN1YGzn73+rMtn56mJ2zAgm3b67evssltwSMWWxHm9gbbMW1FMJVPYSBbmcvkRGC21FsVApVZ85b2zbO+3TMwtWKnd9Dbs7tNG26jDATKyx3YBaD6/jq7EkEp6q4Awdnr7Vp8kIbx4Kz7//RAqjw+ila9a/4IcKa3Xj9pNGCvuofeo7jVL62nGq6Sf5850knySbGT+8CMQx5glj/He6viKSW1iVX3XQdhj7M1ea2op/1lYB9V+NFm9PHyPeie5l72wSfJeDNEP8muMk8hRBDtBhSHkDROYcbw65rEVH8eIP5mTY38AQmXimJ7QiwIkfxRpxbAWoz7ZG/qc0NHKwNg6FB1vX0lznKenKw+RnjiplR0BY4KlIwAP7sQcJX/8xGm6xCCzhgmFaQtQvegterhmn8BTm6TDxiDDj536aDb7jeSgQKrpHpQ20K7xelW+VC5CRouPyHP7ijhD3eXP/99r//31H//97wf0B/ZdjwOykBn3hfof/8gt8rbDJ7zmqxVoy4UXxsAT9+fminWWRLQYJdeuU1I8lOc/HyyjUWGUVz9Ru904y/jxwVFMxJKGgJ7Ta5/Pev5NiF2MAbM+brLgU6mKsyWvAEFo4Gqt0k+U7kjq5/G+N+1f28PermzGxSRKUaZwTd/ISkFe3fvqQIi1qn153GsFDsFgZAwcn7ItLUbmkED11YI0+M47wRjfqcQwCG9Fcxj//zUjgTrhTlqqxo7i3R+30lrczTqV0Zja2itTGEacgdRwRvwsNHcv12yzjy/lWBA8ln+81JRjla9PetwCoptNhRQ8bYPx3rt/5HvL6QTSodiV/Gma9EVDuQERLZubthHeeiWY4bTKZSgpQAHmRo1PI7DXFbnRh7rRXrFelA3lBq5bx9e7p+DGRtM0ZEhLIN15o7h04PIp4QC5CDxS4V4j3UywZnjoXxju5o8QrrQ47uGPuwxJHN8HsPgYDKKA9Ou3A08CWoPgQ8gBH//mJL8EQEZ+ud7/gFiHYF337WPbfLbNH6wyDQ8aRu9k549RI9ioJ9+LJlFuzQ4teGbqopaPF2RPQS+IsX6w3WCmu9a4PrEYt+/dVQlzHKUnNDjjsRN+M6jkCeY3PizpjUifR6yOlINb0OXquA9f/Ufvn8FqX8JYO5497yKEKITiP46wv7YPxwJ/UsdgN+K2kiI/AvlbXPjn9RKf77eefLI5IEwxe9nywz1/oay1t5j3x7NJ1b3sOSkLqkfh90H6GHJZ3aSLbMqz9VnMzDHwHovNmFdO0exhUOXzO/tjm0uRUNEJ7s3YaWgaqLDGiyT+zCUB9pYumL1H+qe+0L/y87m7OSdkzfm9HJwGF88i7QUQkkTh/g4WfJf2/A6j163+JAmsKRdGLnQHbSqemmhriVR9lLin6eZX165SZHSo4NXItrLGS3RE1BgQCsyH9UQkC+bVgybmywUJzuKsh0bWEISxqBC4gOiphTng2sJl6ZVoKZ9eJkutRVmCz6Li/eucCXvXwUd4NmeQRLAzioQ0dA7RaWi6eaGQB13Snr0kpqOCvFtNutvv5yjtrHxfcMiCgju3f73l6uxZB54AepMxAfp7v6/L5K0TXkK1qE0w1uTPqtjPvtxbx3HfPOd4auQbE+Y7K1zsQ1nYgJZH6sgIxClMyqrZITIdp0Ezz7MyKVavjCP8hN1q/O9/DYg/ErRBoZsmvj9h//xMahXV1V2GddP/7qBH5KPuQNNR08AJ+wzL/sr6vYJtMuhhp3HKXl2b8QIaFQFpRh6LcHYXnGLM4Qit1nYzQmtzfqjylhriyn+/KD3OGi8C8F5myJcibVysK4nqazIelz83oD50nzQdf+eCWUEN41yxU+fiouIiYxLrOA+uaW5z0SM3CFFNWDr/Obpuh9mNb1YtIRa01Yhn+l6of8tY1Kb81dfOIP4Dqtt4sBzfnNvffh66KJmtQM7o/fBtSv5zDmId7isUCPgrKu2ASef1KjsFUeecjCgTwLLYHAAiR4hJUC//01LpLK5OCBXOpXY/2IMeVAW+2yis/AK+Y+V2ckpu+N5yixG26w6/zraAAFcJJjkbRH91/55b0vKkCpl5ItKBj4HuqyPkn7DP/Dz/wtX/r9Ifs01yGAsUC1N71FVvMjk/9M/VDu/27TbDVPmeI+zvIEg0pEFZkkHBWwDgd7UzBt9vbUGT5m6RFlIyIvDOMkoF+79rkmfSSddIzo/6ZjH3l8um/MDHeq7WSJT1602dtr50uWYhr+3j/qYPTXlTc3uP7lkXtvxYbpRux4pb//ii8lqxekG6J/0KzEKI9WsFG9d+Mo63ZxEoezlqr3itquTWpJaWdpl+ep8QPq/wKSOBw+inFUaRXCMSzgjbGNg9Mv0FlcxOCfpWB9WGeukdyR2ifQ8wtkV0JIqKcGs4EHAY9AvewI3Lxd/pBcb2E4TocQ3atMzz+vSsNims1Vx+5Smp6/n4z/wdprfWsWNiMGsCnDjI36ZkaXcXaDDewmsDP04o838MuBw6GWBu/l9rty1862QkVOAhW6vf97Hs0UzqdL9LrbWOKgLdSNtN1hxjuHaWHXITZ1AAgnIrTnoqtFsjaTRI2OMtCrHVst9hsyldu4xD2dEotv79nl8UK5OMLSngaBRdIWjGzyYzeObHbavfPtHvr6xbBAlhS2G59j6sKBZK+ymaOeerx3T8OavpdFwgwdtC+Zty4l670WYacYmgTNCDFYUdROJ2BtVp/JBaAbuGaQJCSQ9fj7Wf1V2kGPv7PpOhaDhPCiilC6D6w8hjKLl3ZqnZrTX86ARySdGBnPrInKDKsRPpMkz3kvvHu+5fM/L+cs3ts6iFkY3EUphSOMdajcWfP27u0km8MCUX18ObPFqtF4Nqfe9LuMmMdOjEFXSei7XowRI6rLA+zJWfCI4QNMPno4ak00zaDU4JflgZJ5HBhlAsOV1r0CKBNw2/NpckD+e6/wyJYVZjnvPltksHDb2PpBYcO6Kec+Ir2q3YU1WAYB8tFTwP6Nggj1aFj2oavXNKI3Q4mK/vtCIYw30LyHcsxJL8b2N4Be+7zv+78IktCPFXjAAi7RCJnh4LV1kDrJxNXgGJ768ZqR+Aqg0BNKreIPlXEDK01p811Zi4bja2kEQG/XcAjiV2xBqtf/fBHpaNB6LSadzmWgCsqhGPSjcfFaSqjQ+Em74GlU4JzY1g/4WP43huURsgLyuEdjnL4VagDx1kNC0Wsbw6+kVKvcbtt4yyLd6Jo+3SRrm9ukB5HF42cCqIJcJyKCcyeXx+IXV/7QV7WUTPAd94+WTbjXSgAAOPoUnThQAAAAAA==',
+    amboss: 'data:image/webp;base64,UklGRlgMAABXRUJQVlA4WAoAAAAwAAAAnwAAnwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBIvAIAAAEnIBBI4WYXEZEB9Np62zZuA7QMUAdwGyCJvP9OlMAPwCN+pZ2I/jNw2zaOdxhZM6NHnEesvieu8+1UDF+Px/1QCc+P5bqvK7G9busyLK7TuhLbnzYlWF+bCuxgV4EdvFdg7+JxvU2twj32BvBtsJZRFg+A3tWuHDvcbtMMLxE+JLF68XUsPt3ymUZjr4/HcAhrlCWeNOv5oOz4pQR7E+4cNMiW8tSP64sdMA4aUPW+A7fLDEz9jOcPYaCms8wgyKyHDKtmEWT+71UCZpUg5qrUVe2j7ybsiF54PGZ7hnZJOIBbmtlIheCfrIt0UyiR0mVmhVAtte7XaSoF237CiSjsn0t3LAWtEey6OObyN4h/HvGyaiWEjE9aN7JPvG/waCNJZmEm2lAk25T7cs6ZwHQBGGblLSXHcN81SzeId10WneZt5uFN0uuNVVj0nyzjA3kP8QNpDw0Is1yMdkPQPJR6NRONGUje5aROI35L3zznr7f1EM5KsAzdPAMSIHM3xuAF4VOjQsPcP1zkWgjDKN4ZZkExOkAwDYbZRICr4TyjVuKEY5tnHOtq/JTOHsD5DolnA6q4i/Idl8Z9lQeuXM7kraflXUQrAz2NV843DV45X/V0ywVinIEYVwZUaQ8RqrQyYEpamYjhbCSmlQFVmglVWpkwJaxMxLAyEtPKhCqcjaj6c91PKWXClP7SZ59mGIndqS6VkVBmYn/l8yuhzKu+2a1PKOOqr30jiSsjptRPP5mPKDOxX4Q2jCozsZymbiVBZUbVWbWiAcr9ifub2CeTys769ZlkaQfFiSO+BJSh2K0Y/YuvzKjaggkWYOturjKj6jx+Tlo5tpf6ieRohmK94FiOVIZiuX/RHOUhSLUdR9oWShlSFaebyPGU06t+R4zWZUOZkNOMMnVBtWeYuqjie39dFbua4j+w1wpWUDggpgcAALArAJ0BKqAAoAA+PRyMQ6IhoZT7HUQgA8Szt3BgADLVlpozwrt4pH9b/DP9MPML7VcxQ1Pvx2gWGPhbpQZpvj0+vvYJ6PfoIftUb6pG3dl39ayvmSbO4nFK9PgKxTJc8WSWb1PNX4KgszKfA87wmUL/DOt9fdmngiDSw4DODZGrw3Ujav0EUlnnIGB0IKjYG2S7PA177YtIpM6M+Zcpyg/NnEe4aND1PH4s3K08AkUPQxUdZpZxIAVsbd/NPsUF1jA+0gDwda1Ht4Rh2oGUu1jkQH8wVX3TJ7ldrjH+lB/izXiTGh43YH6Y7msSruMK8iK1oOoQILR2T9+vzX4BBXF1p4LunjswB3QQzzzdIpQ5hcCKobDF1xTg5wNZzuEVeLeCNf/lUF48WxTumRI1kGzZUxCwIdCUU1ztXaDLCHbPr9mZBzQXwpfeuDHt5wVWg+JgZglrWArIRWbnuWDEw9LHmo1GoOAA/uotQxiilzBEu+XQCtG+o8z2rinRmj1JJ/YXskUTFOuWlYP/AeTibHoPN8LdIG3aBqUha6mLJoQ8X03Z1ccPRN+5f521QjemmKo334q6uHMQU8U4yxss6/82hfZEm3SiDo/utCFuqwuPKG1ezCxZB6R+/7INcIlNgGPOWDcm5pwW+yA9+VAyc1O4M0sjIMS43DoXTp5MEu4sb/UZije0Avuo+npDypavBIVvjCe1uE68iQt9RcK8nifsKR+3Pvp/YfWTVWmKZFVFrvL0ZitowaGoRRwEHKfv9UPJcmijxtMey9oHBRPoLIk3sFMNPxwM48bzP538lXwbDsf0di6ZNaNXs+CJubG4V7KuxJp32KRx0DCL012LgJm/o8sxzANG5MHIj/It5CdQhyh24VZvMf7kYGQseufNlYJAuBMDXJFwwOfyjEIh6js/HMgukKW+p54jlgSqBckaet8wCHM1EOi0w0BYHS+B/+mmsFiS0X+3wQPo/cS6oQYfvgLuJewhnpyXIYWlQfAuLf1HODN7VlqcK+DkWjSVPvZ6yoLvl7t3qJ1EcZ07IjtjyQoggfQT0FQ53BBPJAmyTXuPkpyGhbMjLskzE0bKcto47nii/Flc8qNFsfhHe+E7OCaIOflAoV+IHwMrrSttEe099ZYJDqTRkl7x89+h7rN9mhTiNGJ7uuSIkr9QpSSFbn/3I/9BBNASkGRo9Tld2IQz5IswGRrrx6jtI9x0TotBYoGDQ9qP2XPwk65bMk37Y+qCj2lPHBfNPuHxdgQ/bUSdYO9nuk2ViOQom+HCPxT+anuhA/CuZrHfz9TQgefxxe6mveY6wu9UUcIZAqZ+Z66bEQYsep+/zghnfU1eGxq0N6fLSa8h0tyrfxQG+WiCDrwJ+i6vCfbS75rghdxQXCiPfqK6B9VHo5riwOMxMGiEy9McGQxOrg9xzWW3jUf3qmxaiSxBIHriuYTCkjp7+Bb/B1zz9KQgASxLDhNMosIbm/6QR4d8Jnp4nYeDXJ3SV6Q4DyQZo2i3R2Ij4J9sz85J6YboRlzbZK9lsVPKhT1Pg2Y35yuwLMC1XKXGJ6e8VdNel378ZmHuEtCekNGYFaUn6klHGBz/2oRF2nZBhxg/uzhuaJnKEF2LAEX6CqZmYON3g/9jB6Gf8pbb7VUgG802286bFsVU9N+0wlabJGdjuC/XqGiCKOx4C3FQ6EeeqV6i6fIfP/e7VOPSjPMJN8rBRa0DzsrCpySejygfIvnf+gOFw6hpJPNlaC6pd13vxkjRcLjwVslJFCS9IgKjGm3ZBxd/g79XWCR4f4La3+ZHX7WIlJeRvMLA8fF022gMBqTl18TB++XVt3uL6v4werprzHr3O0MbaOKh3PYm1m3bmGdkNPKabNOXPwW7hwQmB6RmJeD6TrAJJaPz3CXlsgl+GKs2OT3rc0Pd5tV7q2n5P5J/Zenv1PjXcH0LfZz7x/65HzA3tEWWJtPs7Yn2a8TUynMxkNesyWIeSCDwzzyPizqDKZkTe/LiW7zdZYfOaq+Hy32WfFlWXhLsj6fvbVeqeVfzYBuqEqsyBtA01mXssxzHzq7hoa6jxiFXWo7yvsLHhStrAwLI63Xut3k6UbOINQaON4PAqSDn8G51h4HeCnAHle5tOjVNq+WcsBeVm/Jd766BsYJAOp7kBtPbQeU93nWIH/UVk667iys6SkOFdXYGs9qPMjRpWETAWCrqaLJE2sjyxfJj1cxitDZp9dkIvYp4cEfBH7Uk/At3QbMmCT5FXrju55+MfIzoXYtUIU8Wly/GCNpZeoJViFd5wNXsYTMGloXBqX2o0BCih7nuHO8PiTCDLKQEYEelGrjsv2owuQ+5gyWDombC17b0gC280eMbbBIkSxVMSw1c+LQVh8IZ8NilAo4Crsl1KLtRkWJk2R2AmU3rEkiP2ZUpB4mTlGKNjTxbqQE7YkN6vdz46Cbl6+3jp2oi/x5h5utLif08qP1FN24MD1tyM/Wt6V/dS+I+M7xEeg0Y/TA//9MV/+lvv/+lIspYtTldcVSlwrOqFWsr1xZYOTAeYokt+jUp9tChhGzNJaNPHY/ghi4yvcWfKl59TlUC1aR/Fg46r/OZR2syK+z4Ok4ilSiAAD1/gAAA'
+  };
+  /* WAFFE-BILD-ENDE */
 
   KK.spielStart = function (box, opts) {
     opts = opts || {};
@@ -8925,12 +16571,41 @@ window.KK = window.KK || {};
       stufeSetzen(n, Math.max(0, Math.round(inselStufe(n - 1) - 4.6))); return true;
     }
     function essAnteil(insel) { return 0.0019 / (1 + 0.125 * inselStufe(insel)); }
-    /* große Zahlen kurz: 1.234.567 → „1,23 Mio.“ */
-    function kurz(n) {
-      n = Math.round(n); var a = Math.abs(n); if (a < 1e6) return n.toLocaleString('de-DE');
-      var E = [[1e48, 'Okt.'], [1e45, 'Septd.'], [1e42, 'Sept.'], [1e39, 'Sextd.'], [1e36, 'Sext.'], [1e33, 'Qtd.'], [1e30, 'Quint.'], [1e27, 'Qd.'], [1e24, 'Quadr.'], [1e21, 'Trd.'], [1e18, 'Trill.'], [1e15, 'Brd.'], [1e12, 'Bio.'], [1e9, 'Mrd.'], [1e6, 'Mio.']];   // wer lange daddelt, kommt weit
-      for (var i = 0; i < E.length; i++) if (a >= E[i][0]) { var x = n / E[i][0]; return x.toLocaleString('de-DE', { maximumFractionDigits: x < 10 ? 2 : (x < 100 ? 1 : 0) }) + ' ' + E[i][1]; }
+    // 🏅 + 🏆 zusammen: so viel mehr Taler (und bei Trophäen etwas mehr Kraft aus dem Essen) gibt es für immer
+    function meilSumme() { var n = 0; VERB.forEach(function (v) { n += meilAnzahl(v, stufe(v.id)); }); return n; }
+    function trophSumme() { var n = 0; for (var k in BOSS_VON) n += trophStufe(siege(+k)); return n; }
+    function erfStand() {   // ⭐ lebenslange Zähler; alter Spielstand: Endgegner-Siege gleich mitzählen
+      if (!stand.erf) { var b = 0; for (var k in BOSS_VON) b += siege(+k); stand.erf = { boss: b }; }
+      return stand.erf;
     }
+    function erfSumme() { var e = erfStand(), n = 0; ERFOLGE.forEach(function (E) { n += erfStufe(E, e[E.art] || 0); }); return n; }
+    function talerBonus() { return 1 + MEIL_TALER * meilSumme() + TROPH_TALER * trophSumme() + ERF_TALER * erfSumme(); }
+    function essBonus() { return 1 + TROPH_ESSEN * trophSumme(); }
+    // 📈 Taler pro Minute: was in den letzten 3 Minuten Spielzeit hereinkam (Werkstatt zeigt es, dazu „in ~4 Min.“ an jedem Kauf)
+    var talerLog = [], talerLogStart = null;
+    function talerZaehlen(n) { if (talerLogStart === null) talerLogStart = zeit; talerLog.push([zeit, n]); if (talerLog.length > 600) talerLog.shift(); }
+    function talerProMin() {
+      while (talerLog.length && talerLog[0][0] < zeit - 180) talerLog.shift();
+      if (!talerLog.length || talerLogStart === null) return 0;
+      var s = 0; talerLog.forEach(function (e) { s += e[1]; });
+      return s / Math.min(180, Math.max(45, zeit - talerLogStart)) * 60;
+    }
+    /* große Zahlen kurz wie in den großen Idle-Spielen (sein Wunsch 14.12.): bis 9.999 genau, dann 12,3K · 4,56M · 7,8B · 1,2T,
+       danach ohne Ende aa, ab, ac … az, ba, bb … (je Schritt ×1000). Gleich in allen Sprachen. */
+    var KURZ_E = ['', 'K', 'M', 'B', 'T'];
+    function kurzZeichen(g) {   // g = Tausender-Gruppe (1 = K, 5 = aa)
+      if (g < KURZ_E.length) return KURZ_E[g];
+      var i = g - KURZ_E.length; return String.fromCharCode(97 + Math.floor(i / 26) % 26) + String.fromCharCode(97 + i % 26);
+    }
+    KK.kurzZeichen = kurzZeichen;
+    function kurz(n) {
+      n = Math.round(n); var a = Math.abs(n); if (a < 1e4) return n.toLocaleString('de-DE');
+      if (!isFinite(a)) return '∞';
+      var g = Math.floor(Math.log10(a) / 3), x = n / Math.pow(1000, g);
+      if (Math.abs(x) >= 999.5) { g++; x = n / Math.pow(1000, g); }   // 999.999 → 1M statt 1.000K
+      return x.toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) < 10 ? 2 : (Math.abs(x) < 100 ? 1 : 0) }) + kurzZeichen(g);
+    }
+    KK.kurz = kurz;
 
     /* ---------- Bühne ---------- */
     var handy = matchMedia('(pointer: coarse)').matches;
@@ -8989,13 +16664,15 @@ window.KK = window.KK || {};
 
     var wackel = 0, stopp = 0, stoppSperre = 0;
     var offen = null;   // Treffer an einem Gegner, dessen Waffe gleich danach gemeldet wird
-    var ausr = new KK.Ausruestung(held, sz, { boden: welt.hoehe, beiAufprall: function (p, st, name) {
+    var ausr = new KK.Ausruestung(held, sz, { boden: welt.hoehe, reichMax: REICH_M * (REICH_MAX_F - 1) + 0.05, beiAufprall: function (p, st, name) {
       wackel = Math.max(wackel, 0.03 * st);
       if (offen && offen.wo.distanceToSquared(p) < 1e-8) { schadenGeben(offen, name); offen = null; }
       else if (st > 0.9) ton.spiel('schritt', 1.4);
     }, beiPeitsche: function (name) { ton.spiel('zisch', { waffe: name }); },
     beiKnall: function (name, p, wucht) { ton.spiel('knall', { waffe: name, st: wucht }); wackel = Math.max(wackel, (name === 'amboss' ? 0.02 : 0.012) * wucht); } });
     ausr.kamera = kam; ausr.standardZiele = null;
+    function reichPlus() { return REICH_M * (Math.min(REICH_MAX_F, verb('reich')) - 1); }   // 📏 Meter, die die Ketten weiter greifen
+    ausr.reichPlus = reichPlus();
 
     /* Aufheller nur für Grollo (wie beim Film): etwas eigenes Umlicht auf Haut und Ausrüstung – auf hellem Gras ging er sonst als
        dunkler Fleck unter (sein Eindruck am Handy 13.12.). Wirkt wie mehr Licht von allen Seiten, die Welt bleibt, wie sie ist. */
@@ -9022,7 +16699,7 @@ window.KK = window.KK || {};
     var fussPos = new T.Vector3();
     held.beiSchritt = function (sei, staerke) {
       held.knochen['bein' + sei].getWorldPosition(fussPos); fussPos.y = hp.y + 0.03;
-      ausr.effekte.aufprall(fussPos, 0.22 * staerke, false, true);
+      ausr.effekte.aufprall(fussPos, 0.22 * staerke * (1 + 0.3 * (held.renn || 0)), false, true);   // rennt er, staubt es mehr
       ton.spiel('schritt', 0.8);
     };
 
@@ -9308,13 +16985,13 @@ window.KK = window.KK || {};
     function klopfTaler(k) {   // Grundbetrag: wie ein halb so starker Gegner der neuesten offenen Insel – wächst also mit
       var t = 1; NRN.forEach(function (n) { if (inselOffen(n)) t = n; });
       var b = 2 + gegnerStaerke((TOP[t] || 16) * 0.5, t) * 0.35;
-      return Math.max(1, Math.round(b * 0.4 * k.wert * (1 + komboBonus()) * (wirkt.goldregen > 0 ? 2 : 1)));
+      return Math.max(1, Math.round(b * 0.4 * k.wert * (1 + komboBonus()) * (wirkt.goldregen > 0 ? 2 : 1) * talerBonus()));
     }
     function klopfTreffer(h) {
       var k = h.g; if (!k.da) return;
       var st = Math.min(1.6, h.st || 1), kaputt = ++k.schlaege >= k.max, plus = klopfTaler(k) * (kaputt ? 4 : 1);
       komboTreffer(); k.wackelT = 0.3;
-      stand.taler = (stand.taler || 0) + plus; speichern(); anzeige();
+      stand.taler = (stand.taler || 0) + plus; talerZaehlen(plus); speichern(); anzeige();
       zahl(h.wo.clone().add(new T.Vector3(0, 0.25, 0)), '+' + kurz(plus) + ' 🪙', kaputt ? 'gold' : 'taler');
       ausr.effekte.splitterWerfen(h.wo, st, k.splitter, null, 5 + Math.round(st * 4));
       ton.spiel('klopf', { art: k.stoff, st: st });
@@ -9540,7 +17217,8 @@ window.KK = window.KK || {};
       // Kombo: schmale, halb durchsichtige Leiste senkrecht am linken Rand (sein Wunsch 13.12.: mehr Platz)
       '<div class="kk-kombo" id="kkKombo" title="Kombo: Treffer hintereinander. Ab 10 gibt es mehr Taler. Ist die Wut-Leiste voll, gerät Grollo in Raserei."><span>🔥<b id="kkKomboZ">–</b></span><small>Kombo</small><i><u id="kkWut"></u></i></div>' +
       '<div class="kk-ziel" id="kkZiel"></div>' +
-      '<button class="kk-minikarte" id="kkKarte" title="Karte: antippen = groß, nochmal = klein (Taste M)"><canvas id="kkKarteBild"></canvas><em id="kkKarteText">⤢ Karte</em></button>' +
+      '<button class="kk-minikarte" id="kkKarte" title="Karte: antippen = groß, nochmal = klein (Taste M)"><canvas id="kkKarteBild"></canvas><em id="kkKarteText">⤢ Karte</em>' +
+        '<span class="kk-kzoom" id="kkKZoom"><span data-kz="+" title="Näher ran (Mausrad, zwei Finger oder Taste +)">＋ Näher</span><span data-kz="-" title="Weiter weg (Mausrad, zwei Finger oder Taste −)">− Weiter</span><span data-kz="0" title="Alle Inseln auf einmal zeigen">⤢ Alles</span></span></button>' +
       // alle kleinen Knöpfe unten in einer Reihe links neben dem Wirbel (sein Wunsch 13.12.: oben störten sie)
       '<div class="kk-unten"><button class="kk-knopf kk-werk" id="kkWerk" title="Werkstatt: Grollo mit Talern schneller und stärker machen"><b>🔨</b>Werkstatt<em id="kkWerkZ"></em></button>' +
       '<button class="kk-knopf kk-werk kk-aufg" id="kkAufg" title="Tagesaufgaben: jeden Tag drei neue Aufgaben mit Taler-Belohnung"><b>📜</b>Aufgaben<em id="kkAufgZ"></em></button>' +
@@ -9553,12 +17231,15 @@ window.KK = window.KK || {};
       '<div class="kk-rot" id="kkRot"></div><div class="kk-glut"></div><div class="kk-dunkel" id="kkDunkel"></div>' +
       '<div class="kk-fenster" id="kkWerkFenster"><div class="kk-brett">' +
         '<div class="kk-brett-kopf"><h2>🔨 Werkstatt</h2><div class="kk-geld">🪙 <b id="kkWerkGeld">0</b> Taler</div></div>' +
-        '<p class="kk-brett-tipp">Taler gibt es für jeden besiegten Gegner. Jede Stufe macht Grollo ein Stück besser. Ganz oben? Dann gibt es ⭐ Meister-Sterne – ohne Ende.</p>' +
+        '<p class="kk-brett-tipp">Taler gibt es für jeden besiegten Gegner. Jede Stufe macht Grollo ein Stück besser – alle 5 Stufen gibt es einen 🏅 Meilenstein. Ganz oben? Dann gibt es ⭐ Meister-Sterne – ohne Ende.</p>' +
+        '<details class="kk-boni" id="kkBoni"><summary id="kkBoniZ"></summary><div class="kk-troph" id="kkTroph"></div></details>' +
         '<div class="kk-karten" id="kkKarten"></div>' +
+        '<div class="kk-jubel" id="kkJubel"></div>' +
         '<button class="kk-zu" id="kkWerkZu">⚔️ Weiter kämpfen</button></div></div>' +
       '<div class="kk-fenster" id="kkAufgFenster"><div class="kk-brett">' +
         '<div class="kk-brett-kopf"><h2>📜 Tagesaufgaben</h2><div class="kk-geld" id="kkSerie"></div></div>' +
         '<p class="kk-brett-tipp">Jeden Tag gibt es drei neue Aufgaben. Schaffst du alle drei, wartet noch eine Bonus-Truhe. Komm jeden Tag wieder – dann wird das Tagesgeschenk immer größer!</p>' +
+        '<details class="kk-boni" id="kkErf"><summary id="kkErfZ"></summary><div class="kk-troph" id="kkErfListe"></div></details>' +
         '<div class="kk-karten" id="kkAufgKarten"></div>' +
         '<button class="kk-zu" id="kkAufgZu">⚔️ Weiter kämpfen</button></div></div>' +
       '<div class="kk-fenster" id="kkMehrFenster"><div class="kk-brett kk-schmal">' +
@@ -9566,10 +17247,10 @@ window.KK = window.KK || {};
         '<div class="kk-einst">' +
           '<button id="kkTon" title="Geräusche an oder aus"><b>🔊</b><span>Ton ist an<small>Antippen: Geräusche aus</small></span></button>' +
           '<button id="kkNacht" title="Tag oder Nacht: nachts ist der Boden dunkel, Grollo, Gegner und alles darauf leuchten hervor"><b>🌙</b><span>Nacht-Ansicht<small>Antippen: Tag-Ansicht</small></span></button>' +
-          '<button id="kkLos" class="kk-los" title="Grollo kommt nicht weiter? Dann setzt ihn dieser Knopf neben den Brunnen (💧) der Insel, auf der er gerade ist."><b>🆘</b><span>Ich hänge fest!<small>Grollo zurück zum Brunnen 💧 dieser Insel</small></span></button>' +
-          // Spiele-Seite: von hier zurück zum Startbildschirm (dort geht es zu allen Spielen)
+          '<button id="kkLos" class="kk-los" title="Grollo kommt nicht weiter? Dann setzt ihn dieser Knopf neben den Brunnen (💧) der Insel, auf der er gerade ist."><b>🆘</b><span>Ich hänge fest!<small>Grollo zurück zum Brunnen 💧 dieser Insel</small></span></button>' +          // Spiele-Seite: von hier zurück zum Startbildschirm (dort geht es zu allen Spielen)
           (startDa() ? '<button id="kkStart" title="Spiel anhalten und zum Startbildschirm – dort geht es auch zu allen Spielen"><b>🏠</b><span>Startbildschirm<small>Pause – und zu allen Spielen</small></span></button>' : '') +
         '</div>' +
+        '<p class="kk-brett-tipp kk-zahlen">🔢 <b>Große Zahlen:</b> K = Tausend · M = Million · B = Milliarde · T = Billion – danach geht es mit aa, ab, ac … weiter (jeder Schritt ×1000).</p>' +
         '<button class="kk-zu" id="kkMehrZu">⚔️ Weiter kämpfen</button></div></div>';
     box.appendChild(hud);
     // eigene Ebene ganz unten im HUD: Gegner-Schilder und Zahlen liegen nie über Knöpfen, Tafel oder dem Abblenden
@@ -9585,13 +17266,13 @@ window.KK = window.KK || {};
     for (var zi = 0; zi < 14; zi++) { var zd = document.createElement('div'); zd.className = 'kk-zahl'; ebene.appendChild(zd); zahlen.push({ d: zd, t: 9, p: new T.Vector3(), dauer: 1 }); }
     function zahl(pos, text, art) {
       var z = zahlen.reduce(function (a, b) { return a.t / a.dauer > b.t / b.dauer ? a : b; });
-      z.p.copy(pos); z.t = 0; z.dauer = art === 'gewinn' || art === 'gold' ? 1.8 : (art === 'taler' ? 1.3 : (art === 'kombo' ? 1.4 : 0.9)); z.d.textContent = text; z.d.className = 'kk-zahl ' + (art || ''); z.dx = (Math.random() - 0.5) * 30;
+      z.p.copy(pos); z.t = 0; z.dauer = art === 'gewinn' || art === 'gold' || art === 'waffe' ? 1.8 : (art === 'taler' ? 1.3 : (art === 'kombo' ? 1.4 : 0.9)); z.d.textContent = text; z.d.className = 'kk-zahl ' + (art || ''); z.dx = (Math.random() - 0.5) * 30;
     }
     var bannerT = 0, bannerWichtig = false, bannerNach = [];
     // wichtig = Erklärung eines neuen Angriffs: wird nicht von der nächsten Meldung verdrängt, die wartet kurz
     // Meldung = kleines Schildchen oben (sein Wunsch 14.12.: nichts mehr mitten über Grollo). Das Zeichen vorn im Titel wandert
     // ins runde Medaillon links; Belohnungen bekommen einen goldenen Rand, Warnungen einen roten.
-    var BANNER_GOLD = ['🏆', '🎉', '✨', '💰'], BANNER_WARN = ['😠'];
+    var BANNER_GOLD = ['🏆', '🎉', '✨', '💰', '⭐', '🏅', '⚔️'], BANNER_WARN = ['😠'];
     function banner(html, sek, wichtig) {
       if (bannerT > 0.3 && bannerWichtig && !wichtig) { if (bannerNach.length < 2) bannerNach.push([html, sek]); return; }
       var b = $('kkBanner'); b.innerHTML = '<span class="kk-btext">' + html + '</span>';
@@ -9622,7 +17303,7 @@ window.KK = window.KK || {};
       var z = $('kkZiel'), hier = welt.inselBei(hp.x, hp.z), b = bossHier(), tx = b.texte, html;
       // kurz und knapp (sein Wunsch 13.12.: die Zeile soll nichts verdecken)
       if (hier >= 100) html = bonusZeile(hier);
-      else if (!b.lebt() && b.wegT >= 0) html = '🏆 ' + tx.der + ' ist besiegt – er kommt stärker wieder';
+      else if (!b.lebt() && b.wegT >= 0) html = '🏆 ' + tx.der + ' ist besiegt – kommt aber stärker wieder';
       else if (inselOffen(b.insel + 1) && siege(b.insel + 1) === 0 && siege(b.insel) > 0) html = '🌉 Steg offen – ab ' + (SAUBER[b.insel + 1].hinB || SAUBER[b.insel + 1].hin) + '!';
       else if (kr < b.staerke) html = '🎯 Ziel: <span style="white-space:nowrap">💪 <b>' + kurz(b.staerke) + '</b></span> für ' + tx.den;
       else html = '💪 Auf ' + tx.zum + '! <span style="white-space:nowrap">(' + tx.ort + ')</span>';
@@ -9648,13 +17329,27 @@ window.KK = window.KK || {};
     }
     anzeige();
 
+    // ⚔️ Waffen-Meisterschaft: jeder Treffer zählt für seine Waffe; neue Stufe = goldene Zahl über Grollo, alle 5 Stufen ein Schildchen
+    var wmL = {};
+    function wmStand() { return stand.wm || (stand.wm = {}); }
+    function wmStufeVon(id) { if (wmL[id] === undefined) wmL[id] = wmStufe(wmStand()[id] || 0); return wmL[id]; }
+    function wmName(id) { for (var i = 0; i < WAFFEN.length; i++) if (WAFFEN[i].id === id) return WAFFEN[i].name; return id; }
+    function wmZaehlen(id) {
+      if (!WAFFE_F[id]) return;
+      var w = wmStand(), alt = wmStufeVon(id); w[id] = (w[id] || 0) + 1;
+      if (w[id] < wmBraucht(alt + 1)) return;
+      var L = wmL[id] = wmStufe(w[id]);
+      zahl(kopfPos(), '⚔️ ' + wmName(id) + ' ' + L, 'waffe'); ton.spiel(L % 5 ? 'staerker' : 'glueck');
+      if (L % 5 === 0) banner('<b>⚔️ Waffen-Meister: ' + wmName(id) + ' Stufe ' + L + '!</b><small>Haut jetzt ' + (WM_PLUS * 100 * L) + ' % härter. Alle Waffen findest du in der Werkstatt.</small>', 3.6);
+    }
     function schadenGeben(h, name) {
-      var g = h.g; if (g.klopf) { klopfTreffer(h); return; }
+      var g = h.g; wmZaehlen(name); if (g.klopf) { klopfTreffer(h); return; }
       if (!g.lebt()) return;
-      var st = Math.min(1.6, h.st || 1), dmg = Math.max(1, Math.round(kraft() * (WAFFE_F[name] || 1) * (0.7 + 0.35 * st) * (0.9 + Math.random() * 0.2) * (raserei() ? 1.25 : 1)));
+      var st = Math.min(1.6, h.st || 1), dmg = Math.max(1, Math.round(kraft() * (WAFFE_F[name] || 1) * (1 + WM_PLUS * wmStufeVon(name)) * (0.7 + 0.35 * st) * (0.9 + Math.random() * 0.2) * (raserei() ? 1.25 : 1)));
       var vS = sterne('kette'), voll = vS > 0 && Math.random() < kritChance(vS);   // ⭐ Volltreffer (Meister der Schnellen Ketten)
       if (voll) dmg = Math.round(dmg * kritMal(vS));
       if (wirbelT > 0 && sterne('wirbel')) dmg = Math.round(dmg * wirbelWucht(sterne('wirbel')));   // ⭐ Wirbel-Wucht
+      if (KETTE_CD[name] && sterne('reich')) dmg = Math.round(dmg * (1 + sternWert(sterne('reich'), 0.2, 10)));   // ⭐ Ketten-Wucht (Meister der Langen Ketten)
       if (wirkt.feuer > 0) { dmg = Math.round(dmg * 1.5); glanz.spruehen(h.wo, 10, { farben: GLUT, tempo: 1.6, hoch: 1.8, schwer: 2, dauer: 0.6, gr: 0.08 }); }   // 🔥 Feuer-Ketten: Glut sprüht
       komboTreffer();
       var flach = new T.Vector3(h.r.x, 0, h.r.z); if (flach.lengthSq() < 1e-6) flach.set(g.gruppe.position.x - hp.x, 0, g.gruppe.position.z - hp.z); flach.normalize();
@@ -9679,7 +17374,7 @@ window.KK = window.KK || {};
       held.knochen.brust.getWorldPosition(fussPos);
       ausr.effekte.aufprall(fussPos, 0.8 * wucht, false, false, 'leder', richtung.clone().negate());
       stoss.addScaledVector(richtung, 1.1 * wucht);
-      zahl(fussPos.clone().add(new T.Vector3(0, 0.35, 0)), '-' + schaden, 'aua');
+      zahl(fussPos.clone().add(new T.Vector3(0, 0.35, 0)), '-' + kurz(schaden), 'aua');
       if (leben <= 0) heldPause();
     }
     function heldPause() {   // kein Sterben: Grollo braucht eine Verschnaufpause und wacht an der Tränke wieder auf
@@ -9689,7 +17384,8 @@ window.KK = window.KK || {};
     function gegnerWeg(g) {
       var p = g.gruppe.position;
       ausr.effekte.aufprall(new T.Vector3(p.x, p.y + 0.05, p.z), g.boss ? 1.6 : 1.0, false, true);
-      var taler = Math.round((g.boss ? 25 + g.staerke * 1.2 : 2 + g.staerke * 0.35) * (1 + komboBonus()) * (1 + 0.05 * sterne('lauf')) * (wirkt.goldregen > 0 ? 2 : 1));   // Taler für die Werkstatt (+ Kombo-Bonus, + ⭐ Goldene Sohlen, 💰 Goldregen-Trank; ein Anführer bringt durch seine Stärke von selbst mehr)
+      var taler = Math.round((g.boss ? 25 + g.staerke * 1.2 : 2 + g.staerke * 0.35) * (1 + komboBonus()) * (1 + 0.05 * sterne('lauf')) * (wirkt.goldregen > 0 ? 2 : 1) * talerBonus());   // Taler für die Werkstatt (+ Kombo-Bonus, + ⭐ Goldene Sohlen, 💰 Goldregen-Trank, 🏅/🏆 Dauer-Bonus; ein Anführer bringt durch seine Stärke von selbst mehr)
+      talerZaehlen(taler);
       g.zuletztTaler = taler;
       beuteLegen(g); g.wegT = 0;
       // Wiederkehr (seine Wünsche 13.12.: erst „ein Tick länger“, dann „doppelt so lange“): normale Gegner 48–60 s, Endgegner 60 s – leicht gestreut, damit nicht alle auf einmal auftauchen
@@ -9709,6 +17405,7 @@ window.KK = window.KK || {};
       if (g.boss && BOSS_VON[g.insel] === g) {
         var bn = g.insel, nw = stegVon(bn + 1);
         siegZaehlen(bn); speichern();
+        if (trophStufe(siege(bn)) > trophStufe(siege(bn) - 1)) trophWartet = { n: bn, st: trophStufe(siege(bn)) };   // 🏆 neue Trophäe – gefeiert wird nach dem Sieges-Banner
         if (nw && nw.gesperrt) {   // erster Sieg: die Kette am Steg zur nächsten Insel fällt sofort (Banner kommt beim Fressen)
           if (startStufe(bn + 1)) stufeNeu(bn + 1);
           nw.oeffnen(true); stegFrischOffen = bn + 1; speichern();
@@ -9764,7 +17461,11 @@ window.KK = window.KK || {};
       b.phase = n; ton.spiel('phase'); wackel = Math.max(wackel, 0.08);
       b.stampfen(1.15); b.stampfT = 6;
       if (n === 2) {
-        banner('<b>😠 ' + b.texte.der + ' wird wütend!</b><small>Er bäumt sich auf und ' + (b.wurm ? 'kracht auf den Boden' : b.A.modell === 'kroete' ? 'klatscht mit dem Bauch auf den Boden' : b.A.modell === 'krabbe' ? 'kracht mit den Scheren auf den Boden' : 'stampft') + ' – raus aus dem roten Kreis! Und er ruft Hilfe …</small>', 3.2);
+        banner('<b>😠 ' + b.texte.der + ' wird wütend!</b>' + (b.A.modell === 'schlange' ? '<small>Sie bäumt sich auf und schlägt mit dem Kopf auf den Boden – raus aus dem roten Kreis! Und sie ruft Hilfe …</small>'
+          : b.A.modell === 'mammut' || b.A.modell === 'nashorn' ? '<small>Es bäumt sich auf und stampft – raus aus dem roten Kreis! Und es ruft Hilfe …</small>'
+          : b.A.modell === 'walross' ? '<small>Es bäumt sich auf und klatscht mit dem Bauch auf den Boden – raus aus dem roten Kreis! Und es ruft Hilfe …</small>'
+          : b.A.modell === 'krokodil' && b.boss ? '<small>Es stemmt sich hoch und kracht mit dem Maul voran auf den Boden – raus aus dem roten Kreis! Und es ruft Hilfe …</small>'
+          : '<small>Er bäumt sich auf und ' + (b.wurm ? 'kracht auf den Boden' : b.A.modell === 'kroete' ? 'klatscht mit dem Bauch auf den Boden' : b.A.modell === 'krabbe' ? 'kracht mit den Scheren auf den Boden' : b.A.modell === 'drache' ? 'schlägt mit dem Kopf auf den Boden' : 'stampft') + ' – raus aus dem roten Kreis! Und er ruft Hilfe …</small>'), 3.2);
         var p = b.gruppe.position;
         b.helfer.forEach(function (h, i) {
           if (h.lebt()) return;
@@ -9796,7 +17497,7 @@ window.KK = window.KK || {};
         }
         b.zAlt = b.zustand;
       });
-      warnTick(); stachelTick(dt); pfuetzenTick(dt); lavaTick(dt);
+      warnTick(); stachelTick(dt); pfuetzenTick(dt); lavaTick(dt); windTick(dt);
     }
     gopts.stampf = function (b) {   // die Hufe krachen herunter: Druckwelle im roten Kreis
       var p = b.gruppe.position, R = stampfR(b), y = welt.hoehe(p.x, p.z) + 0.03, d = Math.hypot(hp.x - p.x, hp.z - p.z);
@@ -9834,6 +17535,82 @@ window.KK = window.KK || {};
       var m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); m.castShadow = true;
       var g = new T.Group(); g.add(m); return g;
     })();
+    var FRUCHT = (function () {   // Stachelfrucht (Dschungeltempel): rundlich, grüngelb, voller kurzer, kräftiger Stacheln
+      var geo = new T.IcosahedronGeometry(0.06, 2), pa = geo.attributes.position, col = [], v = new T.Vector3();
+      for (var i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); var st = Math.pow(Math.max(0, Math.sin(v.x * 190) * Math.sin(v.y * 190) * Math.sin(v.z * 190)), 2), k = 1 + 0.32 * st;
+        v.set(v.x * k, v.y * k * 1.12, v.z * k); pa.setXYZ(i, v.x, v.y, v.z);
+        var h = 0.75 + 0.25 * st; col.push(0.2 * h + 0.12 * st, 0.32 * h, 0.03 * h);
+      }
+      geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+      var m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, flatShading: true })); m.castShadow = true;
+      var stiel = new T.Mesh(new T.CylinderGeometry(0.006, 0.01, 0.04, 6), new T.MeshStandardMaterial({ color: 0x4a3418, roughness: 0.9 })); stiel.position.y = 0.075; m.add(stiel);
+      var g = new T.Group(); g.add(m); return g;
+    })();
+    var PFIRSICH = (function () {   // Pfirsich (Kirschblütental): rund mit Naht, gelb-orange mit roter Backe, kurzer Stiel und ein Blatt
+      var geo = new T.SphereGeometry(0.06, 16, 12), pa = geo.attributes.position, col = [], v = new T.Vector3();
+      for (var i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); var k = 1 - 0.07 * Math.exp(-(v.x * v.x) / 0.00006) * (v.z > 0 ? 1 : 0.4); v.multiplyScalar(k); pa.setXYZ(i, v.x, v.y, v.z);
+        var bk = Math.max(0, Math.min(1, (v.z + v.y * 0.6) / 0.07 + 0.35)); col.push(0.95 - 0.25 * bk, 0.55 - 0.47 * bk, 0.15 - 0.1 * bk);
+      }
+      geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+      var m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); m.castShadow = true;
+      var stiel = new T.Mesh(new T.CylinderGeometry(0.005, 0.007, 0.025, 6), new T.MeshStandardMaterial({ color: 0x4a3418, roughness: 0.9 })); stiel.position.y = 0.066; m.add(stiel);
+      var blatt = new T.Mesh(new T.SphereGeometry(0.03, 8, 6), new T.MeshStandardMaterial({ color: 0x3a7a1e, roughness: 0.6 })); blatt.scale.set(0.45, 0.12, 1); blatt.position.set(0.012, 0.07, 0.022); blatt.rotation.x = 0.4; m.add(blatt);
+      var g = new T.Group(); g.add(m); return g;
+    })();
+    var HERING = (function () {   // Hering (Fjord): schlank, Rücken blaugrün, Bauch silbern, Schwanzflosse, dunkles Auge
+      var geo = new T.SphereGeometry(0.04, 14, 10), pa = geo.attributes.position, col = [], v = new T.Vector3();
+      for (var i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); v.z *= 3.0; v.x *= 0.55; v.y *= 1.0 - 0.25 * Math.max(0, v.z) / 0.12; pa.setXYZ(i, v.x, v.y, v.z);
+        var r_ = Math.max(0, Math.min(1, v.y / 0.03 + 0.35)); col.push(0.82 - 0.62 * r_, 0.86 - 0.5 * r_, 0.9 - 0.42 * r_);
+      }
+      geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+      var m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.3 })); m.castShadow = true;
+      var flosse = new T.Mesh(new T.ConeGeometry(0.035, 0.05, 4), new T.MeshStandardMaterial({ color: 0x5a7a86, metalness: 0.4, roughness: 0.4 })); flosse.rotation.x = Math.PI / 2; flosse.scale.set(0.25, 1, 1); flosse.position.z = -0.13; m.add(flosse);
+      [-1, 1].forEach(function (s) { var au = new T.Mesh(new T.SphereGeometry(0.007, 6, 5), new T.MeshBasicMaterial({ color: 0x101010 })); au.position.set(s * 0.019, 0.008, 0.095); m.add(au); });
+      var g = new T.Group(); g.add(m); return g;
+    })();
+    var WASSER = [0xffffff, 0xdff4ff, 0xa8dcf4, 0x6cb4dc];
+    var MATSCH = [0x8a7a52, 0x6a5a3a, 0x4a3c24, 0x3a2e1c];
+    var MUSCHEL = (function () {   // Miesmuschel (Mangroven): zwei blauschwarze Schalen, leicht geöffnet, perlmuttheller Rand
+      var g = new T.Group(), mat = new T.MeshStandardMaterial({ color: 0x1e2434, metalness: 0.35, roughness: 0.3 }), rand = new T.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 0.6, roughness: 0.25 });
+      [-1, 1].forEach(function (s) { var sch = new T.Mesh(new T.SphereGeometry(0.05, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat); sch.scale.set(0.7, 0.38, 1.25); sch.rotation.x = s > 0 ? 0.14 : Math.PI - 0.14; sch.castShadow = true; g.add(sch); });
+      var r = new T.Mesh(new T.TorusGeometry(0.05, 0.004, 4, 18), rand); r.rotation.x = Math.PI / 2; r.scale.set(0.7, 1.25, 1); g.add(r);
+      return g;
+    })();
+    var EI = (function () {   // Straußenei (Savanne): groß, cremeweiß, leicht glänzend, mit feinen Poren
+      var g = new T.Group(), m = new T.Mesh(new T.SphereGeometry(0.075, 16, 12), KK.mitRelief(new T.MeshStandardMaterial({ color: 0xf0e6d0, roughness: 0.42 }), 'grob', 0.0006, 0.3, 0.2));
+      m.scale.set(1, 1.28, 1); m.castShadow = true; g.add(m); return g;
+    })();
+    var FEIGE = (function () {   // Kaktusfeige (Canyon): länglich, kräftig magenta, oben ein dunkler Blütenansatz
+      var g = new T.Group(), m = new T.Mesh(new T.SphereGeometry(0.06, 14, 10), KK.mitRelief(new T.MeshStandardMaterial({ color: 0xb01e48, roughness: 0.45 }), 'grob', 0.0008, 0.4, 0.25));
+      m.scale.set(0.9, 1.3, 0.9); m.castShadow = true; g.add(m);
+      var kr = new T.Mesh(new T.CylinderGeometry(0.03, 0.018, 0.02, 10), new T.MeshStandardMaterial({ color: 0x5a0e22, roughness: 0.7 })); kr.position.y = 0.078; g.add(kr);
+      return g;
+    })();
+    var TOMATE = (function () {   // reife Tomate (Lavendelhügel): rund, leuchtend rot, oben ein grüner Stern mit Stielchen
+      var g = new T.Group(), m = new T.Mesh(new T.SphereGeometry(0.065, 14, 10), new T.MeshStandardMaterial({ color: 0xd0241a, roughness: 0.32 }));
+      m.scale.set(1, 0.84, 1); m.castShadow = true; g.add(m);
+      var gm = new T.MeshStandardMaterial({ color: 0x2e6a1c, roughness: 0.7 });
+      for (var i = 0; i < 5; i++) { var bl = new T.Mesh(new T.ConeGeometry(0.012, 0.05, 4), gm); bl.rotation.set(Math.PI / 2 - 0.25, 0, i / 5 * 6.283); bl.position.set(Math.cos(i / 5 * 6.283 + Math.PI / 2) * 0.02, 0.052, Math.sin(i / 5 * 6.283 + Math.PI / 2) * -0.02); g.add(bl); }
+      var st = new T.Mesh(new T.CylinderGeometry(0.006, 0.006, 0.03, 5), gm); st.position.y = 0.068; g.add(st);
+      return g;
+    })();
+    var MANGO = (function () {   // reife Mango (Teeberg): länglich-bauchig, von Grün über Gelb zu Orangerot, oben ein Stielchen
+      var g = new T.Group(), geo = new T.SphereGeometry(0.06, 14, 10), pa = geo.attributes.position, c = [];
+      for (var i = 0; i < pa.count; i++) { var x = pa.getX(i), y = pa.getY(i); pa.setX(i, x * (1 + 0.15 * y / 0.06)); pa.setY(i, y * 1.3); var u = (y / 0.06 + 1) / 2, s = (x / 0.06 + 1) / 2; c.push(0.9 + 0.05 * u, 0.28 + 0.4 * (1 - s) * (1 - u) + 0.25 * u * (1 - s), 0.06 + 0.06 * (1 - u)); }
+      geo.setAttribute('color', new T.Float32BufferAttribute(c, 3)); geo.computeVertexNormals();
+      var m = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 })); m.castShadow = true; g.add(m);
+      var st = new T.Mesh(new T.CylinderGeometry(0.005, 0.006, 0.025, 5), new T.MeshStandardMaterial({ color: 0x3e5a1c, roughness: 0.7 })); st.position.y = 0.085; g.add(st);
+      return g;
+    })();
+    var FEUERBALL = (function () {   // Feuerball des Wolkendrachen: heller, gelber Kern in einer roten, leuchtenden Hülle
+      var g = new T.Group();
+      g.add(new T.Mesh(new T.SphereGeometry(0.085, 14, 10), new T.MeshBasicMaterial({ color: 0xffd060 })));
+      g.add(new T.Mesh(new T.SphereGeometry(0.15, 14, 10), new T.MeshBasicMaterial({ color: 0xff4a10, transparent: true, opacity: 0.45, depthWrite: false, blending: T.AdditiveBlending })));
+      return g;
+    })();
     var BLASE = (function () {   // Schaumblase von Käpt’n Knack: durchsichtig, schimmert bläulich, heller Lichtpunkt
       var g = new T.Group();
       g.add(new T.Mesh(new T.SphereGeometry(0.11, 18, 12), new T.MeshStandardMaterial({ color: 0xd8f6ff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.45, emissive: 0x2a5a6a, emissiveIntensity: 0.5, depthWrite: false })));
@@ -9850,16 +17627,19 @@ window.KK = window.KK || {};
     gopts.wirft = function (g) {
       var von = g.ziel.p.clone(); von.y += 0.2;
       var nach = new T.Vector3(hp.x + heldV.x * 0.5, 0, hp.z + heldV.z * 0.5); nach.y = welt.hoehe(nach.x, nach.z);   // etwas vorausgeworfen – wer die Richtung wechselt, weicht aus
-      var korb = g.A.korb, m = (korb === 'zapfen' ? ZAPFEN : korb === 'schneeball' ? SCHNEEBALL : korb === 'krug' ? KRUG : korb === 'glut' ? GLUT_STEIN : korb === 'schlamm' ? SCHLAMM_BROCKEN : korb === 'kokos' ? KOKOS : RUEBE).clone(); m.scale.setScalar(korb === 'zapfen' ? 1.6 : korb === 'schneeball' ? 1.7 : korb === 'krug' ? 1.5 : korb === 'glut' ? 1.7 : korb === 'schlamm' ? 2.1 : korb === 'kokos' ? 1.5 : 1.8); m.position.copy(von); sz.add(m);
+      var korb = g.A.korb, m = (korb === 'zapfen' ? ZAPFEN : korb === 'schneeball' ? SCHNEEBALL : korb === 'krug' ? KRUG : korb === 'glut' ? GLUT_STEIN : korb === 'schlamm' ? SCHLAMM_BROCKEN : korb === 'kokos' ? KOKOS : korb === 'frucht' ? FRUCHT : korb === 'pfirsich' ? PFIRSICH : korb === 'stein' ? STEIN : korb === 'hering' ? HERING : korb === 'muschel' ? MUSCHEL : korb === 'ei' ? EI : korb === 'feige' ? FEIGE : korb === 'tomate' ? TOMATE : korb === 'mango' ? MANGO : RUEBE).clone(); m.scale.setScalar(korb === 'feige' || korb === 'tomate' || korb === 'mango' ? 1.6 : korb === 'hering' ? 1.6 : korb === 'muschel' ? 1.8 : korb === 'ei' ? 1.5 : korb === 'stein' ? 1.25 : korb === 'zapfen' ? 1.6 : korb === 'schneeball' ? 1.7 : korb === 'krug' ? 1.5 : korb === 'glut' ? 1.7 : korb === 'schlamm' ? 2.1 : korb === 'kokos' || korb === 'frucht' || korb === 'pfirsich' ? 1.5 : 1.8); m.position.copy(von); sz.add(m);
       var k = wurfKreis(); k.position.set(nach.x, nach.y + 0.04, nach.z); k.scale.setScalar(WURF_R); sz.add(k);
-      wuerfe.push({ g: g, m: m, k: k, von: von, nach: nach, t: 0, dauer: 0.75 + von.distanceTo(nach) * 0.06, schaden: g.schlagWert, schnee: korb === 'schneeball', krug: korb === 'krug', glut: korb === 'glut', schlamm: korb === 'schlamm', kokos: korb === 'kokos' });   // Moor-Schlamm hinterlässt eine Pfütze wie beim Eber
+      wuerfe.push({ g: g, m: m, k: k, von: von, nach: nach, t: 0, dauer: 0.75 + von.distanceTo(nach) * 0.06, schaden: g.schlagWert, schnee: korb === 'schneeball', krug: korb === 'krug', glut: korb === 'glut', schlamm: korb === 'schlamm', kokos: korb === 'kokos', frucht: korb === 'frucht' || korb === 'pfirsich', pfirsich: korb === 'pfirsich', stein: korb === 'stein', hering: korb === 'hering', muschel: korb === 'muschel', ei: korb === 'ei', feige: korb === 'feige', tomate: korb === 'tomate', mango: korb === 'mango' });   // Moor-Schlamm hinterlässt eine Pfütze wie beim Eber
       ton.spiel('wurf');
     };
     function wurfTick(dt) {
       for (var i = wuerfe.length - 1; i >= 0; i--) {
-        var w = wuerfe[i]; w.t += dt; var f = Math.min(1, w.t / w.dauer);
-        w.m.position.lerpVectors(w.von, w.nach, f); w.m.position.y += 1.5 * 4 * f * (1 - f);
+        var w = wuerfe[i]; w.t += dt;
+        if (w.t < 0) { w.m.position.copy(w.von); w.m.visible = false; continue; }   // kommt gleich hinterher (Mammut: zweiter, dritter Fels)
+        w.m.visible = true; var f = Math.min(1, w.t / w.dauer);
+        w.m.position.lerpVectors(w.von, w.nach, f); w.m.position.y += (w.fels ? 2.2 : 1.5) * 4 * f * (1 - f);
         w.m.rotation.set(w.t * 9, w.t * 4, 0);
+        if (w.gift && Math.random() < dt * 18) ausr.effekte.splitterWerfen(w.m.position.clone(), 0.15, 'gift', null, 1);   // Gift tropft im Flug
         if (w.lava && Math.random() < dt * 22) glanz.spruehen(w.m.position.clone(), 1, { farben: GLUT, tempo: 0.4, hoch: 0.3, schwer: 1.5, dauer: 0.45, gr: 0.07 });   // Lava zieht eine Funkenspur
         w.k.f.scale.setScalar(0.25 + 0.75 * f);
         if (f >= 1) {
@@ -9877,12 +17657,46 @@ window.KK = window.KK || {};
           } else if (w.kokos) {   // Kokosnuss: hohles Tok, Schale und Fruchtfleisch fliegen
             ton.spiel('kokos'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.8, false, true);
             ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.9, 'kokos', null, 12);
+          } else if (w.frucht) {   // Stachelfrucht: platzt auf, grüne Schale und gelbes Fruchtfleisch spritzen
+            ton.spiel('frucht'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.8, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.9, w.pfirsich ? 'pfirsich' : 'frucht', null, 12);
+          } else if (w.gift) {   // Gift der Tempelschlange: spritzt auf und hinterlässt eine ätzende Pfütze
+            ton.spiel('aetzen'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.7, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.9, 'gift', null, 12);
+            lavaFleckLegen(w.nach.x, w.nach.z, w.g, true);
+          } else if (w.fels) {   // Felsbrocken vom Mammut: kracht ein und zerspringt, der Boden wackelt
+            ton.spiel('felsKracht'); wackel = Math.max(wackel, 0.09);
+            ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 1.3, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.15), 1.2, w.erde ? 'savanne' : 'stein', null, 16);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.9, 'erde', null, 8);
+            if (w.erde) glanz.spruehen(w.nach.clone().setY(w.nach.y + 0.2), 10, { farben: STAUB_SAV, tempo: 0.8, hoch: 0.9, schwer: 0.3, dauer: 0.9, gr: 0.2, streu: 0.5 });   // rote Staubwolke
+          } else if (w.hering) {   // Hering: klatscht nass auf, Wasser spritzt
+            ton.spiel('hering'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.6, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.12), 0.8, 'gischt', null, 10);
+          } else if (w.muschel) {   // Muschel: hartes Klacken, Schalensplitter und Schlamm spritzen
+            ton.spiel('klopf', { art: 'stein', st: 0.6 }); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.6, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.8, 'mangrove', null, 10);
+          } else if (w.ei) {   // Straußenei: die Schale knackt, Dotter spritzt
+            ton.spiel('eiKnack'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.6, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.85, 'ei', null, 12);
+          } else if (w.feige) {   // Kaktusfeige: platzt auf, magentaroter Saft spritzt
+            ton.spiel('feige'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.6, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.85, 'feige', null, 12);
+          } else if (w.mango) {   // Mango: platzt auf, orangefarbener Saft spritzt
+            ton.spiel('mango'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.6, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.85, 'mango', null, 12);
+          } else if (w.tomate) {   // Tomate: platzt auf, roter Saft und Kerne spritzen
+            ton.spiel('tomate'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.6, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.85, 'tomate', null, 12);
+          } else if (w.stein) {   // Wurfstein: hartes Klacken, Steinsplitter
+            ton.spiel('klopf', { art: 'stein', st: 0.8 }); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.8, false, true);
+            ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.8, 'stein', null, 10);
           } else {
           ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.9, false, true); ton.spiel('einschlag');
           ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), w.schnee || w.krug || w.glut ? 0.9 : 0.6, w.schnee ? 'schnee' : (w.krug ? 'scherbe' : (w.glut ? 'glut' : 'erde')), null, w.schnee || w.krug || w.glut ? 12 : 6);   // Schneeball zerplatzt in weiße Brocken, Krug in Scherben
           }
           var d = Math.hypot(hp.x - w.nach.x, hp.z - w.nach.z);
-          if (d < WURF_R + 0.3) heldGetroffen(w.g, w.schaden, new T.Vector3(hp.x - w.nach.x + 0.01, 0, hp.z - w.nach.z).normalize(), 0.8);
+          if (d < (w.r || WURF_R) + 0.3) heldGetroffen(w.g, w.schaden, new T.Vector3(hp.x - w.nach.x + 0.01, 0, hp.z - w.nach.z).normalize(), w.fels ? 1.2 : 0.8);
         }
       }
     }
@@ -9908,7 +17722,43 @@ window.KK = window.KK || {};
       // 🦀 Käpt’n Knack (Insel 7): abwechselnd seitwärts über eine rote Spur rasen und Schaumblasen spucken
       kaeptnKnack: { cd: [5.8, 4.8, 4.0], weit: 8.5, nah: 0, text: {
         seitwaerts: '<b>🦀 Käpt’n Knack geht in Stellung!</b><small>Gleich rast er seitwärts die rote Spur entlang – geh zur Seite!</small>',
-        blasen: '<b>🫧 Käpt’n Knack schäumt!</b><small>Gleich fliegen Schaumblasen in die roten Kreise – raus da!</small>' } }
+        blasen: '<b>🫧 Käpt’n Knack schäumt!</b><small>Gleich fliegen Schaumblasen in die roten Kreise – raus da!</small>' } },
+      // 🐍 Tempelschlange (Insel 8): abwechselnd die rote Spur entlang vorschnellen und Gift spucken (wo es landet, ätzt der Boden)
+      tempelschlange: { cd: [5.8, 4.8, 4.0], weit: 8.5, nah: 0, text: {
+        vorschnellen: '<b>🐍 Die Tempelschlange zieht sich zusammen!</b><small>Gleich schnellt sie die rote Spur entlang – geh zur Seite!</small>',
+        gift: '<b>☠️ Die Tempelschlange spuckt Gift!</b><small>Raus aus den roten Kreisen – wo das Gift landet, ätzt der Boden eine Weile.</small>' } },
+      // 🐉 Wolkendrache (Insel 9): abwechselnd Feuer die rote Spur entlang speien und Feuerbälle in die roten Kreise spucken
+      wolkendrache: { cd: [5.8, 4.8, 4.0], weit: 8.5, nah: 0, text: {
+        feuer: '<b>🐉 Der Wolkendrache holt tief Luft!</b><small>Gleich speit er Feuer die rote Spur entlang – geh zur Seite!</small>',
+        feuerball: '<b>🔥 Der Wolkendrache spuckt Feuerbälle!</b><small>Raus aus den roten Kreisen – wo ein Feuerball landet, brennt der Boden eine Weile.</small>' } },
+      // 🦣 Mammut (Insel 10): abwechselnd aufbäumen und stampfen (der Boden bebt ringsum – nur in den Lücken ist man sicher), Felsen schleudern
+      mammut: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
+        beben: '<b>🦣 Das Mammut bäumt sich auf!</b><small>Gleich bebt der Boden im roten Feld – lauf raus oder stell dich in eine Lücke!</small>',
+        fels: '<b>🪨 Das Mammut schleudert Felsen!</b><small>Mit dem Rüssel wirft es Felsbrocken in die roten Kreise – schnell weg da!</small>' } },
+      // 🦭 Walross (Insel 11): abwechselnd einen Wasserstrahl die rote Spur entlang spritzen und einen Bauchplatscher machen (die Welle rollt ringsum – nur in den Lücken ist man sicher)
+      walross: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
+        strahl: '<b>🦭 Das Walross holt tief Luft!</b><small>Gleich spritzt es einen Wasserstrahl die rote Spur entlang – geh zur Seite!</small>',
+        platsch: '<b>🌊 Das Walross bäumt sich auf!</b><small>Gleich klatscht es auf den Bauch und eine Welle rollt durchs rote Feld – lauf raus oder stell dich in eine Lücke!</small>' } },
+      // 🐊 Krokodil (Insel 12): abwechselnd abtauchen (es schwimmt unter dem Schlamm zu Grollo und schnappt aus dem roten Kreis heraus) und mit dem Schwanz herumpeitschen (eine Schlammwelle rollt ringsum – nur in den Lücken ist man sicher)
+      krokodil: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
+        abtauchen: '<b>🐊 Das Krokodil taucht ab!</b><small>Es schwimmt unter dem Schlamm zu dir – lauf weg, wenn unter dir der rote Kreis wächst!</small>',
+        peitsche: '<b>🐊 Das Krokodil holt mit dem Schwanz aus!</b><small>Gleich peitscht es herum und eine Schlammwelle rollt durchs rote Feld – lauf raus oder stell dich in eine Lücke!</small>' } },
+      // 🦏 Nashorn (Insel 13): abwechselnd eine Gnu-Herde rufen (sie donnert über rote Bahnen quer über Grollos Platz – zwischen den Bahnen ist man sicher) und Erdbrocken mit dem Horn schleudern
+      nashorn: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
+        herde: '<b>🦏 Das Nashorn schnaubt laut!</b><small>Gleich donnert eine Gnu-Herde über die roten Bahnen – lauf raus oder stell dich zwischen zwei Bahnen!</small>',
+        hornwurf: '<b>🦏 Das Nashorn senkt das Horn!</b><small>Gleich schleudert es Erdbrocken in die roten Kreise – geh da raus!</small>' } },
+      // 🦬 Bison (Insel 14): abwechselnd den Boden aufreißen (Erdspalten laufen die roten Strahlen entlang – zwischen zwei Strahlen ist man sicher) und eine Windhose aufwirbeln (sie jagt Grollo)
+      bison: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
+        spalten: '<b>🦬 Der Bison bäumt sich auf!</b><small>Gleich reißt der Boden entlang der roten Strahlen auf – stell dich zwischen zwei Strahlen oder lauf weit weg!</small>',
+        staubteufel: '<b>🌪️ Der Bison scharrt mit den Hufen!</b><small>Er wirbelt eine Windhose auf – sie jagt dich, lauf ihr davon!</small>' } },
+      // 🦌 Hirsch (Insel 15): abwechselnd röhren (Schallwellen rollen durch den roten Fächer und werfen Grollo um) und eine Sprungkette (er springt von Kreis zu Kreis auf Grollo zu)
+      hirsch: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
+        roehren: '<b>🦌 Der Hirsch holt tief Luft!</b><small>Gleich röhrt er so laut, dass es dich im roten Fächer umwirft – geh zur Seite!</small>',
+        sprungkette: '<b>🦌 Der Hirsch duckt sich zum Sprung!</b><small>Er springt von Kreis zu Kreis auf dich zu – raus aus den roten Kreisen!</small>' } },
+      // 🐘 Elefant (Insel 16): abwechselnd trompeten (vom Teeberg rollen Baumstämme die roten Bahnen entlang) und ein Rüssel-Rundschlag (er dreht sich, der Rüssel fegt alles aus dem roten Kreis)
+      elefant: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
+        trompeten: '<b>🐘 Der Elefant trompetet!</b><small>Gleich rollen Baumstämme die roten Bahnen entlang – stell dich in eine Lücke!</small>',
+        rundschlag: '<b>🐘 Der Elefant senkt den Kopf!</b><small>Er dreht sich einmal ganz herum und fegt mit dem Rüssel – raus aus dem roten Kreis!</small>' } }
     };
     var kreisVorrat = [];
     function kreisHer() { var k = kreisVorrat.pop() || wurfKreis(); k.f.scale.setScalar(0.3); sz.add(k); return k; }
@@ -9957,6 +17807,119 @@ window.KK = window.KK || {};
           b.spez = { punkte: bl, gespuckt: false, schaumT: 0 }; ton.spiel('schaeumen');
         }
         b.spezNr = (b.spezNr || 0) + 1; ton.spiel('klackTief'); return true;
+      }
+      if (b.art === 'tempelschlange') {   // abwechselnd: vorschnellen (die rote Spur entlang), Gift spucken
+        if ((b.spezNr || 0) % 2 === 0) {
+          var vs = seitSpur(b); if (!vs) return false;
+          if (!b.spezial('vorschnellen', 1.9)) { vs.punkte.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = vs; b.spezR = vs.r;
+        } else {
+          var gz = lavaZiele(b, ph); if (!gz.length) return false;
+          if (!b.spezial('gift', 1.9)) { gz.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = { punkte: gz, gespuckt: false, tropfT: 0 };
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('zischTief'); return true;
+      }
+      if (b.art === 'wolkendrache') {   // abwechselnd: Feuer die rote Spur entlang speien, Feuerbälle spucken
+        if ((b.spezNr || 0) % 2 === 0) {
+          var fs = feuerSpur(b); if (!fs) return false;
+          if (!b.spezial('feuer', 2.4)) { fs.punkte.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = fs; b.spezR = fs.r;
+        } else {
+          var fb = lavaZiele(b, ph); if (!fb.length) return false;
+          if (!b.spezial('feuerball', 1.9)) { fb.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = { punkte: fb, gespuckt: false, funkT: 0 };
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('drachenGrollen'); return true;
+      }
+      if (b.art === 'mammut') {   // abwechselnd: aufbäumen und stampfen (der Boden bebt ringsum), Felsen mit dem Rüssel schleudern
+        if ((b.spezNr || 0) % 2 === 0) {
+          var bf = bebenFeld(b, ph);
+          if (!b.spezial('beben', 2.0)) { bebenWeg(bf); return false; }
+          b.spez = { feld: bf, zeit: 0, traf: false, gekracht: false, frontT: 0 };
+        } else {
+          var fz = lavaZiele(b, ph, FELS_R, ph >= 3 ? 3 : (ph === 2 ? 2 : 1));
+          if (!b.spezial('fels', 2.0)) { fz.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = { punkte: fz, geworfen: false, staubT: 0, halt: null };
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('troete'); return true;
+      }
+      if (b.art === 'krokodil') {   // abwechselnd: abtauchen (wie der Magmawurm, nur im Schlamm) und mit dem Schwanz herumpeitschen (Schlammwelle ringsum)
+        if ((b.spezNr || 0) % 2 === 0) {
+          if (!b.spezial('abtauchen', 3.2)) return false;
+          b.spez = { buddelT: 0, unten: false, raus: false, spurT: 0, tonT: 0 };
+        } else {
+          var kf = bebenFeld(b, ph);
+          if (!b.spezial('peitsche', 2.0)) { bebenWeg(kf); return false; }
+          b.spez = { feld: kf, zeit: 0, traf: false, gekracht: false, frontT: 0 };
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('kroko'); return true;
+      }
+      if (b.art === 'nashorn') {   // abwechselnd: Gnu-Herde rufen (rote Bahnen quer über Grollos Platz), Erdbrocken mit dem Horn schleudern
+        if ((b.spezNr || 0) % 2 === 0) {
+          var hb = herdeBahnen(b, ph);
+          if (!b.spezial('herde', HERDE_DAUER)) { herdeWeg({ herde: hb }); return false; }
+          b.spez = { herde: hb, zeit: 0, traf: false, los: false };
+        } else {
+          var hz = lavaZiele(b, ph, FELS_R, ph >= 3 ? 3 : (ph === 2 ? 2 : 1));
+          if (!b.spezial('hornwurf', 2.0)) { hz.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = { punkte: hz, geworfen: false, staubT: 0, halt: null };
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('nashorn'); return true;
+      }
+      if (b.art === 'bison') {   // abwechselnd: Erdspalten aufreißen (rote Strahlen ringsum), eine Windhose aufwirbeln (sie jagt Grollo)
+        if ((b.spezNr || 0) % 2 === 0) {
+          var sfB = spaltenFeld(b, ph);
+          if (!b.spezial('spalten', 2.3)) { spaltenWeg({ spalten: sfB }); return false; }
+          b.spez = { spalten: sfB, zeit: 0, traf: false, gekracht: false, frontT: 0 };
+        } else {
+          if (windhosen.length) return false;   // erst, wenn die letzte Windhose verweht ist
+          if (!b.spezial('staubteufel', 1.6)) return false;
+          b.spez = { los: false, staubT: 0 };
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('bison'); return true;
+      }
+      if (b.art === 'elefant') {   // abwechselnd: trompeten (Stammlawine durch die roten Bahnen), Rüssel-Rundschlag (raus aus dem roten Kreis)
+        if ((b.spezNr || 0) % 2 === 0) {
+          var sbE = stammBahnen(b, ph);
+          if (!b.spezial('trompeten', STAMM_DAUER)) { stammWeg({ stamm: sbE }); return false; }
+          b.spez = { stamm: sbE, zeit: 0, traf: false, los: false };
+          b.spezR = Math.atan2(hp.x - p.x, hp.z - p.z);
+          ton.spiel('trompete');
+        } else {
+          var runden = ph >= 3 ? 2 : 1, rsR = ph >= 3 ? 4.0 : (ph === 2 ? 3.6 : 3.3);
+          if (!b.spezial('rundschlag', RS_WARN + runden * RS_DREH + 0.4)) return false;
+          var kE = kreisHer(); kE.position.set(p.x, welt.hoehe(p.x, p.z) + 0.04, p.z); kE.scale.setScalar(rsR);
+          b.spez = { k: kE, zeit: 0, traf: 0, R: rsR, runden: runden, start: b.gruppe.rotation.y, dir: Math.random() < 0.5 ? 1 : -1, runde: -1, staubT: 0 };
+          b.spezR = b.gruppe.rotation.y; b.drehF = 0;
+          ton.spiel('elefant');
+        }
+        b.spezNr = (b.spezNr || 0) + 1; return true;
+      }
+      if (b.art === 'hirsch') {   // abwechselnd: röhren (Schallwellen durch den roten Fächer), Sprungkette (von Kreis zu Kreis auf Grollo zu)
+        if ((b.spezNr || 0) % 2 === 0) {
+          var rfH = roehrenFeld(b, ph);
+          if (!b.spezial('roehren', 2.2)) { roehrenWeg({ roehr: rfH }); return false; }
+          b.spez = { roehr: rfH, zeit: 0, traf: false, geroehrt: false, los: false, frontT: 0 };
+          b.spezR = Math.atan2(hp.x - p.x, hp.z - p.z);
+        } else {
+          var skH = sprungKette(b, ph); if (!skH) return false;
+          if (!b.spezial('sprungkette', skH.dauer)) { skH.punkte.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = skH; b.hopF = -1; b.spezR = Math.atan2(skH.punkte[0].x - p.x, skH.punkte[0].z - p.z);
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('hirsch'); return true;
+      }
+      if (b.art === 'walross') {   // abwechselnd: Wasserstrahl die rote Spur entlang, Bauchplatscher (die Welle rollt ringsum nach außen)
+        if ((b.spezNr || 0) % 2 === 0) {
+          var ws = feuerSpur(b); if (!ws) return false;
+          if (!b.spezial('strahl', 2.4)) { ws.punkte.forEach(function (q) { kreisWeg(q.k); }); return false; }
+          b.spez = ws; b.spezR = ws.r;
+        } else {
+          var wf = bebenFeld(b, ph);
+          if (!b.spezial('platsch', 2.0)) { bebenWeg(wf); return false; }
+          b.spez = { feld: wf, zeit: 0, traf: false, gekracht: false, frontT: 0 };
+        }
+        b.spezNr = (b.spezNr || 0) + 1; ton.spiel('walross'); return true;
       }
       if (b.art === 'loewe' && Math.hypot(hp.x - p.x, hp.z - p.z) < SPEZ.loewe.nah) {   // zu nah: mit einem Satz zurück – gleich danach kommt der Angriffssprung
         var ra = Math.atan2(p.x - hp.x, p.z - hp.z);
@@ -10026,6 +17989,81 @@ window.KK = window.KK || {};
       }
       if (punkte.length < 3) { punkte.forEach(function (q) { kreisWeg(q.k); }); return null; }
       return { punkte: punkte, r: r, von: [p.x, p.z], nach: [p.x + Math.sin(r) * ende, p.z + Math.cos(r) * ende], traf: false, los: false, staubT: 0 };
+    }
+    function feuerSpur(b) {   // Reihe roter Kreise vom Maul des Drachen zu Grollo (und ein Stück darüber hinaus) – dort brennt gleich das Feuer
+      var p = b.gruppe.position, zx = hp.x + heldV.x * 0.3, zz = hp.z + heldV.z * 0.3, r = Math.atan2(zx - p.x, zz - p.z), d = Math.hypot(zx - p.x, zz - p.z);
+      var len = Math.min(8, d + 1.6), punkte = [], ende = 0;
+      for (var s = b.radius + 0.35; s <= len; s += 0.6) {
+        var x = p.x + Math.sin(r) * s, z = p.z + Math.cos(r) * s;
+        if (welt.inselBei(x, z) !== b.insel || welt.hoehe(x, z) < -0.1) break;   // das Feuer fegt über niedrige Mauern und Büsche – nur am Wasser ist Schluss
+        var k = kreisHer(); k.position.set(x, welt.hoehe(x, z) + 0.04, z); k.scale.setScalar(0.55);
+        punkte.push({ x: x, z: z, k: k, da: false }); ende = s;
+      }
+      if (punkte.length < 3) { punkte.forEach(function (q) { kreisWeg(q.k); }); return null; }
+      return { punkte: punkte, r: r, ende: ende + 0.3, traf: false, los: false, funkT: 0 };
+    }
+    var MUND_V = new T.Vector3();
+    function feuerMund(b) {   // wo das Feuer herauskommt: vorn im Maul (sonst die Mitte)
+      var mt = b.modell && b.modell.teile, mm_ = b.modell && b.modell.marken;
+      if (mt && mt.mund) mt.mund.getWorldPosition(MUND_V);
+      else if (mt && mt.kopf && mm_ && mm_.maul && mm_.kopf) { mt.kopf.updateMatrixWorld(true); mt.kopf.localToWorld(MUND_V.set(mm_.maul[0] - mm_.kopf[0], mm_.maul[1] - mm_.kopf[1], mm_.maul[2] - mm_.kopf[2])); }   // Walross: vorn am Schnauzpolster
+      else MUND_V.copy(b.ziel.p);
+      return MUND_V;
+    }
+    var STRAHL_TEX = null;
+    function strahlTex() {   // helle Wasserschlieren auf hellblauem Grund (läuft beim Strahl nach vorn)
+      if (STRAHL_TEX) return STRAHL_TEX;
+      var c = document.createElement('canvas'); c.width = 128; c.height = 32; var g = c.getContext('2d');
+      g.fillStyle = 'rgba(150,205,235,0.7)'; g.fillRect(0, 0, 128, 32);
+      for (var i = 0; i < 46; i++) { var y = Math.random() * 32, x = Math.random() * 128, l = 18 + Math.random() * 54, h = 1 + Math.random() * 2.5; g.fillStyle = 'rgba(255,255,255,' + (0.45 + Math.random() * 0.5) + ')'; g.fillRect(x, y, l, h); if (x + l > 128) g.fillRect(x - 128, y, l, h); }
+      STRAHL_TEX = new T.CanvasTexture(c); STRAHL_TEX.wrapS = STRAHL_TEX.wrapT = T.RepeatWrapping; STRAHL_TEX.colorSpace = T.SRGBColorSpace; STRAHL_TEX.repeat.set(3, 1);
+      return STRAHL_TEX;
+    }
+    function wasserStrahlBauen(b, sp, mu) {   // Walross: ein dicker Wasserstrahl vom Maul im Bogen hinunter und dann die Spur entlang (wird nach vorn hin breiter)
+      var p = b.gruppe.position, ux = Math.sin(sp.r), uz = Math.cos(sp.r), my = mu.y - p.y, pts = [];
+      var dMu = Math.max(0.1, (mu.x - p.x) * ux + (mu.z - p.z) * uz);
+      pts.push(new T.Vector3(0, my, dMu));
+      for (var s = dMu + 0.35; s <= sp.ende + 0.01; s += 0.35) {
+        var a = Math.min(1, (s - dMu) / 1.9), x = p.x + ux * s, z = p.z + uz * s, gy = welt.hoehe(x, z) + 0.16 - p.y;
+        pts.push(new T.Vector3(0, my + (gy - my) * a * a, s));
+      }
+      if (pts.length < 3) return null;
+      var kurve = new T.CatmullRomCurve3(pts), seg = pts.length * 3, rad = 8, g = new T.TubeGeometry(kurve, seg, 0.12, rad, false), pa = g.attributes.position, mp = new T.Vector3();
+      for (var j = 0; j <= seg; j++) {   // nach vorn hin breiter (das Wasser fächert auf)
+        kurve.getPointAt(j / seg, mp); var f = 0.8 + 0.9 * j / seg;
+        for (var i = 0; i <= rad; i++) { var n = j * (rad + 1) + i; pa.setXYZ(n, mp.x + (pa.getX(n) - mp.x) * f, mp.y + (pa.getY(n) - mp.y) * f * 0.8, mp.z + (pa.getZ(n) - mp.z) * f); }
+      }
+      g.setDrawRange(0, 0);
+      var m = new T.Mesh(g, new T.MeshBasicMaterial({ map: strahlTex(), color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
+      m.position.copy(p); m.rotation.y = sp.r; m.renderOrder = 6; m.userData.seg = seg; m.userData.rad = rad; sz.add(m);
+      return m;
+    }
+    function wasserStrahlWeg(sp) { if (!sp.strahl) return; sz.remove(sp.strahl); sp.strahl.geometry.dispose(); sp.strahl.material.dispose(); sp.strahl = null; }
+    var WELLE_PROF = [[-0.46, 0, 0.3], [-0.24, 0.2, 0.45], [-0.06, 0.4, 0.85], [0.08, 0.44, 1.0], [0.2, 0.26, 0.9], [0.34, 0.06, 0.6], [0.44, 0, 0.35]];   // Abstand zur Front, Höhe, Schaum
+    function welleBauen(bf, schlamm) {   // Walross: eine Wasserwelle als Ring (nicht in den Lücken) – der Kamm schäumt weiß, die Flanken sind blau und durchsichtig; Krokodil: eine Schlammwelle (braun, Kamm hell)
+      var N = 72, nP = WELLE_PROF.length, P = [], C = [], I = [], A = [], sec = [], i, j;
+      for (i = 0; i < N; i++) sec.push(!bf.inLuecke((i + 0.5) / N * 6.283));
+      for (i = 0; i <= N; i++) for (j = 0; j < nP; j++) { var s = WELLE_PROF[j][2]; P.push(0, 0, 0); A.push(i / N * 6.283); var s2 = s * s * s; if (schlamm) C.push(0.07 + 0.22 * s2, 0.048 + 0.16 * s2, 0.022 + 0.09 * s2); else C.push(0.06 + 0.94 * s2, 0.32 + 0.68 * s2, 0.58 + 0.42 * s2); }
+      for (i = 0; i < N; i++) { if (!sec[i]) continue; for (j = 0; j < nP - 1; j++) { var q = i * nP + j; I.push(q, q + 1, q + nP, q + 1, q + nP + 1, q + nP); } }
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I);
+      var m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: schlamm ? 0.95 : 0.88, roughness: schlamm ? 0.3 : 0.12, metalness: 0.05, side: T.DoubleSide, depthWrite: false, emissive: schlamm ? 0x0a0703 : 0x16384a, emissiveIntensity: 0.6 }));
+      m.position.set(bf.x, welt.hoehe(bf.x, bf.z) + 0.02, bf.z); m.renderOrder = 5; m.userData.A = A; sz.add(m);
+      return m;
+    }
+    function welleSetzen(m, front, h) {
+      var pa = m.geometry.attributes.position, A = m.userData.A, nP = WELLE_PROF.length;
+      for (var n = 0; n < pa.count; n++) { var pr = WELLE_PROF[n % nP], r = Math.max(0.05, front + pr[0] * (0.6 + 0.4 * h)), a = A[n]; pa.setXYZ(n, Math.cos(a) * r, pr[1] * h, Math.sin(a) * r); }
+      pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere();
+    }
+    function welleWeg(sp) { if (!sp.welle) return; sz.remove(sp.welle); sp.welle.geometry.dispose(); sp.welle.material.dispose(); sp.welle = null; }
+    function feuerSpucken(b, sp) {   // eine Salve Feuerbälle in die roten Kreise – wo sie landen, brennt der Boden (wie die Lava)
+      var von = feuerMund(b).clone();
+      sp.punkte.forEach(function (q) {
+        var nach = new T.Vector3(q.x, welt.hoehe(q.x, q.z), q.z), m = FEUERBALL.clone(); m.position.copy(von); sz.add(m);
+        wuerfe.push({ g: b, m: m, k: q.k, kreisPool: true, von: von.clone(), nach: nach, t: 0, dauer: 0.6 + von.distanceTo(nach) * 0.05, schaden: Math.round(b.schlagWert * 0.9), lava: true });
+        q.da = true;
+      });
+      ton.spiel('feuerball'); glanz.spruehen(von, 16, { farben: GLUT, tempo: 1.4, hoch: 1.4, schwer: 2, dauer: 0.6, gr: 0.1 });
     }
     function blasenSpucken(b, sp) {   // eine Salve Schaumblasen in die roten Kreise
       var von = b.ziel.p.clone(); von.y += 0.25;
@@ -10152,17 +18190,17 @@ window.KK = window.KK || {};
       var m = new T.Mesh(new T.DodecahedronGeometry(0.06, 0), new T.MeshStandardMaterial({ color: 0x2a0a02, emissive: 0xff6a10, emissiveIntensity: 1.6, roughness: 0.7 })); m.castShadow = true;
       var g = new T.Group(); g.add(m); return g;
     })();
-    function lavaZiele(b, ph) {   // 3 Brocken (vor Wut 4 bzw. 6): einer dorthin, wo Grollo gleich ist, die anderen drum herum
-      var n = ph >= 3 ? 6 : (ph === 2 ? 4 : 3), ziele = [], x0 = hp.x + heldV.x * 0.6, z0 = hp.z + heldV.z * 0.6;
+    function lavaZiele(b, ph, R, n0) {   // 3 Brocken (vor Wut 4 bzw. 6): einer dorthin, wo Grollo gleich ist, die anderen drum herum (R = Kreisgröße, n0 = feste Anzahl)
+      var n = n0 || (ph >= 3 ? 6 : (ph === 2 ? 4 : 3)), ziele = [], x0 = hp.x + heldV.x * 0.6, z0 = hp.z + heldV.z * 0.6, gross = (R || WURF_R) / WURF_R;
       if (welt.inselBei(x0, z0) !== b.insel || !welt.frei(x0, z0, 0.1)) { x0 = hp.x; z0 = hp.z; }
       ziele.push([x0, z0]);
       for (var v = 0; v < 50 && ziele.length < n; v++) {
-        var a = Math.random() * 6.283, r = 1.4 + Math.random() * 1.6, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
+        var a = Math.random() * 6.283, r = (1.4 + Math.random() * 1.6) * gross, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
         if (welt.inselBei(x, z) !== b.insel || !welt.frei(x, z, 0.1)) continue;
-        if (ziele.some(function (q) { return Math.hypot(q[0] - x, q[1] - z) < 1.2; })) continue;
+        if (ziele.some(function (q) { return Math.hypot(q[0] - x, q[1] - z) < 1.2 * gross; })) continue;
         ziele.push([x, z]);
       }
-      return ziele.map(function (q) { var k = kreisHer(); k.position.set(q[0], welt.hoehe(q[0], q[1]) + 0.04, q[1]); k.scale.setScalar(WURF_R); return { x: q[0], z: q[1], k: k, da: false }; });
+      return ziele.map(function (q) { var k = kreisHer(); k.position.set(q[0], welt.hoehe(q[0], q[1]) + 0.04, q[1]); k.scale.setScalar(R || WURF_R); return { x: q[0], z: q[1], k: k, da: false }; });
     }
     function lavaSpucken(b, sp) {
       var von = b.ziel.p.clone(); von.y += 0.3;
@@ -10173,12 +18211,553 @@ window.KK = window.KK || {};
       });
       ton.spiel('lava'); glanz.spruehen(von, 14, { farben: GLUT, tempo: 1.4, hoch: 1.6, schwer: 2.5, dauer: 0.6, gr: 0.09 });
     }
+    /* ---------- 🐍 Tempelschlange: Gift-Tropfen und ätzende Gift-Pfützen (wie die Lava-Flecken, nur giftgrün) ---------- */
+    var GIFT_TROPFEN = (function () {
+      var g = new T.Group(), geo = new T.SphereGeometry(0.07, 14, 10); geo.scale(1, 1, 1.5);
+      var m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0x4ad018, roughness: 0.1, metalness: 0.05, emissive: 0x1a6a04, emissiveIntensity: 0.9, transparent: true, opacity: 0.88 }));
+      g.add(m); return g;
+    })();
+    function giftSpucken(b, sp) {
+      var von = b.ziel.p.clone(); von.y += 0.35;
+      sp.punkte.forEach(function (q) {
+        var nach = new T.Vector3(q.x, welt.hoehe(q.x, q.z), q.z), m = GIFT_TROPFEN.clone(); m.scale.setScalar(1.6); m.position.copy(von); sz.add(m);
+        wuerfe.push({ g: b, m: m, k: q.k, kreisPool: true, von: von.clone(), nach: nach, t: 0, dauer: 0.6 + von.distanceTo(nach) * 0.05, schaden: Math.round(b.schlagWert * 0.9), gift: true });
+        q.da = true;
+      });
+      ton.spiel('spucken'); ausr.effekte.splitterWerfen(von, 0.6, 'gift', null, 10);
+    }
+    /* ---------- 🦣 Mammut: Bebenfeld (rotes Feld rings ums Mammut mit sicheren Lücken) und Felsbrocken aus dem Rüssel ---------- */
+    var FELS_R = 1.0, RUESSEL_V = new T.Vector3();
+    var FELS_BROCKEN = (function () {   // kantiger, grauer Findling mit hellen Kanten und dunklen Rissen
+      var geo = new T.IcosahedronGeometry(0.2, 1), pa = geo.attributes.position, v = new T.Vector3(), col = [];
+      for (var i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); var k = 1 + 0.2 * Math.sin(v.x * 21 + v.z * 13) * Math.cos(v.y * 17 + 1.3); v.multiplyScalar(k); v.y *= 0.82; pa.setXYZ(i, v.x, v.y, v.z); var h = 0.34 + 0.12 * Math.sin(v.x * 40 + v.y * 31) + (k > 1.08 ? 0.1 : 0) - (k < 0.88 ? 0.12 : 0); col.push(h, h * 0.95, h * 0.86); }
+      geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+      var m = new T.Mesh(geo, KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, flatShading: true }), 'grob', 0.004, 0.4, 0.3)); m.castShadow = true;
+      var g = new T.Group(); g.add(m); return g;
+    })();
+    var STEIN = (function () {   // Wurfstein der Steinwerfer: faustgroß, grau
+      var g = FELS_BROCKEN.clone(); g.scale.setScalar(0.32); var h = new T.Group(); h.add(g); return h;
+    })();
+    var ERD_BROCKEN = (function () {   // Erdklumpen der Savanne (Nashorn): rotbraun, bröckelig, oben mit ein paar trockenen Halmen
+      var geo = new T.IcosahedronGeometry(0.2, 2), pa = geo.attributes.position, v = new T.Vector3(), col = [];
+      for (var i = 0; i < pa.count; i++) {
+        v.fromBufferAttribute(pa, i); var k = 1 + 0.14 * Math.sin(v.x * 27 + v.z * 19) * Math.cos(v.y * 23 + 0.7) + 0.06 * Math.sin(v.x * 61 + v.y * 47); v.multiplyScalar(k); v.y *= 0.85; pa.setXYZ(i, v.x, v.y, v.z);
+        var h = 0.36 + 0.1 * Math.sin(v.x * 50 + v.z * 37) + (v.y > 0.12 ? 0.08 : 0), gras = v.y > 0.08 && Math.sin(v.x * 90) * Math.sin(v.z * 80) > 0.6;
+        if (gras) col.push(0.66, 0.54, 0.24); else col.push(h * 1.25, h * 0.6, h * 0.36);
+      }
+      geo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+      var m = new T.Mesh(geo, KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'grob', 0.005, 0.5, 0.3)); m.castShadow = true;
+      var g = new T.Group(); g.add(m); return g;
+    })();
+    function ruesselSpitze(b) {   // wo der Rüssel endet (dort hält es den Felsen) – sonst vorn am Kopf; Nashorn: an der Hornspitze
+      var t = b.modell && b.modell.teile && b.modell.teile.kopf;
+      if (t && b.art === 'nashorn' && b.modell.marken.horn) { var mh = b.modell.marken.horn, mk = b.modell.marken.kopf; t.updateMatrixWorld(true); return t.localToWorld(RUESSEL_V.set(mh[0] - mk[0], mh[1] - mk[1] + 0.08, mh[2] - mk[2])); }
+      if (t) { t.updateMatrixWorld(true); return t.localToWorld(RUESSEL_V.set(0, -1.2, 0.62)); }
+      return RUESSEL_V.copy(b.ziel.p);
+    }
+    function bebenFeld(b, ph) {   // rotes Feld rings ums Mammut (folgt dem Boden), Ringe hell und dunkel im Wechsel; 3 Lücken (vor Wut 2, dann 1)
+      var p = b.gruppe.position, R0 = b.radius + 0.2, R1 = ph >= 2 ? 4.6 : 3.8, nL = ph >= 3 ? 1 : (ph === 2 ? 2 : 3), LB = 0.42, a0 = Math.random() * 6.283;
+      var luecken = []; for (var l = 0; l < nL; l++) luecken.push(a0 + l / nL * 6.283);
+      function inLuecke(a) { return luecken.some(function (q) { return Math.abs(Math.atan2(Math.sin(a - q), Math.cos(a - q))) < LB; }); }
+      var pos = [], col = [], idx = [], NA = 120, NR = Math.round((R1 - R0) / 0.22), spalte = [];
+      for (var i = 0; i <= NA; i++) {
+        var a = i / NA * 6.283;
+        for (var j = 0; j <= NR; j++) {
+          var r = R0 + (R1 - R0) * j / NR, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, y = welt.hoehe(x, z), da = welt.inselBei(x, z) === b.insel && y > -0.15;
+          var wl = 0.5 + 0.5 * Math.cos((r - R0) / 0.75 * 6.283), rand = j === NR ? 1 : 0;
+          pos.push(x - p.x, y + 0.05, z - p.z); col.push(1, 0.12 + 0.06 * wl, 0.04, da ? (0.32 + 0.28 * wl + 0.35 * rand) : 0);
+        }
+        spalte.push(!inLuecke(a + 3.1416 / NA));
+      }
+      for (i = 0; i < NA; i++) {
+        if (!spalte[i]) continue;
+        for (j = 0; j < NR; j++) { var q0 = i * (NR + 1) + j, q1 = q0 + NR + 1; idx.push(q0, q0 + 1, q1, q1, q0 + 1, q1 + 1); }
+      }
+      var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
+      var m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+      m.position.set(p.x, 0, p.z); m.renderOrder = 2; sz.add(m);
+      return { m: m, x: p.x, z: p.z, R0: R0, R1: R1, inLuecke: inLuecke };
+    }
+    function bebenWeg(bf) { if (!bf || !bf.m) return; sz.remove(bf.m); bf.m.geometry.dispose(); bf.m.material.dispose(); bf.m = null; }
+    function felsWerfen(b, sp) {   // der gehaltene Fels fliegt in den ersten Kreis, weitere kommen gleich hinterher (Nashorn: Erdbrocken vom Horn)
+      var von = ruesselSpitze(b).clone(), erde = b.art === 'nashorn';
+      if (sp.halt) { sz.remove(sp.halt); sp.halt = null; }
+      sp.punkte.forEach(function (q, n) {
+        var nach = new T.Vector3(q.x, welt.hoehe(q.x, q.z), q.z), m = (erde ? ERD_BROCKEN : FELS_BROCKEN).clone(); m.scale.setScalar(1.6); m.position.copy(von); sz.add(m);
+        wuerfe.push({ g: b, m: m, k: q.k, kreisPool: true, von: von.clone(), nach: nach, t: -n * 0.16, dauer: 0.75 + von.distanceTo(nach) * 0.05, schaden: Math.round(b.schlagWert * 1.1), fels: true, erde: erde, r: FELS_R });
+        q.da = true;
+      });
+      ton.spiel('wurf'); ausr.effekte.splitterWerfen(von, 0.6, erde ? 'savanne' : 'erde', null, 6);
+    }
+    /* ---------- 🦏 Nashorn: Gnu-Herde – rote Bahnen quer über Grollos Platz (Pfeile zeigen die Laufrichtung), dann donnern Gnus hindurch ---------- */
+    var HERDE_B = 1.3, HERDE_LUECKE = 1.15, HERDE_L = 15, HERDE_WARN = 1.5, HERDE_V = 11.5, HERDE_DAUER = 3.5;
+    var STAUB_SAV = [0xe0c098, 0xc89a68, 0xa87448, 0x8a5a38], herdeVorrat = [];
+    function gnuHer() {   // Gnu-Modell aus dem Vorrat (wird nur einmal gebaut)
+      var g = herdeVorrat.pop();
+      if (!g) {
+        var md = KK.tierModell('gnu'); g = new T.Group(); g.add(md.wurzel); md.wurzel.scale.setScalar(0.74); g.md = md;
+        g.beine = ['beinVL', 'beinHR', 'beinVR', 'beinHL'].map(function (nm) { return md.teile[nm]; });
+      }
+      g.visible = false; sz.add(g); return g;
+    }
+    function herdeBahnen(b, ph) {
+      var nB = ph >= 3 ? 4 : (ph === 2 ? 3 : 2), p = b.gruppe.position, cx = hp.x + heldV.x * 0.4, cz = hp.z + heldV.z * 0.4;
+      var zb = Math.atan2(p.x - cx, p.z - cz), a = zb + (Math.random() - 0.5) * 0.7;   // die Herde läuft ungefähr quer zur Linie Grollo–Nashorn (nie durchs Nashorn)
+      var ux = Math.cos(a), uz = -Math.sin(a), qx = Math.sin(a), qz = Math.cos(a), dB = Math.max(0, (p.x - cx) * qx + (p.z - cz) * qz), rich = Math.random() < 0.5 ? 1 : -1;
+      function land(r) { var n = 0; for (var s = 0; s < 6; s++) { var ls = -r * (HERDE_L / 2 - s * 0.9), lx = cx + ux * ls, lz = cz + uz * ls; if (welt.inselBei(lx, lz) === b.insel && welt.hoehe(lx, lz) > 0) n++; } return n; }
+      var l1 = land(1), l2 = land(-1); if (l1 !== l2) rich = l1 > l2 ? 1 : -1;   // die Herde kommt vom Land her (nicht aus dem Meer)
+      var versatz = (Math.random() - 0.5) * 0.5, offs = [];
+      [0, -1, 1, -2, 2, -3].forEach(function (k) { var o = versatz + k * (HERDE_B + HERDE_LUECKE); if (offs.length < nB && (o < 0 || o + HERDE_B / 2 + 0.7 < dB - b.radius)) offs.push(o); });
+      var pos = [], col = [], idx = [], NS = 60, NQ = 4, basis = 0;
+      offs.forEach(function (o) {
+        for (var i = 0; i <= NS; i++) {
+          var s = -HERDE_L / 2 + HERDE_L * i / NS;
+          for (var j = 0; j <= NQ; j++) {
+            var q = (j / NQ - 0.5) * HERDE_B, x = cx + ux * s + qx * (o + q), z = cz + uz * s + qz * (o + q), y = welt.hoehe(x, z), da = welt.inselBei(x, z) === b.insel && y > -0.15;
+            var pf = 0.5 + 0.5 * Math.cos((s * rich + Math.abs(q) * 0.9) / 1.1 * 6.283), rand = j === 0 || j === NQ ? 1 : 0, ende = Math.min(1, (HERDE_L / 2 - Math.abs(s)) / 1.5);
+            pos.push(x - cx, y + 0.06, z - cz); col.push(1, 0.12 + 0.08 * pf, 0.04, da ? (0.26 + 0.34 * pf + 0.35 * rand) * ende : 0);
+          }
+        }
+        for (i = 0; i < NS; i++) for (j = 0; j < NQ; j++) { var q0 = basis + i * (NQ + 1) + j, q1 = q0 + NQ + 1; idx.push(q0, q0 + 1, q1, q1, q0 + 1, q1 + 1); }
+        basis += (NS + 1) * (NQ + 1);
+      });
+      var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
+      var m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+      m.position.set(cx, 0, cz); m.renderOrder = 2; sz.add(m);
+      var gnus = [];
+      offs.forEach(function (o, bi) {
+        for (var k = 0; k < 2; k++) gnus.push({ g: gnuHer(), o: o, q: (Math.random() - 0.5) * 0.4, s0: -rich * (HERDE_L / 2 + 1.2 + k * 1.8 + bi * 0.35 + Math.random() * 0.3), ph: Math.random() * 6, staubT: Math.random() * 0.08 });
+      });
+      return { m: m, x: cx, z: cz, ux: ux, uz: uz, qx: qx, qz: qz, rich: rich, offs: offs, gnus: gnus };
+    }
+    function herdeWeg(sp) {
+      var h = sp && sp.herde; if (!h) return;
+      if (h.m) { sz.remove(h.m); h.m.geometry.dispose(); h.m.material.dispose(); h.m = null; }
+      h.gnus.forEach(function (gn) { if (gn.g) { sz.remove(gn.g); herdeVorrat.push(gn.g); gn.g = null; } });
+      sp.herde = null;
+    }
+    function herdeTick(b, sp, dt) {
+      var h = sp.herde; if (!h) return;
+      sp.zeit += dt;
+      if (sp.zeit < HERDE_WARN) { h.m.material.opacity = 0.2 + 0.8 * Math.min(1, sp.zeit / 1.0); return; }
+      if (!sp.los) { sp.los = true; ton.spiel('herde'); }
+      var tl = sp.zeit - HERDE_WARN, hs = (hp.x - h.x) * h.ux + (hp.z - h.z) * h.uz, hq = (hp.x - h.x) * h.qx + (hp.z - h.z) * h.qz, alle = true;
+      wackel = Math.max(wackel, 0.03);
+      h.gnus.forEach(function (gn) {
+        var s = gn.s0 + h.rich * HERDE_V * tl, g = gn.g; if (!g) return;
+        if (s * h.rich < HERDE_L / 2 + 1.5) alle = false;
+        var x = h.x + h.ux * s + h.qx * (gn.o + gn.q), z = h.z + h.uz * s + h.qz * (gn.o + gn.q), y = welt.hoehe(x, z);
+        g.visible = Math.abs(s) < HERDE_L / 2 + 1.0 && welt.inselBei(x, z) === b.insel && y > -0.2 && welt.frei(x, z, 0.12);
+        if (!g.visible) return;
+        g.position.set(x, y, z); g.rotation.y = Math.atan2(h.ux * h.rich, h.uz * h.rich);
+        gn.ph += dt * 17;   // Galopp: Vorder- und Hinterbeine paarweise, der Leib wippt, der Kopf ist gesenkt
+        for (var i = 0; i < 4; i++) { var bn = g.beine[i]; if (bn) bn.rotation.x = Math.sin(gn.ph + (i < 2 ? 0 : 2.4) + (i % 2) * 0.45) * 0.8; }
+        g.md.koerper.position.y = Math.abs(Math.sin(gn.ph)) * 0.07; g.md.koerper.rotation.x = Math.sin(gn.ph) * 0.06;
+        if (g.md.teile.kopf) g.md.teile.kopf.rotation.x = 0.28 + Math.sin(gn.ph) * 0.1;
+        gn.staubT -= dt;
+        if (gn.staubT <= 0) { gn.staubT = 0.08; glanz.spruehen(new T.Vector3(x, y + 0.12, z), 2, { farben: STAUB_SAV, tempo: 0.5, hoch: 0.7, schwer: 0.25, dauer: 0.8, gr: 0.17, streu: 0.35 }); }
+        if (!sp.traf && heldLebt && Math.abs(hq - gn.o) < HERDE_B / 2 + 0.2 && Math.abs(hs - s) < 0.8) {
+          sp.traf = true;
+          heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(h.ux * h.rich + (hq > gn.o ? 1 : -1) * h.qx * 0.5, 0, h.uz * h.rich + (hq > gn.o ? 1 : -1) * h.qz * 0.5).normalize(), 1.9);
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🦬 Überrannt!', 'aua');
+          ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.3, hp.z), 0.9, 'savanne', null, 10);
+        }
+      });
+      h.m.material.opacity = Math.max(0, 1 - Math.max(0, tl - 0.9) / 0.9);
+      if (alle) herdeWeg(sp);
+    }
+    /* ---------- 🦬 Bison: Erdspalten – rote Strahlen ringsum (einer zeigt auf Grollo), dann reißt der Boden die Strahlen entlang auf ---------- */
+    var SPALT_L = 7.5, SPALT_B = 0.9, SPALT_KR = 1.0, SPALT_LAUF = 0.45;
+    var STAUB_CAN = [0xe0a070, 0xc87a48, 0xa85a32, 0x8a4426];
+    function spaltenFeld(b, ph) {
+      var p = b.gruppe.position, nS = ph >= 3 ? 7 : (ph === 2 ? 6 : 5), R0 = b.radius * 0.8, a0 = Math.atan2(hp.z - p.z, hp.x - p.x), winkel = [], s, i, j;
+      for (s = 0; s < nS; s++) winkel.push(a0 + s / nS * 6.283);
+      var pos = [], col = [], idx = [], NS = 40, NQ = 4, basis = 0;
+      winkel.forEach(function (a) {
+        var ux = Math.cos(a), uz = Math.sin(a), qx = -uz, qz = ux;
+        for (i = 0; i <= NS; i++) {
+          var sl = R0 + SPALT_L * i / NS;
+          for (j = 0; j <= NQ; j++) {
+            var q = (j / NQ - 0.5) * SPALT_B, x = p.x + ux * sl + qx * q, z = p.z + uz * sl + qz * q, y = welt.hoehe(x, z), da = welt.inselBei(x, z) === b.insel && y > -0.15;
+            var pf = 0.5 + 0.5 * Math.cos((sl - Math.abs(q) * 0.9) / 1.0 * 6.283), rand = j === 0 || j === NQ ? 1 : 0, ende = Math.min(1, (R0 + SPALT_L - sl) / 1.2);
+            pos.push(x - p.x, y + 0.06, z - p.z); col.push(1, 0.12 + 0.08 * pf, 0.04, da ? (0.26 + 0.34 * pf + 0.35 * rand) * ende : 0);
+          }
+        }
+        for (i = 0; i < NS; i++) for (j = 0; j < NQ; j++) { var q0 = basis + i * (NQ + 1) + j, q1 = q0 + NQ + 1; idx.push(q0, q0 + 1, q1, q1, q0 + 1, q1 + 1); }
+        basis += (NS + 1) * (NQ + 1);
+      });
+      var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
+      var m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+      m.position.set(p.x, 0, p.z); m.renderOrder = 2; sz.add(m);
+      // der Riss: ein dunkler, zackiger Spalt je Strahl, der von innen nach außen aufreißt (alle Strahlen zugleich: die Stücke sind nach Abstand sortiert)
+      var NC = 30, cp = [], cc = [], ci = [], zr = Math.random() * 100;
+      winkel.forEach(function (a, r) {
+        var ux = Math.cos(a), uz = Math.sin(a), qx = -uz, qz = ux;
+        for (i = 0; i <= NC; i++) {
+          var sl = R0 + SPALT_L * i / NC, mq = (Math.sin(i * 2.7 + r * 5 + zr) * 0.5 + (Math.random() - 0.5)) * 0.14, w = 0.2 * (1 - 0.65 * i / NC) + 0.03;
+          [-1, 1].forEach(function (sd) {
+            var x = p.x + ux * sl + qx * (mq + sd * w), z = p.z + uz * sl + qz * (mq + sd * w), da = welt.inselBei(x, z) === b.insel && welt.hoehe(x, z) > -0.1;
+            cp.push(x - p.x, welt.hoehe(x, z) + (da ? 0.075 : -0.4), z - p.z); cc.push(0.07, 0.03, 0.015, 1);
+          });
+        }
+      });
+      function vi(r, i, sd) { return (r * (NC + 1) + i) * 2 + sd; }
+      for (i = 0; i < NC; i++) for (s = 0; s < nS; s++) ci.push(vi(s, i, 0), vi(s, i, 1), vi(s, i + 1, 0), vi(s, i + 1, 0), vi(s, i, 1), vi(s, i + 1, 1));
+      var rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute(cp, 3)); rg.setAttribute('color', new T.Float32BufferAttribute(cc, 4)); rg.setIndex(ci); rg.setDrawRange(0, 0);
+      var riss = new T.Mesh(rg, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }));
+      riss.position.set(p.x, 0, p.z); riss.renderOrder = 3; sz.add(riss);
+      return { m: m, riss: riss, x: p.x, z: p.z, R0: R0, winkel: winkel, NC: NC, nS: nS };
+    }
+    function spaltenWeg(sp) {
+      var f = sp && sp.spalten; if (!f) return;
+      [f.m, f.riss].forEach(function (m) { if (m) { sz.remove(m); m.geometry.dispose(); m.material.dispose(); } });
+      sp.spalten = null;
+    }
+    function spaltenTick(b, sp, dt) {
+      var f = sp.spalten; if (!f) return;
+      sp.zeit += dt;
+      if (sp.zeit < SPALT_KR) { f.m.material.opacity = 0.2 + 0.8 * Math.min(1, sp.zeit / 0.8); return; }
+      var p = b.gruppe.position;
+      if (!sp.gekracht) {   // die Vorderhufe krachen auf den Boden
+        sp.gekracht = true; ton.spiel('spalte'); ton.spiel('stampf'); wackel = Math.max(wackel, 0.2);
+        var vr = b.gruppe.rotation.y, tx = p.x + Math.sin(vr) * b.radius * 0.7, tz = p.z + Math.cos(vr) * b.radius * 0.7;
+        ausr.effekte.aufprall(new T.Vector3(tx, welt.hoehe(tx, tz) + 0.03, tz), 2.0, false, true);
+        ausr.effekte.splitterWerfen(new T.Vector3(tx, welt.hoehe(tx, tz) + 0.1, tz), 1.2, 'canyon', null, 14);
+      }
+      var tw = (sp.zeit - SPALT_KR) / SPALT_LAUF, front = f.R0 + SPALT_L * Math.min(1, tw);
+      f.riss.geometry.setDrawRange(0, Math.ceil(Math.min(1, tw) * f.NC) * f.nS * 6);
+      if (tw <= 1.05) {   // an der Spitze jedes Risses: Staub und Steinsplitter (nicht über Wasser)
+        sp.frontT -= dt;
+        if (sp.frontT <= 0) {
+          sp.frontT = 0.05;
+          f.winkel.forEach(function (a, n) {
+            var x = f.x + Math.cos(a) * front, z = f.z + Math.sin(a) * front; if (welt.inselBei(x, z) !== b.insel || welt.hoehe(x, z) < -0.1) return;
+            var y = welt.hoehe(x, z);
+            if (n % 2 === 0) ausr.effekte.aufprall(new T.Vector3(x, y + 0.03, z), 0.6, false, true);
+            glanz.spruehen(new T.Vector3(x, y + 0.15, z), 1, { farben: STAUB_CAN, tempo: 0.6, hoch: 1.1, schwer: 0.4, dauer: 0.7, gr: 0.18, streu: 0.25 });
+            ausr.effekte.splitterWerfen(new T.Vector3(x, y + 0.08, z), 0.7, 'canyon', null, 2);
+          });
+        }
+        if (!sp.traf && heldLebt) {
+          var hx = hp.x - f.x, hz = hp.z - f.z, hd = Math.hypot(hx, hz);
+          if (hd > f.R0 - 0.3 && hd < front + 0.25 && hd < f.R0 + SPALT_L + 0.2) {
+            f.winkel.some(function (a) {
+              var ca = Math.cos(a), sa = Math.sin(a), sl = hx * ca + hz * sa, qv = -hx * sa + hz * ca;
+              if (sl <= 0 || Math.abs(qv) > SPALT_B / 2 + 0.15) return false;
+              sp.traf = true; var sd = qv >= 0 ? 1 : -1;
+              heldGetroffen(b, Math.round(b.schlagWert * 1.25), new T.Vector3(ca - sa * sd * 0.7, 0, sa + ca * sd * 0.7).normalize(), 1.6);
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '💥 Erdspalte!', 'aua');
+              ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.3, hp.z), 0.9, 'canyon', null, 10);
+              return true;
+            });
+          }
+        }
+      }
+      f.m.material.opacity = Math.max(0, 1 - Math.max(0, tw - 0.5) / 0.6);
+      f.riss.material.opacity = Math.max(0, 1 - Math.max(0, sp.zeit - 1.85) / 0.35);
+    }
+    /* ---------- 🌪️ Windhose des Bisons: ein wirbelnder Staubtrichter mit rotem Kreis darunter – jagt Grollo eine Weile, dann verweht sie ---------- */
+    var WIND_R = 0.65, windhosen = [], WIND_TEX = null, WIND_M = null, WIND_GEO = null;
+    function windVorbereiten() {
+      if (WIND_M) return;
+      var cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; var c = cv.getContext('2d'), i;
+      c.fillStyle = 'rgba(190,120,70,0.35)'; c.fillRect(0, 0, 128, 128);
+      for (i = 0; i < 70; i++) {   // schräge Staubschlieren (die Textur wiederholt sich rundum)
+        var x = Math.random() * 128, w = 2 + Math.random() * 7, hell = Math.random();
+        c.strokeStyle = 'rgba(' + Math.round(150 + hell * 90) + ',' + Math.round(90 + hell * 70) + ',' + Math.round(50 + hell * 50) + ',' + (0.35 + Math.random() * 0.55).toFixed(2) + ')'; c.lineWidth = w;
+        for (var k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(x + k * 128, 0); c.bezierCurveTo(x + k * 128 + 20, 40, x + k * 128 + 40, 90, x + k * 128 + 64, 128); c.stroke(); }
+      }
+      WIND_TEX = new T.CanvasTexture(cv); WIND_TEX.wrapS = WIND_TEX.wrapT = T.RepeatWrapping; WIND_TEX.repeat.set(2, 1);
+      WIND_M = [new T.MeshBasicMaterial({ map: WIND_TEX, color: 0xf0b888, vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide }),
+        new T.MeshBasicMaterial({ map: WIND_TEX, color: 0xb06a3a, vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide })];
+      var prof = [[0.16, 0], [0.2, 0.25], [0.3, 0.7], [0.44, 1.2], [0.64, 1.75], [0.88, 2.25], [1.1, 2.6]].map(function (q) { return new T.Vector2(q[0], q[1]); });
+      WIND_GEO = new T.LatheGeometry(prof, 28);
+      var pa = WIND_GEO.attributes.position, col = [];
+      for (i = 0; i < pa.count; i++) { var y = pa.getY(i), al = Math.min(1, y / 0.35) * Math.min(1, (2.6 - y) / 0.9); col.push(1, 1, 1, 0.92 * al); }
+      WIND_GEO.setAttribute('color', new T.Float32BufferAttribute(col, 4));
+    }
+    function windhoseLos(b, x, z, v) {
+      windVorbereiten();
+      var g = new T.Group(), aus = new T.Mesh(WIND_GEO, WIND_M[0]), inn = new T.Mesh(WIND_GEO, WIND_M[1]);
+      inn.scale.set(0.62, 0.92, 0.62); aus.renderOrder = inn.renderOrder = 4; g.add(inn); g.add(aus); g.aus = aus; g.inn = inn;
+      g.position.set(x, welt.hoehe(x, z), z); g.scale.setScalar(0.2); sz.add(g);
+      var k = kreisHer(); k.f.scale.setScalar(1); k.scale.setScalar(WIND_R * 0.5); k.position.set(x, welt.hoehe(x, z) + 0.04, z);
+      windhosen.push({ b: b, g: g, k: k, x: x, z: z, t: 0, dauer: 5.5, v: v, staubT: 0, ende: -1 });
+    }
+    function windTick(dt) {
+      if (!windhosen.length) return;
+      WIND_TEX.offset.x -= dt * 1.3; WIND_TEX.offset.y += dt * 0.25;
+      for (var i = windhosen.length - 1; i >= 0; i--) {
+        var w = windhosen[i]; w.t += dt;
+        if (w.ende < 0 && (w.t > w.dauer || !w.b.lebt() || !heldLebt || welt.inselBei(hp.x, hp.z) !== w.b.insel)) w.ende = w.t;
+        var weg = w.ende >= 0 ? Math.max(0, 1 - (w.t - w.ende) / 0.6) : 1;
+        if (weg <= 0) { sz.remove(w.g); kreisWeg(w.k); windhosen.splice(i, 1); continue; }
+        var auf = Math.min(1, w.t / 0.5);
+        if (w.ende < 0) {   // jagt Grollo (nur über die Insel, nie aufs Meer)
+          var dx = hp.x - w.x, dz = hp.z - w.z, d = Math.hypot(dx, dz) || 1, nx = w.x + dx / d * w.v * dt, nz = w.z + dz / d * w.v * dt;
+          if (welt.inselBei(nx, nz) === w.b.insel && welt.hoehe(nx, nz) > -0.1) { w.x = nx; w.z = nz; }
+        }
+        var y = welt.hoehe(w.x, w.z), sc = (0.3 + 0.7 * auf) * (0.4 + 0.6 * weg);
+        w.g.position.set(w.x + Math.sin(w.t * 3.1) * 0.06, y, w.z + Math.cos(w.t * 2.6) * 0.06);
+        w.g.scale.set(sc, (0.35 + 0.65 * auf) * weg, sc);
+        w.g.aus.rotation.y -= dt * 8; w.g.inn.rotation.y -= dt * 12; w.g.rotation.z = Math.sin(w.t * 1.7) * 0.08; w.g.rotation.x = Math.cos(w.t * 1.3) * 0.06;
+        w.k.position.set(w.x, y + 0.04, w.z); w.k.scale.setScalar(WIND_R * (0.5 + 0.5 * auf) * weg);
+        w.staubT -= dt;
+        if (w.staubT <= 0) { w.staubT = 0.07; glanz.spruehen(new T.Vector3(w.x, y + 0.15, w.z), 2, { farben: STAUB_CAN, tempo: 1.1, hoch: 1.5, schwer: -0.15, dauer: 0.8, gr: 0.16, streu: 0.35 }); }
+        if (w.ende < 0 && heldLebt && w.t > 0.4 && Math.hypot(hp.x - w.x, hp.z - w.z) < WIND_R + 0.25) {
+          heldGetroffen(w.b, Math.round(w.b.schlagWert * 1.15), new T.Vector3(hp.x - w.x + 0.01, 0, hp.z - w.z).normalize(), 1.8);
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🌪️ Herumgewirbelt!', 'aua');
+          ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.5, hp.z), 0.9, 'canyon', null, 10);
+          w.ende = w.t;
+        }
+      }
+    }
+    /* ---------- 🦌 Hirsch: Röhren – ein roter Fächer zu Grollo hin; dann rollen helle Schallwellen hindurch (wer drinsteht, fliegt um) ---------- */
+    var ROEHR_L = 7.5, ROEHR_KR = 0.95, ROEHR_LAUF = 0.85;
+    var BLUETE_LAV = [0xc0a4e8, 0x9a78d0, 0x7a58b8, 0xeee4f8];
+    function roehrenFeld(b, ph) {
+      var p = b.gruppe.position, halb = ph >= 3 ? 0.84 : (ph === 2 ? 0.72 : 0.6), R0 = b.radius * 0.7, a0 = Math.atan2(hp.z - p.z, hp.x - p.x);
+      var NA = 28, NR = 30, pos = [], col = [], idx = [], i, j;
+      for (i = 0; i <= NR; i++) {
+        var r = R0 + ROEHR_L * i / NR;
+        for (j = 0; j <= NA; j++) {
+          var a = a0 - halb + 2 * halb * j / NA, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, y = welt.hoehe(x, z), da = welt.inselBei(x, z) === b.insel && y > -0.15;
+          var bg = 0.5 + 0.5 * Math.cos((r - R0) / 1.1 * 6.283), rand = j === 0 || j === NA ? 1 : 0, ende = Math.min(1, (R0 + ROEHR_L - r) / 1.2);
+          pos.push(x - p.x, y + 0.06, z - p.z); col.push(1, 0.12 + 0.08 * bg, 0.04, da ? (0.22 + 0.3 * bg + 0.4 * rand) * ende : 0);
+        }
+      }
+      for (i = 0; i < NR; i++) for (j = 0; j < NA; j++) { var q0 = i * (NA + 1) + j, q1 = q0 + NA + 1; idx.push(q0, q0 + 1, q1, q1, q0 + 1, q1 + 1); }
+      var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
+      var m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+      m.position.set(p.x, 0, p.z); m.renderOrder = 2; sz.add(m);
+      // Schallwellen: drei helle, halb durchsichtige Wände, die hintereinander nach außen laufen (Punkte jedes Bild neu)
+      var wellen = [];
+      for (var w = 0; w < 3; w++) {
+        var wp = new Float32Array((NA + 1) * 2 * 3), wc = [], wi = [];
+        for (j = 0; j <= NA; j++) { var kante = j === 0 || j === NA ? 0 : 1; wc.push(1, 0.97, 1, 0.9 * kante, 1, 0.97, 1, 0); }
+        for (j = 0; j < NA; j++) { var a2 = j * 2; wi.push(a2, a2 + 2, a2 + 1, a2 + 1, a2 + 2, a2 + 3); }
+        var wg = new T.BufferGeometry(); wg.setAttribute('position', new T.BufferAttribute(wp, 3)); wg.setAttribute('color', new T.Float32BufferAttribute(wc, 4)); wg.setIndex(wi);
+        var wm = new T.Mesh(wg, new T.MeshBasicMaterial({ color: 0xf0e6ff, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide }));
+        wm.position.set(p.x, 0, p.z); wm.renderOrder = 4; wm.frustumCulled = false; wm.visible = false; sz.add(wm); wellen.push(wm);
+      }
+      return { m: m, wellen: wellen, x: p.x, z: p.z, R0: R0, a0: a0, halb: halb, NA: NA };
+    }
+    function roehrenWeg(sp) {
+      var f = sp && sp.roehr; if (!f) return;
+      [f.m].concat(f.wellen).forEach(function (m) { if (m) { sz.remove(m); m.geometry.dispose(); m.material.dispose(); } });
+      sp.roehr = null;
+    }
+    function roehrenTick(b, sp, dt) {
+      var f = sp.roehr; if (!f) return;
+      sp.zeit += dt;
+      if (!sp.geroehrt && sp.zeit > ROEHR_KR - 0.45) { sp.geroehrt = true; ton.spiel('roehren'); }
+      if (sp.zeit < ROEHR_KR) { f.m.material.opacity = 0.2 + 0.8 * Math.min(1, sp.zeit / 0.7); return; }
+      if (!sp.los) { sp.los = true; ton.spiel('schallwelle'); wackel = Math.max(wackel, 0.14); }
+      var tw = (sp.zeit - ROEHR_KR) / ROEHR_LAUF, front = f.R0 + ROEHR_L * Math.min(1.1, tw);
+      f.wellen.forEach(function (m, w) {
+        var r = front - w * 0.75; m.visible = r > f.R0 + 0.1 && tw < 1.3;
+        if (!m.visible) return;
+        var pa = m.geometry.attributes.position, hoch = 1.05 - 0.22 * w;
+        for (var j = 0; j <= f.NA; j++) {
+          var a = f.a0 - f.halb + 2 * f.halb * j / f.NA, ca = Math.cos(a), sa = Math.sin(a), x = f.x + ca * r, z = f.z + sa * r, y = welt.hoehe(x, z), da = welt.inselBei(x, z) === b.insel && y > -0.15;
+          pa.setXYZ(j * 2, ca * r, (da ? y : -3) + 0.03, sa * r);
+          pa.setXYZ(j * 2 + 1, ca * (r - 0.35), (da ? y : -3) + hoch, sa * (r - 0.35));
+        }
+        pa.needsUpdate = true;
+        m.material.opacity = (0.8 - 0.2 * w) * Math.max(0, Math.min(1, (f.R0 + ROEHR_L + 0.6 - r) / 1.6));
+      });
+      if (tw <= 1.05) {   // an der Wellenfront: Lavendelblüten und Staub wirbeln auf (nicht über Wasser)
+        sp.frontT -= dt;
+        if (sp.frontT <= 0) {
+          sp.frontT = 0.06;
+          for (var n = 0; n < 3; n++) {
+            var a3 = f.a0 + (Math.random() * 2 - 1) * f.halb, x3 = f.x + Math.cos(a3) * front, z3 = f.z + Math.sin(a3) * front;
+            if (welt.inselBei(x3, z3) !== b.insel || welt.hoehe(x3, z3) < -0.1) continue;
+            glanz.spruehen(new T.Vector3(x3, welt.hoehe(x3, z3) + 0.2, z3), 1, { farben: BLUETE_LAV, tempo: 1.2, hoch: 1.1, schwer: 0.15, dauer: 0.8, gr: 0.11, streu: 0.3 });
+          }
+        }
+        if (!sp.traf && heldLebt) {
+          var hx = hp.x - f.x, hz = hp.z - f.z, hd = Math.hypot(hx, hz), dw = Math.atan2(hz, hx) - f.a0;
+          dw = Math.atan2(Math.sin(dw), Math.cos(dw));
+          if (hd > f.R0 - 0.4 && hd < front && hd > front - 1.0 && hd < f.R0 + ROEHR_L + 0.3 && Math.abs(dw) < f.halb + 0.3 / Math.max(1, hd)) {
+            sp.traf = true;
+            heldGetroffen(b, Math.round(b.schlagWert * 1.2), new T.Vector3(hx / (hd || 1), 0, hz / (hd || 1)), 2.0);
+            zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🔊 Umgeröhrt!', 'aua');
+            glanz.spruehen(new T.Vector3(hp.x, hp.y + 0.8, hp.z), 8, { farben: BLUETE_LAV, tempo: 1.5, hoch: 1.2, schwer: 0.2, dauer: 0.9, gr: 0.12, streu: 0.5 });
+          }
+        }
+      }
+      f.m.material.opacity = Math.max(0, 1 - Math.max(0, tw - 0.5) / 0.6);
+    }
+    /* ---------- 🦌 Hirsch: Sprungkette – rote Kreise hintereinander auf Grollo zu; er springt von Kreis zu Kreis, bei jeder Landung kracht es ---------- */
+    var SK_VOR = 0.6, SK_HOP = 0.62;
+    function sprungKette(b, ph) {
+      var p = b.gruppe.position, n = ph >= 3 ? 4 : 3, tx = hp.x + heldV.x * 0.3, tz = hp.z + heldV.z * 0.3;
+      var D = Math.hypot(tx - p.x, tz - p.z) || 1, ux = (tx - p.x) / D, uz = (tz - p.z) / D, schritt = Math.max(1.8, Math.min(3.2, D / (n - 1)));
+      var punkte = [], vx = p.x, vz = p.z, R = b.radius + 0.5;
+      for (var i = 0; i < n; i++) {
+        var x = p.x + ux * schritt * (i + 1), z = p.z + uz * schritt * (i + 1);
+        if (welt.inselBei(x, z) !== b.insel || welt.hoehe(x, z) < -0.1 || !welt.frei(x, z, b.radius * 0.8)) break;
+        var L = Math.hypot(x - vx, z - vz), ok = true;
+        for (var s = 0.5; s < L; s += 0.5) if (!welt.frei(vx + (x - vx) * s / L, vz + (z - vz) * s / L, 0.3)) { ok = false; break; }   // nie durch Bäume, Mauern oder den Brunnen springen
+        if (!ok) break;
+        var k = kreisHer(); k.position.set(x, welt.hoehe(x, z) + 0.04, z); k.scale.setScalar(R);
+        punkte.push({ x: x, z: z, k: k, von: [vx, vz], da: false });
+        vx = x; vz = z;
+      }
+      if (punkte.length < 2) { punkte.forEach(function (q) { kreisWeg(q.k); }); return null; }
+      return { punkte: punkte, R: R, zeit: 0, nr: -1, traf: 0, dauer: SK_VOR + punkte.length * SK_HOP + 0.3 };
+    }
+    function sprungTick(b, sp, dt) {
+      var p = b.gruppe.position; sp.zeit += dt;
+      var t = sp.zeit - SK_VOR, i = Math.floor(t / SK_HOP);
+      sp.punkte.forEach(function (q, n) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, sp.zeit / (SK_VOR + (n + 0.72) * SK_HOP))); });
+      if (t < 0) { b.hopF = -1; return; }
+      if (i >= sp.punkte.length) { b.hopF = 1; b.hubY = 0; return; }
+      var q = sp.punkte[i], hf = (t - i * SK_HOP) / SK_HOP;
+      if (sp.nr < i) {   // nächster Satz
+        sp.nr = i; ton.spiel('sprung'); b.spezR = Math.atan2(q.x - q.von[0], q.z - q.von[1]);
+        ausr.effekte.aufprall(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.03, p.z), 0.7, false, true);
+      }
+      b.hopF = hf;
+      if (hf < 0.72) {
+        var e = hf / 0.72, es = e * e * (3 - 2 * e);
+        p.x = q.von[0] + (q.x - q.von[0]) * es; p.z = q.von[1] + (q.z - q.von[1]) * es;
+        b.hubY = 0.95 * 4 * e * (1 - e);
+      } else if (!q.da) {   // Landung: Druckwelle im roten Kreis, Lavendel und Erde fliegen
+        q.da = true; b.hubY = 0; p.x = q.x; p.z = q.z; kreisWeg(q.k);
+        var y = welt.hoehe(p.x, p.z) + 0.03;
+        ton.spiel('stampf'); wackel = Math.max(wackel, 0.12);
+        ausr.effekte.aufprall(new T.Vector3(p.x, y, p.z), 1.4, false, true);
+        for (var k2 = 0; k2 < 5; k2++) { var a = k2 / 5 * 6.283; ausr.effekte.aufprall(new T.Vector3(p.x + Math.cos(a) * sp.R * 0.8, y, p.z + Math.sin(a) * sp.R * 0.8), 0.6, false, true); }
+        ausr.effekte.splitterWerfen(new T.Vector3(p.x, y + 0.1, p.z), 1.0, 'lavendel', null, 12);
+        glanz.spruehen(new T.Vector3(p.x, y + 0.2, p.z), 10, { farben: BLUETE_LAV, tempo: 1.4, hoch: 1.6, schwer: 0.3, dauer: 1.0, gr: 0.12, streu: 0.6 });
+        if (heldLebt && sp.traf < 1 && Math.hypot(hp.x - p.x, hp.z - p.z) < sp.R + 0.2) {
+          sp.traf++;
+          heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(hp.x - p.x + 0.01, 0, hp.z - p.z).normalize(), 1.7);
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🦌 Überrannt!', 'aua');
+        }
+      }
+    }
+    /* ---------- 🐘 Elefant: Stammlawine – er trompetet, rote Bahnen mit Pfeilen erscheinen, dann rollen Baumstämme vom Land her hindurch ---------- */
+    var STAMM_B = 1.2, STAMM_LUECKE = 1.3, STAMM_L = 15, STAMM_WARN = 1.6, STAMM_V = 8.0, STAMM_R = 0.26, STAMM_DAUER = 3.9;
+    var STAUB_TEE = [0x8a4a2a, 0x6a3a1e, 0x3e7a22, 0x5a8a2a], stammVorrat = [], STAMM_MAT = null;
+    function stammHer() {   // ein Baumstamm aus dem Vorrat: Rinde mit Längsrissen, an den Enden helles Holz mit Jahresringen
+      var g = stammVorrat.pop();
+      if (!g) {
+        if (!STAMM_MAT) STAMM_MAT = KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'rinde', 0.004, 0.7, 0.3);
+        var geo = new T.CylinderGeometry(STAMM_R, STAMM_R * 1.04, 1.08, 16, 4, false), pa = geo.attributes.position, c = [];
+        for (var i = 0; i < pa.count; i++) {
+          var x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), r = Math.hypot(x, z), w = Math.atan2(z, x);
+          if (Math.abs(y) > 0.53 && r < STAMM_R * 0.99) { var ring = 0.5 + 0.5 * Math.sin(r * 95); c.push(0.72 + 0.1 * ring, 0.55 + 0.08 * ring, 0.34 + 0.05 * ring); }
+          else { var riss = Math.abs(Math.sin(w * 9 + y * 3)) < 0.18 ? 0.55 : 1, nn = 0.85 + 0.25 * Math.sin(w * 23 + y * 11); c.push(0.3 * riss * nn, 0.22 * riss * nn, 0.15 * riss * nn); }
+        }
+        geo.setAttribute('color', new T.Float32BufferAttribute(c, 3)); geo.rotateZ(Math.PI / 2); geo.computeVertexNormals();
+        g = new T.Group(); var m = new T.Mesh(geo, STAMM_MAT); m.castShadow = true; g.add(m); g.rolle = m;
+        var ast = new T.Mesh(new T.CylinderGeometry(0.035, 0.05, 0.16, 6), STAMM_MAT); ast.geometry.setAttribute('color', new T.Float32BufferAttribute(new Array(ast.geometry.attributes.position.count * 3).fill(0.26), 3));
+        ast.position.set(0.2, STAMM_R + 0.05, 0); ast.rotation.z = -0.4; m.add(ast);   // ein abgebrochener Aststummel – so sieht man, dass er rollt
+      }
+      g.visible = false; sz.add(g); return g;
+    }
+    function stammBahnen(b, ph) {
+      var nB = ph >= 3 ? 4 : (ph === 2 ? 3 : 2), p = b.gruppe.position, cx = hp.x + heldV.x * 0.4, cz = hp.z + heldV.z * 0.4;
+      var zb = Math.atan2(p.x - cx, p.z - cz), a = zb + (Math.random() - 0.5) * 0.7;   // quer zur Linie Grollo–Elefant (nie durch den Elefanten)
+      var ux = Math.cos(a), uz = -Math.sin(a), qx = Math.sin(a), qz = Math.cos(a), dB = Math.max(0, (p.x - cx) * qx + (p.z - cz) * qz), rich = Math.random() < 0.5 ? 1 : -1;
+      function land(r) { var n = 0; for (var s = 0; s < 6; s++) { var ls = -r * (STAMM_L / 2 - s * 0.9), lx = cx + ux * ls, lz = cz + uz * ls; if (welt.inselBei(lx, lz) === b.insel && welt.hoehe(lx, lz) > 0) n++; } return n; }
+      var l1 = land(1), l2 = land(-1); if (l1 !== l2) rich = l1 > l2 ? 1 : -1;   // die Stämme kommen vom Land her (nicht aus dem Meer)
+      var versatz = (Math.random() - 0.5) * 0.5, offs = [];
+      [0, -1, 1, -2, 2, -3].forEach(function (k) { var o = versatz + k * (STAMM_B + STAMM_LUECKE); if (offs.length < nB && (o < 0 || o + STAMM_B / 2 + 0.7 < dB - b.radius)) offs.push(o); });
+      var pos = [], col = [], idx = [], NS = 60, NQ = 4, basis = 0;
+      offs.forEach(function (o) {
+        for (var i = 0; i <= NS; i++) {
+          var s = -STAMM_L / 2 + STAMM_L * i / NS;
+          for (var j = 0; j <= NQ; j++) {
+            var q = (j / NQ - 0.5) * STAMM_B, x = cx + ux * s + qx * (o + q), z = cz + uz * s + qz * (o + q), y = welt.hoehe(x, z), da = welt.inselBei(x, z) === b.insel && y > -0.15;
+            var pf = 0.5 + 0.5 * Math.cos((s * rich + Math.abs(q) * 0.9) / 1.1 * 6.283), rand = j === 0 || j === NQ ? 1 : 0, ende = Math.min(1, (STAMM_L / 2 - Math.abs(s)) / 1.5);
+            pos.push(x - cx, y + 0.06, z - cz); col.push(1, 0.12 + 0.08 * pf, 0.04, da ? (0.26 + 0.34 * pf + 0.35 * rand) * ende : 0);
+          }
+        }
+        for (i = 0; i < NS; i++) for (j = 0; j < NQ; j++) { var q0 = basis + i * (NQ + 1) + j, q1 = q0 + NQ + 1; idx.push(q0, q0 + 1, q1, q1, q0 + 1, q1 + 1); }
+        basis += (NS + 1) * (NQ + 1);
+      });
+      var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
+      var m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }));
+      m.position.set(cx, 0, cz); m.renderOrder = 2; sz.add(m);
+      var staemme = [];
+      offs.forEach(function (o, bi) { staemme.push({ g: stammHer(), o: o, s0: -rich * (STAMM_L / 2 + 1.0 + bi * 0.55 + Math.random() * 0.35), staubT: Math.random() * 0.08, hops: Math.random() * 6 }); });
+      return { m: m, x: cx, z: cz, ux: ux, uz: uz, qx: qx, qz: qz, rich: rich, offs: offs, staemme: staemme };
+    }
+    function stammWeg(sp) {
+      var h = sp && sp.stamm; if (!h) return;
+      if (h.m) { sz.remove(h.m); h.m.geometry.dispose(); h.m.material.dispose(); h.m = null; }
+      h.staemme.forEach(function (st) { if (st.g) { sz.remove(st.g); stammVorrat.push(st.g); st.g = null; } });
+      sp.stamm = null;
+    }
+    function stammTick(b, sp, dt) {
+      var h = sp.stamm; if (!h) return;
+      sp.zeit += dt;
+      if (sp.zeit < STAMM_WARN) { h.m.material.opacity = 0.2 + 0.8 * Math.min(1, sp.zeit / 1.0); return; }
+      if (!sp.los) { sp.los = true; ton.spiel('stamm'); }
+      var tl = sp.zeit - STAMM_WARN, hs = (hp.x - h.x) * h.ux + (hp.z - h.z) * h.uz, hq = (hp.x - h.x) * h.qx + (hp.z - h.z) * h.qz, alle = true;
+      wackel = Math.max(wackel, 0.025);
+      h.staemme.forEach(function (st) {
+        var s = st.s0 + h.rich * STAMM_V * tl, g = st.g; if (!g) return;
+        if (s * h.rich < STAMM_L / 2 + 1.5) alle = false;
+        var x = h.x + h.ux * s + h.qx * st.o, z = h.z + h.uz * s + h.qz * st.o, y = welt.hoehe(x, z);
+        g.visible = Math.abs(s) < STAMM_L / 2 + 1.0 && welt.inselBei(x, z) === b.insel && y > -0.2 && welt.frei(x, z, 0.12);
+        if (!g.visible) return;
+        var hop = Math.abs(Math.sin(s * 1.3 + st.hops)) * 0.07;   // holpert über den Boden
+        g.position.set(x, y + STAMM_R + hop, z); g.rotation.y = Math.atan2(h.ux * h.rich, h.uz * h.rich);
+        g.rolle.rotation.x = Math.abs(s - st.s0) / STAMM_R;
+        st.staubT -= dt;
+        if (st.staubT <= 0) { st.staubT = 0.07; glanz.spruehen(new T.Vector3(x, y + 0.1, z), 2, { farben: STAUB_TEE, tempo: 0.55, hoch: 0.8, schwer: 0.3, dauer: 0.8, gr: 0.13, streu: 0.5 }); }
+        if (!sp.traf && heldLebt && Math.abs(hq - st.o) < STAMM_B / 2 + 0.2 && Math.abs(hs - s) < 0.6) {
+          sp.traf = true;
+          heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(h.ux * h.rich + (hq > st.o ? 1 : -1) * h.qx * 0.5, 0, h.uz * h.rich + (hq > st.o ? 1 : -1) * h.qz * 0.5).normalize(), 1.9);
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🪵 Plattgerollt!', 'aua');
+          ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.3, hp.z), 0.9, 'tee', null, 10);
+        }
+      });
+      h.m.material.opacity = Math.max(0, 1 - Math.max(0, tl - 1.0) / 0.9);
+      if (alle) stammWeg(sp);
+    }
+    /* ---------- 🐘 Elefant: Rüssel-Rundschlag – roter Kreis um ihn herum, dann dreht er sich (in der Wut zweimal) und der Rüssel fegt alles weg ---------- */
+    var RS_WARN = 1.1, RS_DREH = 0.85;
+    function rundTick(b, sp, dt) {
+      var p = b.gruppe.position, y0 = welt.hoehe(p.x, p.z);
+      sp.zeit += dt;
+      if (sp.k) sp.k.position.set(p.x, y0 + 0.04, p.z);
+      if (sp.zeit < RS_WARN) { if (sp.k) sp.k.f.scale.setScalar(0.3 + 0.7 * sp.zeit / RS_WARN); b.drehF = Math.min(1, sp.zeit / RS_WARN) * 0.3; b.spezR = sp.start; return; }
+      var e = (sp.zeit - RS_WARN) / (RS_DREH * sp.runden);
+      if (e <= 1) {
+        var ang = sp.start + sp.dir * e * 6.283 * sp.runden;
+        b.gruppe.rotation.y = ang; b.spezR = ang; b.drehF = Math.min(1, e * 8, (1 - e) * 8 + 0.3);
+        var runde = Math.floor(e * sp.runden);
+        if (runde > sp.runde) { sp.runde = runde; ton.spiel('rundschlag'); wackel = Math.max(wackel, 0.08); }
+        var rx = Math.sin(ang), rz = Math.cos(ang), ex = p.x + rx * sp.R * 0.8, ez = p.z + rz * sp.R * 0.8;
+        sp.staubT -= dt;
+        if (sp.staubT <= 0 && welt.inselBei(ex, ez) === b.insel) { sp.staubT = 0.04; glanz.spruehen(new T.Vector3(ex, welt.hoehe(ex, ez) + 0.15, ez), 3, { farben: STAUB_TEE, tempo: 1.0, hoch: 1.0, schwer: 0.3, dauer: 0.8, gr: 0.13, streu: 0.6 }); }
+        var hx = hp.x - p.x, hz = hp.z - p.z, hd = Math.hypot(hx, hz), dw = Math.atan2(hx, hz) - ang; dw = Math.atan2(Math.sin(dw), Math.cos(dw));
+        if (heldLebt && sp.traf < sp.runden && sp.traf <= runde && hd < sp.R + 0.15 && Math.abs(dw) < 0.55) {
+          sp.traf = runde + 1;
+          var tg = new T.Vector3(hx / (hd || 1) + rz * sp.dir * 0.6, 0, hz / (hd || 1) - rx * sp.dir * 0.6).normalize();
+          heldGetroffen(b, Math.round(b.schlagWert * 1.25), tg, 2.1);
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🐘 Weggeschleudert!', 'aua');
+          ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.3, hp.z), 0.9, 'tee', null, 10);
+        }
+      } else {
+        b.drehF = Math.max(0, (b.drehF || 0) - dt * 4);
+        if (sp.k) { kreisWeg(sp.k); sp.k = null; }
+      }
+    }
     var lavaFlecken = [], heissT = 0, heissZahlT = 0;
-    function lavaFleckLegen(x, z, quelle) {
+    function lavaFleckLegen(x, z, quelle, gift) {
       if (welt.inselBei(x, z) < 1 || !welt.frei(x, z, 0.1)) return;
-      // Mitte gelb-orange, dann tiefrot, außen schwarze Kruste mit weichem Rand (Farben linear, leuchtet von selbst)
-      var N = 24, pos = [0, 0, 0], col = [1.0, 0.62, 0.14, 1], idx = [], r0 = 0.7 + Math.random() * 0.2, ph = Math.random() * 6;
-      var RINGE = [[0.4, 1.0, 0.36, 0.03, 1], [0.75, 0.75, 0.1, 0.01, 1], [0.92, 0.12, 0.025, 0.01, 1], [1.12, 0.05, 0.03, 0.025, 0]];
+      // Mitte gelb-orange, dann tiefrot, außen schwarze Kruste mit weichem Rand (Farben linear, leuchtet von selbst);
+      // Gift: Mitte hell giftgrün, dann sattgrün, außen ein dunkler, verätzter Rand
+      var N = 24, pos = [0, 0, 0], col = gift ? [0.3, 0.75, 0.04, 0.95] : [1.0, 0.62, 0.14, 1], idx = [], r0 = 0.7 + Math.random() * 0.2, ph = Math.random() * 6;
+      var RINGE = gift ? [[0.4, 0.22, 0.62, 0.03, 0.95], [0.75, 0.08, 0.36, 0.015, 0.95], [0.92, 0.03, 0.08, 0.01, 0.95], [1.12, 0.03, 0.05, 0.02, 0]]
+        : [[0.4, 1.0, 0.36, 0.03, 1], [0.75, 0.75, 0.1, 0.01, 1], [0.92, 0.12, 0.025, 0.01, 1], [1.12, 0.05, 0.03, 0.025, 0]];
       for (var i = 0; i < N; i++) {
         var a = i / N * 6.283, r = r0 * (1 + 0.18 * Math.sin(a * 3 + ph) + 0.08 * Math.sin(a * 7 + ph * 2));
         RINGE.forEach(function (q) { pos.push(Math.cos(a) * r * q[0], 0, Math.sin(a) * r * q[0]); col.push(q[1], q[2], q[3], q[4]); });
@@ -10192,7 +18771,7 @@ window.KK = window.KK || {};
       var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(col, 4)); geo.setIndex(idx);
       var m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
       m.position.set(x, welt.hoehe(x, z) + 0.025, z); m.rotation.y = Math.random() * 6.283; m.renderOrder = 1; sz.add(m);
-      lavaFlecken.push({ m: m, x: x, z: z, r: r0, t: 0, b: quelle });
+      lavaFlecken.push({ m: m, x: x, z: z, r: r0, t: 0, b: quelle, gift: !!gift });
       if (lavaFlecken.length > 10) lavaFleckWeg(0);
     }
     function lavaFleckWeg(i) { var p = lavaFlecken[i]; sz.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose(); lavaFlecken.splice(i, 1); }
@@ -10208,13 +18787,14 @@ window.KK = window.KK || {};
       }
       heissT -= dt; heissZahlT -= dt;
       if (drin && heldLebt) {
-        if (Math.random() < dt * 10) glanz.spruehen(new T.Vector3(hp.x, hp.y + 0.1, hp.z), 2, { farben: GLUT, tempo: 0.6, hoch: 1.4, schwer: -0.3, dauer: 0.6, gr: 0.07, streu: 0.3 });
+        if (drin.gift) { if (Math.random() < dt * 8) ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.08, hp.z), 0.3, 'gift', null, 2); }
+        else if (Math.random() < dt * 10) glanz.spruehen(new T.Vector3(hp.x, hp.y + 0.1, hp.z), 2, { farben: GLUT, tempo: 0.6, hoch: 1.4, schwer: -0.3, dauer: 0.6, gr: 0.07, streu: 0.3 });
         if (heissT <= 0) {
           heissT = 0.7; var q = drin.b && drin.b.lebt() ? drin.b : null;
-          ton.spiel('brutzel');
+          ton.spiel(drin.gift ? 'aetzen' : 'brutzel');
           if (q) heldGetroffen(q, Math.max(1, Math.round(q.schlagWert * 0.35)), new T.Vector3(hp.x - drin.x + 0.01, 0, hp.z - drin.z).normalize(), 0.25);
         }
-        if (heissZahlT <= 0) { heissZahlT = 4; zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🔥 Heiß! Raus aus der Lava!', 'aua'); }
+        if (heissZahlT <= 0) { heissZahlT = 4; zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), drin.gift ? '☠️ Gift! Raus aus der Pfütze!' : '🔥 Heiß! Raus aus der Lava!', 'aua'); }
       }
     }
     gopts.spezialTick = function (b, dt, f) {
@@ -10255,6 +18835,200 @@ window.KK = window.KK || {};
         sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } });
         return;
       }
+      if (b.spezArt === 'vorschnellen') {   // zusammenziehen: die Spur wird kräftiger – dann schnellt die Schlange mit offenem Maul die Spur entlang
+        if (f < 0.4) {
+          sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.4); });
+          sp.staubT -= dt; if (sp.staubT <= 0) { sp.staubT = 0.5; ton.spiel('zischen'); }
+          return;
+        }
+        if (f < 0.82) {
+          if (!sp.los) { sp.los = true; ton.spiel('schnappen'); }
+          var tV = (f - 0.4) / 0.42, eV = 1 - Math.pow(1 - tV, 3);   // schnell los, am Ende abgebremst
+          p.x = sp.von[0] + (sp.nach[0] - sp.von[0]) * eV; p.z = sp.von[1] + (sp.nach[1] - sp.von[1]) * eV;
+          sp.staubT -= dt;
+          if (sp.staubT <= 0) { sp.staubT = 0.06; ausr.effekte.splitterWerfen(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.05, p.z), 0.4, 'laub', null, 3); }
+          sp.punkte.forEach(function (q) { if (!q.da && Math.hypot(q.x - p.x, q.z - p.z) < 0.5) { q.da = true; kreisWeg(q.k); } });
+          if (!sp.traf && heldLebt) {
+            var kx = p.x + Math.sin(sp.r) * 0.9, kz = p.z + Math.cos(sp.r) * 0.9;   // der Kopf ist vorn: dort beißt sie zu
+            if (Math.hypot(hp.x - kx, hp.z - kz) < 0.75 || Math.hypot(hp.x - p.x, hp.z - p.z) < b.radius + 0.3) {
+              sp.traf = true;
+              heldGetroffen(b, Math.round(b.schlagWert * 1.4), new T.Vector3(Math.sin(sp.r), 0, Math.cos(sp.r)), 1.6);
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🐍 Gebissen!', 'aua');
+            }
+          }
+          return;
+        }
+        sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } });
+        return;
+      }
+      if (b.spezArt === 'feuer') {   // Luft holen (im Maul glüht es, die Spur wird kräftiger) – dann speit der Drache Feuer die Spur entlang
+        var mu = feuerMund(b);
+        if (f < 0.45) {
+          sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.45); });
+          sp.funkT -= dt; if (sp.funkT <= 0) { sp.funkT = 0.1; glanz.spruehen(mu.clone(), 2, { farben: GLUT, tempo: 0.4, hoch: 0.8, schwer: -0.4, dauer: 0.4, gr: 0.07, streu: 0.12 }); }
+          return;
+        }
+        if (f < 0.86) {
+          if (!sp.los) { sp.los = true; ton.spiel('feuerAtem'); }
+          var tF = (f - 0.45) / 0.41, vorn = Math.min(1, tF / 0.3) * sp.ende, ux = Math.sin(sp.r), uz = Math.cos(sp.r), s0 = b.radius * 0.6;
+          sp.funkT -= dt;
+          if (sp.funkT <= 0) {   // Flammen: vom Maul schräg hinunter zum Boden, dann über die Spur bis zur Feuerspitze
+            sp.funkT = 0.04;
+            for (var fi = 0; fi < 3; fi++) {
+              var sF = s0 + Math.random() * Math.max(0.1, vorn - s0), aF = Math.min(1, (sF - s0) / 1.6), fx = p.x + ux * sF, fz = p.z + uz * sF;
+              var fy = mu.y + (welt.hoehe(fx, fz) + 0.15 - mu.y) * aF;
+              glanz.spruehen(new T.Vector3(fx, fy, fz), 1, { farben: GLUT, tempo: 0.6, hoch: 1.1, schwer: -0.9, dauer: 0.45 + Math.random() * 0.2, gr: 0.14 + 0.08 * aF, streu: 0.2 + 0.15 * aF });
+            }
+            glanz.spruehen(mu.clone(), 1, { farben: [0xffe090, 0xffc040], tempo: 0.5, hoch: 0.3, schwer: 0, dauer: 0.2, gr: 0.16 });
+          }
+          if (!sp.traf && heldLebt) {
+            var hx = hp.x - p.x, hz = hp.z - p.z, sH = hx * ux + hz * uz, quer = Math.abs(hx * uz - hz * ux);
+            if (sH > 0.2 && sH < vorn + 0.3 && quer < 0.65) {
+              sp.traf = true;
+              heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(ux, 0, uz), 1.2);
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🔥 Angesengt!', 'aua');
+            }
+          }
+          return;
+        }
+        if (!sp.aus) {   // vorbei: die Kreise gehen weg; vor Wut bleibt am Ende der Spur ein brennender Fleck
+          sp.aus = true; sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } });
+          if ((b.phase || 1) >= 2) { var lq = sp.punkte[sp.punkte.length - 1]; lavaFleckLegen(lq.x, lq.z, b); }
+        }
+        return;
+      }
+      if (b.spezArt === 'feuerball') {   // aufrichten (Glut im Maul) – dann eine Salve Feuerbälle in die roten Kreise
+        sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
+        if (f < 0.55) {
+          sp.funkT -= dt;
+          if (sp.funkT <= 0) { sp.funkT = 0.12; glanz.spruehen(feuerMund(b).clone(), 2, { farben: GLUT, tempo: 0.5, hoch: 1.0, schwer: -0.5, dauer: 0.5, gr: 0.07, streu: 0.2 }); }
+        } else if (!sp.gespuckt) { sp.gespuckt = true; feuerSpucken(b, sp); }
+        return;
+      }
+      if (b.spezArt === 'strahl') {   // Walross: Luft holen (die Spur wird kräftiger, aus den Nasenlöchern dampft es) – dann schießt der Wasserstrahl die Spur entlang
+        var muW = feuerMund(b);
+        if (f < 0.45) {
+          sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.45); });
+          sp.funkT -= dt; if (sp.funkT <= 0) { sp.funkT = 0.12; glanz.spruehen(muW.clone(), 2, { farben: WASSER, tempo: 0.3, hoch: 0.7, schwer: -0.2, dauer: 0.4, gr: 0.06, streu: 0.1 }); }
+          return;
+        }
+        if (f < 0.86) {
+          if (!sp.los) { sp.los = true; ton.spiel('wasserStrahl'); sp.strahl = wasserStrahlBauen(b, sp, muW); }
+          var tW = (f - 0.45) / 0.41, vornW = Math.min(1, tW / 0.25) * sp.ende, uxW = Math.sin(sp.r), uzW = Math.cos(sp.r), s0W = b.radius * 0.7;
+          if (sp.strahl) {   // der Strahl schießt nach vorn, das Wasser fließt; am Ende wird er dünner
+            var sgW = sp.strahl.userData.seg, ausW = Math.max(0, (tW - 0.8) / 0.2);
+            sp.strahl.geometry.setDrawRange(Math.ceil(ausW * sgW) * sp.strahl.userData.rad * 6, Math.ceil(Math.min(1, tW / 0.25) * sgW) * sp.strahl.userData.rad * 6);
+            STRAHL_TEX.offset.x -= dt * 3.2;
+          }
+          sp.funkT -= dt;
+          if (sp.funkT <= 0) {   // Wasser: vom Maul im flachen Bogen hinunter zum Boden, dann über die Spur bis zur Spitze; vorn spritzt die Gischt
+            sp.funkT = 0.04;
+            for (var wi = 0; wi < 3; wi++) {
+              var sW = s0W + Math.random() * Math.max(0.1, vornW - s0W), aW = Math.min(1, (sW - s0W) / 1.8), wx = p.x + uxW * sW, wz = p.z + uzW * sW;
+              var wy = muW.y + (welt.hoehe(wx, wz) + 0.12 - muW.y) * aW;
+              glanz.spruehen(new T.Vector3(wx, wy, wz), 1, { farben: WASSER, tempo: 0.5, hoch: 0.5, schwer: 1.2, dauer: 0.4 + Math.random() * 0.2, gr: 0.11 + 0.06 * aW, streu: 0.12 + 0.1 * aW });
+            }
+            var spitzeX = p.x + uxW * vornW, spitzeZ = p.z + uzW * vornW;
+            if (Math.random() < 0.5) ausr.effekte.splitterWerfen(new T.Vector3(spitzeX, welt.hoehe(spitzeX, spitzeZ) + 0.1, spitzeZ), 0.7, 'gischt', null, 3);
+          }
+          if (!sp.traf && heldLebt) {
+            var hxW = hp.x - p.x, hzW = hp.z - p.z, sHW = hxW * uxW + hzW * uzW, querW = Math.abs(hxW * uzW - hzW * uxW);
+            if (sHW > 0.2 && sHW < vornW + 0.3 && querW < 0.65) {
+              sp.traf = true;
+              heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(uxW, 0, uzW), 1.8);
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '💦 Weggespült!', 'aua');
+              ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.8, hp.z), 0.9, 'gischt', null, 10);
+            }
+          }
+          return;
+        }
+        if (!sp.aus) { sp.aus = true; wasserStrahlWeg(sp); sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } }); }
+        return;
+      }
+      if (b.spezArt === 'beben' || b.spezArt === 'platsch' || b.spezArt === 'peitsche') {   // aufbäumen (das rote Feld wird kräftiger) – mit Wucht aufstampfen – die Bebenwelle läuft nach außen (Walross: Bauchplatscher, eine Wasserwelle rollt; Krokodil: Schwanzschlag, eine Schlammwelle rollt)
+        var bf = sp.feld, nass = b.spezArt === 'platsch', matsch = b.spezArt === 'peitsche'; sp.zeit += dt;
+        if (!bf || !bf.m) return;
+        var KR = 0.9, WL = 0.5;
+        if (sp.zeit < KR) {
+          bf.m.material.opacity = 0.2 + 0.8 * Math.min(1, sp.zeit / 0.7);
+          return;
+        }
+        if (!sp.gekracht) {   // die Vorderbeine krachen auf den Boden
+          sp.gekracht = true; ton.spiel(nass || matsch ? 'welle' : 'beben'); ton.spiel(matsch ? 'schwanzschlag' : nass ? 'platsch' : 'stampf'); wackel = Math.max(wackel, 0.2);
+          var vr = b.gruppe.rotation.y, tx = p.x + Math.sin(vr) * b.radius * 0.7, tz = p.z + Math.cos(vr) * b.radius * 0.7;
+          ausr.effekte.aufprall(new T.Vector3(tx, welt.hoehe(tx, tz) + 0.03, tz), 2.0, false, true);
+          ausr.effekte.splitterWerfen(new T.Vector3(tx, welt.hoehe(tx, tz) + 0.1, tz), 1.2, matsch ? 'mangrove' : nass ? 'gischt' : 'erde', null, nass || matsch ? 20 : 12);
+          if (nass || matsch) sp.welle = welleBauen(bf, matsch);
+        }
+        var tw = (sp.zeit - KR) / WL, front = bf.R0 + (bf.R1 - bf.R0) * Math.min(1, tw);
+        if (tw <= 1.05) {   // an der Wellenfront bricht der Boden auf: Staub und Brocken (nicht in den Lücken, nicht über Wasser)
+          sp.frontT -= dt;
+          if (sp.frontT <= 0) {
+            sp.frontT = 0.05;
+            for (var fw = 0; fw < 4; fw++) {
+              var wa = Math.random() * 6.283; if (bf.inLuecke(wa)) continue;
+              var wx = bf.x + Math.cos(wa) * front, wz = bf.z + Math.sin(wa) * front; if (welt.inselBei(wx, wz) !== b.insel) continue;
+              var wy = welt.hoehe(wx, wz);
+              if (fw === 0) ausr.effekte.aufprall(new T.Vector3(wx, wy + 0.03, wz), 0.7, false, true);
+              if (nass || matsch) glanz.spruehen(new T.Vector3(wx, wy + 0.15, wz), 1, { farben: matsch ? MATSCH : WASSER, tempo: 0.7, hoch: 1.3, schwer: 1.4, dauer: 0.45, gr: 0.13, streu: 0.15 });
+              ausr.effekte.splitterWerfen(new T.Vector3(wx, wy + 0.08, wz), 0.7, matsch ? 'mangrove' : nass ? 'gischt' : (fw % 2 ? 'stein' : 'erde'), null, 3);
+            }
+          }
+          if (!sp.traf && heldLebt) {
+            var hdx = hp.x - bf.x, hdz = hp.z - bf.z, hd = Math.hypot(hdx, hdz);
+            if (hd > bf.R0 - 0.5 && hd < front + 0.25 && hd < bf.R1 + 0.3 && !bf.inLuecke(Math.atan2(hdz, hdx))) {
+              sp.traf = true;
+              heldGetroffen(b, Math.round(b.schlagWert * 1.35), new T.Vector3(hdx + 0.01, 0, hdz).normalize(), 1.7);
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), matsch ? '🐊 Weggefegt!' : nass ? '🌊 Umgespült!' : '💥 Umgeworfen!', 'aua');
+            }
+          }
+        }
+        if (sp.welle) {   // die Welle rollt mit der Front nach außen und sinkt am Ende in sich zusammen
+          var hwW = tw <= 1 ? 1.3 - 0.55 * tw : Math.max(0, 0.75 - (tw - 1) * 2.4);
+          if (hwW <= 0) welleWeg(sp); else welleSetzen(sp.welle, front, hwW);
+        }
+        bf.m.material.opacity = Math.max(0, 1 - Math.max(0, tw - 0.6) / 0.7);
+        if (tw > 1.35) bebenWeg(bf);
+        return;
+      }
+      if (b.spezArt === 'herde') { herdeTick(b, sp, dt); return; }
+      if (b.spezArt === 'spalten') { spaltenTick(b, sp, dt); return; }
+      if (b.spezArt === 'roehren') { roehrenTick(b, sp, dt); return; }
+      if (b.spezArt === 'trompeten') { stammTick(b, sp, dt); return; }
+      if (b.spezArt === 'rundschlag') { rundTick(b, sp, dt); return; }
+      if (b.spezArt === 'sprungkette') { sprungTick(b, sp, dt); return; }
+      if (b.spezArt === 'staubteufel') {   // der Bison scharrt (Staub wirbelt an den Vorderhufen auf) – dann steigt die Windhose auf
+        var vrS = b.gruppe.rotation.y, fxS = p.x + Math.sin(vrS) * b.radius * 0.8, fzS = p.z + Math.cos(vrS) * b.radius * 0.8;
+        sp.staubT -= dt;
+        if (f < 0.7 && sp.staubT <= 0) { sp.staubT = 0.08; glanz.spruehen(new T.Vector3(fxS, welt.hoehe(fxS, fzS) + 0.1, fzS), 2, { farben: STAUB_CAN, tempo: 0.7, hoch: 0.9, schwer: 0.2, dauer: 0.8, gr: 0.16, streu: 0.3 }); }
+        if (f >= 0.62 && !sp.los) {
+          sp.los = true; ton.spiel('windhose');
+          var nW = (b.phase || 1) >= 3 ? 2 : 1, sxS = Math.cos(vrS), szS = -Math.sin(vrS);
+          for (var kW = 0; kW < nW; kW++) {
+            var seite = nW === 1 ? 0 : (kW ? 1 : -1), wx = fxS + Math.sin(vrS) * 0.8 + sxS * seite * 1.4, wz = fzS + Math.cos(vrS) * 0.8 + szS * seite * 1.4;
+            if (welt.inselBei(wx, wz) !== b.insel || welt.hoehe(wx, wz) < -0.1) { wx = fxS; wz = fzS; }
+            windhoseLos(b, wx, wz, 2.0 + 0.2 * kW + ((b.phase || 1) >= 2 ? 0.2 : 0));
+          }
+        }
+        return;
+      }
+      if (b.spezArt === 'fels' || b.spezArt === 'hornwurf') {   // Rüssel holt einen Felsbrocken aus dem Boden, Kopf hoch – und weg damit in die roten Kreise (Nashorn: spießt einen Erdbrocken aufs Horn)
+        sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
+        if (f < 0.55) {
+          var rs = ruesselSpitze(b), hw = b.spezArt === 'hornwurf';
+          if (!sp.halt && f > 0.08) { sp.halt = (hw ? ERD_BROCKEN : FELS_BROCKEN).clone(); sp.halt.scale.setScalar(1.5); sz.add(sp.halt); ausr.effekte.splitterWerfen(new T.Vector3(rs.x, welt.hoehe(rs.x, rs.z) + 0.05, rs.z), 0.7, hw ? 'savanne' : 'erde', null, 8); ton.spiel('wuehlen'); }
+          if (sp.halt) { var gh = Math.min(1, (f - 0.08) / 0.15); sp.halt.scale.setScalar((0.6 + 0.65 * gh) * (hw ? 0.85 : 1)); sp.halt.position.set(rs.x, rs.y + (hw ? 0.04 : -0.06), rs.z); sp.halt.rotation.y += dt * 0.6; }
+        } else if (!sp.geworfen) { sp.geworfen = true; felsWerfen(b, sp); }
+        return;
+      }
+      if (b.spezArt === 'gift') {   // hoch aufrichten (Gift tropft aus dem Maul) – dann eine Salve Gift in die roten Kreise
+        sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
+        if (f < 0.55) {
+          sp.tropfT -= dt;
+          if (sp.tropfT <= 0) { sp.tropfT = 0.12; var gp = b.ziel.p.clone(); gp.y += 0.3; ausr.effekte.splitterWerfen(gp, 0.25, 'gift', null, 2); }
+        } else if (!sp.gespuckt) { sp.gespuckt = true; giftSpucken(b, sp); }
+        return;
+      }
       if (b.spezArt === 'blasen') {   // Schaum pumpen (Bläschen steigen auf) – dann eine Salve Blasen in die roten Kreise
         sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
         if (f < 0.55) {
@@ -10272,13 +19046,14 @@ window.KK = window.KK || {};
         return;
       }
       if (b.spezArt === 'abtauchen') {
+        var nassK = b.art === 'krokodil';   // Krokodil: taucht in den Schlamm, Blasen und Schlamm statt Asche und Glut
         if (f < 0.22) {   // Kopf voran in die Erde: Asche und Erde fliegen
           sp.buddelT -= dt;
-          if (sp.buddelT <= 0) { sp.buddelT = 0.1; ausr.effekte.splitterWerfen(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.08, p.z), 0.6, 'asche', null, 4); ton.spiel('wuehlenTief'); }
+          if (sp.buddelT <= 0) { sp.buddelT = 0.1; ausr.effekte.splitterWerfen(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.08, p.z), 0.6, nassK ? 'mangrove' : 'asche', null, 4); ton.spiel(nassK ? 'blubb' : 'wuehlenTief'); }
           return;
         }
         if (!sp.unten) {   // jetzt ist er weg: das Ziel steht fest (dort, wo Grollo gleich ist) – der rote Kreis wächst
-          sp.unten = true; b.hubY = 1;
+          sp.unten = true; if (!nassK) b.hubY = 1; else b.taucht = true;
           var zx = hp.x + heldV.x * 0.5, zz = hp.z + heldV.z * 0.5;
           if (b.arena) { var ad = Math.hypot(zx - b.arena.x, zz - b.arena.z), mr = b.arena.r + 2.5; if (ad > mr) { zx = b.arena.x + (zx - b.arena.x) / ad * mr; zz = b.arena.z + (zz - b.arena.z) / ad * mr; } }
           if (welt.inselBei(zx, zz) !== b.insel || !welt.frei(zx, zz, 0.5)) { zx = hp.x; zz = hp.z; }
@@ -10291,19 +19066,26 @@ window.KK = window.KK || {};
           p.x = sp.von[0] + (sp.nach[0] - sp.von[0]) * e; p.z = sp.von[1] + (sp.nach[1] - sp.von[1]) * e;
           sp.k.f.scale.setScalar(0.3 + 0.7 * t);
           sp.spurT -= dt; sp.tonT -= dt;
-          if (sp.spurT <= 0) { sp.spurT = 0.09; ausr.effekte.splitterWerfen(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.05, p.z), 0.35, 'asche', null, 3); }
-          if (sp.tonT <= 0) { sp.tonT = 0.45; ton.spiel('wuehlenTief'); wackel = Math.max(wackel, 0.03); }
+          if (sp.spurT <= 0) {
+            sp.spurT = 0.09; ausr.effekte.splitterWerfen(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.05, p.z), 0.35, nassK ? 'gischt' : 'asche', null, 3);
+            if (nassK) glanz.spruehen(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.08, p.z), 2, { farben: MATSCH, tempo: 0.35, hoch: 0.5, schwer: 1.2, dauer: 0.5, gr: 0.09, streu: 0.25 });   // Bugwelle aus Schlamm
+          }
+          if (sp.tonT <= 0) { sp.tonT = 0.45; ton.spiel(nassK ? 'blubb' : 'wuehlenTief'); wackel = Math.max(wackel, 0.03); }
           return;
         }
         if (!sp.raus) {   // er bricht heraus: Druckwelle im roten Kreis
-          sp.raus = true; b.hubY = 0; p.x = sp.nach[0]; p.z = sp.nach[1]; kreisWeg(sp.k); sp.k = null;
+          sp.raus = true; b.hubY = 0; b.taucht = false; p.x = sp.nach[0]; p.z = sp.nach[1]; kreisWeg(sp.k); sp.k = null;
           var y = welt.hoehe(p.x, p.z) + 0.03;
-          ton.spiel('ausbruch'); wackel = Math.max(wackel, 0.16);
+          ton.spiel(nassK ? 'schnapp' : 'ausbruch'); if (nassK) ton.spiel('welle'); wackel = Math.max(wackel, 0.16);
           ausr.effekte.aufprall(new T.Vector3(p.x, y, p.z), 1.8, false, true);
           for (var i2 = 0; i2 < 7; i2++) { var a2 = i2 / 7 * 6.283; ausr.effekte.aufprall(new T.Vector3(p.x + Math.cos(a2) * sp.R * 0.8, y, p.z + Math.sin(a2) * sp.R * 0.8), 0.7, false, true); }
-          ausr.effekte.splitterWerfen(new T.Vector3(p.x, y + 0.1, p.z), 1.2, 'asche', null, 14);
-          ausr.effekte.splitterWerfen(new T.Vector3(p.x, y + 0.15, p.z), 1.0, 'glut', null, 10);
-          if (heldLebt && Math.hypot(hp.x - p.x, hp.z - p.z) < sp.R + 0.2) heldGetroffen(b, Math.round(b.schlagWert * 1.5), new T.Vector3(hp.x - p.x + 0.01, 0, hp.z - p.z).normalize(), 1.8);
+          ausr.effekte.splitterWerfen(new T.Vector3(p.x, y + 0.1, p.z), 1.2, nassK ? 'mangrove' : 'asche', null, 14);
+          ausr.effekte.splitterWerfen(new T.Vector3(p.x, y + 0.15, p.z), 1.0, nassK ? 'gischt' : 'glut', null, 10);
+          if (nassK) glanz.spruehen(new T.Vector3(p.x, y + 0.2, p.z), 18, { farben: MATSCH, tempo: 1.2, hoch: 1.6, schwer: 1.4, dauer: 0.7, gr: 0.12, streu: 0.6 });
+          if (heldLebt && Math.hypot(hp.x - p.x, hp.z - p.z) < sp.R + 0.2) {
+            heldGetroffen(b, Math.round(b.schlagWert * 1.5), new T.Vector3(hp.x - p.x + 0.01, 0, hp.z - p.z).normalize(), 1.8);
+            if (nassK) zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🐊 Geschnappt!', 'aua');
+          }
         }
         return;
       }
@@ -10365,13 +19147,34 @@ window.KK = window.KK || {};
       if (b.art === 'kaeptnKnack' && b.phase >= 3 && b.spezArt === 'seitwaerts' && !b.spezZwei && heldLebt) {   // vor Wut: gleich noch einmal seitwärts zurück
         b.spezZwei = true; b.spezNr--; if (spezialLos(b)) return; b.spezNr++;
       }
+      if (b.art === 'tempelschlange' && b.phase >= 3 && b.spezArt === 'vorschnellen' && !b.spezZwei && heldLebt) {   // vor Wut: gleich noch einmal vorschnellen
+        b.spezZwei = true; b.spezNr--; if (spezialLos(b)) return; b.spezNr++;
+      }
+      if (b.art === 'wolkendrache' && b.phase >= 3 && b.spezArt === 'feuer' && !b.spezZwei && heldLebt) {   // vor Wut: gleich noch einmal Feuer
+        b.spezZwei = true; b.spezNr--; if (spezialLos(b)) return; b.spezNr++;
+      }
+      if (b.art === 'mammut' && b.phase >= 3 && b.spezArt === 'fels' && !b.spezZwei && heldLebt) {   // vor Wut: gleich noch eine Salve Felsen
+        b.spezZwei = true; b.spezNr--; if (spezialLos(b)) return; b.spezNr++;
+      }
+      if (b.art === 'walross' && b.phase >= 3 && b.spezArt === 'strahl' && !b.spezZwei && heldLebt) {   // vor Wut: gleich noch ein Wasserstrahl
+        b.spezZwei = true; b.spezNr--; if (spezialLos(b)) return; b.spezNr++;
+      }
+      if (b.art === 'krokodil' && b.phase >= 3 && b.spezArt === 'abtauchen' && !b.spezZwei && heldLebt) {   // vor Wut: gleich noch einmal abtauchen
+        b.spezZwei = true; b.spezNr--; if (spezialLos(b)) return; b.spezNr++;
+      }
+      if (b.art === 'nashorn' && b.phase >= 3 && b.spezArt === 'herde' && !b.spezZwei && heldLebt) {   // vor Wut: gleich noch eine Herde (aus einer anderen Richtung)
+        b.spezZwei = true; b.spezNr--; if (spezialLos(b)) return; b.spezNr++;
+      }
       b.spezZwei = false;
     };
     function spezAufraeumen(b) {
       var sp = b.spez; if (!sp) return;
       if (sp.k) kreisWeg(sp.k);
       if (sp.punkte) sp.punkte.forEach(function (q) { if (!q.da) kreisWeg(q.k); });
-      b.spez = null; b.hubY = 0;
+      if (sp.feld) bebenWeg(sp.feld);
+      if (sp.halt) { sz.remove(sp.halt); sp.halt = null; }
+      wasserStrahlWeg(sp); welleWeg(sp); herdeWeg(sp); spaltenWeg(sp); roehrenWeg(sp); stammWeg(sp);
+      b.spez = null; b.hubY = 0; b.taucht = false; b.drehF = 0;
     }
     function spezTick(b, dt) {   // aus bossTick: Abklingzeit, und los, wenn Grollo in Reichweite ist
       var S = SPEZ[b.art]; if (!S) return;
@@ -10631,21 +19434,53 @@ window.KK = window.KK || {};
       return best;
     }
     function zahlText(n) { return kurz(n); }
+    function dauerText(min) { return min < 1 ? '~1 Min.' : (min < 60 ? '~' + Math.ceil(min) + ' Min.' : (min < 600 ? '~' + Math.round(min / 6) / 10 + ' Std.' : '')); }
+    // 🏆 Trophäen-Regal (aufklappbar oben in der Werkstatt): je Endgegner eine Trophäe in 5 Stufen
+    function trophName(n, st) { return (TROPH_DING[n] || 'Trophäe') + (st ? ' (' + TROPH_STUFEN[st - 1].name + ')' : ''); }
+    function trophIkon(n) { var b = BOSS_VON[n]; return (b && b.texte && b.texte.ikon) || (BOSS[b && b.art] || {}).ikon || '🏆'; }
+    function trophMalen() {
+      var ms = meilSumme(), ts = trophSumme(), tb = talerBonus(), tpm = talerProMin();
+      var es = erfSumme();
+      $('kkBoniZ').innerHTML = '<span>🏅 <b>' + ms + '</b> Meilensteine · 🏆 <b>' + ts + '</b> Trophäen' + (es ? ' · ⭐ <b>' + es + '</b> Erfolge' : '') + '</span><span class="kk-boni-wert">🪙 Taler <b>+' + pz((tb - 1) * 100) + ' %</b>' + (ts ? ' · 🍖 Essen <b>+' + ts + ' %</b>' : '') + '</span>' +
+        (tpm > 0 ? '<span class="kk-boni-tpm">📈 gerade ~<b>' + zahlText(tpm) + '</b> Taler pro Minute</span>' : '') + '<i class="kk-boni-auf"><span class="zu">⚔️ Waffen & 🏆 Trophäen ▾</span><span class="auf">🔨 Verbessern ▴</span></i>';
+      var ns = Object.keys(BOSS_VON).map(Number).sort(function (a, b) { return a - b; });
+      var w = wmStand(), RANG = ['bronze', 'silber', 'gold', 'diamant', 'rubin'];
+      var waffenHtml = '<h4 class="kk-reg-kopf">⚔️ Waffen-Meisterschaft</h4><p class="kk-troph-tipp">Jede Waffe wird besser, je öfter sie trifft – ohne Ende. Jede Stufe: diese Waffe haut 3 % härter.</p>' +
+        WAFFEN.map(function (W) {
+          var t = w[W.id] || 0, L = wmStufe(t), von = wmBraucht(L), bis = wmBraucht(L + 1), rg = wmRang(L);
+          return '<div class="kk-tr kk-wm' + (rg >= 0 ? ' t' + RANG[rg] : (L ? '' : ' leer')) + '"><b class="kk-tr-ico"><img src="' + WAFFE_BILD[W.id] + '" alt=""></b><span><b>' + W.name + '</b>' +
+            '<small>' + (L ? 'Stufe ' + L + ' · haut +' + (WM_PLUS * 100 * L) + ' %' : 'Noch Stufe 0') + '</small><small>' + kurz(t) + ' von ' + kurz(bis) + ' Treffern</small>' +
+            '<i class="kk-tr-balken"><u style="width:' + Math.round(100 * Math.max(0, Math.min(1, (t - von) / (bis - von)))) + '%"></u></i></span></div>';
+        }).join('');
+      $('kkTroph').innerHTML = waffenHtml + '<h4 class="kk-reg-kopf">🏆 Trophäen</h4><p class="kk-troph-tipp">Jeder Sieg über einen Endgegner zählt. Bei 1, 5, 15, 40 und 100 Siegen wird seine Trophäe besser – jede Stufe gibt für immer Taler +4 % und Essen +1 %.</p>' +
+        ns.map(function (n) {
+          var si = siege(n), st = trophStufe(si), nx = TROPH_STUFEN[st], zu = !inselOffen(n) && !si;
+          if (zu) return '<div class="kk-tr zu"><b class="kk-tr-ico">🔒</b><span><b>Insel ' + n + '</b><small>Noch verschlossen</small></span></div>';
+          var vor = nx ? (si - (st ? TROPH_STUFEN[st - 1].ab : 0)) / (nx.ab - (st ? TROPH_STUFEN[st - 1].ab : 0)) : 1;
+          return '<div class="kk-tr' + (st ? ' t' + TROPH_STUFEN[st - 1].f : ' leer') + '"><b class="kk-tr-ico">' + trophIkon(n) + '</b><span><b>' + trophName(n, st) + '</b>' +
+            '<small>' + si + (si === 1 ? ' Sieg' : ' Siege') + (nx ? ' · ' + nx.name + ' ab ' + nx.ab : ' · ganz oben!') + '</small>' +
+            '<i class="kk-tr-balken"><u style="width:' + Math.round(100 * Math.max(0, Math.min(1, vor))) + '%"></u></i></span></div>';
+        }).join('');
+    }
     function werkstattZeigen() {
-      var best = besterKauf();
+      var best = besterKauf(), tpm = talerProMin();
       $('kkWerkGeld').textContent = zahlText(stand.taler);
+      trophMalen();
       karten.innerHTML = VERB.map(function (v) {
         var L = stufe(v.id), meister = L >= v.max, S = L - v.max, p = verbPreis(v, L), kann = stand.taler >= p;
-        var knopf = '<button class="kk-kauf' + (kann ? '' : ' fehlt') + '" data-id="' + v.id + '" title="' + (kann ? 'Für ' + zahlText(p) + ' Taler ' + (meister ? 'einen Meister-Stern kaufen' : 'verbessern') : 'Dafür fehlen noch ' + zahlText(p - stand.taler) + ' Taler') + '"><b>🪙 ' + zahlText(p) + '</b>' + (kann ? (meister ? '⭐ Stern' : 'Verbessern') : 'noch ' + zahlText(p - stand.taler)) + '</button>';
-        var kopf, zeile;
+        var wann = !kann && tpm > 0 ? dauerText((p - stand.taler) / tpm) : '';
+        var knopf = '<button class="kk-kauf' + (kann ? '' : ' fehlt') + '" data-id="' + v.id + '" title="' + (kann ? 'Für ' + zahlText(p) + ' Taler ' + (meister ? 'einen Meister-Stern kaufen' : 'verbessern') : 'Dafür fehlen noch ' + zahlText(p - stand.taler) + ' Taler') + '"><b>🪙 ' + zahlText(p) + '</b>' + (kann ? (meister ? '⭐ Stern' : 'Verbessern') : 'noch ' + zahlText(p - stand.taler) + (wann ? '<small>' + wann + '</small>' : '')) + '</button>';
+        var kopf, zeile, nm = meilNaechster(v, L);
+        var meilZeile = '<span class="kk-meil">🏅 Meilenstein bei ' + (nm > v.max ? '⭐ ' + (nm - v.max) : 'Stufe ' + nm) + ' <i>(noch ' + (nm - L) + ' bis dahin)</i></span>';
         if (!meister) {
           kopf = '<div class="kk-ico">' + v.ico + '</div><div class="kk-ktext"><b>' + v.name + '</b><small>' + v.was + '</small>';
+          var marken = MEIL_STUFEN.filter(function (m) { return m < v.max; }).map(function (m) { return '<i class="' + (L >= m ? 'da' : '') + '" style="left:' + (100 * m / v.max).toFixed(1) + '%"></i>'; }).join('');
           zeile = '<span class="kk-stufe">Stufe ' + L + ' von ' + v.max + ' · ' + v.zeig(L) + ' <i>→ ' + v.zeig(L + 1).replace(/^[^0-9]*/, '') + '</i></span>' +
-            '<span class="kk-balken"><u style="width:' + (100 * L / v.max).toFixed(0) + '%"></u></span>';
+            '<span class="kk-balken"><u style="width:' + (100 * L / v.max).toFixed(0) + '%"></u>' + marken + '</span>' + meilZeile;
         } else {   // ⭐ Meister: goldene Karte, eigene Wirkung, Sterne ohne Ende
           var jetzt = v.m.zeig ? v.m.zeig(S) : v.zeig(v.max, S), dann = v.m.zeig ? v.m.zeig(S + 1) : v.zeig(v.max, S + 1);
           kopf = '<div class="kk-ico">' + v.m.ico + '<i class="kk-stern">⭐</i></div><div class="kk-ktext"><b>' + v.m.name + '</b><small>' + v.ico + ' ' + v.name + ' ist ganz oben. ' + v.m.was + '</small>';
-          zeile = '<span class="kk-stufe">⭐ ' + S + ' · ' + jetzt + ' <i>→ ' + dann.replace(/^[^0-9]*/, '') + '</i></span>';
+          zeile = '<span class="kk-stufe">⭐ ' + S + ' · ' + jetzt + ' <i>→ ' + dann.replace(/^[^0-9]*/, '') + '</i></span>' + meilZeile;
         }
         return '<div class="kk-karte' + (kann ? ' kann' : '') + (meister ? ' meister' : '') + (v.id === best ? ' bester' : '') + '" data-karte="' + v.id + '">' +
           (v.id === best ? '<span class="kk-bester">💡 Bester Kauf</span>' : '') + kopf + zeile + '</div>' + knopf + '</div>';
@@ -10655,12 +19490,35 @@ window.KK = window.KK || {};
       var k = e.target.closest('.kk-kauf'); if (!k || !k.dataset.id) return;
       var v = verbVon(k.dataset.id), L = stufe(v.id), p = verbPreis(v, L);
       if (stand.taler < p) { ton.spiel('klick'); k.classList.remove('wackelt'); void k.offsetWidth; k.classList.add('wackelt'); return; }
-      var lmVor = lebenMax();
+      var lmVor = lebenMax(), meilVor = meilAnzahl(v, L);
       stand.taler -= p; stand.upg[v.id] = L + 1; speichern();
       if (v.id === 'leben') leben += lebenMax() - lmVor;   // neues Fell gibt gleich die zusätzliche Lebenskraft
-      ton.spiel(L + 1 >= v.max ? 'glueck' : 'werkstatt'); werkstattZeigen(); anzeige(); werkstattZeichen();
-      var neu = karten.querySelector('[data-karte="' + v.id + '"]'); if (neu) neu.classList.add('blitzt');
+      if (v.id === 'reich') ausr.reichPlus = reichPlus();   // längere Ketten gelten sofort
+      var meil = meilAnzahl(v, L + 1) > meilVor;
+      if (meil) meilensteinFeiern(v, L + 1, p);
+      ton.spiel(meil || L + 1 >= v.max ? 'glueck' : 'werkstatt'); werkstattZeigen(); anzeige(); werkstattZeichen();
+      var neu = karten.querySelector('[data-karte="' + v.id + '"]'); if (neu) neu.classList.add(meil ? 'meilblitz' : 'blitzt');
     });
+    // 🏅 Meilenstein erreicht: Jubel mitten in der Werkstatt, Belohnung sofort aufs Konto, für immer +4 % Taler
+    var jubelUhr = 0;
+    function meilensteinFeiern(v, L, preis) {   // Belohnung: das 1,5-fache des Kaufs, mindestens so viel wie 4 gleich starke Gegner
+      var plus = Math.round(Math.max(preis * 1.5, einheit() * 4) * talerBonus());
+      stand.taler += plus; speichern();
+      var j = $('kkJubel');
+      j.innerHTML = '<b class="kk-jubel-ico">🏅</b><span><b>Meilenstein!</b>' + (L > v.max ? v.m.name + ' ⭐ ' + (L - v.max) : v.name + ' Stufe ' + L) +
+        '<small>Für immer Taler +4 % · Belohnung <b>+' + zahlText(plus) + ' 🪙</b></small></span>';
+      j.classList.remove('an'); void j.offsetWidth; j.classList.add('an');
+      clearTimeout(jubelUhr); jubelUhr = setTimeout(function () { j.classList.remove('an'); }, 2800);
+      setTimeout(function () { ton.spiel('muenze'); }, 260); setTimeout(function () { ton.spiel('muenze'); }, 430);
+    }
+    $('kkJubel').addEventListener('click', function () { this.classList.remove('an'); });
+    // 🏆 neue Trophäe (1., 5., 15., 40., 100. Sieg über einen Endgegner): goldenes Schildchen oben, Konfetti, Jubel-Klang
+    var trophWartet = null;
+    function trophFeiern(tw) {
+      banner('<b>🏆 Neue Trophäe: ' + trophName(tw.n, tw.st) + '!</b><small>Für immer: Taler +4 % und Essen +1 %. Alle Trophäen findest du in der Werkstatt.</small>', 4);
+      ton.spiel('glueck'); konfetti.spruehen(kopfPos(), 70, { farben: KONFETTI, tempo: 2.4, hoch: 3.6, schwer: 3, dauer: 2.2, gr: 0.09, flatter: 0.8 });
+      werkstattZeichen();
+    }
     function fensterAuf(id) { offenesFenster = id; fensterGemalt = false; $(id).classList.add('an'); stick = null; stickEl.classList.remove('an'); tasten = {}; ton.spiel('klick'); wach(); }
     function fensterZu() { if (!offenesFenster) return; $(offenesFenster).classList.remove('an'); offenesFenster = null; wach(); }
     $('kkMehr').addEventListener('click', function () { erstesAnfassen(); fensterAuf('kkMehrFenster'); });
@@ -10668,7 +19526,7 @@ window.KK = window.KK || {};
     $('kkMehrFenster').addEventListener('click', function (e) { if (e.target === this) fensterZu(); });
     $('kkLos').addEventListener('click', function () { fensterZu(); loskommen(); });
     if ($('kkStart')) $('kkStart').addEventListener('click', function () { fensterZu(); zumStart(); });
-    $('kkWerk').addEventListener('click', function () { erstesAnfassen(); werkstattZeigen(); fensterAuf('kkWerkFenster'); });
+    $('kkWerk').addEventListener('click', function () { erstesAnfassen(); $('kkBoni').open = false; werkstattZeigen(); fensterAuf('kkWerkFenster'); });
     $('kkWerkZu').addEventListener('click', fensterZu);
     $('kkWerkFenster').addEventListener('click', function (e) { if (e.target === this) fensterZu(); });
     // Esc: erst ein offenes Fenster bzw. die große Karte zu – sonst (Spiele-Seite) zurück zum Startbildschirm
@@ -10715,13 +19573,39 @@ window.KK = window.KK || {};
       return { plus: plus, serie: t.serie };
     }
     function tagZaehlen(art, n) {
-      var t = stand.tag; if (!t || !t.aufgaben) return;
+      erfZaehlen(art, n);
+      var t = stand.tag; if (!t || !t.aufgaben) { speichern(); return; }
       t.aufgaben.forEach(function (a) {
         if (a.art !== art || a.ist >= a.ziel) return;
         var A = aufgabeVon(art); a.ist = A.hoechst ? Math.max(a.ist, n) : a.ist + n;
         if (a.ist >= a.ziel) { a.ist = a.ziel; ton.spiel('geschenk'); hinweisKurz('📜 Aufgabe geschafft: ' + A.text(a.ziel) + ' – im Knopf „Aufgaben“ abholen!'); }
       });
       speichern(); aufgabenZeichen();
+    }
+    // ⭐ Erfolge mitzählen (gespeichert wird gleich danach in tagZaehlen); neue Stufe = Schildchen oben + Jubel
+    function erfZaehlen(art, n) {
+      var E = null; ERFOLGE.forEach(function (x) { if (x.art === art) E = x; }); if (!E) return;
+      var e = erfStand(), alt = e[art] || 0, neu = E.hoechst ? Math.max(alt, n) : alt + n;
+      e[art] = neu;
+      var st = erfStufe(E, neu);
+      if (st > erfStufe(E, alt)) setTimeout(function () { erfolgFeiern(E, st); }, 600);
+    }
+    function erfolgFeiern(E, st) {
+      banner('<b>⭐ Erfolg: ' + E.text(E.ziel[st - 1]) + '!</b><small>' + TROPH_STUFEN[st - 1].name + ' · für immer Taler +1 %. Alle Erfolge findest du unter „Aufgaben“.</small>', 3.6);
+      ton.spiel('glueck'); werkstattZeichen();
+    }
+    function erfolgeMalen() {
+      var e = erfStand(), n = erfSumme();
+      $('kkErfZ').innerHTML = '<span>⭐ <b>' + n + '</b> von ' + ERFOLGE.length * 5 + ' Erfolgen</span><span class="kk-boni-wert">🪙 Taler <b>+' + n + ' %</b></span>' +
+        '<i class="kk-boni-auf"><span class="zu">⭐ Erfolge ▾</span><span class="auf">📜 Aufgaben ▴</span></i>';
+      $('kkErfListe').innerHTML = '<p class="kk-troph-tipp">Hier zählt alles, was Grollo je geschafft hat. Jedes Ziel hat 5 Stufen – von Bronze bis Rubin. Jede Stufe gibt für immer Taler +1 %.</p>' +
+        ERFOLGE.map(function (E) {
+          var w = e[E.art] || 0, st = erfStufe(E, w), nx = E.ziel[st], vor = st ? E.ziel[st - 1] : 0;
+          var anteil = nx ? (w - vor) / (nx - vor) : 1;
+          return '<div class="kk-tr' + (st ? ' t' + TROPH_STUFEN[st - 1].f : ' leer') + '"><b class="kk-tr-ico">' + E.ico + '</b><span><b>' + E.text(nx || E.ziel[4]) + '</b>' +
+            '<small>' + (st ? TROPH_STUFEN[st - 1].name + ' · ' : '') + (nx ? kurz(Math.min(w, nx)) + ' von ' + kurz(nx) : 'ganz oben!') + '</small>' +
+            '<i class="kk-tr-balken"><u style="width:' + Math.round(100 * Math.max(0, Math.min(1, anteil))) + '%"></u></i></span></div>';
+        }).join('');
     }
     var hinweisKurzT = 0;
     function hinweisKurz(text) { hinweis(text); hinweisKurzT = 3.5; }
@@ -10764,13 +19648,16 @@ window.KK = window.KK || {};
       for (var mz = 0; mz < 4; mz++) setTimeout(function () { ton.spiel('muenze'); }, 250 + mz * 100);
       konfetti.spruehen(kopfPos(), 50, { farben: KONFETTI, tempo: 2.2, hoch: 3.4, schwer: 3, dauer: 2.2, gr: 0.09, flatter: 0.8 });
     });
-    $('kkAufg').addEventListener('click', function () { erstesAnfassen(); tagNeu(); aufgabenMalen(); fensterAuf('kkAufgFenster'); });
+    function aufgabenOeffnen() { tagNeu(); $('kkErf').open = false; aufgabenMalen(); erfolgeMalen(); fensterAuf('kkAufgFenster'); }
+    $('kkAufg').addEventListener('click', function () { erstesAnfassen(); aufgabenOeffnen(); });
     $('kkAufgZu').addEventListener('click', fensterZu);
     $('kkAufgFenster').addEventListener('click', function (e) { if (e.target === this) fensterZu(); });
 
     /* ---------- Karte: klein oben rechts (Umgebung), angetippt groß (alle Inseln) ---------- */
     var karte = (function () {
       var kbox = $('kkKarte'), cv = $('kkKarteBild'), cx = cv.getContext('2d'), gross = false, tickT = 0, auswahl = null, letzt = null, namenOrte = [];
+      // große Karte zoomen + verschieben (sein Wunsch 15.12.): zoom 1 = alle Inseln passen hinein, mitte = Kartenmitte in Weltmetern
+      var zoom = 1, zMax = 8, mitte = null, finger = {}, ziehen = null, geschoben = false, kzKnoepfe = $('kkKZoom');
       var B = { x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9 };
       welt.inseln.forEach(function (i) { B.x0 = Math.min(B.x0, i.x0); B.z0 = Math.min(B.z0, i.z0); B.x1 = Math.max(B.x1, i.x0 + i.groesse); B.z1 = Math.max(B.z1, i.z0 + i.groesse); });
       B.x0 += 1; B.x1 -= 1; B.z0 += 1; B.z1 += 1.5;   // unten etwas mehr Wasser: Name und Stufe der untersten Insel stehen unter ihr und dürfen nicht unter der Legende verschwinden
@@ -10811,7 +19698,7 @@ window.KK = window.KK || {};
               g.beginPath(); g.moveTo(bx(mx - qx), bz(mz - qz)); g.lineTo(bx(mx + qx), bz(mz + qz)); g.stroke(); }
           });
           ins.orte.forEach(function (o) {
-            if (o.r) { g.beginPath(); g.arc(bx(o.x), bz(o.z), o.r * PPM, 0, 7); g.lineWidth = o.art === 'suhle' || o.art === 'hoehle' || o.art === 'ruine' || o.art === 'kessel' || o.art === 'lichtung' || o.art === 'riff' ? 5 : 3; g.strokeStyle = o.art === 'suhle' ? '#5a3a1e' : o.art === 'hoehle' ? '#8fd0ea' : o.art === 'ruine' ? '#e6c48a' : o.art === 'kessel' ? '#ff7a2a' : o.art === 'lichtung' ? '#9ad04e' : o.art === 'riff' ? '#ff8a7a' : '#8a6a44'; g.stroke(); }
+            if (o.r) { g.beginPath(); g.arc(bx(o.x), bz(o.z), o.r * PPM, 0, 7); g.lineWidth = o.art === 'suhle' || o.art === 'hoehle' || o.art === 'ruine' || o.art === 'kessel' || o.art === 'lichtung' || o.art === 'riff' || o.art === 'tempelhof' || o.art === 'drachenhof' || o.art === 'knochenplatz' || o.art === 'walrossbucht' || o.art === 'krokosumpf' || o.art === 'nashornplatz' || o.art === 'koppel' || o.art === 'hirschwiese' || o.art === 'elefantenbad' ? 5 : 3; g.strokeStyle = o.art === 'suhle' ? '#5a3a1e' : o.art === 'hoehle' ? '#8fd0ea' : o.art === 'ruine' ? '#e6c48a' : o.art === 'kessel' ? '#ff7a2a' : o.art === 'lichtung' ? '#9ad04e' : o.art === 'riff' ? '#ff8a7a' : o.art === 'tempelhof' ? '#d8d2a8' : o.art === 'drachenhof' ? '#ffb070' : o.art === 'knochenplatz' ? '#f0e2c0' : o.art === 'walrossbucht' ? '#bfe6f4' : o.art === 'krokosumpf' ? '#7a8a3a' : o.art === 'nashornplatz' ? '#d8783a' : o.art === 'koppel' ? '#c88a4a' : o.art === 'hirschwiese' ? '#d04a3a' : o.art === 'elefantenbad' ? '#7a5a3e' : '#8a6a44'; g.stroke(); }
           });
         });
       })();
@@ -10820,24 +19707,38 @@ window.KK = window.KK || {};
         var dpr = Math.min(2, devicePixelRatio || 1);
         if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
         cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        var s, ox, oz, unten = gross ? $('kkKarteText').offsetHeight + 8 : 0;
-        if (gross) { s = Math.min(w / (B.x1 - B.x0), (h - unten) / (B.z1 - B.z0)); ox = (w - (B.x1 - B.x0) * s) / 2 - B.x0 * s; oz = (h - unten - (B.z1 - B.z0) * s) / 2 - B.z0 * s; }
+        var s, ox, oz, unten = gross ? $('kkKarteText').offsetHeight + 8 : 0, hn = h - unten;
+        if (gross) {
+          var s0 = Math.min(w / (B.x1 - B.x0), hn / (B.z1 - B.z0));
+          zMax = Math.max(1, Math.min(8, 24 / s0)); zoom = Math.max(1, Math.min(zMax, zoom)); s = s0 * zoom;
+          if (!mitte) mitte = { x: (B.x0 + B.x1) / 2, z: (B.z0 + B.z1) / 2 };
+          // nie aus der Karte hinausschieben: passt eine Richtung ganz hinein, steht sie mittig
+          var hw = w / 2 / s, hh = hn / 2 / s;
+          mitte.x = hw * 2 >= B.x1 - B.x0 ? (B.x0 + B.x1) / 2 : Math.max(B.x0 + hw, Math.min(B.x1 - hw, mitte.x));
+          mitte.z = hh * 2 >= B.z1 - B.z0 ? (B.z0 + B.z1) / 2 : Math.max(B.z0 + hh, Math.min(B.z1 - hh, mitte.z));
+          ox = w / 2 - mitte.x * s; oz = hn / 2 - mitte.z * s;
+          kzKnoepfe.children[0].classList.toggle('kk-kzaus', zoom >= zMax - 0.01); kzKnoepfe.children[1].classList.toggle('kk-kzaus', zoom <= 1.01); kzKnoepfe.children[2].classList.toggle('kk-kzaus', zoom <= 1.01);
+        }
         else { s = w / 26; ox = w / 2 - hp.x * s; oz = h / 2 - hp.z * s; }
         function X(x) { return ox + x * s; } function Z(z) { return oz + z * s; }
+        // Symbole: in der Übersicht klein (es sind viele Inseln), beim Heranzoomen wieder normal groß; kleine Karte etwas kleiner als früher
+        var kg = gross ? Math.min(1, 0.6 + 0.2 * (zoom - 1)) : 0.86, fs = gross ? Math.min(1, 0.86 + 0.07 * (zoom - 1)) : 1;
+        function imBild(ins) { var Rm = ins.groesse / 2; return X(ins.mx + Rm) > 0 && X(ins.mx - Rm) < w && Z(ins.mz + Rm) > 0 && Z(ins.mz - Rm) < hn; }
         cx.fillStyle = '#246f84'; cx.fillRect(0, 0, w, h);
         cx.imageSmoothingEnabled = true; cx.drawImage(bg, X(B.x0), Z(B.z0), (B.x1 - B.x0) * s, (B.z1 - B.z0) * s);
         // Schriften auf der großen Karte dürfen sich nicht überdecken: jede belegt ein Kästchen, die nächste weicht aus
-        var belegt = [];
+        var belegt = [], knopfFeld = null;
+        if (gross) { var kb = kzKnoepfe.getBoundingClientRect(), cb = cv.getBoundingClientRect(); if (kb.width) belegt.push(knopfFeld = [kb.left - cb.left - 4, kb.top - cb.top - 4, kb.right - cb.left + 4, kb.bottom - cb.top + 4]); }   // Zoom-Knöpfe: keine Schrift darunter
         function platzFrei(x0, y0, x1, y1) { return !belegt.some(function (b) { return x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]; }); }
         function inBreite(x, tw) { return Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, x)); }
         // noch gesperrte Insel: grau mit Schloss (Bonus-Inseln nur das Schloss – ihr Steg zeigt, zu welcher Insel sie gehören)
         welt.inseln.forEach(function (ins) {
           if (ins.offen) return;
           cx.save(); cx.translate(X(B.x0), Z(B.z0)); cx.scale(s / PPM, s / PPM); cx.fillStyle = 'rgba(40,40,48,0.62)'; cx.fill(ins.kartenPfad); cx.restore();
-          cx.font = (gross ? (ins.bonus ? 22 : 30) : 24) + 'px ' + EMOJI; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('🔒', X(ins.mx), Z(ins.mz));
-          if (gross && !ins.bonus) { cx.font = '800 12px "Segoe UI", sans-serif'; cx.lineWidth = 3; cx.strokeStyle = 'rgba(0,0,0,0.7)'; cx.fillStyle = '#fff';
+          cx.font = Math.round((gross ? (ins.bonus ? 22 : 30) : 24) * kg) + 'px ' + EMOJI; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('🔒', X(ins.mx), Z(ins.mz));
+          if (gross && !ins.bonus && imBild(ins)) { cx.font = '800 ' + Math.round(12 * fs) + 'px "Segoe UI", sans-serif'; cx.lineWidth = 3; cx.strokeStyle = 'rgba(0,0,0,0.7)'; cx.fillStyle = '#fff';
             var vb = BOSS_VON[ins.nr - 1], gt = 'Erst ' + (vb ? vb.texte.den.replace(/<\/?b>/g, '') : 'den Endgegner') + ' besiegen';
-            var gw = cx.measureText(gt).width, gx = inBreite(X(ins.mx), gw), gz = Z(ins.mz) + 26;
+            var gw = cx.measureText(gt).width, gx = inBreite(X(ins.mx), gw), gz = Z(ins.mz) + 26 * Math.max(0.7, kg);
             cx.strokeText(gt, gx, gz); cx.fillText(gt, gx, gz); belegt.push([gx - gw / 2, gz - 8, gx + gw / 2, gz + 8]); }
         });
         // große Karte: Rand jeder offenen Insel in ihrer Ampel-Farbe, die angetippte Insel leuchtet hell
@@ -10852,13 +19753,13 @@ window.KK = window.KK || {};
           cx.lineJoin = 'round'; cx.lineWidth = (dick ? 7 : 5) * PPM / s; cx.strokeStyle = 'rgba(20,12,4,0.75)'; cx.stroke(ins.kartenPfad);
           cx.lineWidth = (dick ? 4.5 : 3) * PPM / s; cx.strokeStyle = farbe; cx.stroke(ins.kartenPfad); cx.restore();
         }
-        letzt = { ox: ox, oz: oz, s: s };
+        letzt = { ox: ox, oz: oz, s: s, w: w, hn: hn };
         // Heil-Orte
         cx.textAlign = 'center'; cx.textBaseline = 'middle';
-        welt.heilOrte.forEach(function (o) { cx.font = (gross ? 15 : 17) + 'px ' + EMOJI; cx.fillText('💧', X(o.x), Z(o.z)); });
+        welt.heilOrte.forEach(function (o) { cx.font = Math.round((gross ? 15 : 17) * kg) + 'px ' + EMOJI; cx.fillText('💧', X(o.x), Z(o.z)); });
         // Wahrzeichen (Windmühle, Hochsitz): helfen beim Zurechtfinden
         (welt.wahrzeichen || []).forEach(function (o) {
-          var wx = X(o.x), wz = Z(o.z), r = gross ? 6 : 7;
+          var wx = X(o.x), wz = Z(o.z), r = (gross ? 6 : 7) * kg;
           if (o.art === 'muehle') {   // kleine gezeichnete Mühle: Steinturm von oben + vier helle Flügel
             cx.save(); cx.translate(wx, wz); cx.rotate(0.35);
             cx.lineCap = 'round'; cx.strokeStyle = '#3a220e'; cx.lineWidth = 5; cx.beginPath(); cx.moveTo(-r * 1.9, 0); cx.lineTo(r * 1.9, 0); cx.moveTo(0, -r * 1.9); cx.lineTo(0, r * 1.9); cx.stroke();
@@ -10883,6 +19784,33 @@ window.KK = window.KK || {};
             var R3 = r * 1.9;
             [[1, '#b0864e'], [0.66, '#c89a5e'], [0.34, '#dcb478']].forEach(function (q) { cx.fillStyle = q[1]; cx.fillRect(wx - R3 * q[0], wz - R3 * q[0], R3 * 2 * q[0], R3 * 2 * q[0]); });
             cx.lineWidth = 1.5; cx.strokeStyle = '#4a3018'; cx.strokeRect(wx - R3, wz - R3, R3 * 2, R3 * 2);
+          } else if (o.art === 'tempel') {   // Dschungeltempel: bemooste graue Stufen von oben, Treppe nach Süden, oben das dunkle Tempelhaus
+            var R5 = r * 1.9;
+            [[1, '#5e6a4e'], [0.72, '#727c60'], [0.46, '#8a9274']].forEach(function (q) { cx.fillStyle = q[1]; cx.fillRect(wx - R5 * q[0], wz - R5 * q[0], R5 * 2 * q[0], R5 * 2 * q[0]); });
+            cx.fillStyle = '#9a9880'; cx.fillRect(wx - R5 * 0.18, wz, R5 * 0.36, R5 * 1.05);
+            cx.fillStyle = '#2a2a22'; cx.fillRect(wx - R5 * 0.22, wz - R5 * 0.28, R5 * 0.44, R5 * 0.3);
+            cx.lineWidth = 1.5; cx.strokeStyle = '#1e2418'; cx.strokeRect(wx - R5, wz - R5, R5 * 2, R5 * 2);
+          } else if (o.art === 'pagode') {   // Pagode von der Seite: drei geschwungene dunkle Dächer übereinander, rote Stockwerke, goldene Spitze
+            var R6 = r * 1.5;
+            [[1, 0.55], [0.78, -0.25], [0.58, -1.0]].forEach(function (q) {
+              cx.fillStyle = '#a8301e'; cx.fillRect(wx - R6 * q[0] * 0.55, wz + R6 * q[1], R6 * q[0] * 1.1, R6 * 0.55);
+              cx.beginPath(); cx.moveTo(wx - R6 * q[0] * 1.05, wz + R6 * q[1] - R6 * 0.05); cx.quadraticCurveTo(wx - R6 * q[0] * 0.5, wz + R6 * q[1], wx, wz + R6 * q[1] - R6 * 0.38);
+              cx.quadraticCurveTo(wx + R6 * q[0] * 0.5, wz + R6 * q[1], wx + R6 * q[0] * 1.05, wz + R6 * q[1] - R6 * 0.05); cx.closePath();
+              cx.fillStyle = '#3a3e48'; cx.fill(); cx.lineWidth = 1.2; cx.strokeStyle = '#141418'; cx.stroke();
+            });
+            cx.strokeStyle = '#ffc840'; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(wx, wz - R6 * 1.35); cx.lineTo(wx, wz - R6 * 1.95); cx.stroke();
+          } else if (o.art === 'holztor') {   // rotes Holztor: zwei Pfosten, zwei Querbalken (oben schwarz, geschwungen)
+            cx.fillStyle = '#c8321e'; cx.strokeStyle = '#2a0a06'; cx.lineWidth = 1.2;
+            cx.fillRect(wx - r * 0.9, wz - r * 0.9, r * 0.32, r * 1.9); cx.strokeRect(wx - r * 0.9, wz - r * 0.9, r * 0.32, r * 1.9);
+            cx.fillRect(wx + r * 0.58, wz - r * 0.9, r * 0.32, r * 1.9); cx.strokeRect(wx + r * 0.58, wz - r * 0.9, r * 0.32, r * 1.9);
+            cx.fillRect(wx - r * 1.1, wz - r * 0.55, r * 2.2, r * 0.25);
+            cx.beginPath(); cx.moveTo(wx - r * 1.45, wz - r * 1.25); cx.quadraticCurveTo(wx, wz - r * 0.85, wx + r * 1.45, wz - r * 1.25); cx.lineTo(wx + r * 1.3, wz - r * 0.9); cx.quadraticCurveTo(wx, wz - r * 0.6, wx - r * 1.3, wz - r * 0.9); cx.closePath();
+            cx.fillStyle = '#1e1a18'; cx.fill(); cx.stroke();
+          } else if (o.art === 'steintor') {   // Steintor: zwei Pfeiler mit Querstein
+            cx.fillStyle = '#7a7a6a'; cx.strokeStyle = '#1e2018'; cx.lineWidth = 1.5;
+            cx.fillRect(wx - r * 0.45, wz - r * 1.4, r * 0.9, r * 0.75); cx.strokeRect(wx - r * 0.45, wz - r * 1.4, r * 0.9, r * 0.75);
+            cx.fillRect(wx - r * 0.45, wz + r * 0.65, r * 0.9, r * 0.75); cx.strokeRect(wx - r * 0.45, wz + r * 0.65, r * 0.9, r * 0.75);
+            cx.fillStyle = '#8e8e7c'; cx.fillRect(wx - r * 0.3, wz - r * 1.5, r * 0.6, r * 3.0); cx.strokeRect(wx - r * 0.3, wz - r * 1.5, r * 0.6, r * 3.0);
           } else if (o.art === 'vulkan') {   // Feuerberg: dunkler Kegel mit glühendem Krater und Lavastrom
             var R4 = r * 2.1;
             cx.beginPath(); cx.moveTo(wx - R4, wz + R4 * 0.6); cx.lineTo(wx - R4 * 0.28, wz - R4 * 0.7); cx.lineTo(wx + R4 * 0.28, wz - R4 * 0.7); cx.lineTo(wx + R4, wz + R4 * 0.6); cx.closePath();
@@ -10911,32 +19839,107 @@ window.KK = window.KK || {};
             cx.beginPath(); cx.moveTo(wx - r * 0.75, wz + r * 1.3); cx.lineTo(wx - r * 0.5, wz - r * 0.9); cx.lineTo(wx + r * 0.5, wz - r * 0.9); cx.lineTo(wx + r * 0.75, wz + r * 1.3); cx.closePath(); cx.fill(); cx.stroke();
             cx.fillStyle = '#c8281c'; cx.fillRect(wx - r * 0.66, wz + r * 0.15, r * 1.32, r * 0.42); cx.fillRect(wx - r * 0.56, wz - r * 0.6, r * 1.12, r * 0.38);
             cx.beginPath(); cx.arc(wx, wz - r * 1.25, r * 0.5, 0, 7); cx.fillStyle = '#ffd84a'; cx.fill(); cx.stroke();
+          } else if (o.art === 'steinkreis') {   // Steinkreis von oben: acht graue Steine im Ring, in der Mitte die Deckplatte
+            var R7 = r * 1.6;
+            cx.lineWidth = 1.2; cx.strokeStyle = '#1e1e1a';
+            for (var si = 0; si < 8; si++) { var sa = si / 8 * 6.283; cx.beginPath(); cx.ellipse(wx + Math.cos(sa) * R7, wz + Math.sin(sa) * R7, r * 0.38, r * 0.26, sa, 0, 7); cx.fillStyle = si % 2 ? '#8e8a7c' : '#a6a292'; cx.fill(); cx.stroke(); }
+            cx.fillStyle = '#9a9684'; cx.fillRect(wx - r * 0.6, wz - r * 0.42, r * 1.2, r * 0.84); cx.strokeRect(wx - r * 0.6, wz - r * 0.42, r * 1.2, r * 0.84);
+          } else if (o.art === 'urhoehle') {   // Höhle: grauer Felshügel, unten ein schwarzes Loch, davor ein kleines Feuer
+            var R8 = r * 1.8;
+            cx.beginPath(); cx.moveTo(wx - R8, wz + R8 * 0.55); cx.quadraticCurveTo(wx - R8 * 0.8, wz - R8 * 0.7, wx, wz - R8 * 0.75); cx.quadraticCurveTo(wx + R8 * 0.85, wz - R8 * 0.7, wx + R8, wz + R8 * 0.55); cx.closePath();
+            cx.fillStyle = '#6e685e'; cx.fill(); cx.lineWidth = 1.5; cx.strokeStyle = '#1e1a14'; cx.stroke();
+            cx.beginPath(); cx.moveTo(wx - R8 * 0.32, wz + R8 * 0.55); cx.quadraticCurveTo(wx, wz - R8 * 0.3, wx + R8 * 0.32, wz + R8 * 0.55); cx.closePath(); cx.fillStyle = '#0c0a08'; cx.fill();
+            cx.beginPath(); cx.arc(wx + R8 * 0.05, wz + R8 * 0.95, r * 0.42, 0, 7); cx.fillStyle = '#ff8a2a'; cx.fill();
+          } else if (o.art === 'langhaus') {   // Langhaus von oben: langes, grünes Grasdach mit gebogenem First, an den Enden braune Giebel
+            var L9 = r * 2.4, B9 = r * 1.0;
+            cx.beginPath(); cx.ellipse(wx, wz, L9, B9, 0, 0, 7); cx.fillStyle = '#5e8a2e'; cx.fill(); cx.lineWidth = 1.5; cx.strokeStyle = '#1e2a0c'; cx.stroke();
+            cx.beginPath(); cx.moveTo(wx - L9 * 0.92, wz); cx.quadraticCurveTo(wx, wz - B9 * 0.25, wx + L9 * 0.92, wz); cx.strokeStyle = '#2e4a14'; cx.lineWidth = 1.6; cx.stroke();
+            [-1, 1].forEach(function (s) { cx.beginPath(); cx.arc(wx + s * L9 * 0.93, wz, r * 0.34, 0, 7); cx.fillStyle = '#6a4424'; cx.fill(); });
+          } else if (o.art === 'drachenboot') {   // Drachenboot von oben: schlanker Rumpf, rot-weißes Segel quer, vorn der Drachenkopf
+            var L10 = r * 2.6, B10 = r * 0.7;
+            cx.beginPath(); cx.moveTo(wx - L10, wz); cx.quadraticCurveTo(wx, wz - B10 * 2, wx + L10, wz); cx.quadraticCurveTo(wx, wz + B10 * 2, wx - L10, wz); cx.closePath();
+            cx.fillStyle = '#7a4a24'; cx.fill(); cx.lineWidth = 1.4; cx.strokeStyle = '#2a160a'; cx.stroke();
+            for (var bi = 0; bi < 4; bi++) { cx.fillStyle = bi % 2 ? '#f4ead8' : '#c8281c'; cx.fillRect(wx - r * 0.2 + bi * r * 0.1 - r * 0.0, wz - B10 * 1.6, r * 0.1, B10 * 3.2); }
+            cx.beginPath(); cx.arc(wx + L10 * 1.02, wz, r * 0.26, 0, 7); cx.fillStyle = '#d8a43a'; cx.fill();
+          } else if (o.art === 'pfahlhaus') {   // Pfahlhaus von oben: Dach aus Palmblättern (Satteldach), drumherum die Plattform
+            var L11 = r * 1.7, B11 = r * 1.25;
+            cx.fillStyle = '#7a5a34'; cx.fillRect(wx - L11 * 1.15, wz - B11 * 1.2, L11 * 2.3, B11 * 2.4);
+            cx.beginPath(); cx.moveTo(wx - L11, wz - B11); cx.lineTo(wx + L11, wz - B11); cx.lineTo(wx + L11, wz + B11); cx.lineTo(wx - L11, wz + B11); cx.closePath();
+            cx.fillStyle = '#c8a45a'; cx.fill(); cx.lineWidth = 1.4; cx.strokeStyle = '#4a3418'; cx.stroke();
+            cx.beginPath(); cx.moveTo(wx - L11, wz); cx.lineTo(wx + L11, wz); cx.strokeStyle = '#6a4a20'; cx.lineWidth = 1.6; cx.stroke();
+          } else if (o.art === 'einbaum') {   // Einbaum von oben: schmales Holzboot mit dunklem Inneren, daneben ein Paddel
+            var L12 = r * 2.2, B12 = r * 0.45;
+            cx.beginPath(); cx.ellipse(wx, wz, L12, B12, 0, 0, 7); cx.fillStyle = '#6a4424'; cx.fill(); cx.lineWidth = 1.3; cx.strokeStyle = '#24160a'; cx.stroke();
+            cx.beginPath(); cx.ellipse(wx, wz, L12 * 0.8, B12 * 0.55, 0, 0, 7); cx.fillStyle = '#2a1a0c'; cx.fill();
+          } else if (o.art === 'baobab') {   // Baobab von oben: dicker Stamm, kurze Äste mit spärlichem Laub
+            for (var ba = 0; ba < 7; ba++) { var baw = ba / 7 * 6.283; cx.beginPath(); cx.arc(wx + Math.cos(baw) * r * 0.9, wz + Math.sin(baw) * r * 0.9, r * 0.45, 0, 7); cx.fillStyle = '#5a7a2a'; cx.fill(); }
+            cx.beginPath(); cx.arc(wx, wz, r * 0.75, 0, 7); cx.fillStyle = '#9a8270'; cx.fill(); cx.lineWidth = 1.3; cx.strokeStyle = '#4a3a2e'; cx.stroke();
+          } else if (o.art === 'termiten') {   // Termitenhügel von oben: rotbraune Kegel
+            [[0, 0, 0.7], [0.8, 0.4, 0.45], [-0.6, 0.5, 0.4]].forEach(function (q) { cx.beginPath(); cx.arc(wx + q[0] * r, wz + q[1] * r, q[2] * r, 0, 7); cx.fillStyle = '#b4582a'; cx.fill(); cx.lineWidth = 1.2; cx.strokeStyle = '#5a2a12'; cx.stroke(); });
+          } else if (o.art === 'zelt') {   // Safari-Zelt von oben: Satteldach aus Segeltuch
+            var L13 = r * 1.3, B13 = r * 0.95;
+            cx.beginPath(); cx.moveTo(wx - L13, wz - B13); cx.lineTo(wx + L13, wz - B13); cx.lineTo(wx + L13, wz + B13); cx.lineTo(wx - L13, wz + B13); cx.closePath();
+            cx.fillStyle = '#d8c48a'; cx.fill(); cx.lineWidth = 1.3; cx.strokeStyle = '#6a5428'; cx.stroke();
+            cx.beginPath(); cx.moveTo(wx - L13, wz); cx.lineTo(wx + L13, wz); cx.strokeStyle = '#8a7038'; cx.lineWidth = 1.5; cx.stroke();
+          } else if (o.art === 'mine') {   // Goldmine von oben: Holzrahmen vor dem schwarzen Stollen, davor die Schienen mit der Lore voller Gold
+            cx.fillStyle = '#0c0806'; cx.fillRect(wx - r * 0.8, wz - r * 1.1, r * 1.6, r * 0.9);
+            cx.fillStyle = '#6a4424'; cx.fillRect(wx - r * 1.05, wz - r * 0.3, r * 2.1, r * 0.35);
+            cx.strokeStyle = '#4a3a30'; cx.lineWidth = 1.3; [-1, 1].forEach(function (s) { cx.beginPath(); cx.moveTo(wx + s * r * 0.4, wz + r * 0.05); cx.lineTo(wx + s * r * 0.4, wz + r * 1.9); cx.stroke(); });
+            cx.fillStyle = '#5a2a14'; cx.fillRect(wx - r * 0.6, wz + r * 0.8, r * 1.2, r * 0.85);
+            cx.beginPath(); cx.arc(wx, wz + r * 1.2, r * 0.38, 0, 7); cx.fillStyle = '#ffc533'; cx.fill();
+          } else if (o.art === 'bogen') {   // Felsbogen von oben: zwei rote Felsfüße, dazwischen der Bogen
+            [-1, 1].forEach(function (s) { cx.beginPath(); cx.ellipse(wx + s * r * 1.3, wz, r * 0.6, r * 0.75, 0, 0, 7); cx.fillStyle = '#9a4a24'; cx.fill(); cx.lineWidth = 1.3; cx.strokeStyle = '#4a1e0c'; cx.stroke(); });
+            cx.beginPath(); cx.moveTo(wx - r * 1.3, wz - r * 0.15); cx.quadraticCurveTo(wx, wz - r * 0.55, wx + r * 1.3, wz - r * 0.15); cx.lineWidth = r * 0.7; cx.strokeStyle = '#b4602e'; cx.stroke();
+          } else if (o.art === 'wagen') {   // Planwagen von oben: helle Plane, vorn die Deichsel
+            var L14 = r * 1.4, B14 = r * 0.75;
+            cx.beginPath(); cx.moveTo(wx + L14, wz); cx.lineTo(wx + L14 * 1.9, wz + r * 0.1); cx.strokeStyle = '#5a3a1e'; cx.lineWidth = 1.6; cx.stroke();
+            cx.beginPath(); cx.ellipse(wx, wz, L14, B14, 0, 0, 7); cx.fillStyle = '#e8dcbc'; cx.fill(); cx.lineWidth = 1.3; cx.strokeStyle = '#6a5838'; cx.stroke();
+            for (var wb = -2; wb <= 2; wb++) { cx.beginPath(); cx.moveTo(wx + wb * L14 * 0.38, wz - B14 * 0.95); cx.lineTo(wx + wb * L14 * 0.38, wz + B14 * 0.95); cx.strokeStyle = '#a8946a'; cx.lineWidth = 1; cx.stroke(); }
+          } else if (o.art === 'muehle') {   // Windmühle von oben: runder Steinturm mit dunklem Dach, davor die vier Flügel als Kreuz
+            cx.beginPath(); cx.arc(wx, wz, r * 0.85, 0, 7); cx.fillStyle = '#e4d6b4'; cx.fill(); cx.lineWidth = 1.3; cx.strokeStyle = '#6a5a3a'; cx.stroke();
+            cx.beginPath(); cx.arc(wx, wz, r * 0.5, 0, 7); cx.fillStyle = '#5a4a3e'; cx.fill();
+            cx.strokeStyle = '#8a6a44'; cx.lineWidth = 2; [0.6, 2.17].forEach(function (a) { cx.beginPath(); cx.moveTo(wx - Math.cos(a) * r * 1.7, wz + r * 0.9 - Math.sin(a) * r * 0.5); cx.lineTo(wx + Math.cos(a) * r * 1.7, wz + r * 0.9 + Math.sin(a) * r * 0.5); cx.stroke(); });
+          } else if (o.art === 'mas') {   // Bauernhaus von oben: Dach aus roten Ziegeln mit First, daneben der Anbau
+            var L15 = r * 1.5, B15 = r * 0.9;
+            cx.fillStyle = '#c8643a'; cx.fillRect(wx - L15, wz - B15, L15 * 2, B15 * 2); cx.lineWidth = 1.3; cx.strokeStyle = '#6a2a14'; cx.strokeRect(wx - L15, wz - B15, L15 * 2, B15 * 2);
+            cx.beginPath(); cx.moveTo(wx - L15, wz); cx.lineTo(wx + L15, wz); cx.strokeStyle = '#8a3a1e'; cx.lineWidth = 1.5; cx.stroke();
+            cx.fillStyle = '#d87a4a'; cx.fillRect(wx + L15, wz - B15 * 0.3, r * 0.9, B15 * 1.2); cx.strokeStyle = '#6a2a14'; cx.lineWidth = 1.1; cx.strokeRect(wx + L15, wz - B15 * 0.3, r * 0.9, B15 * 1.2);
+          } else if (o.art === 'stupa') {   // Stupa von oben: weiße Kuppel auf zwei Stufen, in der Mitte die goldene Spitze
+            cx.fillStyle = '#c8c0b0'; cx.fillRect(wx - r * 1.3, wz - r * 1.3, r * 2.6, r * 2.6); cx.lineWidth = 1.2; cx.strokeStyle = '#6a6458'; cx.strokeRect(wx - r * 1.3, wz - r * 1.3, r * 2.6, r * 2.6);
+            cx.beginPath(); cx.arc(wx, wz, r * 1.05, 0, 7); cx.fillStyle = '#f6f2ea'; cx.fill(); cx.strokeStyle = '#8a8474'; cx.stroke();
+            cx.beginPath(); cx.arc(wx, wz, r * 0.38, 0, 7); cx.fillStyle = '#e0b040'; cx.fill(); cx.strokeStyle = '#7a5a10'; cx.stroke();
+          } else if (o.art === 'schuppen') {   // Trockenschuppen von oben: Strohdach mit First, darunter die runden Teekörbe
+            var L16 = r * 1.4, B16 = r * 0.95;
+            cx.fillStyle = '#b8964e'; cx.fillRect(wx - L16, wz - B16, L16 * 2, B16 * 2); cx.lineWidth = 1.2; cx.strokeStyle = '#5a4020'; cx.strokeRect(wx - L16, wz - B16, L16 * 2, B16 * 2);
+            cx.beginPath(); cx.moveTo(wx - L16, wz); cx.lineTo(wx + L16, wz); cx.strokeStyle = '#6a4a20'; cx.lineWidth = 1.5; cx.stroke();
           } else if (o.art === 'ikon') {   // Bonus-Insel: ihr Bild (⛏️ 🎃 🧊 💎)
-            cx.font = (gross ? 16 : 19) + 'px ' + EMOJI; cx.fillText(o.ikon, wx, wz);
+            cx.font = Math.round((gross ? 16 : 19) * kg) + 'px ' + EMOJI; cx.fillText(o.ikon, wx, wz);
           }
         });
         // Klopf-Dinge der Bonus-Inseln: kleine Rauten in ihrer Farbe (gold = besonders wertvoll)
         klopf.forEach(function (k) {
           if (!k.da) return;
-          var x = X(k.x), z = Z(k.z), r = gross ? 3.4 : 4.4; if (x < -8 || z < -8 || x > w + 8 || z > h + 8) return;
+          var x = X(k.x), z = Z(k.z), r = Math.max(2.2, (gross ? 3.4 : 4.4) * kg); if (x < -8 || z < -8 || x > w + 8 || z > h + 8) return;
           cx.beginPath(); cx.moveTo(x, z - r - 1); cx.lineTo(x + r, z); cx.lineTo(x, z + r + 1); cx.lineTo(x - r, z); cx.closePath();
           cx.fillStyle = k.karte; cx.fill(); cx.lineWidth = 1.3; cx.strokeStyle = 'rgba(20,12,4,0.85)'; cx.stroke();
         });
         // 🗺️ vergrabener Schatz: dickes rotes ✖ mit hellem Rand
         if (stand.schatz) {
-          var sx = X(stand.schatz.x), szz = Z(stand.schatz.z), sr = gross ? 7 : 8;
+          var sx = X(stand.schatz.x), szz = Z(stand.schatz.z), sr = (gross ? 7 : 8) * Math.max(0.75, kg);
           cx.lineCap = 'round';
-          [['#fff3c8', 7], ['#c81e16', 4]].forEach(function (st) { cx.strokeStyle = st[0]; cx.lineWidth = st[1]; cx.beginPath(); cx.moveTo(sx - sr, szz - sr); cx.lineTo(sx + sr, szz + sr); cx.moveTo(sx + sr, szz - sr); cx.lineTo(sx - sr, szz + sr); cx.stroke(); });
+          [['#fff3c8', 7], ['#c81e16', 4]].forEach(function (st) { cx.strokeStyle = st[0]; cx.lineWidth = st[1] * Math.max(0.7, kg); cx.beginPath(); cx.moveTo(sx - sr, szz - sr); cx.lineTo(sx + sr, szz + sr); cx.moveTo(sx + sr, szz - sr); cx.lineTo(sx - sr, szz + sr); cx.stroke(); });
         }
         // Inselnamen (nur groß)
         function namenMalen() {   // erst nach den Gegner-Punkten: Schrift liegt immer obenauf
         var lohnt = gross ? lohntInsel() : null; namenOrte = [];
         if (gross) welt.inseln.forEach(function (ins) {
+          if (!imBild(ins)) return;   // herangezoomt: Inseln außerhalb des Bildes bekommen keinen Namen am Rand
           // zweite Zeile unter dem Namen offener Hauptinseln: Stufe + Lage (+ ⭐, wo es sich gerade am meisten lohnt)
           var zeile2 = ins.offen && !ins.bonus ? 'Stufe ' + (inselStufe(ins.nr) + 1) + (saeubernAn() ? ' ' + lage(ins.nr).ikon : '') + (lohnt === ins.nr && offeneInseln().length > 1 ? ' ⭐' : '') : '';
-          cx.font = '800 12px "Segoe UI", ' + EMOJI; var tw2 = zeile2 ? cx.measureText(zeile2).width + 16 : 0;
-          cx.font = ins.bonus ? '800 12px "Segoe UI", ' + EMOJI : '900 ' + (w < 520 ? 13 : 14) + 'px "Segoe UI", sans-serif'; cx.lineWidth = 4; cx.strokeStyle = 'rgba(30,18,6,0.85)'; cx.fillStyle = ins.bonus ? '#ffe9a8' : '#fff3c8';
-          var nt = (ins.bonus ? ins.ikon : ins.nr) + ' · ' + ins.name, tw = Math.max(cx.measureText(nt).width, tw2), tx = null, tz = null, hu = zeile2 ? 22 : 8;
+          var f12 = Math.round(12 * fs);
+          cx.font = '800 ' + f12 + 'px "Segoe UI", ' + EMOJI; var tw2 = zeile2 ? cx.measureText(zeile2).width + 16 * fs : 0;
+          cx.font = ins.bonus ? '800 ' + f12 + 'px "Segoe UI", ' + EMOJI : '900 ' + Math.round((w < 520 ? 13 : 14) * fs) + 'px "Segoe UI", sans-serif'; cx.lineWidth = 4 * fs; cx.strokeStyle = 'rgba(30,18,6,0.85)'; cx.fillStyle = ins.bonus ? '#ffe9a8' : '#fff3c8';
+          var nt = (ins.bonus ? ins.ikon : ins.nr) + ' · ' + ins.name, tw = Math.max(cx.measureText(nt).width, tw2), tx = null, tz = null, hu = zeile2 ? 22 * fs : 8;
           // oben über der Insel – ist da schon Schrift, dann etwas zur Seite, unten drunter oder ein Stück höher
           var oben = Z(ins.mz - ins.randR(-Math.PI / 2) - 0.2), drunter = Z(ins.mz + ins.randR(Math.PI / 2) + 0.2) + 6;
           [oben, drunter, oben - 15].some(function (k) {
@@ -10947,20 +19950,21 @@ window.KK = window.KK || {};
               return false;
             });
           });
-          if (tz === null) { tx = inBreite(X(ins.mx), tw); tz = Math.max(12, oben); }
+          if (tz === null) { tx = inBreite(X(ins.mx), tw); tz = Math.max(12, oben);
+            var kr0 = knopfFeld; if (kr0 && tx - tw / 2 < kr0[2] && tx + tw / 2 > kr0[0] && tz - 8 < kr0[3] && tz + hu > kr0[1]) return; }   // nie unter die Zoom-Knöpfe
           belegt.push([tx - tw / 2, tz - 8, tx + tw / 2, tz + hu]); namenOrte.push([tx - tw / 2 - 4, tz - 11, tx + tw / 2 + 4, tz + hu + 3, ins]);
           if (auswahl === ins.nr) cx.fillStyle = '#ffe36a';
           cx.strokeText(nt, tx, tz); cx.fillText(nt, tx, tz);
           if (zeile2) {   // dunkles Schildchen mit Ampel-Punkt
-            var aF = inselRuht(ins.nr) ? '#9fc8e8' : AMPEL[inselAmpel(ins.nr)].farbe, y2 = tz + 15;
-            cx.font = '800 12px "Segoe UI", ' + EMOJI; var w2 = cx.measureText(zeile2).width + 16;
-            cx.fillStyle = 'rgba(30,18,6,0.72)'; cx.beginPath(); cx.roundRect ? cx.roundRect(tx - w2 / 2 - 2, y2 - 8, w2 + 4, 16, 8) : cx.rect(tx - w2 / 2 - 2, y2 - 8, w2 + 4, 16); cx.fill();
-            cx.beginPath(); cx.arc(tx - w2 / 2 + 6, y2, 4.2, 0, 7); cx.fillStyle = aF; cx.fill(); cx.lineWidth = 1.2; cx.strokeStyle = 'rgba(0,0,0,0.6)'; cx.stroke();
-            cx.fillStyle = '#fff3c8'; cx.textAlign = 'left'; cx.fillText(zeile2, tx - w2 / 2 + 13, y2 + 0.5); cx.textAlign = 'center';
+            var aF = inselRuht(ins.nr) ? '#9fc8e8' : AMPEL[inselAmpel(ins.nr)].farbe, y2 = tz + 15 * fs, hb = 16 * fs;
+            cx.font = '800 ' + f12 + 'px "Segoe UI", ' + EMOJI; var w2 = cx.measureText(zeile2).width + 16 * fs;
+            cx.fillStyle = 'rgba(30,18,6,0.72)'; cx.beginPath(); cx.roundRect ? cx.roundRect(tx - w2 / 2 - 2, y2 - hb / 2, w2 + 4, hb, hb / 2) : cx.rect(tx - w2 / 2 - 2, y2 - hb / 2, w2 + 4, hb); cx.fill();
+            cx.beginPath(); cx.arc(tx - w2 / 2 + 6 * fs, y2, 4.2 * fs, 0, 7); cx.fillStyle = aF; cx.fill(); cx.lineWidth = 1.2; cx.strokeStyle = 'rgba(0,0,0,0.6)'; cx.stroke();
+            cx.fillStyle = '#fff3c8'; cx.textAlign = 'left'; cx.fillText(zeile2, tx - w2 / 2 + 13 * fs, y2 + 0.5); cx.textAlign = 'center';
           }
           if (ins.offen && inselRuht(ins.nr)) {   // gesäuberte Insel: Ruhe-Zeit mitten drauf
             var rt = '😴 Ruhe noch ' + ruheMinuten(ins.nr) + ' Min.';
-            cx.font = '800 13px "Segoe UI", ' + EMOJI; cx.lineWidth = 4; cx.strokeStyle = 'rgba(30,18,6,0.85)'; cx.fillStyle = '#d8f0ff';
+            cx.font = '800 ' + Math.round(13 * fs) + 'px "Segoe UI", ' + EMOJI; cx.lineWidth = 4; cx.strokeStyle = 'rgba(30,18,6,0.85)'; cx.fillStyle = '#d8f0ff';
             cx.strokeText(rt, X(ins.mx), Z(ins.mz)); cx.fillText(rt, X(ins.mx), Z(ins.mz));
           }
         });
@@ -10971,29 +19975,29 @@ window.KK = window.KK || {};
           var p = gg.gruppe.position, x = X(p.x), z = Z(p.z);
           if (gg.boss) {
             var ax = X(gg.arena.x), az = Z(gg.arena.z);
-            if (!gg.lebt()) { cx.globalAlpha = 0.45; cx.font = (gross ? 17 : 20) + 'px ' + EMOJI; cx.fillText(gg.texte.ikon, ax, az); cx.globalAlpha = 1; return; }
-            var bf = kr >= gg.staerke ? '#59d63a' : (kr >= gg.staerke * 0.65 ? '#ffc533' : '#ff5238');
-            cx.beginPath(); cx.arc(x, z, gross ? 12 : 14, 0, 7); cx.fillStyle = '#fff6dc'; cx.fill(); cx.lineWidth = 3.5; cx.strokeStyle = bf; cx.stroke();
-            cx.beginPath(); cx.arc(x, z, (gross ? 12 : 14) + 2.5, 0, 7); cx.lineWidth = 1.5; cx.strokeStyle = 'rgba(20,12,4,0.8)'; cx.stroke();
-            cx.font = (gross ? 15 : 17) + 'px ' + EMOJI; cx.fillText(gg.texte.ikon, x, z + 1);
+            if (!gg.lebt()) { cx.globalAlpha = 0.45; cx.font = Math.round((gross ? 17 : 20) * kg) + 'px ' + EMOJI; cx.fillText(gg.texte.ikon, ax, az); cx.globalAlpha = 1; return; }
+            var bf = kr >= gg.staerke ? '#59d63a' : (kr >= gg.staerke * 0.65 ? '#ffc533' : '#ff5238'), br = (gross ? 12 : 14) * kg;
+            cx.beginPath(); cx.arc(x, z, br, 0, 7); cx.fillStyle = '#fff6dc'; cx.fill(); cx.lineWidth = Math.max(2, 3.5 * kg); cx.strokeStyle = bf; cx.stroke();
+            cx.beginPath(); cx.arc(x, z, br + Math.max(1.6, 2.5 * kg), 0, 7); cx.lineWidth = 1.5; cx.strokeStyle = 'rgba(20,12,4,0.8)'; cx.stroke();
+            cx.font = Math.round((gross ? 15 : 17) * kg) + 'px ' + EMOJI; cx.fillText(gg.texte.ikon, x, z + 1);
             return;
           }
           if (gg.gold && gg.lebt()) {   // Glücks-Wicht: goldener Stern mit dunklem Rand (am Kartenrand festgehalten, damit man die Richtung sieht)
-            var sx = Math.max(12, Math.min(w - 12, x)), sy = Math.max(12, Math.min(h - 12, z)), sr = gross ? 9 : 11;
+            var sx = Math.max(12, Math.min(w - 12, x)), sy = Math.max(12, Math.min(h - 12, z)), sr = Math.max(6, (gross ? 9 : 11) * kg);
             cx.beginPath();
             for (var si = 0; si < 10; si++) { var sa = -Math.PI / 2 + si * Math.PI / 5, rr2 = si % 2 ? sr * 0.45 : sr; cx.lineTo(sx + Math.cos(sa) * rr2, sy + Math.sin(sa) * rr2); }
             cx.closePath(); cx.fillStyle = '#ffd23c'; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = '#6a3a00'; cx.stroke();
             return;
           }
           if (!gg.lebt() || gg.erscheinT < 0.5 || x < -8 || z < -8 || x > w + 8 || z > h + 8) return;
-          var f = kr >= gg.staerke ? '#59d63a' : (kr >= gg.staerke * 0.65 ? '#ffc533' : '#ff5238'), rp = gross ? 4.2 : 5.2;
-          cx.beginPath(); cx.arc(x, z, rp + 1.6, 0, 7); cx.fillStyle = 'rgba(20,12,4,0.85)'; cx.fill();
-          cx.beginPath(); cx.arc(x, z, rp, 0, 7); cx.fillStyle = '#fff'; cx.fill();
-          cx.beginPath(); cx.arc(x, z, rp - 1.5, 0, 7); cx.fillStyle = f; cx.fill();
+          var f = kr >= gg.staerke ? '#59d63a' : (kr >= gg.staerke * 0.65 ? '#ffc533' : '#ff5238'), rp = (gross ? 4.2 : 5.2) * kg;
+          cx.beginPath(); cx.arc(x, z, rp + Math.max(1.1, 1.6 * kg), 0, 7); cx.fillStyle = 'rgba(20,12,4,0.85)'; cx.fill();
+          if (kg >= 0.8) { cx.beginPath(); cx.arc(x, z, rp, 0, 7); cx.fillStyle = '#fff'; cx.fill(); }   // klein: ohne weißen Ring, sonst bleibt von der Farbe nichts übrig
+          cx.beginPath(); cx.arc(x, z, kg >= 0.8 ? rp - 1.5 : rp, 0, 7); cx.fillStyle = f; cx.fill();
         });
         namenMalen();
         // Grollo: goldener Pfeil in Blickrichtung
-        var yaw = held.gruppe.rotation.y, L = gross ? 11 : 11;
+        var yaw = held.gruppe.rotation.y, L = gross ? Math.max(8, 11 * kg + 2) : 10;
         cx.beginPath(); cx.arc(X(hp.x), Z(hp.z), L + 3, 0, 7); cx.fillStyle = 'rgba(255,250,220,0.55)'; cx.fill();
         cx.save(); cx.translate(X(hp.x), Z(hp.z)); cx.rotate(Math.atan2(Math.cos(yaw), Math.sin(yaw)));
         cx.beginPath(); cx.moveTo(L, 0); cx.lineTo(-L * 0.65, L * 0.62); cx.lineTo(-L * 0.3, 0); cx.lineTo(-L * 0.65, -L * 0.62); cx.closePath();
@@ -11010,7 +20014,8 @@ window.KK = window.KK || {};
       }
       function inselInfo(n) { for (var i = 0; i < welt.inseln.length; i++) if (welt.inseln[i].nr === n) return welt.inseln[i]; return null; }
       function umschalten(an) {
-        gross = an === undefined ? !gross : an; kbox.classList.toggle('gross', gross); auswahl = null;
+        gross = an === undefined ? !gross : an; kbox.classList.toggle('gross', gross); auswahl = null; finger = {}; ziehen = null; geschoben = false;
+        if (gross && zoom > 1.01) mitte = { x: hp.x, z: hp.z };   // herangezoomt geöffnet: Grollo steht in der Mitte
         textSetzen();
         ton.spiel('klick'); malen(); setTimeout(malen, 140); setTimeout(malen, 300);
       }
@@ -11028,13 +20033,55 @@ window.KK = window.KK || {};
       kbox.addEventListener('click', function (e) {
         erstesAnfassen();
         if (!gross) { umschalten(); return; }
+        var kz = e.target && e.target.closest && e.target.closest('[data-kz]');
+        if (kz) {   // ＋ Näher · − Weiter · ⤢ Alles
+          var art = kz.getAttribute('data-kz');
+          if (art === '0') { zoom = 1; mitte = null; malen(); } else if (letzt) zoomBei(art === '+' ? 1.7 : 1 / 1.7, letzt.w / 2, letzt.hn / 2);
+          ton.spiel('klick'); return;
+        }
+        if (geschoben) { geschoben = false; return; }   // war Verschieben/Zoomen, kein Antippen
         if (auswahl !== null && e.target && e.target.closest && e.target.closest('#kkKarteText')) { var ziel = auswahl; umschalten(false); reisen(ziel); return; }
         var ins = e.clientX !== undefined ? inselUnter(e) : null;
         if (!ins || !ins.offen) { umschalten(false); return; }   // Wasser oder gesperrte Insel: Karte zu
         if (auswahl === ins.nr) { umschalten(false); reisen(ins.nr); return; }   // zweimal dieselbe Insel = los
         auswahl = ins.nr; ton.spiel('klick'); textSetzen(); malen();
       });
-      addEventListener('keydown', function (e) { if ((e.key === 'm' || e.key === 'M') && tastenFrei(e)) umschalten(); });
+      addEventListener('keydown', function (e) {
+        if ((e.key === 'm' || e.key === 'M') && tastenFrei(e)) umschalten();
+        else if (gross && letzt && (e.key === '+' || e.key === '=' || e.key === '-') && tastenFrei(e)) zoomBei(e.key === '-' ? 1 / 1.4 : 1.4, letzt.w / 2, letzt.hn / 2);
+      });
+      /* große Karte: mit einem Finger/der Maus ziehen = verschieben, zwei Finger oder Mausrad = zoomen (um die Stelle darunter) */
+      function zoomBei(f, px, py) {
+        if (!gross || !letzt || !mitte) return;
+        var z2 = Math.max(1, Math.min(zMax, zoom * f)); if (Math.abs(z2 - zoom) < 1e-4) return;
+        var wx = (px - letzt.ox) / letzt.s, wz = (py - letzt.oz) / letzt.s, s2 = letzt.s / zoom * z2;
+        zoom = z2; mitte = { x: wx + (letzt.w / 2 - px) / s2, z: wz + (letzt.hn / 2 - py) / s2 }; malen();
+      }
+      function schieben(dx, dy) { if (!letzt || !mitte) return; mitte.x -= dx / letzt.s; mitte.z -= dy / letzt.s; malen(); }
+      function kPos(e) { var r0 = cv.getBoundingClientRect(); return { x: e.clientX - r0.left, y: e.clientY - r0.top }; }
+      kbox.addEventListener('pointerdown', function (e) {
+        if (!gross || (e.target.closest && e.target.closest('[data-kz]'))) return;
+        if (!Object.keys(finger).length) geschoben = false;
+        var p = kPos(e); finger[e.pointerId] = p; ziehen = { x: p.x, y: p.y, weit: 0 };
+        try { kbox.setPointerCapture(e.pointerId); } catch (x) { }
+      });
+      kbox.addEventListener('pointermove', function (e) {
+        if (!gross || !finger[e.pointerId]) return;
+        var p = kPos(e), ids = Object.keys(finger);
+        if (ids.length >= 2) {   // zwei Finger: Abstand = Zoom, Mitte zwischen den Fingern = Verschieben
+          var a = finger[ids[0]], b = finger[ids[1]], d0 = Math.hypot(a.x - b.x, a.y - b.y), m0x = (a.x + b.x) / 2, m0y = (a.y + b.y) / 2;
+          finger[e.pointerId] = p; a = finger[ids[0]]; b = finger[ids[1]];
+          var d1 = Math.hypot(a.x - b.x, a.y - b.y), m1x = (a.x + b.x) / 2, m1y = (a.y + b.y) / 2;
+          geschoben = true; if (d0 > 10) zoomBei(d1 / d0, m1x, m1y); schieben(m1x - m0x, m1y - m0y);
+          return;
+        }
+        var alt = finger[e.pointerId]; finger[e.pointerId] = p;
+        if (ziehen) { ziehen.weit = Math.max(ziehen.weit, Math.hypot(p.x - ziehen.x, p.y - ziehen.y)); if (ziehen.weit > 7) geschoben = true; }
+        if (geschoben) schieben(p.x - alt.x, p.y - alt.y);
+      });
+      function fingerWeg(e) { delete finger[e.pointerId]; if (!Object.keys(finger).length) ziehen = null; }
+      kbox.addEventListener('pointerup', fingerWeg); kbox.addEventListener('pointercancel', fingerWeg);
+      kbox.addEventListener('wheel', function (e) { if (!gross) return; e.preventDefault(); var p = kPos(e); zoomBei(Math.pow(1.0018, -e.deltaY), p.x, p.y); }, { passive: false });
       malen();
       return { tick: function (dt) { tickT -= dt; if (tickT <= 0) { tickT = 0.1; malen(); } }, umschalten: umschalten, malen: malen, istGross: function () { return gross; }, bg: bg };
     })();
@@ -11090,6 +20137,8 @@ window.KK = window.KK || {};
 
     /* ---------- Spiel-Schritt ---------- */
     var heldV = new T.Vector3(), stoss = new T.Vector3(), kettenCD = [0, 0, 0, 0], kettenPause = 0.5, faustCD = { L: 0, R: 0 }, naechsterFaust = 'R';
+    var gangYawAlt = null, gangVAlt = 0;   // für Grollos Gang: Drehung und Anlaufen/Bremsen (14.12.)
+    var GLEIT_W = [0.45, -0.45, 0.9, -0.9, 1.3, -1.3];   // an Hindernissen entlanggleiten: so weit darf der Schritt zur Seite abknicken
     var u = { held: hp, heldR: 0.5, heldLebt: true, hoehe: welt.hoehe, frei: welt.frei, andere: gegner, zeit: 0 };
     var heim = welt.traenke.clone().add(new T.Vector3(-0.9, 0, 0.5));
     var traenkeFunkelT = 0, erstBewegt = !stand.neu, zeit = 0, wiederT = 0, inselAlt = welt.inselBei(hp.x, hp.z), kettenHinweisT = 0;
@@ -11109,8 +20158,8 @@ window.KK = window.KK || {};
     var losZiel = null;
     function loskommen() { if (pauseT >= 0 || losT >= 0 || zeitlupe > 0) return; losT = 0; losZiel = null; ton.spiel('klick'); wach(); }
     function reisen(n) {   // 🧭 von der großen Karte aus: wie Loskommen, nur zum Brunnen der gewählten Insel
-      if (pauseT >= 0 || losT >= 0 || zeitlupe > 0) return;
-      losT = 0; losZiel = n; ausr.wirbel(false); wirbelT = 0; ton.spiel('klick'); wach();
+      if (pauseT >= 0 || losT >= 0 || zeitlupe > 0) return false;
+      losT = 0; losZiel = n; ausr.wirbel(false); wirbelT = 0; ton.spiel('klick'); wach(); return true;
     }
     function losTick(dt) {
       if (losT < 0) return;
@@ -11169,14 +20218,37 @@ window.KK = window.KK || {};
       if (schlamm && Math.hypot(heldV.x, heldV.z) > 0.3 && Math.random() < dt * 7) ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.08, hp.z), 0.3, 'erde', null, 2);
       if (schlamm && schlammZahlT <= 0) { schlammZahlT = 5; zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🟤 Schlamm – langsam!', 'aua'); }
       var soll = hv.set(eingabe.x, 0, eingabe.y).multiplyScalar(lebt ? tempoMax : 0);
-      heldV.lerp(soll, Math.min(1, dt * 9));
+      // Grollo läuft Bögen statt Ecken (Nachtschicht 14./15.12.): Richtung dreht mit festem Tempo mit, die Geschwindigkeit bleibt in der
+      // Kurve erhalten (vorher sackte sie beim Abbiegen um ein Viertel ab); nur bei einer Kehrtwende bremst er ab und setzt neu an.
+      // Anlaufen etwas schwerer als Anhalten – ein Oger kommt nicht sofort in Schwung, steht aber auf ein Zeichen.
+      var sollL = soll.length(), istL = Math.hypot(heldV.x, heldV.z);
+      if (sollL > 0.05 && istL > 0.25) {
+        var aIst = Math.atan2(heldV.x, heldV.z), dA = Math.atan2(soll.x, soll.z) - aIst; dA = Math.atan2(Math.sin(dA), Math.cos(dA));
+        if (Math.abs(dA) < 2.3) {
+          var aNeu = aIst + Math.max(-7.5 * dt, Math.min(7.5 * dt, dA * Math.min(1, dt * 14)));
+          var lNeu = istL + (sollL - istL) * Math.min(1, dt * (sollL > istL ? 6.5 : 10)) - Math.min(0.5, Math.abs(dA)) * istL * dt * 1.2;   // scharfe Kurve: kaum merklich langsamer
+          heldV.set(Math.sin(aNeu) * lNeu, 0, Math.cos(aNeu) * lNeu);
+        } else heldV.lerp(soll, Math.min(1, dt * 9));
+      } else heldV.lerp(soll, Math.min(1, dt * (sollL > 0.05 ? 7 : 11)));
       var bx = hp.x + (heldV.x + stoss.x) * dt, bz = hp.z + (heldV.z + stoss.z) * dt;
       stoss.multiplyScalar(Math.max(0, 1 - dt * 7));
       if (welt.frei(bx, bz, 0.36)) { hp.x = bx; hp.z = bz; }
-      else if (welt.frei(bx, hp.z, 0.36)) { hp.x = bx; heldV.z *= 0.5; }
-      else if (welt.frei(hp.x, bz, 0.36)) { hp.z = bz; heldV.x *= 0.5; }
+      else {
+        // Hindernis (Baum, Fels, Zaun): Schritt so wenig wie möglich zur Seite abknicken – Grollo gleitet weich daran entlang,
+        // statt hängen zu bleiben (vorher nur stur längs x oder z)
+        var gleitX = bx - hp.x, gleitZ = bz - hp.z, glitt = false;
+        for (var gleitI = 0; gleitI < GLEIT_W.length && !glitt; gleitI++) {
+          var gleitC = Math.cos(GLEIT_W[gleitI]), gleitS = Math.sin(GLEIT_W[gleitI]);
+          var gleitNx = (gleitX * gleitC - gleitZ * gleitS) * gleitC, gleitNz = (gleitX * gleitS + gleitZ * gleitC) * gleitC;
+          if (welt.frei(hp.x + gleitNx, hp.z + gleitNz, 0.36)) { hp.x += gleitNx; hp.z += gleitNz; glitt = true; heldV.multiplyScalar(Math.max(0, 1 - dt * 2)); }
+        }
+        if (!glitt) {
+          if (welt.frei(bx, hp.z, 0.36)) { hp.x = bx; heldV.z *= 0.5; }
+          else if (welt.frei(hp.x, bz, 0.36)) { hp.z = bz; heldV.x *= 0.5; }
+        }
+      }
       for (var i = 0; i < gegner.length; i++) {   // Grollo schiebt sich nicht durch Gegner
-        var g = gegner[i]; if (!g.lebt() || g.hubY > 0.3) continue;   // springender Löwe fliegt über Grollo hinweg
+        var g = gegner[i]; if (!g.lebt() || g.hubY > 0.3 || g.taucht) continue;   // springender Löwe fliegt über Grollo hinweg, abgetauchtes Krokodil schwimmt unter ihm durch
         var ox = hp.x - g.gruppe.position.x, oz = hp.z - g.gruppe.position.z, ol = Math.hypot(ox, oz), mn = g.radius + 0.46;
         if (ol < mn && ol > 1e-4 && welt.frei(g.gruppe.position.x + ox / ol * mn, g.gruppe.position.z + oz / ol * mn, 0.3)) { hp.x = g.gruppe.position.x + ox / ol * mn; hp.z = g.gruppe.position.z + oz / ol * mn; }
       }
@@ -11193,20 +20265,24 @@ window.KK = window.KK || {};
         wDreh = 0; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
         var zielYaw = null;
         if (tempo > 0.25) zielYaw = Math.atan2(heldV.x, heldV.z);
-        else if (ng && ng.rand < 2.4 && lebt) {
+        else if (ng && ng.rand < 2.4 + ausr.reichPlus && lebt) {
           var phi = Math.atan2(ng.g.gruppe.position.x - hp.x, ng.g.gruppe.position.z - hp.z);
           zielYaw = ng.rand < 0.9 ? phi + (naechsterFaust === 'L' ? -0.55 : 0.55) : phi;   // ganz nah: Gegner seitlich vor die schlagende Faust nehmen
         }
         if (zielYaw !== null) { var dw = Math.atan2(Math.sin(zielYaw - yaw), Math.cos(zielYaw - yaw)); yaw += Math.max(-9 * dt, Math.min(9 * dt, dw * Math.min(1, dt * 10))); }
       }
       held.gruppe.rotation.y = yaw;
+      // Gang: echtes Tempo, Drehung und Anlaufen/Bremsen an die Figur (Schrittlänge passt zum Tempo, in Kurven hineinlegen)
+      var gDreh = gangYawAlt === null || dt <= 0 || wirbelT > 0 || Math.abs(wDreh) > 0.3 ? 0 : Math.atan2(Math.sin(yaw - gangYawAlt), Math.cos(yaw - gangYawAlt)) / dt;
+      var gBeschl = dt > 0 ? (tempo - gangVAlt) / dt : 0; gangYawAlt = yaw; gangVAlt = tempo;
+      held.gang(lebt ? tempo : 0, Math.max(-6, Math.min(6, gDreh)), Math.max(-12, Math.min(12, gBeschl)));
       if (wirbelCD > 0) wirbelCD -= dt;
       // --- Kampf: Ketten und Fäuste von selbst ---
       for (i = 0; i < 4; i++) kettenCD[i] -= dt;
       kettenPause -= dt; faustCD.L -= dt; faustCD.R -= dt;
       if (lebt && wirbelT <= 0 && ng) {
         var gp = ng.g.gruppe.position;
-        if (ng.rand < 1.45 && kettenPause <= 0) {
+        if (ng.rand < REICH_M + ausr.reichPlus && kettenPause <= 0) {
           held.gruppe.updateMatrixWorld(true);
           var lokal = held.gruppe.worldToLocal(hv2.copy(gp)), seite = lokal.x >= 0 ? 1 : -1, wahl = -1;
           for (var k = 0; k < 4 && wahl < 0; k++) {
@@ -11398,7 +20474,7 @@ window.KK = window.KK || {};
             ton.spiel('mampf');
             // mindestens 1 Happen, dann „Großer Hunger“ (und Goldhaxe/Anführer) obendrauf; Bruchteile zählen per Zufall (1,5 = mal +1, mal +2)
             var gS2 = sterne('haken'), griff2 = gS2 > 0 && Math.random() < kritChance(gS2);   // ⭐ Glücksgriff: dieses Essen zählt doppelt (und mehr)
-            var vorher = kraft(), roh = Math.max(1, b.gewinn) * verb('hunger') * (b.mal || 1) * (griff2 ? kritMal(gS2) : 1), plus = Math.floor(roh) + (Math.random() < roh % 1 ? 1 : 0);
+            var vorher = kraft(), roh = Math.max(1, b.gewinn) * verb('hunger') * essBonus() * (b.mal || 1) * (griff2 ? kritMal(gS2) : 1), plus = Math.floor(roh) + (Math.random() < roh % 1 ? 1 : 0);
             stand.S += plus; leben = Math.min(lebenMax(), leben + 8 * plus + lebenMax() * 0.15); speichern(); tagZaehlen('haxe', 1);
             var kPlus = Math.max(1, kraft() - vorher);   // was man sieht: Zuwachs der gezeigten Stärke (mit Wucht aus der Werkstatt)
             zahl(hv.clone().add(new T.Vector3(0, 0.45, 0)), (b.typ === 'gold' ? '✨ Goldhaxe! ' : '') + (b.mal >= 5 ? '👑 ' : '') + (griff2 ? '🍀 ' : '') + '+' + kurz(kPlus) + ' 💪', b.typ === 'gold' || b.mal >= 5 || griff2 ? 'gold' : 'gewinn');
@@ -11411,6 +20487,7 @@ window.KK = window.KK || {};
                 var nn = stegFrischOffen; stegFrischOffen = false;
                 banner('<b>🏆 ' + BOSS[b.art].der + ' ist besiegt!</b><small>+' + kurz(kPlus) + ' Stärke. Die Kette am Steg' + (nn === 2 ? ' im Osten' : '') + ' ist gefallen – ' + SAUBER[nn].die + ' wartet!</small>', 5);
               } else banner('<b>🏆 ' + BOSS[b.art].der + ' ist besiegt!</b><small>+' + kurz(kPlus) + ' Stärke und ' + kurz(b.bossTaler) + ' 🪙 für die Werkstatt. ' + SAUBER[b.insel || 1].der + ' steigt auf <b>Stufe ' + (inselStufe(b.insel || 1) + 1) + '</b> – alle kommen stärker wieder!</small>', 4.5);
+              if (trophWartet) { var tw = trophWartet; trophWartet = null; setTimeout(function () { trophFeiern(tw); }, 5200); }
             }
             anzeige();
           }
@@ -11428,10 +20505,15 @@ window.KK = window.KK || {};
     }
     addEventListener('resize', groesse); groesse();
     r.domElement.addEventListener('wheel', function (e) { zoom = Math.max(0.6, Math.min(1.5, zoom * (1 + e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
+    var kamVor = new T.Vector3(), kamWeit = 0;
     function kameraTick(dt) {
       var vor = 0.9;   // etwas Blick nach vorn (Norden): Gegner tauchen früher auf
-      kamZiel.x += (hp.x - kamZiel.x) * Math.min(1, dt * 5); kamZiel.z += (hp.z - vor - kamZiel.z) * Math.min(1, dt * 5); kamZiel.y += (hp.y + 0.5 - kamZiel.y) * Math.min(1, dt * 4);
-      var ab = kamAbst * hochkant * zoom * (zeitlupe > 0 ? 0.78 + 0.22 * (1 - Math.min(1, zeitlupe / 2.2) * Math.min(1, (2.2 - zeitlupe) * 3)) : 1);
+      // Beim Laufen schaut die Kamera weich ein Stück in Laufrichtung, beim Rennen geht sie etwas zurück – das Tempo wird spürbar
+      var kv = Math.min(1, dt * 1.8); kamVor.x += (heldV.x * 0.22 - kamVor.x) * kv; kamVor.z += (heldV.z * 0.22 - kamVor.z) * kv;
+      var kvl = Math.hypot(kamVor.x, kamVor.z); if (kvl > 0.75) { kamVor.x *= 0.75 / kvl; kamVor.z *= 0.75 / kvl; }
+      kamWeit += (Math.max(0, Math.min(1, (Math.hypot(heldV.x, heldV.z) - 1.6) / 1.6)) - kamWeit) * Math.min(1, dt * 1.2);
+      kamZiel.x += (hp.x + kamVor.x - kamZiel.x) * Math.min(1, dt * 5); kamZiel.z += (hp.z - vor + kamVor.z - kamZiel.z) * Math.min(1, dt * 5); kamZiel.y += (hp.y + 0.5 - kamZiel.y) * Math.min(1, dt * 4);
+      var ab = kamAbst * hochkant * zoom * (1 + 0.07 * kamWeit) * (zeitlupe > 0 ? 0.78 + 0.22 * (1 - Math.min(1, zeitlupe / 2.2) * Math.min(1, (2.2 - zeitlupe) * 3)) : 1);
       kam.position.set(kamZiel.x, kamZiel.y + Math.sin(kamNeig) * ab, kamZiel.z + Math.cos(kamNeig) * ab);
       kam.lookAt(kamZiel);
       if (wackel > 0.0005) { kam.position.x += (Math.random() - 0.5) * wackel; kam.position.y += (Math.random() - 0.5) * wackel; wackel *= Math.max(0, 1 - dt * 9); }
@@ -11583,7 +20665,7 @@ window.KK = window.KK || {};
       var weg = stand.zuletzt ? (Date.now() - stand.zuletzt) / 60000 : 0;
       stand.zuletzt = Date.now(); speichern();
       if (weg < 10 || stand.neu || werkstattNeu) return;
-      var min = Math.min(480, weg), plus = Math.round(min * (1 + kraft() * 0.05));
+      var min = Math.min(480, weg), plus = Math.round(min * (1 + kraft() * 0.05) * talerBonus());   // 🏅/🏆 Dauer-Bonus zählt auch hier
       stand.taler += plus; speichern(); anzeige();
       var std = Math.floor(min / 60), mn = Math.round(min % 60), dauer = (std ? std + ' Std. ' : '') + (mn ? mn + ' Min.' : '');
       startMeldung('<b>🌙 Willkommen zurück!</b><small>Grollos Fallen haben in ' + dauer + (weg > 480 ? ' (mehr zählt nicht)' : '') + ' <b>' + zahlText(plus) + ' 🪙</b> gefangen.</small>', 4.5,
@@ -11629,9 +20711,9 @@ window.KK = window.KK || {};
       var werkN = VERB.filter(function (v) { return stand.taler >= verbPreis(v, stufe(v.id)); }).length;
       return [
         { sym: '🔨', text: 'Werkstatt', unter: werkN ? werkN + ' bereit zum Kaufen' : 'Grollo verbessern', punkt: werkN > 0, farbe: ['#ffd36a', '#e6a21c', '#9a6508'],
-          titel: 'Mit Talern Grollo schneller und stärker machen', fn: function () { werkstattZeigen(); fensterAuf('kkWerkFenster'); } },
+          titel: 'Mit Talern Grollo schneller und stärker machen', fn: function () { $('kkBoni').open = false; werkstattZeigen(); fensterAuf('kkWerkFenster'); } },
         { sym: '📜', text: 'Aufgaben', unter: 'jeden Tag neu', farbe: ['#8fe0a0', '#36ac57', '#1d6e34'],
-          titel: 'Jeden Tag drei neue Aufgaben mit Taler-Belohnung', fn: function () { tagNeu(); aufgabenMalen(); fensterAuf('kkAufgFenster'); } },
+          titel: 'Jeden Tag drei neue Aufgaben mit Taler-Belohnung', fn: aufgabenOeffnen },
         { sym: '🗺️', text: 'Karte', unter: 'alle Inseln', farbe: ['#7ab8ff', '#2e72d0', '#174a8e'],
           titel: 'Die große Karte: welche Insel du schaffst und wohin du reisen kannst', fn: function () { if (!karte.istGross()) karte.umschalten(); } },
         { sym: '⚙️', text: 'Einstellungen', unter: 'Ton, Tag & Nacht', farbe: ['#ffb08a', '#e0663a', '#9a3a16'],
@@ -11667,7 +20749,7 @@ window.KK = window.KK || {};
 
     // Prüf-Zugang (nur zum Testen)
     window.__kk = { held: held, ausr: ausr, welt: welt, gegner: gegner, stier: stier, stand: stand, kam: kam, r: r, sz: sz, ton: ton, gurt: gurt, guete: guete, rueckel: rueckelWaechter,
-      setze: function (x, z) { hp.set(x, welt.hoehe(x, z), z); kamZiel.set(x, hp.y + 0.5, z - 0.9); ausr.zuruecksetzen(); },
+      setze: function (x, z) { hp.set(x, welt.hoehe(x, z), z); kamZiel.set(x, hp.y + 0.5, z - 0.9); kamVor.set(0, 0, 0); ausr.zuruecksetzen(); },
       staerke: function (s) { stand.S = s; leben = lebenMax(); anzeige(); }, leben: function () { return leben; },
       schritt: function (n, d) {
         for (var i = 0; i < n; i++) { schritt(d || 1 / 60); welt.tick(d || 1 / 60, hp, kam, r); funkelTick(d || 1 / 60); kameraTick(d || 1 / 60); schilderTick(d || 1 / 60); }
@@ -11676,7 +20758,8 @@ window.KK = window.KK || {};
       test: { raserLos: raserLos, komboTreffer: komboTreffer, kombo: function () { return kombo; }, beuteDazu: beuteDazu, beute: beute, wirkt: wirkt, glueck: glueck, glueckLos: glueckLos,
         glueckT: function (t) { if (t !== undefined) glueckT = t; return glueckT; }, tagZaehlen: tagZaehlen,
         spezialLos: spezialLos, pfuetzen: pfuetzen, stacheln: stacheln, imSchlamm: imSchlamm, lavaFlecken: lavaFlecken, wuerfe: wuerfe, leben: function (x) { if (x !== undefined) leben = x; return leben; },
-        nochFrei: nochFrei, saeuberZiel: saeuberZiel, lebendeAuf: lebendeAuf, lage: lageVon, inselAmpel: inselAmpel, lohntInsel: lohntInsel, inselKurz: inselKurz, inselWach: inselWach, inselSauber: inselSauber, reisen: reisen, ruheText: ruheText, banner: banner },
+        nochFrei: nochFrei, saeuberZiel: saeuberZiel, lebendeAuf: lebendeAuf, lage: lageVon, inselAmpel: inselAmpel, lohntInsel: lohntInsel, inselKurz: inselKurz, inselWach: inselWach, inselSauber: inselSauber, reisen: reisen, ruheText: ruheText, banner: banner,
+        trophFeiern: trophFeiern, talerBonus: talerBonus, essBonus: essBonus, meilSumme: meilSumme, trophSumme: trophSumme, talerZaehlen: talerZaehlen, talerProMin: talerProMin, tagZaehlen: tagZaehlen, erfSumme: erfSumme },
       eingabe: function (x, z) { tasten = {}; stick = (x || z) ? { id: -1, dx: x, dy: z } : null; },
       kamera: function (a, n, h) { if (a) kamAbst = a; if (n) kamNeig = n; if (h) hochkant = h; },
       werkstatt: function (auf) { if (auf) { werkstattZeigen(); fensterAuf('kkWerkFenster'); } else fensterZu(); }, verb: verb, kraft: kraft };

@@ -26,7 +26,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=54">
+<link rel="stylesheet" href="schale.css?v=55">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -207,7 +207,7 @@
   <p class="se-fuss">Ohne Werbung · ohne Kaufen · alles bleibt auf deinem Gerät<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.js?v=54"></script>
+<script src="schale.js?v=55"></script>
 <script>
 (function () {
   'use strict';
@@ -816,6 +816,141 @@
     render();
     if (alteListe.parentNode && !alteListe.children.length) alteListe.parentNode.removeChild(alteListe);
   }
+})();
+</script>
+<script>
+/* ---------- Geht ohne Internet? (Wunsch 15.12.2026) ----------
+   An jeder Kachel ein Schildchen: ✅ Geht ohne Internet · ⬇️ Noch laden (große 3D-Teile kommen erst beim ersten Öffnen) ·
+   🔄 Update da (eine neue Fassung liegt bereit und bringt für dieses Spiel etwas Neues). Fehlt noch etwas, holt oben ein Knopf
+   alles fürs Spielen ohne Internet aufs Gerät – mit Fortschritt. Ohne Offline-Helfer (z. B. als Datei geöffnet) bleibt alles wie vorher. */
+(function () {
+  'use strict';
+  if (!('serviceWorker' in navigator) || !window.caches || !/^https?:$/.test(location.protocol)) return;
+  var NR = parseInt('55 (15.12.2026)', 10), BEDARF = {"fenster": [{"n": "loch-three.js", "g": 2153074}], "loch": [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}], "kugel": [{"n": "loch-three.js", "g": 2153074}], "turm": [{"n": "loch-three.js", "g": 2153074}], "ringe": [{"n": "loch-three.js", "g": 2153074}], "kette": [{"n": "loch-three.js", "g": 2153074}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 3244888}]}, SPD = {"en": ["ameisen-spiel.en.js", "bingo-spiel.en.js", "boeller-spiel.en.js", "fenster-spiel.en.js", "flipper-spiel.en.js", "flughafen-spiel.en.js", "imbiss-spiel.en.js", "kette-spiel.en.js", "kugel-spiel.en.js", "loch-spiel.en.js", "malen-spiel.en.js", "muenzen-spiel.en.js", "naschwerk-spiel.en.js", "pixel-gemaelde.en.js", "pixel-spiel.en.js", "raetsel-spiel.en.js", "ringe-spiel.en.js", "stapel-spiel.en.js", "sterne-spiel.en.js", "sudoku-spiel.en.js", "turm-spiel.en.js"], "es": ["ameisen-spiel.es.js", "bingo-spiel.es.js", "boeller-spiel.es.js", "fenster-spiel.es.js", "flipper-spiel.es.js", "flughafen-spiel.es.js", "imbiss-spiel.es.js", "kette-spiel.es.js", "kugel-spiel.es.js", "loch-spiel.es.js", "malen-spiel.es.js", "muenzen-spiel.es.js", "naschwerk-spiel.es.js", "pixel-gemaelde.es.js", "pixel-spiel.es.js", "raetsel-spiel.es.js", "ringe-spiel.es.js", "stapel-spiel.es.js", "sterne-spiel.es.js", "sudoku-spiel.es.js", "turm-spiel.es.js"]}, SPG = {"ameisen-spiel.en.js": 699001, "bingo-spiel.en.js": 327893, "boeller-spiel.en.js": 476327, "fenster-spiel.en.js": 1156360, "flipper-spiel.en.js": 406859, "flughafen-spiel.en.js": 235465, "imbiss-spiel.en.js": 109698, "kette-spiel.en.js": 1828087, "kugel-spiel.en.js": 221794, "loch-spiel.en.js": 621024, "malen-spiel.en.js": 143856, "muenzen-spiel.en.js": 935477, "naschwerk-spiel.en.js": 713519, "pixel-gemaelde.en.js": 511700, "pixel-spiel.en.js": 118871, "raetsel-spiel.en.js": 106668, "ringe-spiel.en.js": 191861, "stapel-spiel.en.js": 132887, "sterne-spiel.en.js": 103744, "sudoku-spiel.en.js": 134376, "turm-spiel.en.js": 335186, "ameisen-spiel.es.js": 700548, "bingo-spiel.es.js": 329246, "boeller-spiel.es.js": 477177, "fenster-spiel.es.js": 1159305, "flipper-spiel.es.js": 410898, "flughafen-spiel.es.js": 236308, "imbiss-spiel.es.js": 110239, "kette-spiel.es.js": 1829617, "kugel-spiel.es.js": 222854, "loch-spiel.es.js": 622957, "malen-spiel.es.js": 143907, "muenzen-spiel.es.js": 939205, "naschwerk-spiel.es.js": 714942, "pixel-gemaelde.es.js": 511745, "pixel-spiel.es.js": 119235, "raetsel-spiel.es.js": 107994, "ringe-spiel.es.js": 192275, "stapel-spiel.es.js": 133700, "sterne-spiel.es.js": 104729, "sudoku-spiel.es.js": 134826, "turm-spiel.es.js": 336373};
+  var ABLAGE = { bib: 'spiele-ecke-bib-0ac317f532', nb: 'spiele-ecke-nb-fc6d903058' };
+  var SPR = String(document.documentElement.getAttribute('lang') || 'de').slice(0, 2);
+  var lage = {}, holt = null, laeuft = false, kasten = null;
+  function el(tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; }
+  function mb(b) { return (b / 1048576).toFixed(b >= 10485760 ? 0 : 1).replace('.', ',') + ' MB'; }
+  function karten() { return [].slice.call(document.querySelectorAll('.se-karte[data-id]')); }
+  function meldung(text) {   /* kurze Meldung unten (sieht aus wie die anderen) */
+    var m = el('div', 'se-toast'); m.setAttribute('role', 'status'); m.appendChild(el('span', '', text));
+    document.body.appendChild(m);
+    setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 4000);
+  }
+  function nameVon(k) { var b = k.querySelector('.se-text b'); return b ? b.textContent : k.getAttribute('data-id'); }
+  /* Was ein Spiel zusätzlich braucht: große Teile (Ablage bib/nb) und in Englisch/Spanisch seine großen Sprach-Dateien */
+  function teileVon(id) {
+    var t = (BEDARF[id] || []).map(function (x) { return { n: x.n, g: x.g, a: /^loch-/.test(x.n) ? ABLAGE.bib : ABLAGE.nb }; });
+    (SPD[SPR] || []).forEach(function (n) { if (n.indexOf(id + '-') === 0 || n.indexOf(id + '.') === 0) t.push({ n: n, g: SPG[n] || 0, a: 'spiele-ecke-' + NR }); });
+    return t;
+  }
+  function teilDa(t) {
+    return caches.open(t.a).then(function (c) { return c.match(t.n, { ignoreSearch: true }); }).then(function (m) { return !!m; }, function () { return false; });
+  }
+  /* Kennungen der Spiele: jetzt und – falls eine neue Fassung wartet – in der neuen */
+  function kennungIn(ablage) {
+    return caches.open(ablage).then(function (c) { return c.match('spiele-kennung.json'); })
+      .then(function (r) { return r ? r.json() : null; }).catch(function () { return null; });
+  }
+  function neueFassung() {
+    return navigator.serviceWorker.getRegistration().then(function (r) {
+      if (!r || !r.waiting) return null;
+      return caches.keys().then(function (ks) {
+        var best = 0;
+        ks.forEach(function (k) { var m = /^spiele-ecke-(\d+)$/.exec(k); if (m && +m[1] > best && +m[1] !== NR) best = +m[1]; });
+        return best ? 'spiele-ecke-' + best : null;
+      });
+    }).catch(function () { return null; });
+  }
+  function pruefen() {
+    if (laeuft || holt || !navigator.serviceWorker.controller) return;
+    laeuft = true;
+    var ks = karten(), neu = {};
+    Promise.all([kennungIn('spiele-ecke-' + NR), neueFassung().then(function (a) { return a ? kennungIn(a) : null; })]).then(function (kn) {
+      return Promise.all(ks.map(function (k) {
+        var id = k.getAttribute('data-id'), t = teileVon(id);
+        if (kn[0] && kn[1] && kn[0][id] && kn[1][id] && kn[0][id] !== kn[1][id]) { neu[id] = { art: 'update' }; return null; }
+        return Promise.all(t.map(teilDa)).then(function (da) {
+          var fehlt = 0, teile = [];
+          da.forEach(function (ok, i) { if (!ok) { fehlt += t[i].g || 1; teile.push(t[i]); } });
+          neu[id] = { art: teile.length ? 'laden' : 'da', fehlt: fehlt, teile: teile };
+        });
+      }));
+    }).then(function () { lage = neu; laeuft = false; zeichnen(); }, function () { laeuft = false; });
+  }
+  var TEXT = { da: '✅ Geladen', laden: '⬇️ Noch laden', update: '🔄 Update da' };
+  var TIPP = { da: 'Ist auf diesem Gerät – geht auch ohne Internet.', laden: 'Große Teile fehlen noch – kommen beim ersten Öffnen oder oben mit „Alles laden“.',
+    update: 'Eine neue Fassung bringt hier etwas Neues – oben auf „Neue Version da“ tippen.' };
+  function zeichnen() {
+    var ks = karten(), da = 0, laden = [], upd = [], fehlt = 0;
+    ks.forEach(function (k) {
+      var id = k.getAttribute('data-id'), l = lage[id], s = k.querySelector('.se-lage');
+      if (!l) { if (s) s.parentNode.removeChild(s); return; }
+      if (!s) { s = el('span', 'se-lage'); var leiste = k.querySelector('.se-leiste-normal'), st = leiste && leiste.querySelector('.se-stand'); if (!leiste) return; leiste.insertBefore(s, st ? st.nextSibling : leiste.firstChild); }
+      s.className = 'se-lage se-lage-' + l.art; s.textContent = TEXT[l.art]; s.title = TIPP[l.art];
+      if (l.art === 'da') da++; else if (l.art === 'laden') { laden.push(k); fehlt += l.fehlt; } else upd.push(nameVon(k));
+    });
+    if (!kasten) {
+      kasten = el('div', 'se-lagekasten');
+      var vor = document.querySelector('.se-abschnitt');
+      if (!vor) return;
+      vor.parentNode.insertBefore(kasten, vor);
+    }
+    kasten.textContent = '';
+    kasten.hidden = !ks.length;
+    if (!laden.length && !upd.length && !holt) { kasten.appendChild(el('b', '', '✅ Alle Spiele gehen auch ohne Internet.')); return; }
+    kasten.appendChild(el('b', '', '📱 ' + da + ' von ' + ks.length + ' Spielen gehen schon ohne Internet'));
+    if (upd.length) kasten.appendChild(el('p', '', '🔄 Neues für: ' + upd.join(', ') + ' – oben auf „Neue Version da“ tippen.'));
+    if (holt) {
+      kasten.appendChild(el('p', 'se-holtext', '⬇️ Wird geladen …'));
+      var bal = el('div', 'se-holbalken'); bal.appendChild(el('i')); kasten.appendChild(bal);
+      fortschritt();
+    } else if (laden.length) {
+      var kn = el('button', 'se-knopf se-gruen', '⬇️ Alles fürs Spielen ohne Internet laden');
+      kn.type = 'button';
+      kn.appendChild(el('small', '', mb(fehlt) + ' · danach geht jedes Spiel auch im Funkloch'));
+      kn.addEventListener('click', function () { holen(laden); });
+      kasten.appendChild(kn);
+    }
+  }
+  function fortschritt() {
+    if (!holt || !kasten) return;
+    var p = Math.min(100, Math.floor((holt.fertig + holt.jetzt) * 100 / holt.gesamt)), i = kasten.querySelector('.se-holbalken i'), t = kasten.querySelector('.se-holtext');
+    if (i) i.style.width = p + '%';
+    if (t) t.textContent = '⬇️ Wird geladen … ' + p + ' %';
+  }
+  function holen(ks) {
+    if (holt) return;
+    var teile = [], namen = {};
+    ks.forEach(function (k) { ((lage[k.getAttribute('data-id')] || {}).teile || []).forEach(function (t) { if (!namen[t.n]) { namen[t.n] = 1; teile.push(t); } }); });
+    if (!teile.length) return;
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+    holt = { fertig: 0, jetzt: 0, gesamt: teile.reduce(function (s, t) { return s + (t.g || 1); }, 0) || 1, fehler: 0 };
+    zeichnen();
+    var i = 0;
+    (function weiter() {
+      if (i >= teile.length) {
+        setTimeout(function () {
+          var f = holt.fehler; holt = null; pruefen();
+          meldung(f ? '😕 Nicht alles kam an – ist das Internet da? Einfach nochmal tippen.' : '✅ Fertig – jetzt geht alles auch ohne Internet.');
+        }, 500);
+        return;
+      }
+      var t = teile[i++];
+      fetch(t.a.indexOf('spiele-ecke-' + NR) === 0 ? t.n + '?v=' + NR : t.n).then(function (r) {
+        if (!r.ok || !r.body || !r.body.getReader) { if (!r.ok) holt.fehler++; return; }
+        var leser = r.body.getReader();
+        return (function lies() {
+          return leser.read().then(function (x) { if (x.done) return; holt.jetzt += x.value.length; fortschritt(); return lies(); });
+        })();
+      }).catch(function () { holt.fehler++; }).then(function () { holt.fertig += t.g || 1; holt.jetzt = 0; fortschritt(); weiter(); });
+    })();
+  }
+  /* nach dem Laden – und noch zweimal, weil die Startseite Englisch/Spanisch im Hintergrund nachholt */
+  window.addEventListener('load', function () { [1200, 15000, 45000].forEach(function (ms) { setTimeout(pruefen, ms); }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(pruefen, 800); });
+  setInterval(function () { if (!document.hidden) pruefen(); }, 120000);   /* wartet eine neue Fassung? (alle 2 Minuten, nur wenn sichtbar) */
 })();
 </script>
 </body>
