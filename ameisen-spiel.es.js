@@ -4635,13 +4635,59 @@
       '.ag-glas .ag-ov.ag-ovwin .ag-card h2{font-size:26px;top:-23px}.ag-glas .ag-ov.ag-ovwin .ag-card p{font-size:13.5px;margin-bottom:7px}' +
       '.ag-glas .ag-ov.ag-ovwin .ag-medal{margin-bottom:8px;padding:4px 12px}.ag-glas .ag-ov.ag-ovwin .ag-b1{min-height:54px;font-size:24px}.ag-glas .ag-ov.ag-ovwin .ag-b2{min-height:46px}}' +
     '@media (prefers-reduced-motion:reduce){.ag-glas .ag-ov.ag-ovwin .ag-card h2,.ag-glas .ag-ov.ag-ovwin .ag-stars::before,.ag-glas .ag-ov.ag-ovwin .ag-stars b,.ag-glas .ag-ov.ag-ovwin .ag-b1::after{animation:none}}';
+  /* ===== 15.12.2026 seine drei Wünsche ===== */
+  var CSS_TURBO =
+    /* 1) Vorschau: die Joker liegen um --vor über dem unteren Rand der Würfel – darunter schaut die nächste Reihe halb durchsichtig hervor */
+    '.ag-glas .ag-queues{-webkit-mask-image:none;mask-image:none}' +
+    /* z-index 9: über den hinteren Würfeln (calc(10 - Reihe), Vorschau-Reihe also höchstens 9 → gleich hoch, die Joker kommen später = obenauf),
+       unter dem vordersten Würfel (10) und gleich hoch wie das Auswahl-Kärtchen .ag-pick (das steht im Aufbau weiter hinten = obenauf) */
+    '.ag-glas .ag-jokers{position:relative;z-index:9;margin-top:calc(4px - var(--vor,0px))}' +
+    '.ag-glas .ag-col{gap:var(--rg,13px)}' +
+    '.ag-glas .ag-up .ag-tile{animation:agUp3 .17s ease-out}' +
+    '@keyframes agUp3{from{transform:translateY(calc(var(--th,46px) + var(--rg,13px)))}to{transform:none}}' +
+    /* die Vorschau-Reihe: halb durchsichtig, läuft nach unten unter den Jokern aus; die Zahl sitzt klein oben im sichtbaren Teil */
+    '.ag-glas .ag-tile.ag-vor{opacity:.62;pointer-events:none;-webkit-mask-image:linear-gradient(#000 38%,rgba(0,0,0,.35) 62%,transparent 85%);mask-image:linear-gradient(#000 38%,rgba(0,0,0,.35) 62%,transparent 85%)}' +
+    '.ag-glas .ag-tile.ag-vor>span,.ag-glas .ag-tile.ag-vor>svg{top:calc(var(--th,46px)*-.26);font-size:.7em}' +
+    '.ag-glas .ag-tile.ag-vor>svg{scale:.7}' +
+    /* 2) leere Reihe: Breite weich auf 0, der Abstand daneben verschwindet mit (−6 links und rechts = die 12 Lücke) → der Rest rückt zur Mitte */
+    '.ag-glas .ag-col{transition:flex-basis .38s cubic-bezier(.3,.8,.3,1),margin .38s cubic-bezier(.3,.8,.3,1),opacity .2s}' +
+    '.ag-glas .ag-col.ag-leer{flex-basis:0;margin:0 -6px;opacity:0}' +
+    /* 3) Turbo-Knöpfe wie der Startknopf im Sportwagen: Chrom-Gold-Ring, schwarzes Glas, Symbol und Innenring leuchten in der Joker-Farbe */
+    '.ag-glas .ag-j-undo{--ja:#ffc94a;--jg:rgba(255,186,40,.55)}' +
+    '.ag-glas .ag-j-slot{--ja:#52f0a2;--jg:rgba(40,226,140,.5)}' +
+    '.ag-glas .ag-j-mix{--ja:#55d9ff;--jg:rgba(40,196,255,.55)}' +
+    '.ag-glas .ag-j-bomb{--ja:#ff6b47;--jg:rgba(255,78,48,.6)}' +
+    '.ag-glas .ag-j-ufo{--ja:#c48fff;--jg:rgba(168,108,255,.6)}' +
+    '.ag-glas .ag-jok{gap:5px;min-height:74px}' +
+    '.ag-glas .ag-jok .ag-jic{width:56px;height:56px;border:0;border-radius:50%;color:#fff;' +
+      'background:conic-gradient(from 200deg,#fff7dc,#d8b25c 12%,#7a5418 25%,#e9cf8c 38%,#fffaf0 50%,#c39a45 63%,#5e3f0c 76%,#dcbb6e 88%,#fff7dc);' +
+      'box-shadow:0 0 0 1px rgba(20,12,2,.75),0 4px 0 #2b1d06,0 5px 0 1px rgba(0,0,0,.3),0 12px 18px rgba(0,0,0,.55);transition:transform .08s,box-shadow .08s}' +
+    '.ag-glas .ag-jok .ag-jic::before{content:"";position:absolute;left:4px;right:4px;top:4px;bottom:4px;height:auto;border-radius:50%;pointer-events:none;' +
+      'background:radial-gradient(70% 42% at 50% 104%,var(--jg),rgba(0,0,0,0) 72%),radial-gradient(circle at 50% 36%,#2e2942,#140f20 60%,#07050c);' +
+      'box-shadow:inset 0 0 0 1.5px var(--ja),inset 0 0 11px var(--jg),inset 0 3px 5px rgba(0,0,0,.75)}' +
+    /* Glanz: schmale Sichel oben am Glas (kein milchiger Fleck über dem Symbol) */
+    '.ag-glas .ag-jok .ag-jic::after{content:"";position:absolute;left:7px;right:7px;top:6px;height:44%;border-radius:50%;pointer-events:none;z-index:2;' +
+      'background:radial-gradient(120% 120% at 50% 118%,rgba(255,255,255,0) 66%,rgba(255,255,255,.34) 69%,rgba(255,255,255,.05) 100%)}' +
+    '.ag-glas .ag-jok .ag-jic>svg{position:relative;z-index:1;width:28px;height:28px;filter:drop-shadow(0 0 1.5px var(--ja)) drop-shadow(0 0 7px var(--jg))}' +
+    '.ag-glas .ag-jok:active .ag-jic{transform:translateY(3px);box-shadow:0 0 0 1px rgba(20,12,2,.75),0 1px 0 #2b1d06,0 4px 8px rgba(0,0,0,.5)}' +
+    '.ag-glas .ag-jok:active .ag-jic::before,.ag-glas .ag-act .ag-jic::before{box-shadow:inset 0 0 0 2px var(--ja),inset 0 0 18px var(--jg),inset 0 3px 5px rgba(0,0,0,.75)}' +
+    '.ag-glas .ag-act .ag-jic{box-shadow:0 0 0 2px var(--ja),0 0 0 4px rgba(10,6,20,.85),0 0 20px 6px var(--jg),0 4px 0 #2b1d06,0 12px 18px rgba(0,0,0,.55)}' +
+    /* ∞ als schmales schwarzes Schildchen mit Goldkante statt rotem Bonbon */
+    '.ag-glas .ag-jok .ag-inf{right:-6px;top:-5px;z-index:3;min-width:25px;height:16px;padding:0 4px;border:1px solid #e9c873;border-radius:9px;color:#ffd966;' +
+      'background:linear-gradient(#2c2440,#0c0914);box-shadow:0 0 0 1px rgba(0,0,0,.5),0 2px 4px rgba(0,0,0,.55)}' +
+    '.ag-glas .ag-jok .ag-inf svg{width:15px;height:8px}' +
+    /* Name klein, in Großbuchstaben, auf dunklem Glas mit Goldhauch */
+    '.ag-glas .ag-jokers .ag-jl{padding:2px 7px 3px;border-radius:7px;font-size:10.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#f6e7bf;' +
+      'background:rgba(8,6,16,.7);box-shadow:inset 0 0 0 1px rgba(233,200,115,.35);text-shadow:0 1px 1px rgba(0,0,0,.7)}' +
+    '@media (max-width:359px){.ag-glas .ag-jok .ag-jic{width:50px;height:50px}.ag-glas .ag-jok .ag-jic>svg{width:25px;height:25px}.ag-glas .ag-jokers .ag-jl{letter-spacing:.3px;padding:2px 5px 3px}}' +
+    '@media (prefers-reduced-motion:reduce){.ag-glas .ag-col{transition:none}}';
   function addStyle() {
     if (document.getElementById('ag-style')) return;
     /* 14.12. abends: die runde Spielschrift (eingebettet im gemeinsamen Startbildschirm) auch für die Zahlen auf den Würfeln */
     if (window.SpielStartbild && SpielStartbild.schriftLaden) try { SpielStartbild.schriftLaden(); } catch (e) {}
     var st = document.createElement('style');
     st.id = 'ag-style';
-    st.appendChild(document.createTextNode(CSS + AgStufe2.css + CSS_OPTIK + CSS_HEIM + CSS_GLAS));   /* Stufe 2: Kacheln mit dickerer Kante, Kugeln mit Reflex */
+    st.appendChild(document.createTextNode(CSS + AgStufe2.css + CSS_OPTIK + CSS_HEIM + CSS_GLAS + CSS_TURBO));   /* Stufe 2: Kacheln mit dickerer Kante, Kugeln mit Reflex */
     (document.head || document.documentElement).appendChild(st);
   }
   function start(container, opts) {
@@ -5151,6 +5197,16 @@ ICON.bomb = oIc('', '<circle cx="17.500" cy="19.500" r="8.800" fill="currentColo
 ICON.ufo = oIc('<path d="M10 14a6 6 0 0 1 12 0z" fill="#c9eefa" stroke="none"/><ellipse cx="16" cy="16.500" rx="12.500" ry="4.600" fill="#fffaf0" stroke="none"/>',
   '<path d="M10 13.500a6 6 0 0 1 12 0"/><ellipse cx="16" cy="16.500" rx="12.500" ry="4.600"/><path d="M11 23.500 9.500 28M21 23.500l1.500 4.500M16 24.500V29" stroke-width="2.200"/>',
   '<g fill="#e2483d" stroke="none"><circle cx="9.500" cy="17" r="1.400"/><circle cx="16" cy="18.200" r="1.400"/><circle cx="22.500" cy="17" r="1.400"/></g>');
+/* 15.12.2026 sein Wunsch „richtig geile Turbo-Knöpfe statt Kindergarten“: klare Leucht-Linien wie beim Startknopf im Sportwagen –
+   eine Linie, eine Farbe (weiß), das Leuchten kommt per CSS in der Farbe des Jokers dazu. Nur fürs Knopf-Symbol. */
+var JSV = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+ICON.undo = JSV + '<path d="M12.500 7 6 13.500l6.500 6.500"/><path d="M6.800 13.500H18.500a6.500 6.500 0 0 1 0 13H12"/></svg>';
+ICON.slot = JSV + '<rect x="5.500" y="5.500" width="21" height="21" rx="6" stroke-dasharray="3.600 2.900" stroke-width="2"/><path d="M16 10.500v11M10.500 16h11" stroke-width="2.800"/></svg>';
+ICON.mix = JSV + '<path d="M4.500 10.500h3.500c7.500 0 7.500 11 15 11h3"/><path d="M23.500 18 27 21.500 23.500 25"/><path d="M4.500 21.500h3.500c2.400 0 4-1.300 5.300-3.100"/><path d="M18.700 13.600c1.300-1.800 2.900-3.100 5.300-3.100h3"/><path d="M23.500 7 27 10.500 23.500 14"/></svg>';
+ICON.bomb = JSV + '<circle cx="14.500" cy="19" r="8.500"/><path d="M20.600 12.900 23.200 10.300"/><path d="M23.200 10.300c.6-2.300 2.500-3.500 4.300-3" stroke-width="1.900"/>' +
+  '<path d="M10.400 17.400a4.600 4.600 0 0 1 2.900-3.300" stroke-width="1.800" opacity=".75"/><path d="M28 2.500l.8 1.900 1.900.8-1.900.8-.8 1.900-.8-1.900-1.900-.8 1.900-.8z" fill="currentColor" stroke="none"/></svg>';
+ICON.ufo = JSV + '<path d="M10.500 13.500a5.500 5.500 0 0 1 11 0"/><ellipse cx="16" cy="16.500" rx="12.500" ry="4.300"/><path d="M11 23.500 9.500 28M21 23.500l1.500 4.500M16 24.500V29" stroke-width="2"/>' +
+  '<g fill="currentColor" stroke="none"><circle cx="10" cy="16.800" r="1.200"/><circle cx="16" cy="17.800" r="1.200"/><circle cx="22" cy="16.800" r="1.200"/></g></svg>';
 var ICO_INF = '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-label="unbegrenzt"><path d="M12 6C10 3.200 8.500 2 6.500 2a4 4 0 0 0 0 8c2 0 3.500-1.200 5.500-4zm0 0c2 2.800 3.500 4 5.500 4a4 4 0 0 0 0-8c-2 0-3.500 1.200-5.500 4z"/></svg>';
 var OSK = '<svg class="ag-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 var HERZ_P = 'M12 20.300C5.200 15.600 3 12.200 3 9c0-2.800 2.100-4.800 4.600-4.800 1.700 0 3.400.9 4.400 2.500 1-1.600 2.700-2.500 4.400-2.500C18.900 4.200 21 6.200 21 9c0 3.200-2.200 6.600-9 11.300z';
@@ -6695,10 +6751,20 @@ function renderQueues(am) {
       if (t.mg) cls += ' ag-mgt';
       h += '<div class="' + cls + '" data-c="' + c + '" style="' + colStyle(K) + ';--i:' + i + (t.lk ? ';--lkc:' + LKC[(t.lk - 1) % LKC.length] : '') + '">' + (t.lid ? '<i class="ag-lidel"></i>' : '') + '<span>' + t.n + '</span>' + (t.lk ? '<i class="ag-chain">🔗</i>' : '') + (t.mg ? '<i class="ag-mg"></i>' : '') + (cls.indexOf('ag-lkR') >= 0 ? '<i class="ag-bar ag-barR"></i>' : '') + (cls.indexOf('ag-lkL') >= 0 ? '<i class="ag-bar ag-barL"></i>' : '') + '</div>';
     }
-    colEls[c].className = 'ag-col' + ((am >> c) & 1 ? ' ag-up' : '');
+    /* 15.12.2026 sein Wunsch: leere Reihe → die übrigen rücken weich zur Mitte zusammen (ag-leer, siehe CSS_TURBO) */
+    colEls[c].className = 'ag-col' + ((am >> c) & 1 ? ' ag-up' : '') + (q.length ? '' : ' ag-leer');
     colEls[c].innerHTML = h;
+    vorschauReihe(colEls[c]);
   }
   if (tuer) snd('tuer');
+}
+/* 15.12.2026 sein Wunsch: die nächste Reihe schaut halb durchsichtig unter den Joker-Knöpfen hervor (bessere Vorausschau).
+   S.vorRow = erste Reihe, die nicht mehr ganz über die Joker passt (rechnet layout()); die bekommt ag-vor, alles dahinter fällt weg. */
+function vorschauReihe(col) {
+  var n = S.vorRow, k = col.children;
+  if (!n) return;
+  while (k.length > n + 1) col.removeChild(col.lastElementChild);
+  if (k[n]) k[n].classList.add('ag-vor');
 }
 /* 09.12. ✂️ Zange (Würfel unten) und Stacheldraht (über Platz 5) */
 var ZANGE_K = { m: '#cfd6de', d: '#8d96a1', l: '#f4f7fa', txt: '#3b4048', sh: 'rgba(255,255,255,.8)', dd: '#5d646d' };
@@ -6943,8 +7009,20 @@ function layout() {
   /* 14.12.: Abstand übereinander 13 statt 8 Punkte (sein Wunsch „nicht so dicht“) */
   /* 14.12. abends: am Handy in der App (Kopfzeile oben) blieben nur ~185 Punkte – 4 Reihen ergaben Mini-Würfel (34 hoch, „Pillen“).
      Jetzt lieber 3 große Reihen (die 4. schaut unten angeschnitten raus), Würfel bis 54 hoch. */
-  var hq = queuesEl.clientHeight, rows = hq >= 340 ? 6 : (hq >= 270 ? 5 : (hq >= 226 ? 4 : 3));
-  root.style.setProperty('--th', clamp(Math.floor((hq - 27 - (rows - 1) * 13) / rows), 34, 54) + 'px');
+  /* 15.12.2026 sein Wunsch: die nächste Reihe schaut zur Hälfte unter den Joker-Knöpfen hervor (bessere Vorausschau).
+     Platz von oben: 12 Rand, je Reihe th + Abstand rg, dann die Vorschau-Reihe, von der gut 45 % über den Jokern zu sehen sind –
+     der Rest steckt darunter (die Joker liegen um --vor über dem unteren Rand der Würfel).
+     Reihen: so viele wie möglich, solange die Würfel mindestens 42 hoch bleiben; wird es eng (in der App am Handy), rücken sie auf 10 zusammen.
+     Gerechnet wird mit der Höhe OHNE den Streifen unter den Jokern – sonst schaukelt es sich auf (neue Höhe → neuer Streifen → neue Höhe). */
+  var hq = queuesEl.clientHeight - (S.vorPx || 0), rg = hq < 226 ? 10 : 13, PK = 0.45, rows = 3, r, th, vor, fit;
+  for (r = 6; r > 3; r--) if ((hq - 12 - r * rg) / (r + PK) >= 42) { rows = r; break; }
+  th = clamp(Math.floor((hq - 12 - rows * rg) / (rows + PK)), 34, 54);
+  vor = th + rg;
+  fit = Math.max(1, Math.min(8, Math.floor((hq - 12 + rg) / (th + rg))));
+  root.style.setProperty('--th', th + 'px');
+  root.style.setProperty('--rg', rg + 'px');
+  if (vor !== S.vorPx) { S.vorPx = vor; root.style.setProperty('--vor', vor + 'px'); }
+  if (fit !== S.vorRow) { S.vorRow = fit; if (grid && !S.won) renderQueues(0); }
   posDirty = true;
 }
 /* 08.12. abends: Bild genau auf die Bildschirm-Punkte legen. Liegt es um einen halben Punkt versetzt (z. B. beim Zentrieren
