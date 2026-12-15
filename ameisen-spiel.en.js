@@ -4637,7 +4637,7 @@
     '@media (prefers-reduced-motion:reduce){.ag-glas .ag-ov.ag-ovwin .ag-card h2,.ag-glas .ag-ov.ag-ovwin .ag-stars::before,.ag-glas .ag-ov.ag-ovwin .ag-stars b,.ag-glas .ag-ov.ag-ovwin .ag-b1::after{animation:none}}';
   /* ===== 15.12.2026 seine drei Wünsche ===== */
   var CSS_TURBO =
-    /* 1) Vorschau: die Joker liegen um --vor über dem unteren Rand der Würfel – darunter schaut die nächste Reihe halb durchsichtig hervor */
+    /* 1) Vorschau: die Joker liegen um --vor über dem unteren Rand der Würfel – darunter schaut die nächste Reihe zur Hälfte hervor */
     '.ag-glas .ag-queues{-webkit-mask-image:none;mask-image:none}' +
     /* z-index 9: über den hinteren Würfeln (calc(10 - Reihe), Vorschau-Reihe also höchstens 9 → gleich hoch, die Joker kommen später = obenauf),
        unter dem vordersten Würfel (10) und gleich hoch wie das Auswahl-Kärtchen .ag-pick (das steht im Aufbau weiter hinten = obenauf) */
@@ -4646,9 +4646,9 @@
     '.ag-glas .ag-up .ag-tile{animation:agUp3 .17s ease-out}' +
     '@keyframes agUp3{from{transform:translateY(calc(var(--th,46px) + var(--rg,13px)))}to{transform:none}}' +
     /* die Vorschau-Reihe: halb durchsichtig, läuft nach unten unter den Jokern aus; die Zahl sitzt klein oben im sichtbaren Teil */
-    '.ag-glas .ag-tile.ag-vor{opacity:.62;pointer-events:none;-webkit-mask-image:linear-gradient(#000 38%,rgba(0,0,0,.35) 62%,transparent 85%);mask-image:linear-gradient(#000 38%,rgba(0,0,0,.35) 62%,transparent 85%)}' +
-    '.ag-glas .ag-tile.ag-vor>span,.ag-glas .ag-tile.ag-vor>svg{top:calc(var(--th,46px)*-.26);font-size:.7em}' +
-    '.ag-glas .ag-tile.ag-vor>svg{scale:.7}' +
+    /* die Vorschau-Reihe sieht aus wie die Reihen darüber – sie steckt nur halb hinter den Jokern (sein Wunsch 15.12. abends:
+       „so schön wie die drüber, aber halt hinter den Buttons“). Eigener Name ag-nachr: „ag-vor“ ist das Vorschaubild im Level-Fenster! */
+    '.ag-glas .ag-tile.ag-nachr{pointer-events:none}' +
     /* 2) leere Reihe: Breite weich auf 0, der Abstand daneben verschwindet mit (−6 links und rechts = die 12 Lücke) → der Rest rückt zur Mitte */
     '.ag-glas .ag-col{transition:flex-basis .38s cubic-bezier(.3,.8,.3,1),margin .38s cubic-bezier(.3,.8,.3,1),opacity .2s}' +
     '.ag-glas .ag-col.ag-leer{flex-basis:0;margin:0 -6px;opacity:0}' +
@@ -6759,12 +6759,12 @@ function renderQueues(am) {
   if (tuer) snd('tuer');
 }
 /* 15.12.2026 sein Wunsch: die nächste Reihe schaut halb durchsichtig unter den Joker-Knöpfen hervor (bessere Vorausschau).
-   S.vorRow = erste Reihe, die nicht mehr ganz über die Joker passt (rechnet layout()); die bekommt ag-vor, alles dahinter fällt weg. */
+   S.vorRow = erste Reihe, die nicht mehr ganz über die Joker passt (rechnet layout()); die bekommt ag-nachr, alles dahinter fällt weg. */
 function vorschauReihe(col) {
   var n = S.vorRow, k = col.children;
   if (!n) return;
   while (k.length > n + 1) col.removeChild(col.lastElementChild);
-  if (k[n]) k[n].classList.add('ag-vor');
+  if (k[n]) k[n].classList.add('ag-nachr');
 }
 /* 09.12. ✂️ Zange (Würfel unten) und Stacheldraht (über Platz 5) */
 var ZANGE_K = { m: '#cfd6de', d: '#8d96a1', l: '#f4f7fa', txt: '#3b4048', sh: 'rgba(255,255,255,.8)', dd: '#5d646d' };
