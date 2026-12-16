@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=66">
+<link rel="stylesheet" href="schale.css?v=67">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
   #spiel.ad-lade-hg { background: radial-gradient(130% 90% at 50% 0%, #2e4a5a 0%, #15232c 55%, #070c10 100%); }
@@ -32,8 +32,8 @@
   </div>
   <div class="se-spiel ad-lade-hg" id="spiel"><div class="se-laden" id="laden"><b>🦅</b><span id="laden-text">Puliendo la mira…</span><div class="ad-balken"><i id="laden-balken"></i></div><span class="ad-lade-klein" id="laden-klein">La primera vez se carga el mundo 3D (unos 2 MB); después empieza al instante, incluso sin internet.</span></div></div>
 </div>
-<script src="schale.es.js?v=66"></script>
-<script src="startbild.es.js?v=66"></script>
+<script src="schale.es.js?v=67"></script>
+<script src="startbild.es.js?v=67"></script>
 <script>
 (function () {
   'use strict';
@@ -105,7 +105,7 @@
     text.textContent = 'Puliendo la mira…'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
-    return kette.then(function () { return skript('adler-spiel.es.js?v=66'); });
+    return kette.then(function () { return skript('adler-spiel.es.js?v=67'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'La primera vez no funciona sin internet: el mundo 3D debe cargarse una vez.'
                                       : 'No se pudo cargar el mundo 3D. Inténtalo de nuevo.');
