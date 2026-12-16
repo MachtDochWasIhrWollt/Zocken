@@ -8323,6 +8323,12 @@ Ziel.prototype.formDa = function () {
 /* welche Zone gehört zu diesem Punkt der Figur? Schwachstellen/Kerne großzügig, eigenes Bauteil bevorzugt */
 Ziel.prototype.zone = function (P, o) {
   var best = null, bs = 1e9;
+  // Rücken-Schwachstelle (Schild-Onkel): alles auf dem Rücken (hinter der Körpermitte, nicht Schild) zählt als Batterie
+  var rz = this.rueckenZone;
+  if (rz && !rz.weg && this.teile.rumpf && !(this.teile.schild && liegtIn(this.teile.schild, o, this.gruppe))) {
+    var lp = this.teile.rumpf.worldToLocal(KW.copy(P));
+    if (lp.z < -0.05 && lp.y > -0.25) return rz;
+  }
   for (var i = 0; i < this.kugeln.length; i++) {
     var k = this.kugeln[i]; if (k.weg) continue;
     if (k.mesh && liegtIn(k.mesh, o, this.gruppe)) return k;
@@ -9043,7 +9049,8 @@ function schildMann(o) {
   z.kugeln.forEach(function (k) { k.art = 'panzer'; });
   [-0.3, 0, 0.3].forEach(function (x) { [-0.2, 0.2, 0.6, 0.95].forEach(function (y) { z.kugel('rumpf', [x, y, 0.5], 0.27, 'panzer', { schild: true }); }); });
   // Trefferzone so groß wie die sichtbare Batterie (Wunsch 16.12.: Treffer auf die Batterie landeten sonst im Panzer daneben)
-  z.kugel('rumpf', [0, 0.56, -0.42], 0.31, 'kern', { schwach: true, mesh: batt });
+  // 16.12. (Wunsch „egal wie man trifft – nichts“): zeigt er den Rücken, zählt JEDER Treffer auf den Rücken als Batterie
+  z.rueckenZone = z.kugel('rumpf', [0, 0.56, -0.42], 0.31, 'kern', { schwach: true, mesh: batt });
   skaliere(z, 1.35);
   return z;
 }
@@ -11618,7 +11625,7 @@ HUD.zeichnen = function (cv, I) {
           g.fillStyle = '#66bb6a'; g.fillRect(s.x - bw / 2, by, bw * Math.max(0, zi.hp / zi.hpMax), bh);
           if (I.fernglas >= 2 && sk > 0.5) {
             zi.z.kugeln.forEach(function (k) {
-              if ((k.art !== 'voll' && k.art !== 'kern') || k.weg) return;
+              if ((k.art !== 'voll' && k.art !== 'kern') || k.weg || k._sicht === false) return;   // verdeckte Zonen nicht markieren
               V2.copy(k.p).applyMatrix4(k.teil.matrixWorld); var q = proj(V2, kam, W, H); if (q.hinten) return;
               var rr = Math.max(4 * pr, k.r * (zi.z.skala || 1) * ppr / Math.max(1, V2.distanceTo(kam.position)));
               g.strokeStyle = 'rgba(255,170,60,.9)'; g.lineWidth = 1.5 * pr; g.beginPath(); g.arc(q.x, q.y, rr + 2 * pr, 0, PI * 2); g.stroke();
@@ -11627,6 +11634,17 @@ HUD.zeichnen = function (cv, I) {
         }
       }
       g.globalAlpha = 1;
+    });
+  }
+  /* --- Schwachstelle des Unterbosses ist zu sehen: pulsierender grüner Ring (16.12.) --- */
+  if (!I.kk && I.schwach && I.schwach.length) {
+    var puls = 0.5 + 0.5 * Math.sin(performance.now() / 160);
+    I.schwach.forEach(function (q) {
+      var s2 = proj(q.p, kam, W, H); if (s2.hinten) return;
+      var rr2 = Math.max(10 * pr, q.r * ppr / Math.max(1, q.p.distanceTo(kam.position))) + (3 + puls * 4) * pr;
+      g.save(); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 5 * pr; g.beginPath(); g.arc(s2.x, s2.y, rr2, 0, PI * 2); g.stroke();
+      g.strokeStyle = 'rgba(105,240,174,' + (0.65 + puls * 0.35) + ')'; g.lineWidth = 2.5 * pr; g.beginPath(); g.arc(s2.x, s2.y, rr2, 0, PI * 2); g.stroke();
+      g.restore();
     });
   }
 
@@ -12706,7 +12724,9 @@ A.Runde = function (S, n, opt) {
           zi.v.set(0, 0, 0); zi.tempo = lerp(zi.tempo, 0, Math.min(1, dt * 4));
           var weg = Math.atan2(q.ax, q.az), dfw = ((weg - zi.yaw + PI * 3) % (PI * 2)) - PI; zi.yaw += klemm(dfw, -dt * 2, dt * 2); zi.z.gruppe.rotation.y = zi.yaw;
           if (uhr > zi.phaseT) { zi.phase = 'kehrt'; zi.phaseT = uhr + 8; }
+          if (k === 'schild' && zi.phaseT - uhr < 2 && !zi.haltLang) { zi.haltLang = true; zi.phaseT += 2; }   // Rücken länger zeigen (16.12.)
         } else if (zi.phase === 'kehrt') {
+          zi.haltLang = false;
           if (gehe(zi, zi.heim, k === 'klappe' ? 1.3 : 1.5, dt) || uhr > zi.phaseT) { zi.phase = 'vor'; zi.phaseT = uhr + 3 + r() * 2.5; zi.seitZ = null; }
         }
         if (k === 'klappe') {
@@ -14149,10 +14169,39 @@ A.Runde = function (S, n, opt) {
     }
     HUD.zeichnen(S.hud, {
       kam: kam, ziele: ziele, scopeK: R.kk ? 0 : scopeK, absehen: absehen, zoom: zoomStufe, filter: wert.filter, messung: messung, leiter: leiter, nullDist: nullDist,
+      schwach: schwachListe(),
       wind: L.wind ? windJetzt() : 0, windPfeil: L.wind ? windPfeil() : '', windmesser: wert.wind && einst.zl === 1, windDrift: windDriftWinkel(), vorhalt: einst.zl >= 1 ? vorhaltPunkt() : null,
       einschlagW: einschlagWinkel(), atem: atem, atemLeer: atemLeer, laden: laden > 0 ? 1 - laden / ladeDauer : -1, bereit: bereit, texte: texte, treffer: trefferMarke, markieren: einst.mark !== 0,
       fernglas: wert.fernglas, kk: !!R.kk, sx: sx, sy: sy, bogen: w.art === 'bogen', zug: zug, auge: auge, w: w
     });
+  }
+  /* 16.12.: Ist eine Zone (Kopf, Kern, Batterie) von hier aus wirklich zu sehen? (alle 0,2 s neu geprüft)
+     → Markierungen nur dort, wo man auch treffen kann – nicht mehr „durch den Schild hindurch“ */
+  var SW = new V3(), SW2 = new V3();
+  function zoneSichtbar(zi, k, welt) {
+    if (k._sichtT != null && Math.abs(uhr - k._sichtT) < 0.2) return k._sicht;
+    k._sichtT = uhr;
+    SW.copy(k.p).applyMatrix4(k.teil.matrixWorld); SW2.copy(SW).sub(auge).multiplyScalar(1.03).add(auge);
+    var tr = zi.z.treffer(auge, SW2);
+    k._sicht = !!tr && tr.k === k && !(welt && W.verdeckt(auge, tr.punkt));
+    return k._sicht;
+  }
+  /* sichtbare Schwachstellen der Unterbosse → grüner Ring; beim ersten Sichtbarwerden „Jetzt!“ */
+  function schwachListe() {
+    var out = [];
+    ziele.forEach(function (zi) {
+      if (!zi.lebt || !zi.z.gruppe.visible) return;
+      if (wert.fernglas >= 2 && zi.robo && scopeK > 0.5) zi.z.kugeln.forEach(function (k) { if ((k.art === 'voll' || k.art === 'kern') && !k.weg && !k.schwach) zoneSichtbar(zi, k, false); });
+      if (!zi.unterboss) return;
+      var jetzt = false;
+      zi.z.kugeln.forEach(function (k) {
+        if (!k.schwach || k.weg || !zoneSichtbar(zi, k, true)) return;
+        jetzt = true; out.push({ p: k.p.clone().applyMatrix4(k.teil.matrixWorld), r: k.r * (zi.z.skala || 1) });
+      });
+      if (jetzt && !zi.schwachWarSicht && zi.kniff === 'schild' && uhr - (zi.jetztT || -99) > 6) { zi.jetztT = uhr; melden('🔋 Now! He shows you his back – shoot the glowing battery!', '#b9f6ca', 2.2); }
+      zi.schwachWarSicht = jetzt;
+    });
+    return out;
   }
   var ewCache = { d: -1, w: 0 };
   function einschlagWinkel() {
@@ -14480,7 +14529,7 @@ window.Adlerauge = {
     }
 
     /* ---------------- Bildschleife (Akku: 60 Bilder im Spiel, 30 in Menüs, Pause = gar nicht) ---------------- */
-    var raf = 0, letzt = performance.now(), akkuT = 0, menueT = 0;
+    var raf = 0, letzt = performance.now(), akkuT = 0, menueT = 0, wegStumm = false;
     function akkuRuhe(jetzt) {
       var fps = S.runde ? 60 : 30;
       if (akkuT && jetzt - akkuT < 1000 / fps - 4) return true;
@@ -14488,7 +14537,9 @@ window.Adlerauge = {
     }
     function bild(jetzt) {
       raf = requestAnimationFrame(bild);
-      if (!wurzel.isConnected || document.hidden) { if (S.runde && !S.runde.pause && !S.runde.fertig) S.runde.pausieren(); letzt = jetzt; return; }
+      // Spiel nicht zu sehen (anderes Spiel/Seite, Handy aus): IMMER stumm – auch im Menü und auf der Ergebnis-Seite (16.12.: Ton lief weiter)
+      if (!wurzel.isConnected || document.hidden) { if (S.runde && !S.runde.pause && !S.runde.fertig) S.runde.pausieren(); if (!wegStumm) { wegStumm = true; A.TON.pause(true); } letzt = jetzt; return; }
+      if (wegStumm) { wegStumm = false; if (!(S.runde && S.runde.pause)) A.TON.pause(false); }
       if (S.runde && S.runde.pause) { letzt = jetzt; return; }
       if (akkuRuhe(jetzt)) return;
       var dt = Math.min(0.05, Math.max(0.001, (jetzt - letzt) / 1000)); letzt = jetzt;
