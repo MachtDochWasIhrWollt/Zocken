@@ -1786,7 +1786,7 @@ Baukasten.prototype.setze = function (obj, x, z, ry, tiefe, y) {
 /* Hindernis für Kugeln und Sichtlinien (Kasten um das Objekt) */
 Baukasten.prototype.hindernis = function (obj, art, abstand) {
   var box = new T.Box3().setFromObject(obj);
-  this.W.hindernisse.push({ typ: 'box', box: box, art: art || 'holz' });
+  this.W.hindernisse.push({ typ: 'box', box: box, obj: obj, art: art || 'holz' });   // obj: Schuss prüft die echte Form
   var c = box.getCenter(new T.Vector3()), s = box.getSize(new T.Vector3());
   this.W.belegt.push({ x: c.x, z: c.z, r: Math.max(s.x, s.z) / 2 + (abstand == null ? 2 : abstand) });
   return box;
@@ -2232,14 +2232,74 @@ A.baueWelt = function (id, B, opt) {
     return !W.trifftHindernis(a, b);
   };
   /* trifft die Strecke a→b ein Hindernis? liefert {t, art, punkt} oder null */
-  var RAY = new T.Ray(), TMP = new T.Vector3(), DIR = new T.Vector3();
-  W.trifftHindernis = function (a, b) {
+  var RAY = new T.Ray(), TMP = new T.Vector3(), DIR = new T.Vector3(), RC = new T.Raycaster();
+  RC.camera = new T.PerspectiveCamera();   // Sprites brauchen eine Kamera beim Strahl-Test
+  /* 16.12. „Was man sieht“: die sichtbaren Welt-Formen (Häuser, Felsen, Bäume …). Riesige zusammengefasste Netze mit
+     sehr vielen Dreiecken sind teuer zu prüfen – die nehmen wir nur, wo es wirklich nötig ist. Boden/Himmel zählen nicht. */
+  var RS = new T.Raycaster(), formListe = null, ZB = new T.Box3(), V1 = new T.Vector3(), V2 = new T.Vector3(), SEGK = new T.Sphere();
+  RS.camera = RC.camera;
+  function formen() {
+    if (formListe) return formListe;
+    formListe = []; W.gruppe.updateMatrixWorld(true);
+    W.gruppe.traverse(function (o) {
+      if (!o.isMesh || o.isSkinnedMesh || !o.geometry || !o.geometry.attributes.position) return;
+      for (var p = o; p; p = p.parent) if (W.gel && p === W.gel.gruppe) return;
+      var g = o.geometry, s;
+      if (o.isInstancedMesh) { o.computeBoundingSphere(); s = o.boundingSphere.clone(); }
+      else { if (!g.boundingSphere) g.computeBoundingSphere(); s = g.boundingSphere.clone().applyMatrix4(o.matrixWorld); }
+      if (s.radius > 900) return;
+      var tri = (g.index ? g.index.count : g.attributes.position.count) / 3;
+      formListe.push({ o: o, s: s, teuer: !o.isInstancedMesh && tri > 15000 });
+    });
+    return formListe;
+  }
+  W._formen = formen;   // für Prüfungen
+  function sichtbareForm(o, blaetterZaehlen) {
+    var m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (m && (m.visible === false || m.blending === T.AdditiveBlending || (m.transparent && m.opacity < 0.6) || (!blaetterZaehlen && m.alphaTest > 0))) return false;
+    for (var p = o; p; p = p.parent) if (!p.visible) return false;
+    return true;
+  }
+  /* Hindernis ohne eigene Form (nur Kasten/Säule): ist an der Stelle wirklich etwas zu sehen? → Abstand, true (teuer, also ja) oder -1 */
+  function formAmHindernis(a, dir, t0, len, h) {
+    var L = formen(), reg = h.typ === 'box' ? h.box : ZB.set(V1.set(h.x - h.r, h.y0, h.z - h.r), V2.set(h.x + h.r, h.y1, h.z + h.r)), kand = [];
+    for (var i = 0; i < L.length; i++) { if (!reg.intersectsSphere(L[i].s)) continue; if (L[i].teuer) return true; kand.push(L[i].o); }
+    if (!kand.length) return -1;
+    RS.set(a, dir); RS.near = Math.max(0, t0 - 0.3); RS.far = len;
+    var hh = RS.intersectObjects(kand, false);
+    // Blätter (Karten mit Lücken) zählen nur bei Baumkronen – ein Fels-Kasten wird nicht durch Gras davor „bestätigt“
+    for (var j = 0; j < hh.length; j++) if (sichtbareForm(hh[j].object, h.art === 'baum')) return hh[j].distance;
+    return -1;
+  }
+  /* Ist der Punkt p vom Auge aus verdeckt (Häuser, Felsen, Mauern …)? → {punkt, art} oder null. Blätter mit Lücken zählen nicht. */
+  W.verdeckt = function (a, p) {
+    var len = a.distanceTo(p) - 0.25; if (len < 2) return null;
+    var dir = p.clone().sub(a).normalize(), L = formen(), kand = [];
+    SEGK.center.copy(a).addScaledVector(dir, len / 2); SEGK.radius = len / 2;
+    // riesige zusammengefasste Häuser-Netze (teuer) überspringen – die sind durch ihre Hindernis-Kästen schon abgedeckt
+    for (var i = 0; i < L.length; i++) { var s = L[i].s; if (L[i].teuer || s.center.distanceTo(SEGK.center) > s.radius + SEGK.radius) continue; RAY.set(a, dir); if (!RAY.intersectsSphere(s)) continue; kand.push(L[i].o); }
+    if (kand.length) {
+      RS.set(a, dir); RS.near = 1.5; RS.far = len;
+      var hh = RS.intersectObjects(kand, false);
+      for (var j = 0; j < hh.length; j++) if (sichtbareForm(hh[j].object, false)) return { punkt: hh[j].point.clone(), art: 'stein', t: hh[j].distance };
+    }
+    var hin = W.trifftHindernis(a, a.clone().addScaledVector(dir, len), true);
+    return hin ? { punkt: hin.punkt, art: hin.art, t: hin.t } : null;
+  };
+  W.trifftHindernis = function (a, b, genau) {
     var len = a.distanceTo(b); if (len < 1e-4) return null;
     DIR.subVectors(b, a).divideScalar(len); RAY.set(a, DIR);
-    var best = null;
+    var best = null, liste = genau ? [] : null;
     for (var i = 0; i < W.hindernisse.length; i++) {
       var h = W.hindernisse[i], t = -1;
-      if (h.typ === 'box') { if (RAY.intersectBox(h.box, TMP)) t = TMP.distanceTo(a); }
+      if (h.typ === 'box') {
+        if (RAY.intersectBox(h.box, TMP)) {
+          t = TMP.distanceTo(a);
+          // 16.12.: Kasten ist nur der grobe Vortest – blockiert wird nur, wo wirklich Stein/Holz ist.
+          // So trifft man einen Kopf, der über einen schrägen Felsen guckt; ganz Verdecktes bleibt geschützt.
+          if (h.obj && t <= len) { RC.set(a, DIR); RC.near = 0; RC.far = len; var rh = RC.intersectObject(h.obj, true); t = rh.length ? rh[0].distance : -1; }
+        }
+      }
       else if (h.typ === 'fassade') {   // Hauswand nach +z mit Fensterlöchern: durch ein Loch fliegt die Kugel hindurch
         if (RAY.intersectBox(h.box, TMP)) {
           t = TMP.distanceTo(a);
@@ -2251,7 +2311,20 @@ A.baueWelt = function (id, B, opt) {
         var ox = a.x - h.x, oz = a.z - h.z, dx = DIR.x, dz = DIR.z, qa = dx * dx + dz * dz, qb = 2 * (ox * dx + oz * dz), qc = ox * ox + oz * oz - h.r * h.r;
         if (qa > 1e-9) { var disk = qb * qb - 4 * qa * qc; if (disk >= 0) { var t0 = (-qb - Math.sqrt(disk)) / (2 * qa); if (t0 < 0) t0 = (-qb + Math.sqrt(disk)) / (2 * qa); if (t0 >= 0) { var y = a.y + DIR.y * t0; if (y >= h.y0 && y <= h.y1) t = t0; } } }
       }
-      if (t >= 0 && t <= len && (!best || t < best.t)) best = { t: t, art: h.art, h: h };
+      if (t >= 0 && t <= len) { if (liste) liste.push({ t: t, art: h.art, h: h }); else if (!best || t < best.t) best = { t: t, art: h.art, h: h }; }
+    }
+    if (liste && liste.length) {
+      // genau: Kästen/Säulen ohne eigene Form nur dort, wo man auch wirklich etwas sieht (ein Fels ist oft kleiner als sein Kasten)
+      liste.sort(function (p, q) { return p.t - q.t; });
+      var dirK = DIR.clone();
+      for (var k = 0; k < liste.length; k++) {
+        var c = liste[k];
+        if (c.h.obj || c.h.typ === 'fassade') { best = c; break; }
+        var f = formAmHindernis(a, dirK, c.t, len, c.h);
+        if (f === true) { best = c; break; }
+        if (f >= 0) { c.t = Math.max(c.t, f); best = c; break; }
+      }
+      DIR.copy(dirK);
     }
     if (best) best.punkt = a.clone().addScaledVector(DIR, best.t);
     return best;
@@ -8218,9 +8291,56 @@ Ziel.prototype.kugel = function (teilName, p, r, art, extra) {
   for (var e in extra || {}) k[e] = extra[e];
   this.kugeln.push(k); return k;
 };
-var KW = new T.Vector3(), SEG = new T.Vector3(), AP = new T.Vector3();
-/* trifft die Strecke a→b eine Trefferkugel? → {k, t (0..1), punkt} (nächster Treffer) */
+var KW = new T.Vector3(), SEG = new T.Vector3(), AP = new T.Vector3(), RCZ = new T.Raycaster(), DIRZ = new T.Vector3();
+RCZ.camera = new T.PerspectiveCamera();   // Sprites (Leuchtpunkte) brauchen eine Kamera beim Strahl-Test, sonst Absturz
+function sichtbarBis(o, wurzel) { while (o && o !== wurzel) { if (!o.visible) return false; o = o.parent; } return true; }
+function liegtIn(teil, o, wurzel) { while (o) { if (o === teil) return true; if (o === wurzel) return false; o = o.parent; } return false; }
+/* 16.12. „Was man sieht, trifft man“: Treffer werden an der ECHTEN Form der Figur geprüft (nicht mehr an den
+   unsichtbaren Trefferkugeln). Der getroffene Punkt wird dann der passenden Zone zugeordnet (Kopf, Batterie, Panzer …).
+   So zählt ein Kopf, der über die Deckung guckt – und was ganz verdeckt ist, kann nicht getroffen werden. */
 Ziel.prototype.treffer = function (a, b) {
+  var len = a.distanceTo(b); if (len < 1e-6) return null;
+  // grober Vortest: kommt die Strecke der Figur überhaupt nahe?
+  this.mitte(KW); SEG.subVectors(b, a); AP.subVectors(KW, a);
+  var tc = Math.max(0, Math.min(1, AP.dot(SEG) / (len * len)));
+  if (KW.distanceTo(AP.copy(a).addScaledVector(SEG, tc)) > this.hoehe * this.skala * 1.2 + 1.5) return null;
+  DIRZ.copy(SEG).divideScalar(len); RCZ.set(a, DIRZ); RCZ.near = 0; RCZ.far = len;
+  var hits = RCZ.intersectObject(this.gruppe, true), gesehen = false;
+  for (var i = 0; i < hits.length; i++) {
+    var h = hits[i], o = h.object, m = o.material;
+    if (!o.isMesh || !sichtbarBis(o, this.gruppe) || (m && (m.visible === false || m.blending === T.AdditiveBlending || (m.transparent && m.opacity < 0.3)))) continue;
+    gesehen = true;
+    var k = this.zone(h.point, o);
+    if (k) return { k: k, t: h.distance / len, vorrang: 0, punkt: h.point.clone() };
+  }
+  // Figuren ganz ohne sichtbare Form (Sonderfälle): wie früher über die Trefferkugeln
+  return gesehen || this.formDa() ? null : this.kugelTreffer(a, b);
+};
+Ziel.prototype.formDa = function () {
+  if (this._form == null) { var n = 0; this.gruppe.traverse(function (o) { if (o.isMesh) n++; }); this._form = n > 0; }
+  return this._form;
+};
+/* welche Zone gehört zu diesem Punkt der Figur? Schwachstellen/Kerne großzügig, eigenes Bauteil bevorzugt */
+Ziel.prototype.zone = function (P, o) {
+  var best = null, bs = 1e9;
+  for (var i = 0; i < this.kugeln.length; i++) {
+    var k = this.kugeln[i]; if (k.weg) continue;
+    if (k.mesh && liegtIn(k.mesh, o, this.gruppe)) return k;
+    KW.copy(k.p).applyMatrix4(k.teil.matrixWorld);
+    var re = k.r * this.skala * ((k.schwach || k.art === 'kern') ? 1.35 : k.art === 'voll' ? 1.15 : 1);
+    var s = KW.distanceTo(P) / re;
+    if (k.teil !== this.gruppe && liegtIn(k.teil, o, this.gruppe)) s *= 0.8;
+    if (s < bs) { bs = s; best = k; }
+  }
+  if (bs >= 2.2) return null;
+  // der ganze sichtbare Kopf zählt als Kopftreffer (nicht nur das Gesicht vorn) – auch wenn nur der Oberkopf über die Deckung schaut
+  if (best && best.art !== 'kern' && !best.schwach && this.teile.kopf && liegtIn(this.teile.kopf, o, this.gruppe)) {
+    for (var j = 0; j < this.kugeln.length; j++) { var v = this.kugeln[j]; if (v.art === 'voll' && !v.weg && v.teil === this.teile.kopf) return v; }
+  }
+  return best;
+};
+/* alte Prüfung über die Trefferkugeln (nur noch Rückfall) */
+Ziel.prototype.kugelTreffer = function (a, b) {
   var best = null, len2 = a.distanceToSquared(b);
   if (len2 < 1e-8) return null;
   SEG.subVectors(b, a);
@@ -8625,7 +8745,8 @@ Z.deckung = function (art, r) {
     for (i = 0; i < 7; i++) {
       var sk = new T.CapsuleGeometry(0.16, 0.38, 4, 8); sk.rotateZ(PI / 2);
       var reihe = i < 4 ? 0 : 1, x = (i - (reihe ? 5 : 1.5)) * 0.56 + (reihe ? 0.28 : 0) - (reihe ? -0.84 : 0);
-      tf(sk, [reihe ? (i - 5) * 0.56 : (i - 1.5) * 0.56, 0.16 + reihe * 0.3, 0], [0, (r() - 0.5) * 0.15, 0], [1, 0.75, 1]);
+      // obere Reihe liegt dicht auf (16.12.: vorher 6 cm Schlitz – da ging der Schuss durch die Deckung)
+      tf(sk, [reihe ? (i - 5) * 0.56 : (i - 1.5) * 0.56, 0.16 + reihe * 0.215, 0], [0, (r() - 0.5) * 0.15, 0], [1, 0.75, 1]);
       b.add('farbe', sk, lin(0xa8946a), 0.15, i);
       void x;
     }
@@ -11600,7 +11721,7 @@ function zielfernrohr(g, I, W, H, pr, ppr, cx, cy, m, sk) {
     if (I.zoom > 1.01 && art !== 'kimme' && art !== 'pins') teile.push(zahl(I.zoom, I.zoom < 10 ? 1 : 0) + '×');
     teile.push((I.bogen ? 'Pin ' : 'Visier ') + I.nullDist + ' m');
     pille(g, teile.join('  ·  '), cx, y0, pr);
-    if (I.wind) pille(g, '🌬️ ' + (I.wind < 0 ? '← ' : '') + zahl(Math.abs(I.wind), 1) + ' m/s' + (I.wind > 0 ? ' →' : ''), cx, y0 + 26 * pr, pr, '#b3e5fc');
+    if (I.wind) pille(g, '🌬️ ' + (I.windPfeil === '←' ? '← ' : '') + zahl(Math.abs(I.wind), 1) + ' m/s' + (I.windPfeil && I.windPfeil !== '←' ? ' ' + I.windPfeil : ''), cx, y0 + 26 * pr, pr, '#b3e5fc');
     // Atem
     var bw = 70 * pr, by = art === 'kimme' ? H - 110 * pr : Math.max(60 * pr, rcy - rr * 0.82);
     g.fillStyle = 'rgba(0,0,0,.5)'; rund(g, cx - bw / 2 - 18 * pr, by - 8 * pr, bw + 24 * pr, 16 * pr, 8 * pr); g.fill();
@@ -12387,7 +12508,7 @@ A.Runde = function (S, n, opt) {
       g.traverse(function (m) { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
       B.szene.add(g); g.updateMatrixWorld(true); extra.push(g);
       var box = new T.Box3().setFromObject(g), gr = box.getSize(new V3());
-      W.hindernisse.push({ typ: 'box', box: box, art: art === 'stein' ? 'stein' : art === 'heu' ? 'stroh' : art === 'sandsack' ? 'erde' : 'holz' });
+      W.hindernisse.push({ typ: 'box', box: box, obj: g, art: art === 'stein' ? 'stein' : art === 'heu' ? 'stroh' : art === 'sandsack' ? 'erde' : 'holz' });   // obj: Schuss prüft die echte Form
       var ab = 0.55 + Math.max(gr.x, gr.z) * 0.35, vx = x + sx2 / l * ab, vz = z + sz2 / l * ab;
       return { x: vx, z: vz, hoch: gr.y };
     }
@@ -12826,7 +12947,7 @@ A.Runde = function (S, n, opt) {
       warnTxt = '⚠️ ' + R.ub.ub.name + ' zielt auf dich!';
     }
     var u = zeit > 0 ? Math.max(0, Math.ceil(zeit)) : 0, uTxt = Math.floor(u / 60) + ':' + ('0' + u % 60).slice(-2);
-    var wTxt = L.wind ? '🌬️ ' + Math.abs(windJetzt()).toFixed(1).replace('.', ',') + ' m/s ' + (windJetzt() > 0 ? '→' : '←') : '';
+    var wTxt = L.wind ? '🌬️ ' + Math.abs(windJetzt()).toFixed(1).replace('.', ',') + ' m/s ' + windPfeil() : '';
     if (wet && wert.wind && wTxt) { var bv = wet.boeVor(uhr); if (bv === 0) wTxt += ' 💨 Böe!'; else if (bv > 0) wTxt += ' 💨 Böe in ' + Math.ceil(bv) + ' s'; }   // Wetter (16.12.): Windmesser sagt Böen voraus
     var magTxt = '';
     if (w.mag > 1 || wert.mag > 1) { for (var i = 0; i < wert.mag && i < 14; i++) magTxt += i < mag ? '▮' : '▯'; if (wert.mag > 14) magTxt = mag + ' / ' + wert.mag; }
@@ -12993,7 +13114,7 @@ A.Runde = function (S, n, opt) {
   function messen(p0, dir) {
     var max = 1600, d = W.gel.strahl(p0, dir, max); if (d < 0) d = max;
     ME.copy(p0).addScaledVector(dir, d);
-    var hin = W.trifftHindernis(p0, ME); if (hin) { d = hin.t; ME.copy(hin.punkt); }
+    var hin = W.trifftHindernis(p0, ME, true); if (hin) { d = hin.t; ME.copy(hin.punkt); }
     var best = null;
     for (var i = 0; i < ziele.length; i++) {
       var zi = ziele[i]; if (!zi.lebt || !zi.z.gruppe.visible) continue;
@@ -13043,7 +13164,7 @@ A.Runde = function (S, n, opt) {
         var hit = zi.z.treffer(RA, RB);
         if (hit && (!best || hit.t < best.f)) best = { f: hit.t, art: 'ziel', zi: zi, hit: hit, off: OFF0.clone().lerp(OFF1, hit.t) };
       }
-      var hin = W.trifftHindernis(a, b);
+      var hin = W.trifftHindernis(a, b, true);
       if (hin) { var fh = hin.t / len; if (!best || fh < best.f) best = { f: fh, art: 'hin', hin: hin }; }
       if (b.y < W.hoehe(b.x, b.z)) { var fb = bodenSchnitt(a, b); if (!best || fb < best.f) best = { f: fb, art: 'boden' }; }
       if (W.wasser.length) { var ww = W.imWasser(b.x, b.z); if (ww && b.y < ww.y && a.y >= ww.y) { var fw = (a.y - ww.y) / (a.y - b.y); if (!best || fw < best.f) best = { f: fw, art: 'wasser' }; } }
@@ -13051,6 +13172,12 @@ A.Runde = function (S, n, opt) {
         var tt = t - dt + dt * best.f, punkt = a.clone().lerp(b, best.f), richt = v.clone().normalize();
         if (best.art === 'ziel') {
           var echt = best.hit.punkt.clone().add(best.off);
+          // 16.12.: Was man von hier aus nicht sehen kann (ganz hinter Haus, Mauer, Fels), kann man auch nicht treffen
+          var vd = W.verdeckt ? W.verdeckt(auge, echt) : null;
+          if (vd) {
+            out.punkte.push({ p: vd.punkt.clone(), t: tt });
+            out.ende = { punkt: vd.punkt, t: tt, art: vd.art || 'stein', n: richt.clone().negate(), dir: richt }; return out;
+          }
           out.treffer.push({ zi: best.zi, k: best.hit.k, punkt: echt, t: tt, dir: richt, tempo: sp });
           out.punkte.push({ p: echt.clone(), t: tt });
           schon.push(best.zi);
@@ -13096,7 +13223,8 @@ A.Runde = function (S, n, opt) {
       var m = messen(kam.position, los), dd = klemm(m.d, 5, 1200);
       hochW = A.nullWinkel(w, wert.tempo, dd);
       var tf = A.fallWinkel(w, wert.tempo, hochW, dd).t;
-      seitW = Math.atan2(0.5 * windBeschl(wert.tempo) * tf * tf, dd);
+      // Wind weht entlang Welt-x: nur der Anteil quer zur Blickrichtung verschiebt die Kugel (16.12. – vorher falsch, sobald man nicht nach „Norden“ schaute)
+      seitW = Math.atan2(0.5 * windBeschl(wert.tempo) * tf * tf * querX(los), dd);
     }
     var rechts = new V3().crossVectors(los, OBEN).normalize();
     var dir = los.clone().applyAxisAngle(rechts, hochW).applyAxisAngle(OBEN, seitW);
@@ -13934,14 +14062,23 @@ A.Runde = function (S, n, opt) {
     waffeBewegen(dtEcht);
     zeichnen(dtEcht);
   };
+  var MAG = new V3();
   function magnet(dt) {
     var best = null, bd = 0.06;
     kam.getWorldDirection(MD);
+    // 16.12.: Liegt das Fadenkreuz schon auf einem Roboter (Kopf, Batterie …), zieht nichts mehr weg –
+    // früher rutschte man so vom Kopf über der Deckung auf die verdeckte Körpermitte.
+    MAG.copy(kam.position).addScaledVector(MD, 1500);
+    for (var i = 0; i < ziele.length; i++) { var z0 = ziele[i]; if (z0.lebt && !z0.freund && z0.z.gruppe.visible && z0.z.treffer(kam.position, MAG)) return; }
+    // sonst sanft zur nächsten SICHTBAREN Zone ziehen (nicht zur Mitte hinter der Deckung)
     ziele.forEach(function (zi) {
-      if (!zi.lebt || zi.freund) return;
-      var p = zi.z.mitte(KD).clone(), d = p.sub(auge), l = d.length(); d.divideScalar(l);
-      var wkl = Math.acos(klemm(d.dot(MD), -1, 1));
-      if (wkl < bd * (FOV_WEIT / zoomStufe) / 20) { bd = wkl; best = d.clone(); }
+      if (!zi.lebt || zi.freund || !zi.z.gruppe.visible) return;
+      zi.z.kugeln.forEach(function (k) {
+        if (k.weg) return;
+        var p = k.p.clone().applyMatrix4(k.teil.matrixWorld), d = p.clone().sub(auge), l = d.length(); d.divideScalar(l);
+        var wkl = Math.acos(klemm(d.dot(MD), -1, 1));
+        if (wkl < bd * (FOV_WEIT / zoomStufe) / 20 && !W.trifftHindernis(auge, p)) { bd = wkl; best = d; }
+      });
     });
     if (!best) return;
     var sollYaw = Math.atan2(-best.x, -best.z), sollPitch = Math.asin(best.y);
@@ -14012,7 +14149,7 @@ A.Runde = function (S, n, opt) {
     }
     HUD.zeichnen(S.hud, {
       kam: kam, ziele: ziele, scopeK: R.kk ? 0 : scopeK, absehen: absehen, zoom: zoomStufe, filter: wert.filter, messung: messung, leiter: leiter, nullDist: nullDist,
-      wind: L.wind ? windJetzt() : 0, windmesser: wert.wind && einst.zl === 1, windDrift: windDriftWinkel(), vorhalt: einst.zl >= 1 ? vorhaltPunkt() : null,
+      wind: L.wind ? windJetzt() : 0, windPfeil: L.wind ? windPfeil() : '', windmesser: wert.wind && einst.zl === 1, windDrift: windDriftWinkel(), vorhalt: einst.zl >= 1 ? vorhaltPunkt() : null,
       einschlagW: einschlagWinkel(), atem: atem, atemLeer: atemLeer, laden: laden > 0 ? 1 - laden / ladeDauer : -1, bereit: bereit, texte: texte, treffer: trefferMarke, markieren: einst.mark !== 0,
       fernglas: wert.fernglas, kk: !!R.kk, sx: sx, sy: sy, bogen: w.art === 'bogen', zug: zug, auge: auge, w: w
     });
@@ -14026,7 +14163,15 @@ A.Runde = function (S, n, opt) {
   function windDriftWinkel() {
     if (!L.wind) return 0;
     var d = klemm(messung.d || 100, 10, 900), t = A.fallWinkel(w, wert.tempo, nullW, d).t;
-    return -Math.atan2(0.5 * windBeschl(wert.tempo) * t * t, d);
+    return -Math.atan2(0.5 * windBeschl(wert.tempo) * t * t * querX(kam.getWorldDirection(WD)), d);
+  }
+  /* wie stark zeigt „rechts vom Blick“ in Windrichtung (Welt-x)? 1 = Wind kommt voll von der Seite, 0 = von vorn/hinten */
+  var WD = new V3(), QX = new V3();
+  function querX(blick) { QX.crossVectors(blick, OBEN); var l = QX.length(); return l > 1e-6 ? QX.x / l : 0; }
+  /* Windpfeil so, wie DU gerade schaust: → von links nach rechts, ↑ weht von dir weg, ↓ auf dich zu */
+  function windPfeil() {
+    kam.getWorldDirection(WD); var wj = windJetzt(), q = querX(WD) * wj, l = WD.x * wj;
+    return Math.abs(q) >= Math.abs(l) * 0.6 ? (q > 0 ? '→' : '←') : (l > 0 ? '↑' : '↓');
   }
   /* Vorhaltepunkt für das bewegte Ziel nahe am Fadenkreuz */
   function vorhaltPunkt() {
