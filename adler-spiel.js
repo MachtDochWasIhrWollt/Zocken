@@ -130,7 +130,7 @@ A.meisterStufe = function (treffer) { var s = 0; while (s < A.MEISTER.length && 
    preis in Level-Löhnen von „ab“ (wird später also billig) */
 A.OPTIK = [
   { id: 'std', name: 'Jagdglas 2,5–6×', sym: '🔭', zoom: [2.5, 6], absehen: 'duplex', ab: 1, preis: 0, text: 'Schlichtes, klares Zielfernrohr – mit dem Schieber rechts holst du näher heran.' },
-  { id: 'rot', name: 'Rotpunkt', sym: '🔴', zoom: [1.8, 1.8], absehen: 'punkt', ab: 4, preis: 6, text: 'Großes Sichtfeld, leuchtender Punkt – ideal für Tontauben, Ballons und Drohnen.' },
+  { id: 'rot', name: 'Rotpunkt', sym: '🔴', zoom: [1.8, 1.8], absehen: 'punkt', ab: 4, preis: 6, text: 'Großes Sichtfeld, leuchtender Punkt – ideal für Ballons und Drohnen.' },
   { id: 'jaeger', name: 'Jäger 3–9×', sym: '🔭', zoom: [3, 9], absehen: 'mil', ab: 7, preis: 12, text: 'Verstellbare Vergrößerung mit Mil-Punkten zum Vorhalten.' },
   { id: 'nacht', name: 'Nachtsicht 4–12×', sym: '🌙', zoom: [4, 12], absehen: 'nacht', filter: 'nacht', ab: 18, preis: 22, text: 'Grünes, helles Bild – in der Dämmerung siehst du alles.' },
   { id: 'waerme', name: 'Wärmebild 3–12×', sym: '🌡️', zoom: [3, 12], absehen: 'waerme', filter: 'waerme', ab: 25, preis: 30, text: 'Roboter glühen weiß – auch hinter Nebel und im Schatten.' },
@@ -268,21 +268,22 @@ A.ARTEN = {
   unterboss: { sym: '🎖️', name: 'Unterboss', text: 'Ein Anführer der Blechbande – such seine Schwachstelle!' },
   boss: { sym: '👑', name: 'Endgegner', text: 'Triff die leuchtenden Kerne!' }
 };
-/* Reihenfolge in jeder Welt: Platz 4 und 7 = Unterboss, 5 = Goldrausch, 10 = Endgegner; ab der 2. Runde wird gemischt */
+/* 16.12. Tontauben gestrichen (sein Test: am Handy viel zu viel Bewegung) – dafür Ballonfest bzw. Schießstand.
+   Reihenfolge in jeder Welt: Platz 4 und 7 = Unterboss, 5 = Goldrausch, 10 = Endgegner; ab der 2. Runde wird gemischt */
 var FOLGE = [
-  ['bande', 'stand', 'bande', 'ub', 'gold', 'ballons', 'ub', 'zwerge', 'tauben', 'boss'],
+  ['bande', 'stand', 'bande', 'ub', 'gold', 'ballons', 'ub', 'zwerge', 'stand', 'boss'],
   ['haeuser', 'gesucht', 'haeuser', 'ub', 'gold', 'haeuser', 'ub', 'drohnen', 'haeuser', 'boss'],
-  ['bande', 'tauben', 'konvoi', 'ub', 'gold', 'fern', 'ub', 'gesucht', 'zwerge', 'boss'],
+  ['bande', 'ballons', 'konvoi', 'ub', 'gold', 'fern', 'ub', 'gesucht', 'zwerge', 'boss'],
   ['bande', 'drohnen', 'gesucht', 'ub', 'gold', 'konvoi', 'ub', 'fern', 'ballons', 'boss'],
-  ['bande', 'stand', 'fern', 'ub', 'gold', 'gesucht', 'ub', 'konvoi', 'tauben', 'boss'],
+  ['bande', 'stand', 'fern', 'ub', 'gold', 'gesucht', 'ub', 'konvoi', 'ballons', 'boss'],
   ['haeuser', 'stand', 'bande', 'ub', 'gold', 'haeuser', 'ub', 'konvoi', 'gesucht', 'boss'],
-  ['haeuser', 'tauben', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'drohnen', 'boss'],
-  ['bande', 'fern', 'konvoi', 'ub', 'gold', 'tauben', 'ub', 'gesucht', 'drohnen', 'boss'],        // Glutspitze
+  ['haeuser', 'ballons', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'drohnen', 'boss'],
+  ['bande', 'fern', 'konvoi', 'ub', 'gold', 'ballons', 'ub', 'gesucht', 'drohnen', 'boss'],       // Glutspitze
   ['haeuser', 'ballons', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'konvoi', 'boss'],  // Laternenhafen
   ['bande', 'stand', 'fern', 'ub', 'gold', 'ballons', 'ub', 'zwerge', 'gesucht', 'boss'],         // Perlenbucht
-  ['haeuser', 'drohnen', 'fern', 'ub', 'gold', 'haeuser', 'ub', 'tauben', 'gesucht', 'boss'],     // Wolkenwerft
-  ['bande', 'ballons', 'fern', 'ub', 'gold', 'zwerge', 'ub', 'tauben', 'gesucht', 'boss'],        // Lavendelhöhen
-  ['haeuser', 'tauben', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'drohnen', 'boss'],  // Pagodenberg
+  ['haeuser', 'drohnen', 'fern', 'ub', 'gold', 'haeuser', 'ub', 'ballons', 'gesucht', 'boss'],    // Wolkenwerft
+  ['bande', 'ballons', 'fern', 'ub', 'gold', 'zwerge', 'ub', 'stand', 'gesucht', 'boss'],         // Lavendelhöhen
+  ['haeuser', 'ballons', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'drohnen', 'boss'], // Pagodenberg
   ['bande', 'konvoi', 'fern', 'ub', 'gold', 'stand', 'ub', 'gesucht', 'ballons', 'boss'],         // Affenbrot-Savanne
   ['haeuser', 'gesucht', 'haeuser', 'ub', 'gold', 'drohnen', 'ub', 'haeuser', 'konvoi', 'boss']   // Zahnradien
 ];
@@ -302,7 +303,7 @@ A.level = function (n) {
   else if (ubPlatz(i) >= 0) art = 'unterboss';
   else if (runde === 0) art = FOLGE[w][i];
   else {
-    var pool = ['bande', 'bande', 'stand', 'ballons', 'drohnen', 'zwerge', 'tauben', 'konvoi', 'fern', 'bande', 'gesucht'];
+    var pool = ['bande', 'bande', 'stand', 'ballons', 'drohnen', 'zwerge', 'konvoi', 'fern', 'bande', 'gesucht'];
     if (A.WELTEN[w].haeuser) pool.push('haeuser', 'haeuser', 'haeuser');
     art = pool[Math.floor(r() * pool.length)];
   }
@@ -505,7 +506,7 @@ A.sim = function (o) {
     aus.push({ n: n, art: L.art, waffe: S.w, kaliber: A.stufe(S, 'kaliber'), schuss: robo ? +(schuesse / robo).toFixed(2) : 0,
                verh: +(w.dmg / L.hp).toFixed(2), muenzen: kurz(S.m), lohn: kurz(m), hp: kurz(L.hp) });
   }
-  return aus;
+  return o.stand ? S : aus;   // stand: Spielstand eines typischen Spielers nach „bis“ Leveln (für Prüfungen)
 };
 })();
 /* Adlerauge – die Geschichte: fünf Kapitel (eins je Welt), Funksprüche von Oberst Falk, je zwei Unterbosse und ein Endgegner.
@@ -521,12 +522,12 @@ A.FUNKER = '📻 Oberst Falk';
 /* ---------- Kniffe der Unterbosse ---------- */
 A.KNIFFE = {
   riese:   { hpMal: 6,   schwach: 'Auge',     text: 'Riesig und zäh. Sein großes gelbes Auge ist die Schwachstelle – dort zählt jeder Treffer dreifach!' },
-  schild:  { hpMal: 5,   schwach: 'Batterie', text: 'Von vorn hält sein Schild alles ab. Warte, bis er sich umdreht – dann triff die leuchtende Batterie auf dem Rücken!' },
+  schild:  { hpMal: 5,   schwach: 'Kopf', text: 'Sein Schild hält alles ab – aber der Kopf schaut oben drüber. Ziel auf den Kopf!' },
   flitzer: { hpMal: 4,   schwach: 'Augen',    text: 'Superschnell! Halte vor, wenn er rennt – oder erwisch ihn, wenn er kurz verschnauft.' },
   spaeher: { hpMal: 3,   schwach: 'Fernrohr', text: 'Er sucht dich mit seinem Fernrohr. Erwisch ihn, bevor die Anzeige voll ist – sonst ruft er Verstärkung!' },
-  mutter:  { hpMal: 6,   schwach: 'Luke',     text: 'Spuckt kleine Drohnen aus. Wenn die Luke am Bauch aufgeht, leuchtet der Kern – jetzt!' },
+  mutter:  { hpMal: 6,   schwach: 'Auge',     text: 'Spuckt kleine Drohnen aus. Triff das Auge vorn – geht die Bauchluke auf, zählt auch der leuchtende Kern.' },
   duell:   { hpMal: 3.5, schwach: 'Zielfernrohr', text: 'Ein Blech-Scharfschütze! Achte auf das Blitzen seines Zielfernrohrs – triff ihn, bevor er dich mit Farbe bekleckst.' },
-  klappe:  { hpMal: 5,   schwach: 'Kern',     text: 'Rundum gepanzert! Nur wenn die Klappe auf dem Rücken aufgeht, leuchtet der Kern.' }
+  klappe:  { hpMal: 5,   schwach: 'Kopf',     text: 'Rundum gepanzert – nur der Kopf oben nicht. Ziel auf den Kopf! Geht hinten die Klappe auf, zählt auch der Kern.' }
 };
 
 /* ---------- Steckbriefe für „Gesucht!“ ---------- */
@@ -553,9 +554,9 @@ A.EPISODEN = [
       'Achtung! Schrott-Sepp, der Größte der Bande, stampft heran. Sein gelbes Auge ist seine Schwachstelle!',
       'Super gemacht! Sepp hat seinen Goldvorrat fallen lassen – schnapp dir die Münzen!',
       'Die Bande lässt Ballons mit gestohlenen Bauplänen steigen. Lass keinen davonfliegen!',
-      'Schild-Bruno bewacht das Heulager. Von vorn hält sein Schild alles ab – warte, bis er dir den Rücken zeigt!',
+      'Schild-Bruno bewacht das Heulager. Sein Schild hält alles ab – aber der Kopf schaut drüber. Ziel auf den Kopf!',
       'Die Banditen verstecken sich bei den Gartenzwergen vom Almbauern. Bitte keinen Zwerg treffen!',
-      'Die Bande wirft Tontauben, um dich abzulenken. Halte ein bisschen vor!',
+      'Letzte Übung am Schießstand, bevor der General kommt: in Ruhe der Reihe nach.',
       'Da ist er: der Rostkoloss, General des Schraubenkönigs! Triff seine leuchtenden Kerne!'
     ] },
   { titel: 'Die Stadt im Wald',
@@ -582,12 +583,12 @@ A.EPISODEN = [
          { name: 'Panzer-Paul', kniff: 'klappe', sym: '🐞', farbe: 0x7a6a3a }],
     funk: [
       'Spürst du den Wind? Die Kugel treibt zur Seite – halte etwas dagegen.',
-      'Zum Aufwärmen: Tontauben über dem Canyon!',
+      'Zum Aufwärmen: Die Bande lässt Ballons über dem Canyon steigen!',
       'Ein Erz-Konvoi rollt zum Tor. Halte ihn auf, bevor er durch ist!',
       'Flitzer-Fritz ist der schnellste Bandit im Westen. Halte vor – oder erwisch ihn, wenn er verschnauft!',
       'Fritz hat Goldnuggets verloren – schnell einsammeln!',
       'Ganz weit weg auf dem Tafelberg. Messen, Visier einstellen, Wind beachten!',
-      'Panzer-Paul ist rundum gepanzert. Nur wenn die Klappe auf dem Rücken aufgeht, leuchtet sein Kern!',
+      'Panzer-Paul ist rundum gepanzert – nur sein Kopf nicht. Ziel auf den Kopf!',
       'Der Vorarbeiter der Bande versteckt sich unter den anderen. Schau genau auf den Steckbrief!',
       'Die Bande hat sich bei den Kaktus-Zwergen verschanzt. Bitte nur Blech treffen!',
       'Die Sandspinne kriecht aus ihrer Höhle! Ziel auf Augen und Kerne!'
@@ -601,7 +602,7 @@ A.EPISODEN = [
       'Die Bande lädt Kisten. Schön leise anfangen.',
       'Lieferdrohnen der Bande! Hol sie runter, bevor sie ablegen.',
       'Der Kapitän der Bande trägt etwas Besonderes. Finde ihn – der Steckbrief hilft!',
-      'Brummbär, die Drohnen-Mutter! Sie spuckt kleine Drohnen aus. Ziel auf die Luke am Bauch, wenn sie aufgeht!',
+      'Brummbär, die Drohnen-Mutter! Sie spuckt kleine Drohnen aus. Ziel auf ihr Auge vorn!',
       'Eine Kiste voller Goldmünzen ist vom Kran gefallen!',
       'Ein Konvoi rollt zum Schiff. Keiner darf durch!',
       'Kran-Kalle zielt aus der Kranführerkabine. Achte auf das Blitzen seines Zielfernrohrs!',
@@ -621,9 +622,9 @@ A.EPISODEN = [
       'Späher-Sven sucht den Wald ab. Bleib unentdeckt – und erwisch ihn zuerst!',
       'Goldene Ziele im Schnee! Schnell, bevor es dunkel wird.',
       'Der Schatzmeister des Schraubenkönigs ist dabei. Schau genau auf den Steckbrief!',
-      'Frost-Frieda trägt eine Panzerklappe. Warte, bis sie aufgeht – dann ist der Kern frei!',
+      'Frost-Frieda ist dick gepanzert – nur ihr Kopf nicht. Ziel auf den Kopf!',
       'Schneemobile der Bande rasen zum Tor. Halte sie auf!',
-      'Letzte Übung: Tontauben im Schneegestöber.',
+      'Letzte Übung: Ballons steigen im Schneegestöber. Lass keinen davonfliegen!',
       'Die Frostwalze rollt heran – die stärkste Maschine des Schraubenkönigs! Triff alle Kerne!'
     ] },
   { titel: 'Showdown in der Westernstadt',
@@ -638,7 +639,7 @@ A.EPISODEN = [
       'Sporen-Sam lauert am Saloonfenster. Achte auf das Blitzen seines Zielfernrohrs – sei schneller als er!',
       'Sam hat die Goldsäcke aus der Bank fallen lassen – schnapp sie dir!',
       'Die Bande versteckt sich im Hotel. Geduld – sie schauen nur kurz heraus.',
-      'Tresor-Theo ist ein wandelnder Panzerschrank. Nur wenn die Tresortür am Rücken aufgeht, leuchtet sein Kern!',
+      'Tresor-Theo ist ein wandelnder Panzerschrank – nur sein Kopf nicht. Ziel auf den Kopf!',
       'Ein Blech-Konvoi rollt die Hauptstraße hinunter zum Tor. Keiner darf durch!',
       'Der Anführer der Bande trägt etwas Besonderes – der Steckbrief hängt am Sheriffbüro!',
       'Der Blechsheriff höchstpersönlich! Sein Stern ist ein Kern – triff alle Kerne!'
@@ -650,7 +651,7 @@ A.EPISODEN = [
          { name: 'Mühlstein-Max', kniff: 'riese', sym: '🪨', farbe: 0x6a6a70 }],
     funk: [
       'Willkommen in der Altstadt! Die Bande schaut aus den Fachwerkfenstern – ruhig zielen.',
-      'Vom Marktplatz fliegen Tontauben auf. Ein bisschen vorhalten!',
+      'Vom Marktplatz steigen Ballons auf. Lass keinen davonfliegen!',
       'Mehr Bewegung in den Gassen. Ein lauter Schuss, und alle ducken sich.',
       'Türmer Tobias späht vom Kirchturm. Bleib unentdeckt – und erwisch ihn, bevor er Alarm schlägt!',
       'Am Brunnen glitzern Goldtaler – schnell einsammeln!',
@@ -670,9 +671,9 @@ A.EPISODEN = [
       'Willkommen an der Glutspitze! Über der Lava flimmert die Luft – ruhig zielen.',
       'Ganz weit weg am Kraterrand: Messen, Visier einstellen, Wind beachten!',
       'Ein Lorenzug voller Blechteile rollt zur Schmiede. Keiner darf durch!',
-      'Der Schmelzwächter hält sein Hitzeschild nach vorn. Warte, bis er sich umdreht!',
+      'Der Schmelzwächter hält sein Hitzeschild nach vorn – der Kopf schaut drüber. Ziel auf den Kopf!',
       'In der Asche glitzert geschmolzenes Gold – schnell einsammeln!',
-      'Tontauben fliegen aus dem Dampf. Ein bisschen vorhalten!',
+      'Ballons steigen aus dem Dampf. Lass keinen davonfliegen!',
       'Der Lavaflitzer rast über die Basaltplatten. Halte vor!',
       'Der Schmiedemeister der Bande versteckt sich unter den anderen. Schau auf den Steckbrief!',
       'Drohnen kreisen über dem Krater. Hol sie vom Himmel!',
@@ -690,7 +691,7 @@ A.EPISODEN = [
       'Der Laternenwärter sucht dich mit seiner Laterne. Erwisch ihn, bevor er Alarm schlägt!',
       'Im Mondlicht glitzern Goldmünzen auf dem Steg – schnell!',
       'Gesucht! Einer der Banditen trägt etwas Besonderes. Schau genau hin.',
-      'Das Nebelhorn bläst Nebel übers Wasser. Wenn seine Klappe aufgeht, leuchtet der Kern!',
+      'Das Nebelhorn bläst Nebel übers Wasser. Es ist gepanzert – nur der Kopf nicht. Ziel auf den Kopf!',
       'Die Bande verschanzt sich in den Lagerhäusern am Kai. Fenster und Türen im Blick behalten!',
       'Ein Konvoi rollt über die Hafenstraße zum Tor. Keiner darf durch!',
       'Der Leuchtturmwächter erwacht! Erst die Linse, dann die Kerne!'
@@ -707,7 +708,7 @@ A.EPISODEN = [
       'Tauchblech stapft aus dem Wasser. Sein großes gelbes Auge ist die Schwachstelle!',
       'In den Muscheln leuchten goldene Perlen – die gehören dir!',
       'Bunte Ballons über der Lagune. Lass keinen entkommen!',
-      'Die Quallendrohne spuckt kleine Drohnen. Wenn die Luke aufgeht – jetzt!',
+      'Die Quallendrohne spuckt kleine Drohnen. Ziel auf ihr Auge vorn!',
       'Vorsicht! Am Strand stehen Gartenzwerge mit Sonnenhut. Nur Blech treffen!',
       'Der Kapitän der Bande versteckt sich am Wrack. Schau auf den Steckbrief!',
       'Die Stahlkrake taucht auf! Triff ihre leuchtenden Kerne!'
@@ -725,7 +726,7 @@ A.EPISODEN = [
       'Auf der Plattform liegen Goldbarren aus der Schatzkammer – schnell!',
       'Die Bande hat sich in der großen Montagehalle verschanzt. Geduld und ruhige Hand.',
       'Der Ankermeister schwingt seinen Anker. Sein großes gelbes Auge ist die Schwachstelle!',
-      'Tontauben flattern zwischen den Wolken. Ein bisschen vorhalten!',
+      'Ballons treiben zwischen den Wolken. Lass keinen davonfliegen!',
       'Der Werftmeister der Bande trägt etwas Besonderes. Schau auf den Steckbrief!',
       'Die Schraubenkrone legt ab – das Flaggschiff des Schraubenkönigs! Triff alle Kerne!'
     ] },
@@ -742,8 +743,8 @@ A.EPISODEN = [
       'Lavendel-Leo schleicht durch die Felder. Erwisch ihn, bevor er Alarm schlägt!',
       'Zwischen den Sonnenblumen glitzert Gold – schnell einsammeln!',
       'Vorsicht, Gartenzwerge im Bauerngarten! Nur Blech treffen.',
-      'Mahlwerk trägt ein Mühlenblech als Schild. Warte, bis er sich umdreht!',
-      'Tontauben flattern über die Felder. Ein bisschen vorhalten!',
+      'Mahlwerk trägt ein Mühlenblech als Schild – der Kopf schaut drüber. Ziel auf den Kopf!',
+      'Training über den Feldern: Scheiben, Flaschen, Melonen – in Ruhe der Reihe nach.',
       'Der Müller der Bande versteckt sich unter den anderen. Schau auf den Steckbrief!',
       'Der Windmühlen-Koloss stapft los! Triff seine leuchtenden Kerne!'
     ] },
@@ -754,9 +755,9 @@ A.EPISODEN = [
          { name: 'Laternen-Lotte', kniff: 'flitzer', sym: '🏮', farbe: 0xb83a3a }],
     funk: [
       'Willkommen am Pagodenberg! Die Bande schaut aus den Papierfenstern – ruhig zielen.',
-      'Über den Teeterrassen fliegen Tontauben. Ein bisschen vorhalten!',
+      'Über den Teeterrassen steigen Ballons auf. Lass keinen davonfliegen!',
       'Mehr Bewegung auf den Balkonen. Ein lauter Schuss, und alle ducken sich.',
-      'Gong-Meister Dröhn ist rundum gepanzert. Wenn die Klappe am Rücken aufgeht – jetzt!',
+      'Gong-Meister Dröhn ist rundum gepanzert – nur sein Kopf nicht. Ziel auf den Kopf!',
       'Unter den Kirschbäumen glitzern Goldmünzen – schnell!',
       'Gesucht! Einer der Banditen trägt etwas Besonderes. Schau genau hin.',
       'Laternen-Lotte rennt über die Dachfirste. Halte vor!',
@@ -790,7 +791,7 @@ A.EPISODEN = [
       'Willkommen in Zahnradien! Hier wohnt die Blechbande – sie schaut aus jedem runden Fenster.',
       'Gesucht! Der Bürgermeister von Zahnradien versteckt sich unter den anderen. Schau auf den Steckbrief!',
       'Hör auf die Turmuhr: Tick, tack – die Fensterläden folgen ihrem Takt.',
-      'Kuckuck Klapp springt aus seinem Uhrentürchen. Wenn die Klappe aufgeht – jetzt!',
+      'Kuckuck Klapp springt aus seinem Uhrentürchen. Ziel auf den Kopf – der ist nicht gepanzert!',
       'In der Schatzkammer der Bande glitzert Gold – schnell!',
       'Drohnen schwirren um den Glockenturm. Hol sie vom Himmel!',
       'Aufzieh-Anton flitzt über die Dachstege. Wenn seine Feder abläuft, steht er still!',
@@ -809,7 +810,6 @@ var NEU = {
   gold: ['Goldrausch! Schnapp dir die Münzen.', 'Da glitzert was – das gehört dir!'],
   drohnen: ['Drohnenalarm! Hol sie vom Himmel.', 'Neue Drohnen, schneller als je zuvor!'],
   zwerge: ['Vorsicht, wieder Gartenzwerge dazwischen! Nur Blech treffen.'],
-  tauben: ['Tontauben! Ein bisschen vorhalten.'],
   konvoi: ['Ein Konvoi rollt zum Tor – keiner darf durch!'],
   fern: ['Ganz weit weg. Messen, einstellen, Wind beachten!'],
   gesucht: ['Ein neuer Steckbrief ist da. Nur der eine zählt!', 'Gesucht! Schau genau hin, bevor du schießt.'],
@@ -2344,6 +2344,8 @@ A.baueWelt = function (id, B, opt) {
       if (nah) continue;
       ziel.set(x, y + (o.hoehe || 1.2), z);
       if (!W.sichtFrei(auge, ziel)) continue;
+      // 16.12. (Auto-Spieler: Fass hinter einem Felsen, 180 s gewartet): auch sichtbare Felsen/Häuser/Bäume zählen
+      if (v < 300 && W.verdeckt(auge, ziel)) continue;
       return { x: x, y: y, z: z, d: d, w: w };
     }
     return null;
@@ -8300,6 +8302,7 @@ function liegtIn(teil, o, wurzel) { while (o) { if (o === teil) return true; if 
    So zählt ein Kopf, der über die Deckung guckt – und was ganz verdeckt ist, kann nicht getroffen werden. */
 Ziel.prototype.treffer = function (a, b) {
   var len = a.distanceTo(b); if (len < 1e-6) return null;
+  if (this.schrot) return this.kugelTreffer(a, b);   // Tontauben: Schrot streut – große Trefferkugel statt der dünnen Scheibe (16.12.)
   // grober Vortest: kommt die Strecke der Figur überhaupt nahe?
   this.mitte(KW); SEG.subVectors(b, a); AP.subVectors(KW, a);
   var tc = Math.max(0, Math.min(1, AP.dot(SEG) / (len * len)));
@@ -8703,7 +8706,10 @@ Z.taube = function () {
     b.add('farbe', tf(new T.CylinderGeometry(0.03, 0.03, 0.002, 16), [0, 0.036, 0]), lin(0x1a1a1a));
   }, t);
   z.skala = 2.2; t.scale.setScalar(2.2);
-  z.kugel('rumpf', [0, 0.02, 0], 0.07, 'koerper');
+  /* 16.12. (Auto-Spieler: 0 Treffer bei 39 Schuss): die Scheibe war von der Seite nur 24 × 8 cm groß – bei 20 m/s und 60 m
+     am Handy kaum zu treffen. Wie beim echten Tontaubenschießen streut der Schuss: 60 cm um die Scheibe zählen. */
+  z.schrot = 0.6;
+  z.kugel('rumpf', [0, 0.02, 0], 0.6 / 2.2, 'koerper');
   z.splitter = 'ton';
   return z;
 };
@@ -9029,11 +9035,11 @@ function riese(o) {
 function schildMann(o) {
   var z = Z.blech({ farbe: o.farbe || 0x4f6f8f }); z.typ = 'unterboss'; z.kniff = 'schild'; z.senkMass = 0.42;
   var schild = teil('schild', function (b) {
-    var p = rk(0.95, 1.45, 0.07, 0.07); tf(p, [0, 0.33, 0.5]); b.add('metall', p, lackRost(0x7a8088, 0x5a3a22, 0.5));
-    b.add('metall', tf(rk(1.0, 1.5, 0.04, 0.08), [0, 0.33, 0.47]), lin(0x3a3e42));
+    // 16.12.: Schild niedriger (bis zur Schulter) – der Kopf schaut oben raus und ist das Ziel
+    var p = rk(0.95, 1.15, 0.07, 0.07); tf(p, [0, 0.18, 0.5]); b.add('metall', p, lackRost(0x7a8088, 0x5a3a22, 0.5));
+    b.add('metall', tf(rk(1.0, 1.2, 0.04, 0.08), [0, 0.18, 0.47]), lin(0x3a3e42));
     for (var i = 0; i < 6; i++) b.add('lack', tf(new T.BoxGeometry(0.15, 0.13, 0.02), [-0.375 + i * 0.15, -0.3, 0.545]), lin(i % 2 ? 0x1a1a1a : 0xe0b020));
-    b.add('glanz', tf(rk(0.42, 0.07, 0.03, 0.02), [0, 0.88, 0.545]), lin(0x0a0c0e));   // Sehschlitz
-    nieten(b, 'metall', [[-0.4, 0.98, 0.54], [0.4, 0.98, 0.54], [-0.4, -0.32, 0.54], [0.4, -0.32, 0.54], [-0.4, 0.33, 0.54], [0.4, 0.33, 0.54]], 0.025);
+    nieten(b, 'metall', [[-0.4, 0.68, 0.54], [0.4, 0.68, 0.54], [-0.4, -0.32, 0.54], [0.4, -0.32, 0.54], [-0.4, 0.18, 0.54], [0.4, 0.18, 0.54]], 0.025);
   }, z.teile.rumpf);
   var batt = teil('batterie', function (b) {
     b.add('lack', tf(rk(0.44, 0.48, 0.16, 0.04), [0, 0.56, -0.3]), lin(0x2a2e32));
@@ -9045,12 +9051,16 @@ function schildMann(o) {
     b.add('metall', tf(new T.CylinderGeometry(0.27, 0.27, 0.03, 22), [0, 0.12, 0]), lin(0x3a3e42));
   }, z.teile.kopf);
   z.teile.schild = schild; z.teile.batterie = batt;
-  // Kopf und Beine sind gepanzert, der Schild hält fast alles ab
-  z.kugeln.forEach(function (k) { k.art = 'panzer'; });
-  [-0.3, 0, 0.3].forEach(function (x) { [-0.2, 0.2, 0.6, 0.95].forEach(function (y) { z.kugel('rumpf', [x, y, 0.5], 0.27, 'panzer', { schild: true }); }); });
+  // 16.12. (Wunsch: Batterie raus, Kopftreffer zählen): Beine gepanzert, Schild hält fast alles ab –
+  // aber der KOPF schaut über den Schild und ist die Schwachstelle (jeder Kopftreffer zählt voll)
+  z.kugeln.forEach(function (k) {
+    if (k.teil === z.teile.kopf) { k.art = 'voll'; k.schwach = true; }
+    else k.art = 'panzer';
+  });
+  [-0.3, 0, 0.3].forEach(function (x) { [-0.2, 0.15, 0.5].forEach(function (y) { z.kugel('rumpf', [x, y, 0.5], 0.27, 'panzer', { schild: true }); }); });
   // Trefferzone so groß wie die sichtbare Batterie (Wunsch 16.12.: Treffer auf die Batterie landeten sonst im Panzer daneben)
   // 16.12. (Wunsch „egal wie man trifft – nichts“): zeigt er den Rücken, zählt JEDER Treffer auf den Rücken als Batterie
-  z.rueckenZone = z.kugel('rumpf', [0, 0.56, -0.42], 0.31, 'kern', { schwach: true, mesh: batt });
+  z.rueckenZone = z.kugel('rumpf', [0, 0.56, -0.42], 0.31, 'kern', { schwach: true, mesh: batt });   // Batterie bleibt als Zugabe
   skaliere(z, 1.35);
   return z;
 }
@@ -9132,7 +9142,8 @@ function klappe(o) {
   z.klappen = kl; z.kernMesh = kernT;
   // Trefferkugeln neu: vorn und an den Seiten Panzer, hinten der Kern (nur offen verwundbar)
   z.kugeln = z.kugeln.filter(function (k) { return k.teil !== z.teile.rumpf; });
-  z.kugeln.forEach(function (k) { k.art = 'panzer'; });
+  // 16.12. (Wunsch: keine Warte-Fallen): der Kopf ist immer verwundbar – die Klappe hinten ist nur noch eine Zugabe
+  z.kugeln.forEach(function (k) { if (k.teil === z.teile.kopf) { k.art = 'voll'; k.schwach = true; } else k.art = 'panzer'; });
   z.kugel('rumpf', [0, 0.22, 0.28], 0.42, 'panzer');
   z.kugel('rumpf', [-0.3, 0.2, -0.22], 0.26, 'panzer'); z.kugel('rumpf', [0.3, 0.2, -0.22], 0.26, 'panzer');
   z.kugel('rumpf', [0, 0.22, -0.52], 0.15, 'kern', { schwach: true, luke: true, mesh: kernT });
@@ -11118,6 +11129,8 @@ TON.treffer = function (art, entf, staerke) {
   switch (art) {
     case 'blech': case 'panzer': case 'kern':
       var basis = art === 'panzer' ? 520 : art === 'kern' ? 900 : 760;
+      // 16.12.: Panzer/Schild = deutliches „KLONG“, auch auf große Entfernung gut zu hören
+      if (art === 'panzer') { s = Math.max(s, 0.85 * (staerke || 1)); ton(t, 210, 0.45, 0.32 * s, 'triangle', null, { bis: 140, hall: 0.35 }); ton(t, 330, 0.3, 0.16 * s, 'square', null, { bis: 260 }); }
       [1, 1.47, 2.09, 2.83, 3.9].forEach(function (m, i) { ton(t, basis * m * (1 + (Math.random() - 0.5) * 0.04), 0.5 - i * 0.07, 0.17 * s / (1 + i * 0.6), 'sine', null, { hall: 0.4 }); });
       rauschen(t, 0.05, 'highpass', 2500, 0.8, 0.35 * s, 1);
       if (art === 'kern') ton(t, 1600, 0.3, 0.1 * s, 'square', null, { bis: 400 });
@@ -11185,6 +11198,8 @@ TON.explosion = function (entf, gross) {
   for (var i = 0; i < 10; i++) rauschen(t + 0.3 + Math.random() * 1.2, 0.05, 'bandpass', 1500 + Math.random() * 2500, 3, 0.08 * s, 1);
 };
 /* Kugel fliegt vorbei / Kugel-Kamera-Rauschen */
+/* Kugel fliegt knapp am Ziel vorbei: kurzes „Fiuu“ (Wunsch 16.12.: man soll hören, dass es daneben ging) */
+TON.vorbei = function (entf) { if (!ctx || !an) return; var t = jetzt() + Math.min(0.4, (entf || 0) / 900); rauschen(t, 0.26, 'bandpass', 3400, 4, 0.3, 1, null, { sweep: 700, anstieg: 0.03 }); };
 TON.zischen = function (dauer) { if (!ctx || !an) return; rauschen(jetzt(), dauer || 1, 'bandpass', 1800, 0.9, 0.18, 1, null, { anstieg: 0.15, sweep: 700, rosa: true }); };
 TON.zeitlupe = function () { if (!ctx || !an) return; ton(jetzt(), 90, 1.4, 0.35, 'sine', null, { bis: 45, anstieg: 0.05 }); rauschen(jetzt(), 1.2, 'lowpass', 400, 0.7, 0.25, 1, null, { anstieg: 0.1, rosa: true }); };
 
@@ -12022,12 +12037,12 @@ A.Seiten = function (S) {
   /* ---------------- Tipps nach einem verlorenen Level ---------------- */
   var UB_TIPP = {
     riese: 'Ziel genau auf das große gelbe Auge – dort zählt jeder Treffer dreifach.',
-    schild: 'Von vorn bringt nichts. Warte, bis er sich umdreht und stehen bleibt – dann auf die leuchtende Batterie am Rücken!',
+    schild: 'Auf den Schild bringt nichts – ziel auf den Kopf, der oben drüber schaut. 5 Kopftreffer, und er ist weg!',
     flitzer: 'Wenn er stehen bleibt und verschnauft, ist der beste Moment. Beim Rennen ein Stück vorhalten.',
     spaeher: 'Laute Schüsse hört er! Mit Bogen, Armbrust, Pressluft oder Schalldämpfer bleibst du unentdeckt.',
-    mutter: 'Wenn die Bauchluke aufgeht, leuchtet der Kern – genau dann schießen!',
+    mutter: 'Triff das Auge vorn – jeder Treffer dort zählt. Geht die Bauchluke auf, zählt auch der leuchtende Kern.',
     duell: 'Sobald es blitzt, hast du ein paar Sekunden: schnell zielen und schießen – dann taucht er ab.',
-    klappe: 'Vorn ist alles gepanzert. Warte, bis er stehen bleibt und die Klappe am Rücken aufgeht.'
+    klappe: 'Ziel auf den Kopf oben – dort zählt jeder Treffer. Geht hinten die Klappe auf, zählt auch der Kern.'
   };
   function tippFuer(L, erg, nr) {
     var t = [];
@@ -12499,6 +12514,21 @@ A.Runde = function (S, n, opt) {
     andere.push(p);
     return p;
   }
+  /* 16.12. (Auto-Spieler: Häuser-Roboter standen in Fenstern 300–460 m weit weg): nur Fenster im Abstand des Levels;
+     gibt es dort zu wenige, die nächstgelegenen */
+  function naheFenster(maxD, mind) {
+    var ab = function (f) { return Math.hypot(f.x - W.auge.x, f.z - W.auge.z); };
+    // nur Fenster, in die man vom Hochsitz auch hineinsieht (Auto-Spieler: Kopf hinter einem Haus davor, 170 s gewartet)
+    var A0 = new V3(auge.x, auge.y, auge.z), P = new V3();
+    var frei = W.fenster.filter(function (f) {
+      P.set(f.x, f.y + 1.4, f.z); P.addScaledVector(P.clone().sub(A0).normalize(), -0.4);
+      return !W.verdeckt(A0, P);
+    });
+    var alle = frei.length >= mind ? frei : W.fenster;
+    var fen = alle.filter(function (f) { var x = ab(f); return x >= 35 && x <= maxD; });
+    if (fen.length < mind) fen = alle.slice().sort(function (a, b) { return ab(a) - ab(b); }).slice(0, Math.max(mind, 8));
+    return A.mischen(r, fen);
+  }
   function zielNeu(typ, o) {
     o = o || {};
     var z = Z.bauen(typ, { seed: Math.floor(r() * 99999), boss: o.boss, kniff: o.ub && o.ub.kniff, farbe: o.ub && o.ub.farbe, zub: o.zub, zubFarbe: o.zubFarbe });
@@ -12560,7 +12590,7 @@ A.Runde = function (S, n, opt) {
         });
       }
     } else if (art === 'haeuser') {
-      var fen = A.mischen(r, W.fenster.slice());
+      var fen = naheFenster(Math.max(230, L.dist[1] + 20), robos.length);
       robos.forEach(function (z, i) {
         var f = fen[i % fen.length], zi = zielNeu(z.typ);
         zi.fenster = f; zi.zustand = 'fenster'; zi.seitK = 1; zi.schaut = false; zi.wechsel = 1 + r() * 3;
@@ -12575,14 +12605,23 @@ A.Runde = function (S, n, opt) {
       });
     } else if (art === 'stand' || art === 'gold') {
       L.ziele.forEach(function (z) {
-        var p = freierPlatz(L.dist[0], L.dist[1], { mind: 4, abstand: 1 });
+        var p = freierPlatz(L.dist[0], L.dist[1], { mind: 4, abstand: 1, hoehe: 0.7 });
         var zi = zielNeu(z.typ); stelle(zi, p, zr() * 0.2);
       });
     } else if (art === 'ballons' || art === 'tauben') {
       var anz = L.ziele.length;
       for (var i = 0; i < anz; i++) plan.push({ t: 1.5 + i * (art === 'ballons' ? 3.2 : 1.6) + (art === 'tauben' && i % 2 ? -1.2 : 0) + r() * 0.6, typ: art === 'ballons' ? 'ballon' : 'taube', nr: i });
       if (art === 'tauben') {
-        R.werfer = [-1, 1].map(function (s) { var d = 55 + r() * 30, ww = s * A.FAECHER * 0.75; var x = auge.x + Math.sin(ww) * d, z = auge.z - Math.cos(ww) * d; return { x: x, z: z, y: W.hoehe(x, z), s: s }; });
+        /* 16.12. (Auto-Spieler, Wolkenwerft: Werfer stand über dem Abgrund 237 m tiefer – Tauben unsichtbar, Level nicht
+           zu gewinnen): Werfer nur auf festem Boden in Sichthöhe; sonst werfen sie aus den Wolken knapp unter dir */
+        R.werfer = [-1, 1].map(function (s) {
+          for (var v = 0; v < 40; v++) {
+            var d = 55 + r() * 30, ww = s * A.FAECHER * (0.45 + r() * 0.4), x = auge.x + Math.sin(ww) * d, z = auge.z - Math.cos(ww) * d, h = W.hoehe(x, z);
+            if (h > auge.y - 25 && h < auge.y + 8 && !W.imWasser(x, z, 1)) return { x: x, z: z, y: h, s: s };
+          }
+          var d2 = 65, w2 = s * A.FAECHER * 0.75, x2 = auge.x + Math.sin(w2) * d2, z2 = auge.z - Math.cos(w2) * d2;
+          return { x: x2, z: z2, y: Math.max(W.hoehe(x2, z2), auge.y - 6), s: s };
+        });
       }
     } else if (art === 'drohnen') {
       robos.forEach(function () {
@@ -12626,7 +12665,7 @@ A.Runde = function (S, n, opt) {
       zi = zielNeu('unterboss', o); zi.pos.set(p.x, W.hoehe(p.x, p.z) + 12 + r() * 3, p.z); zi.heim = { x: p.x, z: p.z }; zi.zustand = 'mutter'; zi.flugW = r() * 6; zi.lukeT = 3.5;
       dreheZu(zi, auge.x, auge.z, 0);
     } else if ((k === 'duell' || k === 'spaeher') && W.fenster && W.fenster.length) {
-      zi = zielNeu('unterboss', o); zi.fensterListe = A.mischen(r, W.fenster.slice()); zi.fensterNr = 0;
+      zi = zielNeu('unterboss', o); zi.fensterListe = naheFenster(L.dist[1] + 30, 4); zi.fensterNr = 0;
       ubInsFenster(zi, zi.fensterListe[0]); zi.zustand = k;
     } else {
       p = freierPlatz(L.dist[0], L.dist[1], { mind: 12, abstand: 3, breite: 0.4 });
@@ -12639,6 +12678,9 @@ A.Runde = function (S, n, opt) {
     lukeSetzen(zi, 0);
     R.ub = zi;
   }
+  // 16.12. (Auto-Spieler: Gong-Meister ging hinter eine Pagode, 200 s gewartet): sieht man ihn dort noch?
+  var SB = new V3();
+  function sichtbarBei(zi, x, z) { SB.set(x, W.hoehe(x, z) + zi.z.hoehe * (zi.z.skala || 1) * 0.6, z); return !W.verdeckt(auge, SB); }
   function ubInsFenster(zi, f) {
     zi.fenster = f; zi.seitK = 1; zi.seitZiel = 1;
     zi.pos.set(f.x + f.sx * 1.15, f.y, f.z + f.sz * 1.15); zi.heim = { x: f.x, z: f.z };
@@ -12711,15 +12753,19 @@ A.Runde = function (S, n, opt) {
         if (zi.phase === 'vor') {
           blickZu(zi, auge, dt, 2);
           if (k === 'schild') {
-            if (!zi.seitZ || seitwaerts(zi, zi.seitZ, 0.9, dt)) { var s = (zi.richtung = -(zi.richtung || 1)), x = zi.heim.x + q.qx * s * 5, z = zi.heim.z + q.qz * s * 5; zi.seitZ = bodenOk(x, z) ? { x: x, z: z } : { x: zi.heim.x, z: zi.heim.z }; }
+            if (!zi.seitZ || seitwaerts(zi, zi.seitZ, 0.6, dt)) { var s = (zi.richtung = -(zi.richtung || 1)), x = zi.heim.x + q.qx * s * 5, z = zi.heim.z + q.qz * s * 5; zi.seitZ = bodenOk(x, z) ? { x: x, z: z } : { x: zi.heim.x, z: zi.heim.z }; }
           } else { zi.v.set(0, 0, 0); zi.tempo = lerp(zi.tempo, 0, Math.min(1, dt * 4)); }
           if (uhr > zi.phaseT) {
             var wx = zi.pos.x + q.ax * 7 + q.qx * zr() * 3, wz = zi.pos.z + q.az * 7 + q.qz * zr() * 3;
-            zi.weg = bodenOk(wx, wz) ? { x: wx, z: wz } : { x: zi.pos.x + q.qx * 6, z: zi.pos.z + q.qz * 6 };
+            // 16.12. DER Batterie-Fehler: hieß früher zi.weg – das gleiche Wort bedeutet in der Flugbahn „Ziel ist weg“,
+            // dadurch flogen nach dem ersten Umdrehen ALLE Kugeln durch Schild-Bruno und Panzer-Paul hindurch
+            zi.wegZiel = bodenOk(wx, wz) && sichtbarBei(zi, wx, wz) ? { x: wx, z: wz } : { x: zi.pos.x + q.qx * 6, z: zi.pos.z + q.qz * 6 };
+            if (!bodenOk(zi.wegZiel.x, zi.wegZiel.z) || !sichtbarBei(zi, zi.wegZiel.x, zi.wegZiel.z)) zi.wegZiel = { x: zi.pos.x - q.qx * 6, z: zi.pos.z - q.qz * 6 };
+            if (!bodenOk(zi.wegZiel.x, zi.wegZiel.z) || !sichtbarBei(zi, zi.wegZiel.x, zi.wegZiel.z)) zi.wegZiel = { x: zi.pos.x + q.ax * 1.5, z: zi.pos.z + q.az * 1.5 };   // nur umdrehen
             zi.phase = 'weg'; zi.phaseT = uhr + 6;
           }
         } else if (zi.phase === 'weg') {
-          if (gehe(zi, zi.weg, k === 'klappe' ? 1.3 : 1.5, dt) || uhr > zi.phaseT) { zi.phase = 'halt'; zi.phaseT = uhr + 2.8 + r() * 0.8; }
+          if (gehe(zi, zi.wegZiel, k === 'klappe' ? 1.3 : 1.5, dt) || uhr > zi.phaseT) { zi.phase = 'halt'; zi.phaseT = uhr + 2.8 + r() * 0.8; }
         } else if (zi.phase === 'halt') {
           zi.v.set(0, 0, 0); zi.tempo = lerp(zi.tempo, 0, Math.min(1, dt * 4));
           var weg = Math.atan2(q.ax, q.az), dfw = ((weg - zi.yaw + PI * 3) % (PI * 2)) - PI; zi.yaw += klemm(dfw, -dt * 2, dt * 2); zi.z.gruppe.rotation.y = zi.yaw;
@@ -13131,6 +13177,7 @@ A.Runde = function (S, n, opt) {
 
   /* gerade Messung (Entfernungsmesser): Gelände, Hindernisse, Ziele */
   var ME = new V3(), MD = new V3();
+  var MW = new V3();
   function messen(p0, dir) {
     var max = 1600, d = W.gel.strahl(p0, dir, max); if (d < 0) d = max;
     ME.copy(p0).addScaledVector(dir, d);
@@ -13139,6 +13186,17 @@ A.Runde = function (S, n, opt) {
     for (var i = 0; i < ziele.length; i++) {
       var zi = ziele[i]; if (!zi.lebt || !zi.z.gruppe.visible) continue;
       var t = zi.z.treffer(p0, ME); if (t && (!best || t.t < best.t)) best = { t: t.t, zi: zi };
+    }
+    // 16.12.: Fadenkreuz knapp NEBEN einem Ziel (Vorhalten bei laufenden Gegnern, Ballons …) → dessen Entfernung messen,
+    // nicht den Hintergrund – sonst stellt „Zielhilfe: Leicht“ die Höhe falsch ein und die Kugel geht drüber/drunter
+    if (!best) {
+      var bw = 1e9;
+      for (i = 0; i < ziele.length; i++) {
+        var z2 = ziele[i]; if (!z2.lebt || z2.freund || !z2.z.gruppe.visible) continue;
+        z2.z.mitte(MW); MW.sub(p0); var s = MW.dot(dir); if (s < 5 || s > d + 5) continue;
+        var quer = MW.addScaledVector(dir, -s).length(), tol = Math.max(2.5, s * 0.015) + z2.z.hoehe * (z2.z.skala || 1) * 0.5;
+        if (quer < tol && quer / s < bw) { bw = quer / s; best = { t: s / d, zi: z2 }; }
+      }
     }
     if (best) d = best.t * d;
     if (W.wasser.length) { var p = p0.clone().addScaledVector(dir, d); var ww = W.imWasser(p.x, p.z); if (ww && dir.y < 0) { var dw = (ww.y - p0.y) / dir.y; if (dw > 0 && dw < d) d = dw; } }
@@ -13163,6 +13221,66 @@ A.Runde = function (S, n, opt) {
   }
   function bodenArt(p) { return W.def.bodenArt ? W.def.bodenArt(p.x, p.z) : 'erde'; }
   /* die ganze Flugbahn im Voraus berechnen (Schwerkraft, Luftwiderstand, Wind, bewegte Ziele) */
+  /* 16.12. (Wunsch: „man hört nicht mal, dass es daneben geht“): jeder Fehlschuss zeigt, wo die Kugel
+     am anvisierten Ziel vorbeiflog – ✖ an der Stelle, Zischen und „⬇ 40 cm zu tief“ usw. */
+  var DH_R = new V3(), DH_U = new V3(), DH_M = new V3(), DH_P = new V3(), DH_Z = new V3(), DH_Q = new V3();
+  // Flugzeit der Kugel bis zur Tiefe s (für fliegende/laufende Ziele: dort ist das Ziel, wenn die Kugel ankommt)
+  function zeitBei(pk, eye, los, s) {
+    for (var i = 1; i < pk.length; i++) {
+      var s0 = DH_Q.copy(pk[i - 1].p).sub(eye).dot(los), s1 = DH_Q.copy(pk[i].p).sub(eye).dot(los);
+      if (s1 >= s) return pk[i - 1].t + (pk[i].t - pk[i - 1].t) * klemm((s - s0) / Math.max(1e-6, s1 - s0), 0, 1);
+    }
+    return pk.length ? pk[pk.length - 1].t : 0;
+  }
+  function danebenHinweis(fl, eye, los) {
+    DH_R.crossVectors(los, OBEN).normalize(); DH_U.crossVectors(DH_R, los).normalize();
+    var best = null;
+    ziele.forEach(function (zi) {
+      if (!zi.lebt || zi.freund || zi.requisit || !zi.z.gruppe.visible) return;
+      zi.z.mitte(DH_M);
+      var s = DH_P.copy(DH_M).sub(eye).dot(los); if (s < 4) return;
+      if (zi.v && zi.v.lengthSq() > 0.01) { DH_M.add(zukunft(zi, zeitBei(fl.punkte, eye, los, s), DH_Z)); s = DH_P.copy(DH_M).sub(eye).dot(los); }   // 16.12.: wer richtig vorhält, liest nicht mehr „links vorbei“
+      var sk = zi.z.skala || 1, hh = zi.z.hoehe * sk * 0.5, hw = Math.max(0.3, zi.z.hoehe * sk * 0.26);
+      if (zi.z.schrot) hh = hw = zi.z.schrot;
+      DH_P.copy(eye).addScaledVector(los, s).sub(DH_M);   // Fadenkreuz in Zieltiefe: zielte man auf dieses Ziel?
+      var cx = Math.abs(DH_P.dot(DH_R)), cy = Math.abs(DH_P.dot(DH_U));
+      if (cx > hw + 1.5 || cy > hh + 1.5) return;
+      var g = Math.hypot(cx, cy);
+      if (!best || g < best.g) best = { g: g, zi: zi, s: s, m: DH_M.clone(), hh: hh, hw: hw };
+    });
+    if (!best) return;
+    var pk = fl.punkte, pb = null, tb = 0, kurz = false;
+    for (var i = 1; i < pk.length; i++) {
+      var s0 = DH_P.copy(pk[i - 1].p).sub(eye).dot(los), s1 = DH_P.copy(pk[i].p).sub(eye).dot(los);
+      if (s1 >= best.s) { var f = klemm((best.s - s0) / Math.max(1e-6, s1 - s0), 0, 1); pb = pk[i - 1].p.clone().lerp(pk[i].p, f); tb = pk[i - 1].t + (pk[i].t - pk[i - 1].t) * f; break; }
+    }
+    if (!pb || (fl.ende && fl.ende.art !== 'luft' && fl.ende.t < tb - 0.001)) {
+      if (!fl.ende || fl.ende.art === 'luft') return;
+      pb = fl.ende.punkt.clone(); tb = fl.ende.t; kurz = true;
+    }
+    var o = pb.clone().sub(best.m), ox = o.dot(DH_R), oy = o.dot(DH_U);
+    var ex = Math.max(0, Math.abs(ox) - best.hw), ey = Math.max(0, Math.abs(oy) - best.hh);
+    var cm = function (v) { return v >= 2 ? v.toFixed(1).replace('.', ',') + ' m' : Math.max(10, Math.round(v * 10) * 10) + ' cm'; };
+    var txt;
+    if (kurz) txt = fl.ende.boden ? '⬇ Zu tief – die Kugel schlug vorher im Boden ein. Höher halten!' : '🧱 Da ist etwas im Weg – such dir eine freie Schusslinie!';
+    else if (ex === 0 && ey === 0) txt = '💨 Knapp vorbei!';
+    else if (ey >= ex) txt = oy > 0 ? '⬆ Daneben – ' + cm(ey) + ' zu hoch' : '⬇ Daneben – ' + cm(ey) + ' zu tief';
+    else txt = ox < 0 ? '⬅ Daneben – ' + cm(ex) + ' links vorbei' : '➡ Daneben – ' + cm(ex) + ' rechts vorbei';
+    var zi = best.zi, gross = zi.robo || zi.unterboss || zi.boss;
+    R._letzterDaneben = txt;
+    spaeter(tb, function () {
+      schwebeText(pb, '✖', '#ff5252', 1.4);
+      if (!kurz) TON.vorbei(eye.distanceTo(pb));
+      if (gross) melden(txt, '#ffab91', 1.8);
+    });
+  }
+  /* 16.12. (Auto-Spieler: Häuser-Level 144 Schuss, 0 Treffer): die Kugel startet tiefer als das Auge und fliegt im Bogen –
+     sie streifte Fensterrahmen/Mauerkanten direkt neben dem Roboter, obwohl man ihn frei sah. Nahe am Ziel zählt die Sicht. */
+  var NZ = new V3();
+  function nahZiel(p, kand) {
+    for (var i = 0; i < kand.length; i++) { var zi = kand[i]; if (!zi.lebt || !zi.robo) continue; zi.z.mitte(NZ); if (NZ.distanceTo(p) < zi.z.hoehe * (zi.z.skala || 1) * 0.7 + 1.2) return true; }
+    return false;
+  }
   function flugbahn(p0, dir, tempo) {
     var p = p0.clone(), v = dir.clone().multiplyScalar(tempo), t = 0, wa = windBeschl(tempo);
     var dt = Math.min(1 / 120, 2.4 / tempo), out = { punkte: [{ p: p.clone(), t: 0 }], treffer: [], ende: null };
@@ -13185,6 +13303,7 @@ A.Runde = function (S, n, opt) {
         if (hit && (!best || hit.t < best.f)) best = { f: hit.t, art: 'ziel', zi: zi, hit: hit, off: OFF0.clone().lerp(OFF1, hit.t) };
       }
       var hin = W.trifftHindernis(a, b, true);
+      if (hin && nahZiel(hin.punkt, kand)) hin = null;   // 16.12.: Rahmen/Kante direkt am Ziel – ob man es sieht, entscheidet W.verdeckt beim Treffer
       if (hin) { var fh = hin.t / len; if (!best || fh < best.f) best = { f: fh, art: 'hin', hin: hin }; }
       if (b.y < W.hoehe(b.x, b.z)) { var fb = bodenSchnitt(a, b); if (!best || fb < best.f) best = { f: fb, art: 'boden' }; }
       if (W.wasser.length) { var ww = W.imWasser(b.x, b.z); if (ww && b.y < ww.y && a.y >= ww.y) { var fw = (a.y - ww.y) / (a.y - b.y); if (!best || fw < best.f) best = { f: fw, art: 'wasser' }; } }
@@ -13207,7 +13326,7 @@ A.Runde = function (S, n, opt) {
         var art = best.art === 'hin' ? best.hin.art : best.art === 'wasser' ? 'wasser' : bodenArt(punkt);
         var nrm = best.art === 'boden' ? W.gel.normale(punkt.x, punkt.z) : best.art === 'wasser' ? OBEN.clone() : richt.clone().negate();
         out.punkte.push({ p: punkt.clone(), t: tt });
-        out.ende = { punkt: punkt, t: tt, art: art, n: nrm, dir: richt }; return out;
+        out.ende = { punkt: punkt, t: tt, art: art, n: nrm, dir: richt, boden: best.art === 'boden' }; return out;
       }
       if (i % 3 === 2) out.punkte.push({ p: p.clone(), t: t });
       if (p.y > auge.y + 900 || p.distanceTo(p0) > 2200) break;
@@ -13250,7 +13369,7 @@ A.Runde = function (S, n, opt) {
     var dir = los.clone().applyAxisAngle(rechts, hochW).applyAxisAngle(OBEN, seitW);
     var start = kam.position.clone().addScaledVector(OBEN, -bal.hoehe);
     var fl = flugbahn(start, dir, wert.tempo);
-    fl.nr = nr; fl.t0 = uhr; fl.getroffen = false;
+    fl.nr = nr; fl.t0 = uhr; fl.getroffen = false; R._letzteFl = fl;
     abfeuern(los);
     // Flug sichtbar machen
     flugZeigen(fl);
@@ -13258,6 +13377,7 @@ A.Runde = function (S, n, opt) {
     ereignisse.push({ t: uhr + fl.ende.t, typ: 'ende', fl: fl });
     // knapp vorbei? Dann merkt es auch bei leisen Waffen jemand
     if (!fl.treffer.length) knappVorbei(fl);
+    if (!fl.treffer.length && !R.kk) danebenHinweis(fl, kam.position.clone(), los.clone());
     // Kugel-Kamera?
     kkPruefen(fl);
     if (!wert.leise) alarmieren(null, 0, 0);
@@ -13406,8 +13526,8 @@ A.Runde = function (S, n, opt) {
     if (zi.unterboss && k.schwach && !zu) dmg = Math.max(dmg, zi.hpMax * 0.2 + 0.01);
     else if (zi.boss && k.art === 'kern' && !k.weg) dmg = Math.max(dmg, zi.hpMax * 0.1 + 0.01);
     if (zi.unterboss) {
-      if (k.schild) ubHinweis('🛡️ Der Schild hält! Warte, bis er dir den Rücken zeigt.');
-      else if (zu) ubHinweis(zi.kniff === 'mutter' ? '🔒 Die Luke ist zu – warte, bis sie aufgeht!' : '🔒 Die Klappe ist zu – warte, bis sie aufgeht!');
+      if (k.schild) ubHinweis('🛡️ Der Schild hält! Ziel auf den Kopf über dem Schild.');
+      else if (zu) ubHinweis(zi.kniff === 'mutter' ? '🔒 Die Luke ist zu – ziel auf das Auge vorn!' : '🔒 Die Klappe ist zu – ziel auf den Kopf!');
       else if (k.art === 'panzer' && (zi.kniff === 'schild' || zi.kniff === 'klappe' || zi.kniff === 'mutter')) ubHinweis('🛡️ Dicker Panzer! Such die Schwachstelle: ' + zi.ub.schwach);
       if (k.schwach && !zu) { st.schwach++; if (zi.hp - dmg > 0) melden('🎯 Schwachstelle getroffen!', '#ffd54a', 1.1); }
     }
@@ -13640,12 +13760,16 @@ A.Runde = function (S, n, opt) {
   }
   /* Punkt neben der Deckung, an dem der Roboter zum Gucken hervortritt (quer zur Blickrichtung des Spielers) */
   function guckPunkt(zi) {
-    var v = zi.versteck, dx = v.x - auge.x, dz = v.z - auge.z, l = Math.hypot(dx, dz) || 1;
+    var v = zi.versteck, dx = v.x - auge.x, dz = v.z - auge.z, l = Math.hypot(dx, dz) || 1, notfall = null;
     for (var k = 0; k < 2; k++) {
       var s = (r() < 0.5 ? -1 : 1) * (k ? -1 : 1), x = v.x - dz / l * s * 1.9, z = v.z + dx / l * s * 1.9;
-      if (!W.imWasser(x, z, 1)) return { x: x, z: z };
+      if (W.imWasser(x, z, 1)) continue;
+      // 16.12. (Auto-Spieler: Spinne guckte 190 s lang hinter einem Felsen hervor, den man nicht durchschauen kann)
+      if (sichtbarBei(zi, x, z)) return { x: x, z: z };
+      if (!notfall) notfall = { x: x, z: z };
     }
-    return null;
+    if (zi.heim && sichtbarBei(zi, zi.heim.x, zi.heim.z)) return { x: zi.heim.x, z: zi.heim.z };
+    return notfall;
   }
   function drangsal() { return hauptZiele().filter(function (z) { return z.lebt; }).length <= 1 || (zeitStart > 0 && zeit < 20); }
   function gehe(zi, ziel, speed, dt) {
@@ -13778,7 +13902,7 @@ A.Runde = function (S, n, opt) {
         if (!zi.wp || zi.pos.distanceTo(zi.wp) < 2) {
           var a = (r() - 0.5) * 2 * A.FAECHER * 0.85, d = klemm(zi.pos.distanceTo(auge) + zr() * 40, L.dist[0], L.dist[1]);
           var x = auge.x + Math.sin(a) * d, z = auge.z - Math.cos(a) * d;
-          zi.wp = new V3(x, W.hoehe(x, z) + 6 + r() * 16, z); if (r() < 0.35) zi.schweben = 1 + r() * 2;
+          zi.wp = new V3(x, W.hoehe(x, z) + 6 + r() * 16, z); if (r() < 0.5) zi.schweben = 1.5 + r() * 2;   // 16.12. öfter und länger kurz stehen (war 35 %, 1–3 s)
         }
         var soll = zi.wp.clone().sub(zi.pos).normalize().multiplyScalar(tempo);
         zi.v.lerp(soll, Math.min(1, dt * 1.5));
@@ -13797,7 +13921,7 @@ A.Runde = function (S, n, opt) {
       zi.v.y -= zi.g * dt;
       zi.pos.addScaledVector(zi.v, dt);
       zi.z.teile.rumpf.rotation.y += dt * 25; zi.z.gruppe.rotation.z = 0.25 * zi.seite;
-      if (zi.pos.y < W.hoehe(zi.pos.x, zi.pos.z) + 0.1 && zi.v.y < 0) { zi.lebt = false; zi.z.gruppe.visible = false; st.entkommen++; pruefeEnde(); }
+      if ((zi.pos.y < W.hoehe(zi.pos.x, zi.pos.z) + 0.1 || zi.pos.y < (zi.startY || -1e9) - 12) && zi.v.y < 0) { zi.lebt = false; zi.z.gruppe.visible = false; st.entkommen++; pruefeEnde(); }
     }
   }
   function planTick() {
@@ -13809,8 +13933,8 @@ A.Runde = function (S, n, opt) {
         dreheZu(zi, auge.x, auge.z);
       } else {
         var wf = R.werfer[p.nr % 2];
-        zi = zielNeu('taube'); zi.pos.set(wf.x, wf.y + 1, wf.z); zi.seite = wf.s;
-        var quer = -wf.s * (13 + r() * 6 + L.d * 4), hoch = 10 + r() * 3.5, tief = zr() * 4;
+        zi = zielNeu('taube'); zi.pos.set(wf.x, wf.y + 1, wf.z); zi.seite = wf.s; zi.startY = wf.y + 1;
+        var quer = -wf.s * (10 + r() * 4 + L.d * 3), hoch = 10 + r() * 3.5, tief = zr() * 3;   // 16.12. etwas gemütlicher (war 13–23 m/s)
         zi.v.set(quer, hoch, tief); zi.g = 9.81 * 0.55;
         fx.einschlag('erde', new V3(wf.x, wf.y + 0.5, wf.z), OBEN, 0.3); TON.klick();
       }
@@ -14198,8 +14322,6 @@ A.Runde = function (S, n, opt) {
         if (!k.schwach || k.weg || !zoneSichtbar(zi, k, true)) return;
         jetzt = true; out.push({ p: k.p.clone().applyMatrix4(k.teil.matrixWorld), r: k.r * (zi.z.skala || 1) });
       });
-      if (jetzt && !zi.schwachWarSicht && zi.kniff === 'schild' && uhr - (zi.jetztT || -99) > 6) { zi.jetztT = uhr; melden('🔋 Jetzt! Er zeigt dir den Rücken – schieß auf die leuchtende Batterie!', '#b9f6ca', 2.2); }
-      zi.schwachWarSicht = jetzt;
     });
     return out;
   }

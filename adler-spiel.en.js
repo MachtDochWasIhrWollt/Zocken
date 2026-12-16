@@ -130,7 +130,7 @@ A.meisterStufe = function (treffer) { var s = 0; while (s < A.MEISTER.length && 
    preis in Level-Löhnen von „ab“ (wird später also billig) */
 A.OPTIK = [
   { id: 'std', name: 'Hunting scope 2.5–6×', sym: '🔭', zoom: [2.5, 6], absehen: 'duplex', ab: 1, preis: 0, text: 'A simple, clear scope – use the slider on the right to zoom in.' },
-  { id: 'rot', name: 'Red dot', sym: '🔴', zoom: [1.8, 1.8], absehen: 'punkt', ab: 4, preis: 6, text: 'Wide field of view, glowing dot – ideal for clay targets, balloons and drones.' },
+  { id: 'rot', name: 'Red dot', sym: '🔴', zoom: [1.8, 1.8], absehen: 'punkt', ab: 4, preis: 6, text: 'Wide field of view, glowing dot – ideal for balloons and drones.' },
   { id: 'jaeger', name: 'Hunter 3–9×', sym: '🔭', zoom: [3, 9], absehen: 'mil', ab: 7, preis: 12, text: 'Adjustable zoom with mil dots for leading your shot.' },
   { id: 'nacht', name: 'Night vision 4–12×', sym: '🌙', zoom: [4, 12], absehen: 'nacht', filter: 'nacht', ab: 18, preis: 22, text: 'A bright green picture – at dusk you see everything.' },
   { id: 'waerme', name: 'Thermal 3–12×', sym: '🌡️', zoom: [3, 12], absehen: 'waerme', filter: 'waerme', ab: 25, preis: 30, text: 'Robots glow white – even behind fog and in the shade.' },
@@ -268,21 +268,22 @@ A.ARTEN = {
   unterboss: { sym: '🎖️', name: 'Mini-boss', text: 'A leader of the tin gang – find his weak spot!' },
   boss: { sym: '👑', name: 'Boss', text: 'Hit the glowing cores!' }
 };
-/* Reihenfolge in jeder Welt: Platz 4 und 7 = Unterboss, 5 = Goldrausch, 10 = Endgegner; ab der 2. Runde wird gemischt */
+/* 16.12. Tontauben gestrichen (sein Test: am Handy viel zu viel Bewegung) – dafür Ballonfest bzw. Schießstand.
+   Reihenfolge in jeder Welt: Platz 4 und 7 = Unterboss, 5 = Goldrausch, 10 = Endgegner; ab der 2. Runde wird gemischt */
 var FOLGE = [
-  ['bande', 'stand', 'bande', 'ub', 'gold', 'ballons', 'ub', 'zwerge', 'tauben', 'boss'],
+  ['bande', 'stand', 'bande', 'ub', 'gold', 'ballons', 'ub', 'zwerge', 'stand', 'boss'],
   ['haeuser', 'gesucht', 'haeuser', 'ub', 'gold', 'haeuser', 'ub', 'drohnen', 'haeuser', 'boss'],
-  ['bande', 'tauben', 'konvoi', 'ub', 'gold', 'fern', 'ub', 'gesucht', 'zwerge', 'boss'],
+  ['bande', 'ballons', 'konvoi', 'ub', 'gold', 'fern', 'ub', 'gesucht', 'zwerge', 'boss'],
   ['bande', 'drohnen', 'gesucht', 'ub', 'gold', 'konvoi', 'ub', 'fern', 'ballons', 'boss'],
-  ['bande', 'stand', 'fern', 'ub', 'gold', 'gesucht', 'ub', 'konvoi', 'tauben', 'boss'],
+  ['bande', 'stand', 'fern', 'ub', 'gold', 'gesucht', 'ub', 'konvoi', 'ballons', 'boss'],
   ['haeuser', 'stand', 'bande', 'ub', 'gold', 'haeuser', 'ub', 'konvoi', 'gesucht', 'boss'],
-  ['haeuser', 'tauben', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'drohnen', 'boss'],
-  ['bande', 'fern', 'konvoi', 'ub', 'gold', 'tauben', 'ub', 'gesucht', 'drohnen', 'boss'],        // Glutspitze
+  ['haeuser', 'ballons', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'drohnen', 'boss'],
+  ['bande', 'fern', 'konvoi', 'ub', 'gold', 'ballons', 'ub', 'gesucht', 'drohnen', 'boss'],       // Glutspitze
   ['haeuser', 'ballons', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'konvoi', 'boss'],  // Laternenhafen
   ['bande', 'stand', 'fern', 'ub', 'gold', 'ballons', 'ub', 'zwerge', 'gesucht', 'boss'],         // Perlenbucht
-  ['haeuser', 'drohnen', 'fern', 'ub', 'gold', 'haeuser', 'ub', 'tauben', 'gesucht', 'boss'],     // Wolkenwerft
-  ['bande', 'ballons', 'fern', 'ub', 'gold', 'zwerge', 'ub', 'tauben', 'gesucht', 'boss'],        // Lavendelhöhen
-  ['haeuser', 'tauben', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'drohnen', 'boss'],  // Pagodenberg
+  ['haeuser', 'drohnen', 'fern', 'ub', 'gold', 'haeuser', 'ub', 'ballons', 'gesucht', 'boss'],    // Wolkenwerft
+  ['bande', 'ballons', 'fern', 'ub', 'gold', 'zwerge', 'ub', 'stand', 'gesucht', 'boss'],         // Lavendelhöhen
+  ['haeuser', 'ballons', 'haeuser', 'ub', 'gold', 'gesucht', 'ub', 'haeuser', 'drohnen', 'boss'], // Pagodenberg
   ['bande', 'konvoi', 'fern', 'ub', 'gold', 'stand', 'ub', 'gesucht', 'ballons', 'boss'],         // Affenbrot-Savanne
   ['haeuser', 'gesucht', 'haeuser', 'ub', 'gold', 'drohnen', 'ub', 'haeuser', 'konvoi', 'boss']   // Zahnradien
 ];
@@ -302,7 +303,7 @@ A.level = function (n) {
   else if (ubPlatz(i) >= 0) art = 'unterboss';
   else if (runde === 0) art = FOLGE[w][i];
   else {
-    var pool = ['bande', 'bande', 'stand', 'ballons', 'drohnen', 'zwerge', 'tauben', 'konvoi', 'fern', 'bande', 'gesucht'];
+    var pool = ['bande', 'bande', 'stand', 'ballons', 'drohnen', 'zwerge', 'konvoi', 'fern', 'bande', 'gesucht'];
     if (A.WELTEN[w].haeuser) pool.push('haeuser', 'haeuser', 'haeuser');
     art = pool[Math.floor(r() * pool.length)];
   }
@@ -505,7 +506,7 @@ A.sim = function (o) {
     aus.push({ n: n, art: L.art, waffe: S.w, kaliber: A.stufe(S, 'kaliber'), schuss: robo ? +(schuesse / robo).toFixed(2) : 0,
                verh: +(w.dmg / L.hp).toFixed(2), muenzen: kurz(S.m), lohn: kurz(m), hp: kurz(L.hp) });
   }
-  return aus;
+  return o.stand ? S : aus;   // stand: Spielstand eines typischen Spielers nach „bis“ Leveln (für Prüfungen)
 };
 })();
 /* Adlerauge – die Geschichte: fünf Kapitel (eins je Welt), Funksprüche von Oberst Falk, je zwei Unterbosse und ein Endgegner.
@@ -521,12 +522,12 @@ A.FUNKER = '📻 Colonel Falk';
 /* ---------- Kniffe der Unterbosse ---------- */
 A.KNIFFE = {
   riese:   { hpMal: 6,   schwach: 'Eye',     text: 'Huge and tough. His big yellow eye is the weak spot – every hit there counts triple!' },
-  schild:  { hpMal: 5,   schwach: 'Battery', text: 'From the front his shield blocks everything. Wait until he turns around – then hit the glowing battery on his back!' },
+  schild:  { hpMal: 5,   schwach: 'Head', text: 'His shield stops everything – but his head pokes out over the top. Aim for the head!' },
   flitzer: { hpMal: 4,   schwach: 'Eyes',    text: 'Super fast! Lead him when he runs – or catch him when he stops for a breather.' },
   spaeher: { hpMal: 3,   schwach: 'Spyglass', text: 'He’s searching for you with his spyglass. Get him before the meter is full – or he calls for backup!' },
-  mutter:  { hpMal: 6,   schwach: 'Hatch',     text: 'Spits out little drones. When the hatch on his belly opens, the core glows – now!' },
+  mutter:  { hpMal: 6,   schwach: 'Eye',     text: 'Spits out little drones. Hit the eye at the front – when the belly hatch opens, the glowing core counts too.' },
   duell:   { hpMal: 3.5, schwach: 'Scope', text: 'A tin sniper! Watch for the flash of his scope – hit him before he splats you with paint.' },
-  klappe:  { hpMal: 5,   schwach: 'Core',     text: 'Armored all around! Only when the flap on his back opens does the core glow.' }
+  klappe:  { hpMal: 5,   schwach: 'Head',     text: 'Armoured all round – except the head on top. Aim for the head! When the hatch at the back opens, the core counts too.' }
 };
 
 /* ---------- Steckbriefe für „Gesucht!“ ---------- */
@@ -553,9 +554,9 @@ A.EPISODEN = [
       'Watch out! Scrap Sepp, the biggest of the gang, is stomping closer. His yellow eye is his weak spot!',
       'Well done! Sepp dropped his gold stash – grab the coins!',
       'The gang is sending up balloons with stolen blueprints. Don’t let any float away!',
-      'Shield Bruno guards the hay barn. From the front his shield blocks everything – wait until he turns his back!',
+      'Shield Bruno guards the hay store. His shield stops everything – but his head pokes out over it. Aim for the head!',
       'The bandits are hiding among the farmer’s garden gnomes. Please don’t hit any gnome!',
-      'The gang is throwing clay targets to distract you. Lead them a little!',
+      'One last drill at the shooting range before the general arrives: nice and easy, one after another.',
       'There he is: the Rust Colossus, general of the Screw King! Hit his glowing cores!'
     ] },
   { titel: 'The town in the forest',
@@ -582,12 +583,12 @@ A.EPISODEN = [
          { name: 'Tank Paul', kniff: 'klappe', sym: '🐞', farbe: 0x7a6a3a }],
     funk: [
       'Feel that wind? The bullet drifts sideways – aim a little against it.',
-      'To warm up: clay targets over the canyon!',
+      'Warm-up time: the gang is sending balloons up over the canyon!',
       'An ore convoy is rolling toward the gate. Stop it before it gets through!',
       'Dash Fritz is the fastest bandit in the West. Lead him – or get him when he catches his breath!',
       'Fritz lost some gold nuggets – quick, collect them!',
       'Super far away on the mesa. Measure, adjust the sight, watch the wind!',
-      'Tank Paul is armored all around. Only when the flap on his back opens does his core glow!',
+      'Tank Paul is armoured all round – except his head. Aim for the head!',
       'The gang’s foreman is hiding among the others. Look closely at the wanted poster!',
       'The gang has dug in among the cactus gnomes. Please hit only tin!',
       'The Sand Spider crawls out of its cave! Aim for the eyes and cores!'
@@ -601,7 +602,7 @@ A.EPISODEN = [
       'The gang is loading crates. Start off nice and quiet.',
       'The gang’s delivery drones! Bring them down before they take off.',
       'The gang’s captain is wearing something special. Find him – the wanted poster will help!',
-      'Grumble Bear, the drone mother! She spits out little drones. Aim for the hatch on her belly when it opens!',
+      'Grumble Bear, the drone mother! She spits out little drones. Aim for her eye at the front!',
       'A crate full of gold coins fell off the crane!',
       'A convoy is rolling toward the ship. Nobody gets through!',
       'Crane Carl is aiming from the crane operator’s cabin. Watch for the flash of his scope!',
@@ -621,9 +622,9 @@ A.EPISODEN = [
       'Scout Sven is searching the forest. Stay unseen – and get him first!',
       'Golden targets in the snow! Quick, before it gets dark.',
       'The Screw King’s treasurer is among them. Look closely at the wanted poster!',
-      'Frost Frieda wears an armor flap. Wait until it opens – then the core is free!',
+      'Frost Frieda is heavily armoured – except her head. Aim for the head!',
       'The gang’s snowmobiles are racing to the gate. Stop them!',
-      'Last practice: clay targets in the snow flurry.',
+      'Last drill: balloons are rising in the snowstorm. Don’t let any get away!',
       'The Frost Roller is rolling in – the Screw King’s strongest machine! Hit all the cores!'
     ] },
   { titel: 'Showdown in the Western town',
@@ -638,7 +639,7 @@ A.EPISODEN = [
       'Spurs Sam lurks at the saloon window. Watch for the flash of his scope – be quicker than he is!',
       'Sam dropped the gold sacks from the bank – grab them!',
       'The gang is hiding in the hotel. Be patient – they only peek out for a moment.',
-      'Safe Theo is a walking vault. Only when the vault door on his back opens does his core glow!',
+      'Safe Theo is a walking strongbox – except his head. Aim for the head!',
       'A tin convoy is rolling down the main street toward the gate. Nobody gets through!',
       'The gang’s leader is wearing something special – the wanted poster is hanging at the sheriff’s office!',
       'The Tin Sheriff himself! His star is a core – hit all the cores!'
@@ -650,7 +651,7 @@ A.EPISODEN = [
          { name: 'Millstone Max', kniff: 'riese', sym: '🪨', farbe: 0x6a6a70 }],
     funk: [
       'Welcome to the Old Town! The gang peeks out of the half-timbered windows – aim calmly.',
-      'Clay targets fly up from the market square. Lead them a little!',
+      'Balloons are rising from the market square. Don’t let any get away!',
       'More movement in the alleys. One loud shot and everyone ducks.',
       'Watchman Toby scouts from the church tower. Stay unseen – and get him before he sounds the alarm!',
       'Gold coins are glittering by the fountain – quick, collect them!',
@@ -670,9 +671,9 @@ A.EPISODEN = [
       'Welcome to Ember Peak! The air shimmers above the lava – aim calmly.',
       'Way out at the crater rim: measure, adjust the sight, watch the wind!',
       'A mine-cart train full of tin parts is rolling to the forge. Nobody gets through!',
-      'The Melt Guard holds his heat shield in front. Wait until he turns around!',
+      'The Smelter Guard holds his heat shield in front – his head pokes out over it. Aim for the head!',
       'Molten gold is glittering in the ash – quick, collect it!',
-      'Clay targets fly out of the steam. Lead them a little!',
+      'Balloons are rising out of the steam. Don’t let any get away!',
       'The Lava Dasher races across the basalt slabs. Lead him!',
       'The gang’s master smith is hiding among the others. Look at the wanted poster!',
       'Drones are circling over the crater. Knock them out of the sky!',
@@ -690,7 +691,7 @@ A.EPISODEN = [
       'The Lamplighter is looking for you with his lantern. Get him before he sounds the alarm!',
       'Gold coins glitter on the pier in the moonlight – quick!',
       'Wanted! One of the bandits is wearing something special. Look closely.',
-      'The Foghorn blows fog across the water. When its flap opens, the core glows!',
+      'The Foghorn blows fog over the water. It is armoured – except the head. Aim for the head!',
       'The gang has dug in at the warehouses on the quay. Keep your eye on windows and doors!',
       'A convoy is rolling along the harbor road toward the gate. Nobody gets through!',
       'The Lighthouse Keeper awakens! First the lens, then the cores!'
@@ -707,7 +708,7 @@ A.EPISODEN = [
       'Dive Tin stomps out of the water. His big yellow eye is the weak spot!',
       'Golden pearls glow inside the shells – they’re yours!',
       'Colorful balloons over the lagoon. Don’t let any escape!',
-      'The Jellyfish Drone spits out little drones. When the hatch opens – now!',
+      'The jellyfish drone spits out little drones. Aim for its eye at the front!',
       'Careful! There are garden gnomes with sun hats on the beach. Hit only tin!',
       'The gang’s captain is hiding by the wreck. Look at the wanted poster!',
       'The Steel Kraken surfaces! Hit its glowing cores!'
@@ -725,7 +726,7 @@ A.EPISODEN = [
       'Gold bars from the treasure chamber are lying on the platform – quick!',
       'The gang has dug in inside the big assembly hall. Patience and a steady hand.',
       'The Anchor Master swings his anchor. His big yellow eye is the weak spot!',
-      'Clay targets flutter between the clouds. Lead them a little!',
+      'Balloons are drifting between the clouds. Don’t let any get away!',
       'The gang’s shipyard foreman is wearing something special. Look at the wanted poster!',
       'The Screw Crown casts off – the Screw King’s flagship! Hit all the cores!'
     ] },
@@ -742,8 +743,8 @@ A.EPISODEN = [
       'Lavender Leo sneaks through the fields. Get him before he sounds the alarm!',
       'Gold glitters among the sunflowers – quick, collect it!',
       'Careful, garden gnomes in the farmhouse garden! Hit only tin.',
-      'Grindwork carries a piece of mill plate as a shield. Wait until he turns around!',
-      'Clay targets flutter over the fields. Lead them a little!',
+      'Grinder carries a mill plate as a shield – his head pokes out over it. Aim for the head!',
+      'Training above the fields: targets, bottles, melons – nice and easy, one after another.',
       'The gang’s miller is hiding among the others. Look at the wanted poster!',
       'The Windmill Colossus lumbers forward! Hit his glowing cores!'
     ] },
@@ -754,9 +755,9 @@ A.EPISODEN = [
          { name: 'Lantern Lotte', kniff: 'flitzer', sym: '🏮', farbe: 0xb83a3a }],
     funk: [
       'Welcome to Pagoda Mountain! The gang peeks out of the paper windows – aim calmly.',
-      'Clay targets fly over the tea terraces. Lead them a little!',
+      'Balloons are rising above the tea terraces. Don’t let any get away!',
       'More movement on the balconies. One loud shot and everyone ducks.',
-      'Gong Master Boom is armored all around. When the flap on his back opens – now!',
+      'Gong Master Boom is armoured all round – except his head. Aim for the head!',
       'Gold coins glitter under the cherry trees – quick!',
       'Wanted! One of the bandits is wearing something special. Look closely.',
       'Lantern Lotte runs across the roof ridges. Lead her!',
@@ -790,7 +791,7 @@ A.EPISODEN = [
       'Welcome to Cogsville! The tin gang lives here – it peeks out of every round window.',
       'Wanted! The mayor of Cogsville is hiding among the others. Look at the wanted poster!',
       'Listen to the clock tower: tick, tock – the shutters follow its beat.',
-      'Cuckoo Clack springs out of his little clock door. When the flap opens – now!',
+      'Cuckoo Clack jumps out of his clock door. Aim for the head – it is not armoured!',
       'Gold glitters in the gang’s treasure chamber – quick!',
       'Drones are buzzing around the bell tower. Knock them out of the sky!',
       'Wind-up Andy dashes across the roof walkways. When his spring runs down, he stands still!',
@@ -809,7 +810,6 @@ var NEU = {
   gold: ['Gold rush! Grab the coins.', 'Something is glittering – it’s yours!'],
   drohnen: ['Drone alert! Knock them out of the sky.', 'New drones, faster than ever!'],
   zwerge: ['Careful, gnomes in the way again! Hit only tin.'],
-  tauben: ['Clay targets! Lead them a little.'],
   konvoi: ['A convoy is rolling toward the gate – nobody gets through!'],
   fern: ['Super far away. Measure, adjust, watch the wind!'],
   gesucht: ['A new wanted poster has arrived. Only that one counts!', 'Wanted! Look closely before you shoot.'],
@@ -2344,6 +2344,8 @@ A.baueWelt = function (id, B, opt) {
       if (nah) continue;
       ziel.set(x, y + (o.hoehe || 1.2), z);
       if (!W.sichtFrei(auge, ziel)) continue;
+      // 16.12. (Auto-Spieler: Fass hinter einem Felsen, 180 s gewartet): auch sichtbare Felsen/Häuser/Bäume zählen
+      if (v < 300 && W.verdeckt(auge, ziel)) continue;
       return { x: x, y: y, z: z, d: d, w: w };
     }
     return null;
@@ -8300,6 +8302,7 @@ function liegtIn(teil, o, wurzel) { while (o) { if (o === teil) return true; if 
    So zählt ein Kopf, der über die Deckung guckt – und was ganz verdeckt ist, kann nicht getroffen werden. */
 Ziel.prototype.treffer = function (a, b) {
   var len = a.distanceTo(b); if (len < 1e-6) return null;
+  if (this.schrot) return this.kugelTreffer(a, b);   // Tontauben: Schrot streut – große Trefferkugel statt der dünnen Scheibe (16.12.)
   // grober Vortest: kommt die Strecke der Figur überhaupt nahe?
   this.mitte(KW); SEG.subVectors(b, a); AP.subVectors(KW, a);
   var tc = Math.max(0, Math.min(1, AP.dot(SEG) / (len * len)));
@@ -8703,7 +8706,10 @@ Z.taube = function () {
     b.add('farbe', tf(new T.CylinderGeometry(0.03, 0.03, 0.002, 16), [0, 0.036, 0]), lin(0x1a1a1a));
   }, t);
   z.skala = 2.2; t.scale.setScalar(2.2);
-  z.kugel('rumpf', [0, 0.02, 0], 0.07, 'koerper');
+  /* 16.12. (Auto-Spieler: 0 Treffer bei 39 Schuss): die Scheibe war von der Seite nur 24 × 8 cm groß – bei 20 m/s und 60 m
+     am Handy kaum zu treffen. Wie beim echten Tontaubenschießen streut der Schuss: 60 cm um die Scheibe zählen. */
+  z.schrot = 0.6;
+  z.kugel('rumpf', [0, 0.02, 0], 0.6 / 2.2, 'koerper');
   z.splitter = 'ton';
   return z;
 };
@@ -9029,11 +9035,11 @@ function riese(o) {
 function schildMann(o) {
   var z = Z.blech({ farbe: o.farbe || 0x4f6f8f }); z.typ = 'unterboss'; z.kniff = 'schild'; z.senkMass = 0.42;
   var schild = teil('schild', function (b) {
-    var p = rk(0.95, 1.45, 0.07, 0.07); tf(p, [0, 0.33, 0.5]); b.add('metall', p, lackRost(0x7a8088, 0x5a3a22, 0.5));
-    b.add('metall', tf(rk(1.0, 1.5, 0.04, 0.08), [0, 0.33, 0.47]), lin(0x3a3e42));
+    // 16.12.: Schild niedriger (bis zur Schulter) – der Kopf schaut oben raus und ist das Ziel
+    var p = rk(0.95, 1.15, 0.07, 0.07); tf(p, [0, 0.18, 0.5]); b.add('metall', p, lackRost(0x7a8088, 0x5a3a22, 0.5));
+    b.add('metall', tf(rk(1.0, 1.2, 0.04, 0.08), [0, 0.18, 0.47]), lin(0x3a3e42));
     for (var i = 0; i < 6; i++) b.add('lack', tf(new T.BoxGeometry(0.15, 0.13, 0.02), [-0.375 + i * 0.15, -0.3, 0.545]), lin(i % 2 ? 0x1a1a1a : 0xe0b020));
-    b.add('glanz', tf(rk(0.42, 0.07, 0.03, 0.02), [0, 0.88, 0.545]), lin(0x0a0c0e));   // Sehschlitz
-    nieten(b, 'metall', [[-0.4, 0.98, 0.54], [0.4, 0.98, 0.54], [-0.4, -0.32, 0.54], [0.4, -0.32, 0.54], [-0.4, 0.33, 0.54], [0.4, 0.33, 0.54]], 0.025);
+    nieten(b, 'metall', [[-0.4, 0.68, 0.54], [0.4, 0.68, 0.54], [-0.4, -0.32, 0.54], [0.4, -0.32, 0.54], [-0.4, 0.18, 0.54], [0.4, 0.18, 0.54]], 0.025);
   }, z.teile.rumpf);
   var batt = teil('batterie', function (b) {
     b.add('lack', tf(rk(0.44, 0.48, 0.16, 0.04), [0, 0.56, -0.3]), lin(0x2a2e32));
@@ -9045,12 +9051,16 @@ function schildMann(o) {
     b.add('metall', tf(new T.CylinderGeometry(0.27, 0.27, 0.03, 22), [0, 0.12, 0]), lin(0x3a3e42));
   }, z.teile.kopf);
   z.teile.schild = schild; z.teile.batterie = batt;
-  // Kopf und Beine sind gepanzert, der Schild hält fast alles ab
-  z.kugeln.forEach(function (k) { k.art = 'panzer'; });
-  [-0.3, 0, 0.3].forEach(function (x) { [-0.2, 0.2, 0.6, 0.95].forEach(function (y) { z.kugel('rumpf', [x, y, 0.5], 0.27, 'panzer', { schild: true }); }); });
+  // 16.12. (Wunsch: Batterie raus, Kopftreffer zählen): Beine gepanzert, Schild hält fast alles ab –
+  // aber der KOPF schaut über den Schild und ist die Schwachstelle (jeder Kopftreffer zählt voll)
+  z.kugeln.forEach(function (k) {
+    if (k.teil === z.teile.kopf) { k.art = 'voll'; k.schwach = true; }
+    else k.art = 'panzer';
+  });
+  [-0.3, 0, 0.3].forEach(function (x) { [-0.2, 0.15, 0.5].forEach(function (y) { z.kugel('rumpf', [x, y, 0.5], 0.27, 'panzer', { schild: true }); }); });
   // Trefferzone so groß wie die sichtbare Batterie (Wunsch 16.12.: Treffer auf die Batterie landeten sonst im Panzer daneben)
   // 16.12. (Wunsch „egal wie man trifft – nichts“): zeigt er den Rücken, zählt JEDER Treffer auf den Rücken als Batterie
-  z.rueckenZone = z.kugel('rumpf', [0, 0.56, -0.42], 0.31, 'kern', { schwach: true, mesh: batt });
+  z.rueckenZone = z.kugel('rumpf', [0, 0.56, -0.42], 0.31, 'kern', { schwach: true, mesh: batt });   // Batterie bleibt als Zugabe
   skaliere(z, 1.35);
   return z;
 }
@@ -9132,7 +9142,8 @@ function klappe(o) {
   z.klappen = kl; z.kernMesh = kernT;
   // Trefferkugeln neu: vorn und an den Seiten Panzer, hinten der Kern (nur offen verwundbar)
   z.kugeln = z.kugeln.filter(function (k) { return k.teil !== z.teile.rumpf; });
-  z.kugeln.forEach(function (k) { k.art = 'panzer'; });
+  // 16.12. (Wunsch: keine Warte-Fallen): der Kopf ist immer verwundbar – die Klappe hinten ist nur noch eine Zugabe
+  z.kugeln.forEach(function (k) { if (k.teil === z.teile.kopf) { k.art = 'voll'; k.schwach = true; } else k.art = 'panzer'; });
   z.kugel('rumpf', [0, 0.22, 0.28], 0.42, 'panzer');
   z.kugel('rumpf', [-0.3, 0.2, -0.22], 0.26, 'panzer'); z.kugel('rumpf', [0.3, 0.2, -0.22], 0.26, 'panzer');
   z.kugel('rumpf', [0, 0.22, -0.52], 0.15, 'kern', { schwach: true, luke: true, mesh: kernT });
@@ -11118,6 +11129,8 @@ TON.treffer = function (art, entf, staerke) {
   switch (art) {
     case 'blech': case 'panzer': case 'kern':
       var basis = art === 'panzer' ? 520 : art === 'kern' ? 900 : 760;
+      // 16.12.: Panzer/Schild = deutliches „KLONG“, auch auf große Entfernung gut zu hören
+      if (art === 'panzer') { s = Math.max(s, 0.85 * (staerke || 1)); ton(t, 210, 0.45, 0.32 * s, 'triangle', null, { bis: 140, hall: 0.35 }); ton(t, 330, 0.3, 0.16 * s, 'square', null, { bis: 260 }); }
       [1, 1.47, 2.09, 2.83, 3.9].forEach(function (m, i) { ton(t, basis * m * (1 + (Math.random() - 0.5) * 0.04), 0.5 - i * 0.07, 0.17 * s / (1 + i * 0.6), 'sine', null, { hall: 0.4 }); });
       rauschen(t, 0.05, 'highpass', 2500, 0.8, 0.35 * s, 1);
       if (art === 'kern') ton(t, 1600, 0.3, 0.1 * s, 'square', null, { bis: 400 });
@@ -11185,6 +11198,8 @@ TON.explosion = function (entf, gross) {
   for (var i = 0; i < 10; i++) rauschen(t + 0.3 + Math.random() * 1.2, 0.05, 'bandpass', 1500 + Math.random() * 2500, 3, 0.08 * s, 1);
 };
 /* Kugel fliegt vorbei / Kugel-Kamera-Rauschen */
+/* Kugel fliegt knapp am Ziel vorbei: kurzes „Fiuu“ (Wunsch 16.12.: man soll hören, dass es daneben ging) */
+TON.vorbei = function (entf) { if (!ctx || !an) return; var t = jetzt() + Math.min(0.4, (entf || 0) / 900); rauschen(t, 0.26, 'bandpass', 3400, 4, 0.3, 1, null, { sweep: 700, anstieg: 0.03 }); };
 TON.zischen = function (dauer) { if (!ctx || !an) return; rauschen(jetzt(), dauer || 1, 'bandpass', 1800, 0.9, 0.18, 1, null, { anstieg: 0.15, sweep: 700, rosa: true }); };
 TON.zeitlupe = function () { if (!ctx || !an) return; ton(jetzt(), 90, 1.4, 0.35, 'sine', null, { bis: 45, anstieg: 0.05 }); rauschen(jetzt(), 1.2, 'lowpass', 400, 0.7, 0.25, 1, null, { anstieg: 0.1, rosa: true }); };
 
@@ -12022,12 +12037,12 @@ A.Seiten = function (S) {
   /* ---------------- Tipps nach einem verlorenen Level ---------------- */
   var UB_TIPP = {
     riese: 'Aim right at the big yellow eye – every hit there counts triple.',
-    schild: 'Shooting from the front does nothing. Wait until he turns around and stops – then aim at the glowing battery on his back!',
+    schild: 'Shooting the shield does nothing – aim for the head poking out over the top. 5 headshots and he is gone!',
     flitzer: 'When he stops to catch his breath, that’s the best moment. While he’s running, lead him a bit.',
     spaeher: 'He hears loud shots! With a bow, crossbow, air rifle or silencer you stay unseen.',
-    mutter: 'When the belly hatch opens, the core glows – shoot exactly then!',
+    mutter: 'Hit the eye at the front – every hit there counts. When the belly hatch opens, the glowing core counts too.',
     duell: 'As soon as it flashes, you have a few seconds: aim and shoot quickly – then he ducks away.',
-    klappe: 'The front is all armor. Wait until he stops and the flap on his back opens.'
+    klappe: 'Aim for the head on top – every hit there counts. When the hatch at the back opens, the core counts too.'
   };
   function tippFuer(L, erg, nr) {
     var t = [];
@@ -12499,6 +12514,21 @@ A.Runde = function (S, n, opt) {
     andere.push(p);
     return p;
   }
+  /* 16.12. (Auto-Spieler: Häuser-Roboter standen in Fenstern 300–460 m weit weg): nur Fenster im Abstand des Levels;
+     gibt es dort zu wenige, die nächstgelegenen */
+  function naheFenster(maxD, mind) {
+    var ab = function (f) { return Math.hypot(f.x - W.auge.x, f.z - W.auge.z); };
+    // nur Fenster, in die man vom Hochsitz auch hineinsieht (Auto-Spieler: Kopf hinter einem Haus davor, 170 s gewartet)
+    var A0 = new V3(auge.x, auge.y, auge.z), P = new V3();
+    var frei = W.fenster.filter(function (f) {
+      P.set(f.x, f.y + 1.4, f.z); P.addScaledVector(P.clone().sub(A0).normalize(), -0.4);
+      return !W.verdeckt(A0, P);
+    });
+    var alle = frei.length >= mind ? frei : W.fenster;
+    var fen = alle.filter(function (f) { var x = ab(f); return x >= 35 && x <= maxD; });
+    if (fen.length < mind) fen = alle.slice().sort(function (a, b) { return ab(a) - ab(b); }).slice(0, Math.max(mind, 8));
+    return A.mischen(r, fen);
+  }
   function zielNeu(typ, o) {
     o = o || {};
     var z = Z.bauen(typ, { seed: Math.floor(r() * 99999), boss: o.boss, kniff: o.ub && o.ub.kniff, farbe: o.ub && o.ub.farbe, zub: o.zub, zubFarbe: o.zubFarbe });
@@ -12560,7 +12590,7 @@ A.Runde = function (S, n, opt) {
         });
       }
     } else if (art === 'haeuser') {
-      var fen = A.mischen(r, W.fenster.slice());
+      var fen = naheFenster(Math.max(230, L.dist[1] + 20), robos.length);
       robos.forEach(function (z, i) {
         var f = fen[i % fen.length], zi = zielNeu(z.typ);
         zi.fenster = f; zi.zustand = 'fenster'; zi.seitK = 1; zi.schaut = false; zi.wechsel = 1 + r() * 3;
@@ -12575,14 +12605,23 @@ A.Runde = function (S, n, opt) {
       });
     } else if (art === 'stand' || art === 'gold') {
       L.ziele.forEach(function (z) {
-        var p = freierPlatz(L.dist[0], L.dist[1], { mind: 4, abstand: 1 });
+        var p = freierPlatz(L.dist[0], L.dist[1], { mind: 4, abstand: 1, hoehe: 0.7 });
         var zi = zielNeu(z.typ); stelle(zi, p, zr() * 0.2);
       });
     } else if (art === 'ballons' || art === 'tauben') {
       var anz = L.ziele.length;
       for (var i = 0; i < anz; i++) plan.push({ t: 1.5 + i * (art === 'ballons' ? 3.2 : 1.6) + (art === 'tauben' && i % 2 ? -1.2 : 0) + r() * 0.6, typ: art === 'ballons' ? 'ballon' : 'taube', nr: i });
       if (art === 'tauben') {
-        R.werfer = [-1, 1].map(function (s) { var d = 55 + r() * 30, ww = s * A.FAECHER * 0.75; var x = auge.x + Math.sin(ww) * d, z = auge.z - Math.cos(ww) * d; return { x: x, z: z, y: W.hoehe(x, z), s: s }; });
+        /* 16.12. (Auto-Spieler, Wolkenwerft: Werfer stand über dem Abgrund 237 m tiefer – Tauben unsichtbar, Level nicht
+           zu gewinnen): Werfer nur auf festem Boden in Sichthöhe; sonst werfen sie aus den Wolken knapp unter dir */
+        R.werfer = [-1, 1].map(function (s) {
+          for (var v = 0; v < 40; v++) {
+            var d = 55 + r() * 30, ww = s * A.FAECHER * (0.45 + r() * 0.4), x = auge.x + Math.sin(ww) * d, z = auge.z - Math.cos(ww) * d, h = W.hoehe(x, z);
+            if (h > auge.y - 25 && h < auge.y + 8 && !W.imWasser(x, z, 1)) return { x: x, z: z, y: h, s: s };
+          }
+          var d2 = 65, w2 = s * A.FAECHER * 0.75, x2 = auge.x + Math.sin(w2) * d2, z2 = auge.z - Math.cos(w2) * d2;
+          return { x: x2, z: z2, y: Math.max(W.hoehe(x2, z2), auge.y - 6), s: s };
+        });
       }
     } else if (art === 'drohnen') {
       robos.forEach(function () {
@@ -12626,7 +12665,7 @@ A.Runde = function (S, n, opt) {
       zi = zielNeu('unterboss', o); zi.pos.set(p.x, W.hoehe(p.x, p.z) + 12 + r() * 3, p.z); zi.heim = { x: p.x, z: p.z }; zi.zustand = 'mutter'; zi.flugW = r() * 6; zi.lukeT = 3.5;
       dreheZu(zi, auge.x, auge.z, 0);
     } else if ((k === 'duell' || k === 'spaeher') && W.fenster && W.fenster.length) {
-      zi = zielNeu('unterboss', o); zi.fensterListe = A.mischen(r, W.fenster.slice()); zi.fensterNr = 0;
+      zi = zielNeu('unterboss', o); zi.fensterListe = naheFenster(L.dist[1] + 30, 4); zi.fensterNr = 0;
       ubInsFenster(zi, zi.fensterListe[0]); zi.zustand = k;
     } else {
       p = freierPlatz(L.dist[0], L.dist[1], { mind: 12, abstand: 3, breite: 0.4 });
@@ -12639,6 +12678,9 @@ A.Runde = function (S, n, opt) {
     lukeSetzen(zi, 0);
     R.ub = zi;
   }
+  // 16.12. (Auto-Spieler: Gong-Meister ging hinter eine Pagode, 200 s gewartet): sieht man ihn dort noch?
+  var SB = new V3();
+  function sichtbarBei(zi, x, z) { SB.set(x, W.hoehe(x, z) + zi.z.hoehe * (zi.z.skala || 1) * 0.6, z); return !W.verdeckt(auge, SB); }
   function ubInsFenster(zi, f) {
     zi.fenster = f; zi.seitK = 1; zi.seitZiel = 1;
     zi.pos.set(f.x + f.sx * 1.15, f.y, f.z + f.sz * 1.15); zi.heim = { x: f.x, z: f.z };
@@ -12711,15 +12753,19 @@ A.Runde = function (S, n, opt) {
         if (zi.phase === 'vor') {
           blickZu(zi, auge, dt, 2);
           if (k === 'schild') {
-            if (!zi.seitZ || seitwaerts(zi, zi.seitZ, 0.9, dt)) { var s = (zi.richtung = -(zi.richtung || 1)), x = zi.heim.x + q.qx * s * 5, z = zi.heim.z + q.qz * s * 5; zi.seitZ = bodenOk(x, z) ? { x: x, z: z } : { x: zi.heim.x, z: zi.heim.z }; }
+            if (!zi.seitZ || seitwaerts(zi, zi.seitZ, 0.6, dt)) { var s = (zi.richtung = -(zi.richtung || 1)), x = zi.heim.x + q.qx * s * 5, z = zi.heim.z + q.qz * s * 5; zi.seitZ = bodenOk(x, z) ? { x: x, z: z } : { x: zi.heim.x, z: zi.heim.z }; }
           } else { zi.v.set(0, 0, 0); zi.tempo = lerp(zi.tempo, 0, Math.min(1, dt * 4)); }
           if (uhr > zi.phaseT) {
             var wx = zi.pos.x + q.ax * 7 + q.qx * zr() * 3, wz = zi.pos.z + q.az * 7 + q.qz * zr() * 3;
-            zi.weg = bodenOk(wx, wz) ? { x: wx, z: wz } : { x: zi.pos.x + q.qx * 6, z: zi.pos.z + q.qz * 6 };
+            // 16.12. DER Batterie-Fehler: hieß früher zi.weg – das gleiche Wort bedeutet in der Flugbahn „Ziel ist weg“,
+            // dadurch flogen nach dem ersten Umdrehen ALLE Kugeln durch Schild-Bruno und Panzer-Paul hindurch
+            zi.wegZiel = bodenOk(wx, wz) && sichtbarBei(zi, wx, wz) ? { x: wx, z: wz } : { x: zi.pos.x + q.qx * 6, z: zi.pos.z + q.qz * 6 };
+            if (!bodenOk(zi.wegZiel.x, zi.wegZiel.z) || !sichtbarBei(zi, zi.wegZiel.x, zi.wegZiel.z)) zi.wegZiel = { x: zi.pos.x - q.qx * 6, z: zi.pos.z - q.qz * 6 };
+            if (!bodenOk(zi.wegZiel.x, zi.wegZiel.z) || !sichtbarBei(zi, zi.wegZiel.x, zi.wegZiel.z)) zi.wegZiel = { x: zi.pos.x + q.ax * 1.5, z: zi.pos.z + q.az * 1.5 };   // nur umdrehen
             zi.phase = 'weg'; zi.phaseT = uhr + 6;
           }
         } else if (zi.phase === 'weg') {
-          if (gehe(zi, zi.weg, k === 'klappe' ? 1.3 : 1.5, dt) || uhr > zi.phaseT) { zi.phase = 'halt'; zi.phaseT = uhr + 2.8 + r() * 0.8; }
+          if (gehe(zi, zi.wegZiel, k === 'klappe' ? 1.3 : 1.5, dt) || uhr > zi.phaseT) { zi.phase = 'halt'; zi.phaseT = uhr + 2.8 + r() * 0.8; }
         } else if (zi.phase === 'halt') {
           zi.v.set(0, 0, 0); zi.tempo = lerp(zi.tempo, 0, Math.min(1, dt * 4));
           var weg = Math.atan2(q.ax, q.az), dfw = ((weg - zi.yaw + PI * 3) % (PI * 2)) - PI; zi.yaw += klemm(dfw, -dt * 2, dt * 2); zi.z.gruppe.rotation.y = zi.yaw;
@@ -13131,6 +13177,7 @@ A.Runde = function (S, n, opt) {
 
   /* gerade Messung (Entfernungsmesser): Gelände, Hindernisse, Ziele */
   var ME = new V3(), MD = new V3();
+  var MW = new V3();
   function messen(p0, dir) {
     var max = 1600, d = W.gel.strahl(p0, dir, max); if (d < 0) d = max;
     ME.copy(p0).addScaledVector(dir, d);
@@ -13139,6 +13186,17 @@ A.Runde = function (S, n, opt) {
     for (var i = 0; i < ziele.length; i++) {
       var zi = ziele[i]; if (!zi.lebt || !zi.z.gruppe.visible) continue;
       var t = zi.z.treffer(p0, ME); if (t && (!best || t.t < best.t)) best = { t: t.t, zi: zi };
+    }
+    // 16.12.: Fadenkreuz knapp NEBEN einem Ziel (Vorhalten bei laufenden Gegnern, Ballons …) → dessen Entfernung messen,
+    // nicht den Hintergrund – sonst stellt „Zielhilfe: Leicht“ die Höhe falsch ein und die Kugel geht drüber/drunter
+    if (!best) {
+      var bw = 1e9;
+      for (i = 0; i < ziele.length; i++) {
+        var z2 = ziele[i]; if (!z2.lebt || z2.freund || !z2.z.gruppe.visible) continue;
+        z2.z.mitte(MW); MW.sub(p0); var s = MW.dot(dir); if (s < 5 || s > d + 5) continue;
+        var quer = MW.addScaledVector(dir, -s).length(), tol = Math.max(2.5, s * 0.015) + z2.z.hoehe * (z2.z.skala || 1) * 0.5;
+        if (quer < tol && quer / s < bw) { bw = quer / s; best = { t: s / d, zi: z2 }; }
+      }
     }
     if (best) d = best.t * d;
     if (W.wasser.length) { var p = p0.clone().addScaledVector(dir, d); var ww = W.imWasser(p.x, p.z); if (ww && dir.y < 0) { var dw = (ww.y - p0.y) / dir.y; if (dw > 0 && dw < d) d = dw; } }
@@ -13163,6 +13221,66 @@ A.Runde = function (S, n, opt) {
   }
   function bodenArt(p) { return W.def.bodenArt ? W.def.bodenArt(p.x, p.z) : 'erde'; }
   /* die ganze Flugbahn im Voraus berechnen (Schwerkraft, Luftwiderstand, Wind, bewegte Ziele) */
+  /* 16.12. (Wunsch: „man hört nicht mal, dass es daneben geht“): jeder Fehlschuss zeigt, wo die Kugel
+     am anvisierten Ziel vorbeiflog – ✖ an der Stelle, Zischen und „⬇ 40 cm zu tief“ usw. */
+  var DH_R = new V3(), DH_U = new V3(), DH_M = new V3(), DH_P = new V3(), DH_Z = new V3(), DH_Q = new V3();
+  // Flugzeit der Kugel bis zur Tiefe s (für fliegende/laufende Ziele: dort ist das Ziel, wenn die Kugel ankommt)
+  function zeitBei(pk, eye, los, s) {
+    for (var i = 1; i < pk.length; i++) {
+      var s0 = DH_Q.copy(pk[i - 1].p).sub(eye).dot(los), s1 = DH_Q.copy(pk[i].p).sub(eye).dot(los);
+      if (s1 >= s) return pk[i - 1].t + (pk[i].t - pk[i - 1].t) * klemm((s - s0) / Math.max(1e-6, s1 - s0), 0, 1);
+    }
+    return pk.length ? pk[pk.length - 1].t : 0;
+  }
+  function danebenHinweis(fl, eye, los) {
+    DH_R.crossVectors(los, OBEN).normalize(); DH_U.crossVectors(DH_R, los).normalize();
+    var best = null;
+    ziele.forEach(function (zi) {
+      if (!zi.lebt || zi.freund || zi.requisit || !zi.z.gruppe.visible) return;
+      zi.z.mitte(DH_M);
+      var s = DH_P.copy(DH_M).sub(eye).dot(los); if (s < 4) return;
+      if (zi.v && zi.v.lengthSq() > 0.01) { DH_M.add(zukunft(zi, zeitBei(fl.punkte, eye, los, s), DH_Z)); s = DH_P.copy(DH_M).sub(eye).dot(los); }   // 16.12.: wer richtig vorhält, liest nicht mehr „links vorbei“
+      var sk = zi.z.skala || 1, hh = zi.z.hoehe * sk * 0.5, hw = Math.max(0.3, zi.z.hoehe * sk * 0.26);
+      if (zi.z.schrot) hh = hw = zi.z.schrot;
+      DH_P.copy(eye).addScaledVector(los, s).sub(DH_M);   // Fadenkreuz in Zieltiefe: zielte man auf dieses Ziel?
+      var cx = Math.abs(DH_P.dot(DH_R)), cy = Math.abs(DH_P.dot(DH_U));
+      if (cx > hw + 1.5 || cy > hh + 1.5) return;
+      var g = Math.hypot(cx, cy);
+      if (!best || g < best.g) best = { g: g, zi: zi, s: s, m: DH_M.clone(), hh: hh, hw: hw };
+    });
+    if (!best) return;
+    var pk = fl.punkte, pb = null, tb = 0, kurz = false;
+    for (var i = 1; i < pk.length; i++) {
+      var s0 = DH_P.copy(pk[i - 1].p).sub(eye).dot(los), s1 = DH_P.copy(pk[i].p).sub(eye).dot(los);
+      if (s1 >= best.s) { var f = klemm((best.s - s0) / Math.max(1e-6, s1 - s0), 0, 1); pb = pk[i - 1].p.clone().lerp(pk[i].p, f); tb = pk[i - 1].t + (pk[i].t - pk[i - 1].t) * f; break; }
+    }
+    if (!pb || (fl.ende && fl.ende.art !== 'luft' && fl.ende.t < tb - 0.001)) {
+      if (!fl.ende || fl.ende.art === 'luft') return;
+      pb = fl.ende.punkt.clone(); tb = fl.ende.t; kurz = true;
+    }
+    var o = pb.clone().sub(best.m), ox = o.dot(DH_R), oy = o.dot(DH_U);
+    var ex = Math.max(0, Math.abs(ox) - best.hw), ey = Math.max(0, Math.abs(oy) - best.hh);
+    var cm = function (v) { return v >= 2 ? v.toFixed(1).replace('.', '.') + ' m' : Math.max(10, Math.round(v * 10) * 10) + ' cm'; };
+    var txt;
+    if (kurz) txt = fl.ende.boden ? '⬇ Too low – the bullet hit the ground first. Aim higher!' : '🧱 Something is in the way – find a clear line of fire!';
+    else if (ex === 0 && ey === 0) txt = '💨 Just missed!';
+    else if (ey >= ex) txt = oy > 0 ? '⬆ Miss – ' + cm(ey) + ' too high' : '⬇ Miss – ' + cm(ey) + ' too low';
+    else txt = ox < 0 ? '⬅ Miss – ' + cm(ex) + ' to the left' : '➡ Miss – ' + cm(ex) + ' to the right';
+    var zi = best.zi, gross = zi.robo || zi.unterboss || zi.boss;
+    R._letzterDaneben = txt;
+    spaeter(tb, function () {
+      schwebeText(pb, '✖', '#ff5252', 1.4);
+      if (!kurz) TON.vorbei(eye.distanceTo(pb));
+      if (gross) melden(txt, '#ffab91', 1.8);
+    });
+  }
+  /* 16.12. (Auto-Spieler: Häuser-Level 144 Schuss, 0 Treffer): die Kugel startet tiefer als das Auge und fliegt im Bogen –
+     sie streifte Fensterrahmen/Mauerkanten direkt neben dem Roboter, obwohl man ihn frei sah. Nahe am Ziel zählt die Sicht. */
+  var NZ = new V3();
+  function nahZiel(p, kand) {
+    for (var i = 0; i < kand.length; i++) { var zi = kand[i]; if (!zi.lebt || !zi.robo) continue; zi.z.mitte(NZ); if (NZ.distanceTo(p) < zi.z.hoehe * (zi.z.skala || 1) * 0.7 + 1.2) return true; }
+    return false;
+  }
   function flugbahn(p0, dir, tempo) {
     var p = p0.clone(), v = dir.clone().multiplyScalar(tempo), t = 0, wa = windBeschl(tempo);
     var dt = Math.min(1 / 120, 2.4 / tempo), out = { punkte: [{ p: p.clone(), t: 0 }], treffer: [], ende: null };
@@ -13185,6 +13303,7 @@ A.Runde = function (S, n, opt) {
         if (hit && (!best || hit.t < best.f)) best = { f: hit.t, art: 'ziel', zi: zi, hit: hit, off: OFF0.clone().lerp(OFF1, hit.t) };
       }
       var hin = W.trifftHindernis(a, b, true);
+      if (hin && nahZiel(hin.punkt, kand)) hin = null;   // 16.12.: Rahmen/Kante direkt am Ziel – ob man es sieht, entscheidet W.verdeckt beim Treffer
       if (hin) { var fh = hin.t / len; if (!best || fh < best.f) best = { f: fh, art: 'hin', hin: hin }; }
       if (b.y < W.hoehe(b.x, b.z)) { var fb = bodenSchnitt(a, b); if (!best || fb < best.f) best = { f: fb, art: 'boden' }; }
       if (W.wasser.length) { var ww = W.imWasser(b.x, b.z); if (ww && b.y < ww.y && a.y >= ww.y) { var fw = (a.y - ww.y) / (a.y - b.y); if (!best || fw < best.f) best = { f: fw, art: 'wasser' }; } }
@@ -13207,7 +13326,7 @@ A.Runde = function (S, n, opt) {
         var art = best.art === 'hin' ? best.hin.art : best.art === 'wasser' ? 'wasser' : bodenArt(punkt);
         var nrm = best.art === 'boden' ? W.gel.normale(punkt.x, punkt.z) : best.art === 'wasser' ? OBEN.clone() : richt.clone().negate();
         out.punkte.push({ p: punkt.clone(), t: tt });
-        out.ende = { punkt: punkt, t: tt, art: art, n: nrm, dir: richt }; return out;
+        out.ende = { punkt: punkt, t: tt, art: art, n: nrm, dir: richt, boden: best.art === 'boden' }; return out;
       }
       if (i % 3 === 2) out.punkte.push({ p: p.clone(), t: t });
       if (p.y > auge.y + 900 || p.distanceTo(p0) > 2200) break;
@@ -13250,7 +13369,7 @@ A.Runde = function (S, n, opt) {
     var dir = los.clone().applyAxisAngle(rechts, hochW).applyAxisAngle(OBEN, seitW);
     var start = kam.position.clone().addScaledVector(OBEN, -bal.hoehe);
     var fl = flugbahn(start, dir, wert.tempo);
-    fl.nr = nr; fl.t0 = uhr; fl.getroffen = false;
+    fl.nr = nr; fl.t0 = uhr; fl.getroffen = false; R._letzteFl = fl;
     abfeuern(los);
     // Flug sichtbar machen
     flugZeigen(fl);
@@ -13258,6 +13377,7 @@ A.Runde = function (S, n, opt) {
     ereignisse.push({ t: uhr + fl.ende.t, typ: 'ende', fl: fl });
     // knapp vorbei? Dann merkt es auch bei leisen Waffen jemand
     if (!fl.treffer.length) knappVorbei(fl);
+    if (!fl.treffer.length && !R.kk) danebenHinweis(fl, kam.position.clone(), los.clone());
     // Kugel-Kamera?
     kkPruefen(fl);
     if (!wert.leise) alarmieren(null, 0, 0);
@@ -13406,8 +13526,8 @@ A.Runde = function (S, n, opt) {
     if (zi.unterboss && k.schwach && !zu) dmg = Math.max(dmg, zi.hpMax * 0.2 + 0.01);
     else if (zi.boss && k.art === 'kern' && !k.weg) dmg = Math.max(dmg, zi.hpMax * 0.1 + 0.01);
     if (zi.unterboss) {
-      if (k.schild) ubHinweis('🛡️ The shield holds! Wait until he turns his back.');
-      else if (zu) ubHinweis(zi.kniff === 'mutter' ? '🔒 The hatch is closed – wait until it opens!' : '🔒 The flap is closed – wait until it opens!');
+      if (k.schild) ubHinweis('🛡️ The shield holds! Aim for the head above the shield.');
+      else if (zu) ubHinweis(zi.kniff === 'mutter' ? '🔒 The hatch is shut – aim for the eye at the front!' : '🔒 The hatch is shut – aim for the head!');
       else if (k.art === 'panzer' && (zi.kniff === 'schild' || zi.kniff === 'klappe' || zi.kniff === 'mutter')) ubHinweis('🛡️ Thick armor! Find the weak spot: ' + zi.ub.schwach);
       if (k.schwach && !zu) { st.schwach++; if (zi.hp - dmg > 0) melden('🎯 Weak spot hit!', '#ffd54a', 1.1); }
     }
@@ -13640,12 +13760,16 @@ A.Runde = function (S, n, opt) {
   }
   /* Punkt neben der Deckung, an dem der Roboter zum Gucken hervortritt (quer zur Blickrichtung des Spielers) */
   function guckPunkt(zi) {
-    var v = zi.versteck, dx = v.x - auge.x, dz = v.z - auge.z, l = Math.hypot(dx, dz) || 1;
+    var v = zi.versteck, dx = v.x - auge.x, dz = v.z - auge.z, l = Math.hypot(dx, dz) || 1, notfall = null;
     for (var k = 0; k < 2; k++) {
       var s = (r() < 0.5 ? -1 : 1) * (k ? -1 : 1), x = v.x - dz / l * s * 1.9, z = v.z + dx / l * s * 1.9;
-      if (!W.imWasser(x, z, 1)) return { x: x, z: z };
+      if (W.imWasser(x, z, 1)) continue;
+      // 16.12. (Auto-Spieler: Spinne guckte 190 s lang hinter einem Felsen hervor, den man nicht durchschauen kann)
+      if (sichtbarBei(zi, x, z)) return { x: x, z: z };
+      if (!notfall) notfall = { x: x, z: z };
     }
-    return null;
+    if (zi.heim && sichtbarBei(zi, zi.heim.x, zi.heim.z)) return { x: zi.heim.x, z: zi.heim.z };
+    return notfall;
   }
   function drangsal() { return hauptZiele().filter(function (z) { return z.lebt; }).length <= 1 || (zeitStart > 0 && zeit < 20); }
   function gehe(zi, ziel, speed, dt) {
@@ -13778,7 +13902,7 @@ A.Runde = function (S, n, opt) {
         if (!zi.wp || zi.pos.distanceTo(zi.wp) < 2) {
           var a = (r() - 0.5) * 2 * A.FAECHER * 0.85, d = klemm(zi.pos.distanceTo(auge) + zr() * 40, L.dist[0], L.dist[1]);
           var x = auge.x + Math.sin(a) * d, z = auge.z - Math.cos(a) * d;
-          zi.wp = new V3(x, W.hoehe(x, z) + 6 + r() * 16, z); if (r() < 0.35) zi.schweben = 1 + r() * 2;
+          zi.wp = new V3(x, W.hoehe(x, z) + 6 + r() * 16, z); if (r() < 0.5) zi.schweben = 1.5 + r() * 2;   // 16.12. öfter und länger kurz stehen (war 35 %, 1–3 s)
         }
         var soll = zi.wp.clone().sub(zi.pos).normalize().multiplyScalar(tempo);
         zi.v.lerp(soll, Math.min(1, dt * 1.5));
@@ -13797,7 +13921,7 @@ A.Runde = function (S, n, opt) {
       zi.v.y -= zi.g * dt;
       zi.pos.addScaledVector(zi.v, dt);
       zi.z.teile.rumpf.rotation.y += dt * 25; zi.z.gruppe.rotation.z = 0.25 * zi.seite;
-      if (zi.pos.y < W.hoehe(zi.pos.x, zi.pos.z) + 0.1 && zi.v.y < 0) { zi.lebt = false; zi.z.gruppe.visible = false; st.entkommen++; pruefeEnde(); }
+      if ((zi.pos.y < W.hoehe(zi.pos.x, zi.pos.z) + 0.1 || zi.pos.y < (zi.startY || -1e9) - 12) && zi.v.y < 0) { zi.lebt = false; zi.z.gruppe.visible = false; st.entkommen++; pruefeEnde(); }
     }
   }
   function planTick() {
@@ -13809,8 +13933,8 @@ A.Runde = function (S, n, opt) {
         dreheZu(zi, auge.x, auge.z);
       } else {
         var wf = R.werfer[p.nr % 2];
-        zi = zielNeu('taube'); zi.pos.set(wf.x, wf.y + 1, wf.z); zi.seite = wf.s;
-        var quer = -wf.s * (13 + r() * 6 + L.d * 4), hoch = 10 + r() * 3.5, tief = zr() * 4;
+        zi = zielNeu('taube'); zi.pos.set(wf.x, wf.y + 1, wf.z); zi.seite = wf.s; zi.startY = wf.y + 1;
+        var quer = -wf.s * (10 + r() * 4 + L.d * 3), hoch = 10 + r() * 3.5, tief = zr() * 3;   // 16.12. etwas gemütlicher (war 13–23 m/s)
         zi.v.set(quer, hoch, tief); zi.g = 9.81 * 0.55;
         fx.einschlag('erde', new V3(wf.x, wf.y + 0.5, wf.z), OBEN, 0.3); TON.klick();
       }
@@ -14198,8 +14322,6 @@ A.Runde = function (S, n, opt) {
         if (!k.schwach || k.weg || !zoneSichtbar(zi, k, true)) return;
         jetzt = true; out.push({ p: k.p.clone().applyMatrix4(k.teil.matrixWorld), r: k.r * (zi.z.skala || 1) });
       });
-      if (jetzt && !zi.schwachWarSicht && zi.kniff === 'schild' && uhr - (zi.jetztT || -99) > 6) { zi.jetztT = uhr; melden('🔋 Now! He shows you his back – shoot the glowing battery!', '#b9f6ca', 2.2); }
-      zi.schwachWarSicht = jetzt;
     });
     return out;
   }
