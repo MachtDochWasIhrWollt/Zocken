@@ -12124,6 +12124,7 @@ A.Seiten = function (S) {
     ['🌲', 'Geräusche der Welt', 'musik', [[1, 'An'], [0, 'Aus']], 'Wind, Vögel, Wellen …'],
     ['🎯', 'Zielhilfe', 'zl', [[0, 'Aus'], [1, 'Normal'], [2, 'Leicht']], 'Normal zeigt, wohin du vorhalten musst. Leicht stellt Entfernung und Wind selbst ein.'],
     ['🔺', 'Ziele markieren', 'mark', [[1, 'An'], [0, 'Aus']], 'Kleine Pfeile über den Robotern.'],
+    ['☝️', 'Schießen am Handy', 'los', [[1, 'Loslassen'], [0, 'Knopf rechts'], [2, 'Knopf links']], 'Loslassen: im Zielfernrohr mit einem Finger ziehen und zielen – Finger hoch, und der Schuss ist raus. Knopf rechts oder links: dort auf „Schuss“ tippen, mit der anderen Hand zielen. Immer: zweimal aufs Bild tippen = Zielfernrohr auf oder zu.'],
     ['🖐️', 'Umschauen', 'empf', [[0.7, 'Langsam'], [1, 'Normal'], [1.4, 'Schnell']], 'Wie schnell sich das Bild beim Ziehen dreht.'],
     ['〰️', 'Wackeln beim Zielen', 'wack', [[1, 'Echt'], [0, 'Wenig']]],
     ['🎥', 'Kugel-Kamera', 'kk', [[1, 'An'], [0, 'Aus']], 'Bei besonderen Treffern fliegt die Kamera der Kugel hinterher.'],
@@ -12411,7 +12412,7 @@ A.Runde = function (S, n, opt) {
       });
     } else if (art === 'ballons' || art === 'tauben') {
       var anz = L.ziele.length;
-      for (var i = 0; i < anz; i++) plan.push({ t: 1.5 + i * (art === 'ballons' ? 1.9 : 1.6) + (art === 'tauben' && i % 2 ? -1.2 : 0) + r() * 0.6, typ: art === 'ballons' ? 'ballon' : 'taube', nr: i });
+      for (var i = 0; i < anz; i++) plan.push({ t: 1.5 + i * (art === 'ballons' ? 3.2 : 1.6) + (art === 'tauben' && i % 2 ? -1.2 : 0) + r() * 0.6, typ: art === 'ballons' ? 'ballon' : 'taube', nr: i });
       if (art === 'tauben') {
         R.werfer = [-1, 1].map(function (s) { var d = 55 + r() * 30, ww = s * A.FAECHER * 0.75; var x = auge.x + Math.sin(ww) * d, z = auge.z - Math.cos(ww) * d; return { x: x, z: z, y: W.hoehe(x, z), s: s }; });
       }
@@ -12741,6 +12742,8 @@ A.Runde = function (S, n, opt) {
   hud.appendChild(h('div', { class: 'ad-unten-links' }, elWaffe, elMag, h('div', { class: 'ad-reihe' }, kLaden, kNull)));
   hud.appendChild(h('div', { class: 'ad-unten-rechts' }, h('div', { class: 'ad-reihe' }, kZiel, kFeuer)));
   hud.appendChild(elZoom);
+  // „Knopf links“ (Wunsch 16.12.): Schuss, Zielen und Zoom-Schieber wandern nach links – rechts zielt der Finger
+  hud.classList.toggle('ad-hand-links', einst.los === 2);
   var elKK = h('div', { class: 'ad-kk' }, h('div', { class: 'ad-kk-balken ad-kk-oben' }), h('div', { class: 'ad-kk-balken ad-kk-unten' }), h('div', { class: 'ad-kk-text' }, '🎥 Kugel-Kamera · Tippen = überspringen'));
   hud.appendChild(elKK);
   ebene.appendChild(hud);
@@ -12813,7 +12816,7 @@ A.Runde = function (S, n, opt) {
   function schwebeText(p, text, farbe, gross) { texte.push({ p: p.clone(), text: text, farbe: farbe || '#ffe27a', gross: gross || 1, t: 0 }); if (texte.length > 24) texte.shift(); }
 
   /* ---------------- Eingabe ---------------- */
-  var zeiger = null, finger2 = null, pinchD = 0, tasten = {};
+  var zeiger = null, finger2 = null, pinchD = 0, tasten = {}, letzterTipp = 0;
   function aufFlaeche(e) { return !e.target.closest('.ad-knopf, .ad-karte, .ad-seite, .ad-zoombahn'); }
   function abstand() { return Math.max(1, Math.hypot(finger2.x - zeiger.x, finger2.y - zeiger.y)); }
   function onDown(e) {
@@ -12823,10 +12826,10 @@ A.Runde = function (S, n, opt) {
     if (e.button === 2) { zielenUm(); e.preventDefault(); return; }
     // zweiter Finger auf dem Bild = auseinander/zusammen ziehen zum Heranholen (wie bei Fotos)
     if (zeiger && !zeiger.maus && e.pointerId !== zeiger.id) {
-      if (!finger2) { finger2 = { id: e.pointerId, x: e.clientX, y: e.clientY }; pinchD = abstand(); }
+      if (!finger2) { finger2 = { id: e.pointerId, x: e.clientX, y: e.clientY }; pinchD = abstand(); zeiger.pinch = true; }
       return;
     }
-    zeiger = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), weg: 0, maus: e.pointerType === 'mouse' };
+    zeiger = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: performance.now(), weg: 0, maus: e.pointerType === 'mouse', imVisier: zielen };
   }
   function pinchBewegung(e) {
     if (e.pointerId === finger2.id) { finger2.x = e.clientX; finger2.y = e.clientY; } else { zeiger.x = e.clientX; zeiger.y = e.clientY; }
@@ -12847,12 +12850,19 @@ A.Runde = function (S, n, opt) {
   function onUp(e) {
     if (finger2 && e.pointerId === finger2.id) { finger2 = null; return; }
     if (finger2 && zeiger && e.pointerId === zeiger.id) {   // erster Finger hoch, zweiter bleibt: der zielt jetzt weiter
-      zeiger = { id: finger2.id, x: finger2.x, y: finger2.y, t0: performance.now(), weg: 999, maus: false }; finger2 = null; return;
+      zeiger = { id: finger2.id, x: finger2.x, y: finger2.y, t0: performance.now(), weg: 999, maus: false, pinch: true }; finger2 = null; return;
     }
     if (!zeiger || e.pointerId !== zeiger.id) return;
     var kurzKlick = zeiger.maus && zeiger.weg < 7 && performance.now() - zeiger.t0 < 400;
+    // Ein-Finger-Steuerung (Wunsch 16.12.): im Zielfernrohr zielen und Finger hoch = Schuss – kein zweiter Finger nötig.
+    // Nicht nach dem Zwei-Finger-Heranholen und nicht, wenn das Zielfernrohr erst während des Ziehens aufging.
+    // Kurzes Antippen (Finger kaum bewegt, schnell wieder hoch) schießt nie; zweimal schnell antippen = Zielfernrohr auf/zu.
+    var jetztT = performance.now(), tipp = !zeiger.maus && !zeiger.pinch && zeiger.weg < 14 && jetztT - zeiger.t0 < 280 && e.type === 'pointerup';
+    var losSchuss = !tipp && !zeiger.maus && !zeiger.pinch && zeiger.imVisier && zielen && (einst.los == null || einst.los === 1) && e.type === 'pointerup';
     zeiger = null;
     if (kurzKlick && e.button === 0) { if (zielen) schiessen(); else zielenUm(); }
+    else if (tipp) { if (jetztT - letzterTipp < 400) { letzterTipp = 0; zielenUm(); } else letzterTipp = jetztT; }
+    else if (losSchuss) schiessen();
   }
   function onWheel(e) { if (!zielen || R.pause) return; zoomen(e.deltaY < 0 ? 1.2 : 1 / 1.2); e.preventDefault(); }
   function onKey(e) {
@@ -13591,10 +13601,10 @@ A.Runde = function (S, n, opt) {
       if (zi.z.teile.rumpf) { var lok = zi.v.clone().applyAxisAngle(OBEN, -zi.yaw); zi.z.teile.rumpf.rotation.set(lok.z * 0.06, 0, -lok.x * 0.06); }
       zi.pos.y += Math.sin(zi.t * 2.3) * 0.004;
     } else if (zi.typ === 'ballon') {
-      zi.v.set(windX * 0.3 + Math.sin(zi.t * 0.7 + zi.phase) * 0.35, zi.steig, 0);
+      zi.v.set(windX * 0.2 + Math.sin(zi.t * 0.5 + zi.phase) * 0.22, zi.steig, 0);
       zi.pos.addScaledVector(zi.v, dt);
       zi.z.gruppe.rotation.z = Math.sin(zi.t * 1.3 + zi.phase) * 0.08;
-      if (zi.pos.y - zi.startY > 42) { zi.lebt = false; zi.z.gruppe.visible = false; st.entkommen++; melden('🎈 Einer ist davongeflogen', '#b3e5fc', 1.2); pruefeEnde(); }
+      if (zi.pos.y - zi.startY > 36) { zi.lebt = false; zi.z.gruppe.visible = false; st.entkommen++; melden('🎈 Einer ist davongeflogen', '#b3e5fc', 1.2); pruefeEnde(); }
     } else if (zi.typ === 'taube') {
       zi.v.y -= zi.g * dt;
       zi.pos.addScaledVector(zi.v, dt);
@@ -13607,7 +13617,7 @@ A.Runde = function (S, n, opt) {
       var p = plan.shift(), zi;
       if (p.typ === 'ballon') {
         var q = freierPlatz(L.dist[0], L.dist[1], { mind: 3, abstand: 0.5 });
-        zi = zielNeu('ballon'); zi.pos.set(q.x, W.hoehe(q.x, q.z) + 0.3, q.z); zi.startY = zi.pos.y; zi.steig = 1.4 + r() * 0.9 + L.d * 0.6; zi.phase = r() * 6;
+        zi = zielNeu('ballon'); zi.pos.set(q.x, W.hoehe(q.x, q.z) + 0.3, q.z); zi.startY = zi.pos.y; zi.steig = 0.75 + r() * 0.45 + L.d * 0.25; zi.phase = r() * 6;   // gemütlich (Wunsch 16.12.: war zu schnell)
         dreheZu(zi, auge.x, auge.z);
       } else {
         var wf = R.werfer[p.nr % 2];
@@ -13692,7 +13702,7 @@ A.Runde = function (S, n, opt) {
       return;
     }
     if (was === 'zielen' && zielen) {
-      if (A.GFX.handy && !K.zwei) { K.zielen = K.zwei = 1; melden('✌️ Ein Finger zielt, der andere tippt „Schuss“ · rechts am Schieber holst du näher heran', '#e3f2fd', 5); }
+      if (A.GFX.handy && !K.einF) { K.zielen = K.zwei = K.einF = 1; melden(einst.los == null || einst.los === 1 ? '☝️ Mit einem Finger ziehen und zielen – Finger loslassen = Schuss · zweimal tippen = Fernrohr zu' : '✌️ Ein Finger zielt, der andere tippt „Schuss“ · am Schieber holst du näher heran', '#e3f2fd', 6); }
       else if (!K.zielen) { K.zielen = 1; melden('💥 Jetzt auf „Schuss“ tippen – oder Leertaste · näher heran mit dem Schieber rechts oder dem Mausrad', '#e3f2fd', 4); }
     }
     if (was === 'erster' && !K.schuss) { K.schuss = 1; }
@@ -14065,6 +14075,9 @@ var STIL = [
 '.ad-unten-links{position:absolute;left:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}',
 '.ad-unten-rechts{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}',
 '.ad-reihe{display:flex;gap:8px;align-items:flex-end}',
+'.ad-hand-links .ad-unten-rechts{right:auto;left:10px;align-items:flex-start}.ad-hand-links .ad-unten-rechts .ad-reihe{flex-direction:row-reverse}',
+'.ad-hand-links .ad-unten-links{left:auto;right:10px;align-items:flex-end}.ad-hand-links .ad-zoombahn{right:auto;left:8px}',
+'@media (max-width:520px){.ad-hand-links .ad-unten-links .ad-reihe{align-items:flex-end}}',
 '.ad-mag{font:900 18px system-ui;letter-spacing:1px;color:#ffe08a;text-shadow:0 1px 4px #000;background:rgba(10,16,20,.5);border-radius:10px;padding:3px 10px}',
 '.ad-waffenname{font-size:13px;color:#cfd8dc;text-shadow:0 1px 3px #000}',
 '.ad-feuer{width:104px;height:104px;border-radius:50%;flex-direction:column;gap:2px;font-size:15px;background:radial-gradient(circle at 35% 30%,#ff9a6a,#e5462a 60%,#a8240f);box-shadow:0 4px 0 #7a1a0b,0 10px 24px rgba(229,70,42,.45),inset 0 2px 0 rgba(255,255,255,.35)}',
