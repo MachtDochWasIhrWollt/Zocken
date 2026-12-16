@@ -8228,14 +8228,17 @@ Ziel.prototype.treffer = function (a, b) {
     var k = this.kugeln[i]; if (k.weg) continue;
     KW.copy(k.p).applyMatrix4(k.teil.matrixWorld);
     AP.subVectors(a, KW);
-    var bq = AP.dot(SEG), cq = AP.lengthSq() - k.r * k.r * this.skala * this.skala, disk = bq * bq - len2 * cq;
+    // Kerne/Schwachstellen (16.12.) etwas größer – sonst landeten gute Schüsse knapp daneben im Panzer
+    var rr = k.r * this.skala * (k.art === 'kern' ? 1.25 : 1);
+    var bq = AP.dot(SEG), cq = AP.lengthSq() - rr * rr, disk = bq * bq - len2 * cq;
     if (disk < 0) continue;
     var t = (-bq - Math.sqrt(disk)) / len2;
     if (t < 0 && cq > 0) continue;
     t = Math.max(0, t);
     if (t > 1) continue;
     // Volltreffer-Kugeln haben Vorrang, wenn sie fast gleich nah sind
-    var vorrang = (k.art === 'voll' || k.art === 'kern') ? -0.002 : 0;
+    // Kerne gewinnen auch, wenn sie bis zu 40 cm hinter dem Panzer liegen (Streifschuss am Kern zählt)
+    var vorrang = k.art === 'kern' ? -0.4 / Math.sqrt(len2) : k.art === 'voll' ? -0.002 : 0;
     if (!best || t + vorrang < best.t + best.vorrang) best = { k: k, t: t, vorrang: vorrang };
   }
   if (best) best.punkt = a.clone().addScaledVector(SEG, best.t);
@@ -8918,7 +8921,8 @@ function schildMann(o) {
   // Kopf und Beine sind gepanzert, der Schild hält fast alles ab
   z.kugeln.forEach(function (k) { k.art = 'panzer'; });
   [-0.3, 0, 0.3].forEach(function (x) { [-0.2, 0.2, 0.6, 0.95].forEach(function (y) { z.kugel('rumpf', [x, y, 0.5], 0.27, 'panzer', { schild: true }); }); });
-  z.kugel('rumpf', [0, 0.56, -0.36], 0.22, 'kern', { schwach: true, mesh: batt });
+  // Trefferzone so groß wie die sichtbare Batterie (Wunsch 16.12.: Treffer auf die Batterie landeten sonst im Panzer daneben)
+  z.kugel('rumpf', [0, 0.56, -0.42], 0.31, 'kern', { schwach: true, mesh: batt });
   skaliere(z, 1.35);
   return z;
 }
@@ -10733,13 +10737,13 @@ var umgebung = null;
 /* Klangprofile der Waffen: crack = Überschallknall, boom = Mündungsknall, bass = Tiefe (Hz), hell = Filter (Hz), hall = Nachhall (s) */
 var PROFIL = {
   luft: { typ: 'luft' },
-  kk: { crack: 0.45, boom: 0.4, bass: 160, hell: 3800, hall: 0.7 },
+  kk: { crack: 0.8, boom: 0.8, bass: 105, hell: 3000, hall: 1.3 },   // 16.12.: deutlich lauter als das Luftgewehr
   lang: { typ: 'bogen', tief: 1.0 },
   jagd: { crack: 0.9, boom: 0.9, bass: 82, hell: 2300, hall: 1.9 },
   hebel: { crack: 0.75, boom: 0.85, bass: 92, hell: 2100, hall: 1.7 },
   armbrust: { typ: 'armbrust', tief: 1 },
   recurve: { typ: 'bogen', tief: 0.85 },
-  biathlon: { crack: 0.45, boom: 0.42, bass: 150, hell: 3400, hall: 0.8 },
+  biathlon: { crack: 0.75, boom: 0.75, bass: 110, hell: 3000, hall: 1.3 },
   stutzen: { crack: 0.9, boom: 0.95, bass: 78, hell: 2100, hall: 2.0 },
   vorder: { typ: 'vorder', crack: 0.2, boom: 1.25, bass: 52, hell: 1200, hall: 2.6 },
   bueffel: { crack: 0.7, boom: 1.2, bass: 50, hell: 1400, hall: 2.6 },
@@ -10786,7 +10790,15 @@ TON.init = function () {
   hall = ctx.createConvolver(); hall.buffer = hallPuffer(2.6, 3.2);
   hallSend = ctx.createGain(); hallSend.gain.value = 0.55; hallSend.connect(hall); hall.connect(effekt);
   rausch = rauschPuffer(false); rauschRosa = rauschPuffer(true);
+  // Knall-Bus (16.12.: „echter, mehr Bumms“): Schuss-Schichten laufen durch eine weiche Sättigung – rauer, druckvoller
+  var satt = ctx.createWaveShaper(), n = 1024, kurve = new Float32Array(n), dr = 2.6;
+  for (var i = 0; i < n; i++) { var x = i / (n - 1) * 2 - 1; kurve[i] = Math.tanh(dr * x) / Math.tanh(dr); }
+  satt.curve = kurve; satt.oversample = '2x';
+  knallBus = ctx.createGain(); knallBus.gain.value = 0.95;
+  var nachSatt = ctx.createGain(); nachSatt.gain.value = 0.85;
+  knallBus.connect(satt); satt.connect(nachSatt); nachSatt.connect(effekt);
 };
+var knallBus = null;
 TON.bereit = function () { return !!ctx; };
 TON.lautstaerke = function (ton, musik) {
   an = !!ton; musikAn = !!musik;
@@ -10876,15 +10888,19 @@ TON.schuss = function (wid, o) {
     hallEcho(t, 0.6, echo, 900, 0.4);
     return;
   }
-  var sd = !!o.sd, laut = sd ? 0.35 : 1;
+  var sd = !!o.sd, laut = sd ? 0.35 : 1, kb = sd ? null : knallBus;
   // 1) Überschallknall: kurz, hell, peitschend
-  rauschen(t, 0.012, 'highpass', 2500, 0.8, 0.9 * p.crack * (sd ? 0.8 : 1), 1, null, { anstieg: 0.0008 });
-  // 2) Mündungsknall: Rauschen, nach Kaliber gefiltert
-  rauschen(t, sd ? 0.07 : 0.22, 'lowpass', sd ? p.hell * 0.45 : p.hell, 0.9, 1.0 * p.boom * laut, 1, null, { anstieg: 0.0015, hall: sd ? 0.15 : 0.9 });
-  rauschen(t, sd ? 0.05 : 0.11, 'bandpass', 900, 1.1, 0.6 * p.boom * laut, 1, null, { anstieg: 0.001 });
-  // 3) Bassstoß (Druckwelle)
-  ton(t, p.bass * 1.6, sd ? 0.12 : 0.3, 1.1 * p.boom * laut, 'sine', null, { bis: p.bass * 0.6, bisZeit: 0.12 });
-  if (!sd) ton(t, p.bass, 0.5, 0.7 * p.boom, 'sine', null, { bis: p.bass * 0.5 });
+  rauschen(t, 0.016, 'highpass', 2200, 0.8, 1.05 * p.crack * (sd ? 0.8 : 1), 1, kb, { anstieg: 0.0006 });
+  // 2) Mündungsknall: Rauschen, nach Kaliber gefiltert – durch die Sättigung rau und laut
+  rauschen(t, sd ? 0.07 : 0.26, 'lowpass', sd ? p.hell * 0.45 : p.hell, 0.9, 1.2 * p.boom * laut, 1, kb, { anstieg: 0.0012, hall: sd ? 0.15 : 1.0 });
+  rauschen(t, sd ? 0.05 : 0.13, 'bandpass', 900, 1.1, 0.75 * p.boom * laut, 1, kb, { anstieg: 0.001 });
+  // 3) Bassstoß (Druckwelle) + „Wumms“ wie ein Schlag in die Brust
+  ton(t, p.bass * 1.6, sd ? 0.12 : 0.32, 1.25 * p.boom * laut, 'sine', kb, { bis: p.bass * 0.6, bisZeit: 0.12 });
+  if (!sd) {
+    ton(t, p.bass, 0.55, 0.85 * p.boom, 'sine', kb, { bis: p.bass * 0.5 });
+    ton(t, 62, 0.2, 1.15 * Math.min(1.3, p.boom), 'sine', kb, { bis: 33, bisZeit: 0.12, anstieg: 0.001 });
+    rauschen(t + 0.004, 0.05, 'lowpass', 420, 0.8, 0.9 * p.boom, 1, kb, { anstieg: 0.001 });
+  }
   // 4) Nachhall + Echo aus den Bergen
   if (!sd) hallEcho(t, p.hall, echo, p.hell * 0.4, p.boom);
   else rauschen(t + 0.02, 0.4, 'lowpass', 700, 0.7, 0.12, 1, null, { anstieg: 0.03 });
@@ -12003,17 +12019,30 @@ A.Seiten = function (S) {
     // Waffe wählen
     var meine = A.WAFFEN.filter(function (w) { return D.hat[w.id]; });
     var wTitel = h('div', { class: 't' }), leiseTipp = h('div', { class: 'ad-m-tipp', style: { display: 'none' } }, '🤫 Consejo: con un arma silenciosa (arco, ballesta, rifle de aire o silenciador) ningún disparo te delata.');
+    // Zu schwach? (Wunsch 16.12.) – ehrlich sagen, wie viele Treffer ein Roboter braucht, und den besten Kauf anbieten
+    var schwachTipp = h('button', { class: 'ad-m-tipp ad-m-schwach', type: 'button', style: { display: 'none', width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' } });
+    schwachTipp.addEventListener('click', function () { kammer(); });
     function zeigeWaffe() {
       var w = A.waffe(D.w), wt = A.werte(D, w.id);
       wTitel.textContent = ''; wTitel.appendChild(document.createTextNode(w.sym + ' ' + w.name)); wTitel.appendChild(h('small', {}, w.typ + (wt.leise ? ' · silenciosa' : '')));
       leiseTipp.style.display = L.art === 'unterboss' && L.ub && L.ub.kniff === 'spaeher' && !wt.leise ? '' : 'none';
+      var hpR = 0, nR = 0;
+      L.ziele.forEach(function (z) { var t = A.ZIELE[z.typ]; if (t && t.robo && !t.boss && !t.unterboss) { hpR += t.hp * (z.hpMal || 1) * L.hp; nR++; } });
+      var schuss = nR ? Math.ceil(hpR / nR / (wt.dmg * (0.25 * wt.voll + 0.75))) : 0, bk = A.besterKauf(D);
+      if (schuss > 3) {
+        var bki = kaufInfo(bk), boss = L.art === 'unterboss' || L.art === 'boss';
+        schwachTipp.textContent = '💪 Tu arma es débil aquí: unos ' + schuss + ' impactos por robot. ' +
+          (bki && D.m >= bk.preis ? 'Consejo: ' + bki.sym + ' ' + bki.name + ' por 🪙 ' + kurz(bk.preis) + ' – ¡tienes el dinero! (toca)' :
+           boss ? 'Pero el punto débil siempre cuenta del todo: ' + (L.art === 'boss' ? '10' : '5') + ' impactos bastan.' : 'Los tiros a la cabeza cuentan triple – o consigue más monedas en niveles anteriores.');
+        schwachTipp.style.display = '';
+      } else schwachTipp.style.display = 'none';
     }
     function wechsel(d) { var i = meine.map(function (w) { return w.id; }).indexOf(D.w); D.w = meine[(i + d + meine.length) % meine.length].id; S.speichere(); zeigeWaffe(); }
     var wZeile = h('div', { class: 'ad-m-waffe' }, knopf('◀', 'Anterior', function () { wechsel(-1); }, 'ad-klein ad-flach', 'Coger otra arma'), wTitel, knopf('▶', 'Siguiente', function () { wechsel(1); }, 'ad-klein ad-flach', 'Coger otra arma'));
     if (meine.length < 2) [].forEach.call(wZeile.querySelectorAll('button'), function (b) { b.disabled = true; });
     zeigeWaffe();
     tafel.appendChild(h('div', { class: 'ad-m-klein ad-m-wkopf' }, 'TU ARMA:'));
-    tafel.appendChild(wZeile); tafel.appendChild(leiseTipp);
+    tafel.appendChild(wZeile); tafel.appendChild(leiseTipp); tafel.appendChild(schwachTipp);
     tafel.appendChild(knopf('▶', '¡Vamos!', function () { S.spiele(n); }, 'ad-gross ad-gruen ad-m-los'));
     P.body.appendChild(buehne); P.body.appendChild(tafel);
     S.zeige(P.el, 'einsatz');
@@ -13224,6 +13253,10 @@ A.Runde = function (S, n, opt) {
     if (zi.freund) { zwergGetroffen(zi, tr); return; }
     if (!zi.robo) { klassischTreffer(zi, tr, voll); return; }
     var dmg = schadenFuer(zi, k);
+    // Schwachstellen zählen immer (Wunsch 16.12.: „Treffer zählen nicht“): egal wie schwach die Waffe ist –
+    // jeder Treffer auf Batterie/Auge/Kern & Co. nimmt einem Unterboss ein Fünftel, einem Endgegner ein Zehntel.
+    if (zi.unterboss && k.schwach && !zu) dmg = Math.max(dmg, zi.hpMax * 0.2 + 0.01);
+    else if (zi.boss && k.art === 'kern' && !k.weg) dmg = Math.max(dmg, zi.hpMax * 0.1 + 0.01);
     if (zi.unterboss) {
       if (k.schild) ubHinweis('🛡️ ¡El escudo aguanta! Espera a que te dé la espalda.');
       else if (zu) ubHinweis(zi.kniff === 'mutter' ? '🔒 La escotilla está cerrada: ¡espera a que se abra!' : '🔒 La compuerta está cerrada: ¡espera a que se abra!');
@@ -13422,12 +13455,19 @@ A.Runde = function (S, n, opt) {
     });
   }
   /* Endgegner: Kerne brechen nach und nach */
+  function kernSichtbar(zi, q) {
+    var p = q.p.clone().applyMatrix4(q.teil.matrixWorld), weiter = p.clone().sub(auge).multiplyScalar(1.05).add(auge), tr = zi.z.treffer(auge, weiter);
+    return !!tr && tr.k === q;
+  }
   function bossTreffer(zi, k, voll) {
     if (k.art === 'kern') st.kerne++;
     var weg = Math.floor((1 - Math.max(0, zi.hp) / zi.hpMax) * (zi.kerneAnz + 1));
-    while (zi.kerneWeg < Math.min(weg, zi.kerneAnz) && zi.hp > 0) {
+    // 16.12.: Der letzte Kern bleibt bis zum Schluss treffbar, und zuerst „überlasten“ die Kerne, die man gerade NICHT sieht –
+    // so kann man jeden Endgegner auch mit einer schwachen Waffe über den sichtbaren Kern besiegen.
+    while (zi.kerneWeg < Math.min(weg, zi.kerneAnz - 1) && zi.hp > 0) {
       var kerne = zi.z.kugeln.filter(function (q) { return q.art === 'kern' && !q.weg; });
-      var kk = k.art === 'kern' && !k.weg ? k : kerne[0];
+      var versteckt = kerne.filter(function (q) { return q !== k && !kernSichtbar(zi, q); });
+      var kk = versteckt.length ? versteckt[0] : k.art === 'kern' && !k.weg ? k : kerne[0];
       if (!kk) break;
       kk.weg = true; zi.kerneWeg++;
       var p = kk.p.clone().applyMatrix4(kk.teil.matrixWorld);
