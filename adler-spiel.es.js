@@ -503,10 +503,39 @@ A.sim = function (o) {
     }
     S.max = n + 1;
     S.tr[S.w] = (S.tr[S.w] || 0) + L.ziele.length;
-    aus.push({ n: n, art: L.art, waffe: S.w, kaliber: A.stufe(S, 'kaliber'), schuss: robo ? +(schuesse / robo).toFixed(2) : 0,
+    aus.push({ n: n, art: L.art, waffe: S.w, kaliber: A.stufe(S, 'kaliber'), schuss: robo ? +(schuesse / robo).toFixed(2) : 0, dmg: w.dmg,
                verh: +(w.dmg / L.hp).toFixed(2), muenzen: kurz(S.m), lohn: kurz(m), hp: kurz(L.hp) });
   }
   return o.stand ? S : aus;   // stand: Spielstand eines typischen Spielers nach „bis“ Leveln (für Prüfungen)
+};
+/* 16.12. abends: Schaden eines typischen Spielers (der immer den „Besten Kauf“ nimmt) zu Beginn von Level n –
+   Maßstab dafür, ob jemand stärker oder schwächer ausgerüstet ist als gedacht (einmal gerechnet, dann gemerkt) */
+var typCache = null;
+A.typSchaden = function (n) {
+  n = Math.max(1, Math.floor(n));
+  if (!typCache || typCache.length < n) typCache = A.sim({ bis: Math.max(150, n + 20) }).map(function (e) { return e.dmg; });
+  return typCache[n - 1];
+};
+/* 16.12. abends (sein Test von Rev 98: „ein bisschen zu einfach … man rauscht durch … mit Updates nicht mehr
+   anspruchsvoll, unausgewogen“ – dann: „ist schon mein Schwierigkeitsgrad, aber noch einen kleinen Zahn … in Ruhe
+   hochleveln, nicht im Turbogang“). Der Rechen-Spieler zeigte: ab Level ~20 fiel JEDER normale Roboter beim ersten
+   Körpertreffer, ein Kopftreffer war 10- bis 30-fach zu viel – egal welches Level.
+   Jetzt richtet sich die Panzerung normaler Roboter nach DEINER Waffe (R = Panzerung in „Körpertreffern“):
+   Schrottler meist 1 Körpertreffer (manche 2), Blech 2, Kettenbot 2–3 – ein Kopftreffer reicht fast immer.
+   Wer besser ausgerüstet ist als der typische Spieler, hat es weiter leichter, aber gedämpft (Stärke^0,3):
+   Upgrades bleiben spürbar, lassen einen aber nicht mehr durchrauschen. Endgegner/Unterbosse bleiben wie sie sind. */
+/* Wie stark wirkt ein Vorsprung (oder Rückstand) bei der Ausrüstung? 15 Level Vorsprung = 10- bis 47-mal mehr Schaden –
+   ohne Dämpfung fiel damit alles beim ersten Treffer. Jetzt: 2× stärker → 8 % weniger Treffer nötig, 30× → 29 %, 1000× → 45 %.
+   Schwächer als typisch: höchstens 25 % mehr Treffer (nie aussichtslos). */
+A.staerkeFaktor = function (st) {
+  return st >= 1 ? 1 / (1 + 0.12 * Math.log(st)) : Math.min(1.25, 1 + 0.08 * Math.log(1 / Math.max(1e-9, st)));
+};
+A.robotPanzer = function (L, dmg, flott) {
+  var n = L.n || 1;
+  var R = Math.min(flott ? 1.05 : 0.9, 0.75 + 0.025 * (n - 1)) * (0.92 + 0.16 * (L.d || 0)) * Math.min(1.4, 1 + 0.08 * (L.runde || 0));
+  if (L.art === 'konvoi') R *= 0.85;   // die fahren aufs Tor zu – nicht zu zäh
+  var typ = A.typSchaden(n), staerke = dmg / Math.max(1e-9, typ || dmg), g = A.staerkeFaktor(staerke);
+  return { basis: dmg * R * g, R: R * g, staerke: staerke };
 };
 })();
 /* Adlerauge – die Geschichte: fünf Kapitel (eins je Welt), Funksprüche von Oberst Falk, je zwei Unterbosse und ein Endgegner.
@@ -1762,6 +1791,44 @@ function wegPunkt(weg, t) {
   return { x: weg[0][0], z: weg[0][1], ri: 0, len: len };
 }
 A.wegPunkt = wegPunkt;
+/* 16.12. (sein Konvoi-Test: Bande verschwand hinter Masten/Bäumen, weil der Weg direkt auf den Hochsitz zuläuft):
+   liegt (x, z) auf einer Sichtlinie vom Hochsitz (sx, sz) zu einem Wegpunkt bis 260 m? Dann dort keine Deko/Bäume setzen.
+   breite = halbe Breite des freien Streifens (Roboter ±1,2 m auf dem Weg + Dicke des Dings) */
+var SICHT_CACHE = [];
+function aufSichtlinie(weg, x, z, breite, sx, sz) {
+  sx = sx || 0; sz = sz || 0; breite = breite || 3;
+  var c = null;
+  for (var i = 0; i < SICHT_CACHE.length; i++) if (SICHT_CACHE[i].weg === weg && SICHT_CACHE[i].sx === sx && SICHT_CACHE[i].sz === sz) { c = SICHT_CACHE[i]; break; }
+  if (!c) {
+    c = { weg: weg, sx: sx, sz: sz, p: [] };
+    var l = wegPunkt(weg, 1).len;
+    for (var s = 0; s <= l; s += 4) { var w = wegPunkt(weg, s / l), dx = w.x - sx, dz = w.z - sz, d = Math.hypot(dx, dz); if (d < 260 && d > 1) c.p.push([dx / d, dz / d, d]); }
+    SICHT_CACHE.push(c); if (SICHT_CACHE.length > 8) SICHT_CACHE.shift();
+  }
+  var px = x - sx, pz = z - sz, dp = Math.hypot(px, pz);
+  for (i = 0; i < c.p.length; i++) {
+    var q = c.p[i]; if (dp >= q[2] - 2) continue;
+    var vor = px * q[0] + pz * q[1]; if (vor <= 0) continue;
+    if (Math.abs(px * q[1] - pz * q[0]) < breite) return true;
+  }
+  return false;
+}
+A.aufSichtlinie = aufSichtlinie;
+/* dasselbe in 3D (für Hängendes: Lampions, Träger, Schilder über der Straße): liegt die Kugel (x, y, z, r) zwischen dem
+   Auge auf dem Hochsitz und einem Roboter (Bauch bis Kopf, ±1,2 m quer) irgendwo auf dem Weg bis 200 m? */
+function imSichtkeil(W, weg, x, y, z, r) {
+  var a = W.auge, l = wegPunkt(weg, 1).len, px = x - a.x, pz = z - a.z, dp = Math.hypot(px, pz);
+  for (var s = 0; s <= l; s += 4) {
+    var w = wegPunkt(weg, s / l), dx = w.x - a.x, dz = w.z - a.z, d = Math.hypot(dx, dz);
+    if (d > 200 || d <= dp + 1) continue;
+    var ux = dx / d, uz = dz / d, vor = px * ux + pz * uz; if (vor <= 0) continue;
+    if (Math.abs(px * uz - pz * ux) > 1.6 + r) continue;
+    var gy = W.hoehe(w.x, w.z), t = vor / d, yLo = a.y + (gy + 0.5 - a.y) * t, yHi = a.y + (gy + 1.8 - a.y) * t;
+    if (y + r > yLo - 0.3 && y - r < yHi + 0.3) return true;
+  }
+  return false;
+}
+A.imSichtkeil = imSichtkeil;
 
 /* ============================ Baukasten für Kulissen ============================ */
 function Baukasten(W, schoen) {
@@ -3737,6 +3804,7 @@ function kiste(P, x, z, s, ry, c) { var g = new T.BoxGeometry(s, s, s); tf(g, [x
       var tb = new GFX.Bauer(), vorher = null;
       for (i = 0; i <= 14; i++) {
         var pp = A.wegPunkt(weg, i / 14), mx = pp.x + Math.cos(pp.ri) * 5.2, mzz = pp.z - Math.sin(pp.ri) * 5.2, my2 = gel.hoehe(mx, mzz);
+        if (A.aufSichtlinie(weg, mx, mzz, 2.2)) continue;   // 16.12.: Mast nie zwischen Hochsitz und Konvoi (Leitung spannt dann übers Feld weiter)
         zyl(tb, 'holz', 0.1, 0.15, mx, my2 - 0.2, mzz, 7.4, lin(0x5f4630), 6, [0.02, 0, 0.03 * ((i % 3) - 1)], 0.2, i);
         kasten(tb, 'holz', mx - 1.0, my2 + 6.6, mzz - 0.07, mx + 1.0, my2 + 6.8, mzz + 0.07, lin(0x4d3825));
         var sp2 = { x: mx, y: my2 + 6.7, z: mzz };
@@ -4260,7 +4328,7 @@ function segelboot(W, K, x, z, ry, farbe, sc) {
         else if (w < 0.55) buesche.push({ x: x, y: h - 0.1, z: z, s: 0.7 + r() * 0.9, sy: 0.5 + r() * 0.5, ry: r() * 6, c: mixc(lin(0x5c7a3a), lin(0x8a9040), r()) });
         return null;
       });
-      for (i = 0; i < 24; i++) { var pp = A.wegPunkt(weg, i / 23); palmeSetzen(pp.x + Math.cos(pp.ri) * 6.5 * (i % 2 ? 1 : -1), pp.z - Math.sin(pp.ri) * 6.5 * (i % 2 ? 1 : -1), 1.0 + r() * 0.4); }
+      for (i = 0; i < 24; i++) { var pp = A.wegPunkt(weg, i / 23); if (A.aufSichtlinie(weg, pp.x + Math.cos(pp.ri) * 6.5 * (i % 2 ? 1 : -1), pp.z - Math.sin(pp.ri) * 6.5 * (i % 2 ? 1 : -1), 3)) continue; palmeSetzen(pp.x + Math.cos(pp.ri) * 6.5 * (i % 2 ? 1 : -1), pp.z - Math.sin(pp.ri) * 6.5 * (i % 2 ? 1 : -1), 1.0 + r() * 0.4); }
       // Palmen an der Strandpromenade (nahe dem Meer, nur wo Platz)
       for (i = 0; i < 26; i++) { var q4 = strandOrt(32, 52); if (q4) palmeSetzen(q4.x, q4.z, 0.9 + r() * 0.5); }
       // Palmen im Strandpark vorn: zwei lockere Reihen links und rechts, die Mitte bleibt frei zum Zielen
@@ -4445,9 +4513,13 @@ var kasten = WH.kasten, zyl = WH.zyl, Ort = WH.Ort, sperre = WH.sperre, balken =
 
       /* ----- Tannenwald, Schneehügel, Gras unter dem Schnee ----- */
       var fichten = [], felsen = [], fern = [], N = rausch();
+      // 16.12. (Konvoi-Level: eine Tanne zwischen Hochsitz und Weg verdeckte 80 m Weg, weil er dort genau auf den Schützen
+      // zuläuft): keine Bäume auf den Sichtlinien zum Weg im nahen Bereich (bis 260 m)
+      function aufSichtlinie(x, z) { return A.aufSichtlinie(weg, x, z, 3.4); }
       raster(-335, -515, 335, 65, 7, 3, function (x, z, w) {
         var d = -z, h = gel.hoehe(x, z), st = 1 - gel.normale(x, z).y;
         if (Math.hypot(x, z) < 28 || st > 0.55) return null;
+        if (aufSichtlinie(x, z)) return null;
         if (Math.hypot((x - SEE.x) / SEE.rx, (z - SEE.z) / SEE.rz) < 1.18) return null;
         if (wegAbstand(weg, x, z) < 4.5 || !frei(W, x, z, 2)) return null;
         var n = wald(x, z), drin = imFaecher(x, z, 0.02);
@@ -4455,7 +4527,7 @@ var kasten = WH.kasten, zyl = WH.zyl, Ort = WH.Ort, sperre = WH.sperre, balken =
         return null;
       });
       raster(-330, -500, 330, 40, 12, 8, function (x, z, w) {
-        var st = 1 - gel.normale(x, z).y; if (w > 0.2 || st > 0.45 || Math.hypot(x, z) < 22 || wegAbstand(weg, x, z) < 4 || !frei(W, x, z, 1)) return null;
+        var st = 1 - gel.normale(x, z).y; if (w > 0.2 || st > 0.45 || Math.hypot(x, z) < 22 || wegAbstand(weg, x, z) < 4 || !frei(W, x, z, 1) || aufSichtlinie(x, z)) return null;
         if (Math.hypot((x - SEE.x) / SEE.rx, (z - SEE.z) / SEE.rz) < 1.2) return null;
         var s = 0.6 + w * 6, hh = gel.hoehe(x, z);
         felsen.push({ x: x, y: hh - s * 0.3, z: z, s: s, sy: s * (0.5 + w * 1.5), ry: w * 50 });
@@ -5758,7 +5830,7 @@ var kasten = WH.kasten, zyl = WH.zyl, Ort = WH.Ort, fensterHaus = WH.fensterHaus
       var halos = { klein: [], fenster: [], gross: [] }, lant = [];   // Glühpunkte + Papierlaternen
       function halo(art, x, y, z, c, s) { halos[art].push([x, y, z, mul(c, s == null ? 1 : s)]); }
       var LAMPION = [lin(0xff9a3c), lin(0xff5a3a), lin(0xffd060), lin(0xff7a5a), lin(0xffb050)];
-      function laterne(x, y, z, n) { var c = LAMPION[(n == null ? Math.floor(r() * 5) : n) % 5]; lant.push({ x: x, y: y, z: z, s: 0.85 + r() * 0.4, c: mul(c, 1.25), ry: r() * 6 }); halo('klein', x, y, z, c, 0.8); }
+      function laterne(x, y, z, n) { if (A.imSichtkeil(W, weg, x, y, z, 0.6)) return; /* 16.12.: nie zwischen Hochsitz und Konvoi */ var c =LAMPION[(n == null ? Math.floor(r() * 5) : n) % 5]; lant.push({ x: x, y: y, z: z, s: 0.85 + r() * 0.4, c: mul(c, 1.25), ry: r() * 6 }); halo('klein', x, y, z, c, 0.8); }
 
       /* ----- Wasser mit Mondglanz ----- */
       var wasser = GFX.wasser(W.B, { form: 'flaeche', b: 4200, t: 4200, tief: 0x0a1c3a, flach: 0x2a5478, wellen: 0.12, sonneDir: this.himmel.sonne, sonneFarbe: 0x8a9ac8, himmel: 0x2a4380 });
@@ -7033,7 +7105,7 @@ var kasten = WH.kasten, zyl = WH.zyl, balken = WH.balken;
 
       /* ----- Zypressen: Allee am Feldweg, Gruppen am Hof und an den Feldern ----- */
       var zyp = [];
-      function zypAt(x, z, s) { var h = gel.hoehe(x, z); zyp.push({ x: x, y: h - 0.2, z: z, s: s, sy: s * (0.95 + r() * 0.2), ry: r() * 6, c: [0.85 + r() * 0.3, 0.9 + r() * 0.2, 0.85 + r() * 0.2] }); W.hindernisse.push({ typ: 'zyl', x: x, z: z, r: 0.7 * s, y0: h, y1: h + 10 * s, art: 'baum' }); W.belegt.push({ x: x, z: z, r: 1.6 * s }); }
+      function zypAt(x, z, s) { if (A.aufSichtlinie(weg, x, z, 2.2 + s)) return; var h = gel.hoehe(x, z);   /* 16.12.: nie zwischen Hochsitz und Weg */ zyp.push({ x: x, y: h - 0.2, z: z, s: s, sy: s * (0.95 + r() * 0.2), ry: r() * 6, c: [0.85 + r() * 0.3, 0.9 + r() * 0.2, 0.85 + r() * 0.2] }); W.hindernisse.push({ typ: 'zyl', x: x, z: z, r: 0.7 * s, y0: h, y1: h + 10 * s, art: 'baum' }); W.belegt.push({ x: x, z: z, r: 1.6 * s }); }
       for (var at = 0.17; at < 0.5; at += 0.013) { var wp = A.wegPunkt(weg, at); if (wp.z > -140 || wp.z < -310) continue; var wc = Math.cos(wp.ri), ws2 = -Math.sin(wp.ri); zypAt(wp.x - wc * 7.4 + (r() - 0.5), wp.z - ws2 * 7.4, 0.95 + r() * 0.3); zypAt(wp.x + wc * 7.2 + (r() - 0.5), wp.z + ws2 * 7.2 - 4, 0.95 + r() * 0.3); }
       [[HX - 20, HZ + 4], [HX - 22, HZ - 8], [HX - 18, HZ - 20], [HX + 20, HZ + 6], [HX + 24, HZ - 6], [HX + 18, HZ - 22], [HX - 4, HZ - 22]].forEach(function (p) { zypAt(p[0], p[1], 0.9 + r() * 0.35); });
       [[-112, -228], [-125, -218], [20, -160], [30, -190], [50, -172], [-60, -200], [60, -240], [-200, -300], [-215, -310], [150, -300], [-120, -140], [-130, -120]].forEach(function (p) { if (frei(W, p[0], p[1], 1) && wegAbstand(weg, p[0], p[1]) > 5 && Math.abs(p[1] - bachZ(p[0])) > 8 && !feldAn(p[0], p[1], 2)) zypAt(p[0], p[1], 0.8 + r() * 0.5); });
@@ -8021,7 +8093,7 @@ var kasten = WH.kasten, zyl = WH.zyl, Ort = WH.Ort, fensterHaus = WH.fensterHaus
 
       /* ----- Dampfrohrbögen über der Straße ----- */
       var rbg = new GFX.Bauer();
-      [-92, -168, -245].forEach(function (z, n) {
+      [-168, -245, -320].forEach(function (z, n) {   // 16.12.: der Bogen bei −92 m verdeckte die Bande auf dem Weg zum Tor
         var cx = wx(z), y0 = gel.hoehe(cx, z), R = 9.5, tube = 0.55;
         var tg = new T.TorusGeometry(R, tube, 8, 22, PI); tf(tg, [cx, y0 + 6.5, z]); rbg.add('metall', tg, lin(0x9a6a3a));
         [-1, 1].forEach(function (s) {
@@ -10190,7 +10262,7 @@ A.wetterStart = function (S, L) {
     // Nebel: Dichte nie so groß, dass Ziele am Ende der Zielweite fast verschwinden (höchstens ~60 % Nebel)
     var dmax = Math.max(130, (L.dist && L.dist[1]) || 170);
     var d = def.nebel.dichte + st.nd * (v.sicht == null ? 1 : v.sicht) * kk;
-    d = Math.min(d, Math.max(def.nebel.dichte, 0.95 / dmax));
+    d = Math.min(d, Math.max(def.nebel.dichte, (L.nebelGrenze || 0.95) / dmax));   // Gemütlich (16.12.): 0,7 → höchstens ~40 % Nebel
     B.szene.fog.color.copy(m(def.nebel.farbe, st.nf)); B.szene.fog.density = d;
     if (wetterAn) {
       fogBasis.copy(B.szene.fog.color);
@@ -12058,7 +12130,7 @@ A.Seiten = function (S) {
     if (L.art === 'unterboss' && L.ub) t.push(UB_TIPP[L.ub.kniff]);
     if (L.art === 'gesucht') t.push('Lee bien el cartel de se busca y observa a los robots por la mira: dispara solo cuando lo hayas encontrado.');
     if (L.art === 'konvoi') t.push('Empieza por los de delante: son los más cercanos a la puerta.');
-    if (L.art === 'fern') t.push('Toca “Ajustar”: mide la distancia y deja la mira bien puesta. ¡Cuidado con el viento!');
+    if (L.art === 'fern') t.push(!D.einst.gang && D.einst.zl === 1 ? 'En “Tranquilo” la mira se ajusta sola a la distancia: ¡solo fíjate en el viento (punto azul)!' : 'Toca “Ajustar”: mide la distancia y deja la mira bien puesta. ¡Cuidado con el viento!');
     if (L.art === 'boss') t.push('Los núcleos brillantes son los puntos débiles: solo ahí recibe daño de verdad.');
     if (L.art === 'tauben' || L.art === 'ballons' || L.art === 'drohnen') t.push('Una mira de punto rojo de la armería tiene un gran campo de visión: ideal para todo lo que vuela.');
     if (erg && erg.schuss > 3 && erg.genau < 0.45) t.push('Contener la respiración deja la mira totalmente quieta, y el bípode de la armería también ayuda.');
@@ -12190,7 +12262,8 @@ A.Seiten = function (S) {
       wTitel.textContent = ''; wTitel.appendChild(document.createTextNode(w.sym + ' ' + w.name)); wTitel.appendChild(h('small', {}, w.typ + (wt.leise ? ' · silenciosa' : '')));
       leiseTipp.style.display = L.art === 'unterboss' && L.ub && L.ub.kniff === 'spaeher' && !wt.leise ? '' : 'none';
       var hpR = 0, nR = 0;
-      L.ziele.forEach(function (z) { var t = A.ZIELE[z.typ]; if (t && t.robo && !t.boss && !t.unterboss) { hpR += t.hp * (z.hpMal || 1) * L.hp; nR++; } });
+      var zp = A.robotPanzer(L, wt.dmg, D.einst && D.einst.gang === 1);   // 16.12. abends: dieselbe Rechnung wie im Spiel
+      L.ziele.forEach(function (z) { var t = A.ZIELE[z.typ]; if (t && t.robo && !t.boss && !t.unterboss && t.hp > 0) { hpR += t.hp * zp.basis; nR++; } });
       var schuss = nR ? Math.ceil(hpR / nR / (wt.dmg * (0.25 * wt.voll + 0.75))) : 0, bk = A.besterKauf(D);
       if (schuss > 3) {
         var bki = kaufInfo(bk), boss = L.art === 'unterboss' || L.art === 'boss';
@@ -12314,7 +12387,7 @@ A.Seiten = function (S) {
   var EINST = [
     ['🔊', 'Sonido', 'ton', [[1, 'Sí'], [0, 'No']]],
     ['🌲', 'Sonidos del mundo', 'musik', [[1, 'Sí'], [0, 'No']], 'Viento, pájaros, olas…'],
-    ['🌿', 'Modo de juego', 'gang', [[0, 'Tranquilo'], [1, 'Rápido']], 'Tranquilo: mucho tiempo, blancos tranquilos. Rápido: menos tiempo, banda más veloz.'],
+    ['🌿', 'Modo de juego', 'gang', [[0, 'Tranquilo'], [1, 'Rápido']], 'Tranquilo: mucho tiempo, blancos tranquilos y más cerca, la mira se ajusta sola. Rápido: menos tiempo, banda más veloz.'],
     ['🎯', 'Ayuda para apuntar', 'zl', [[0, 'No'], [1, 'Normal'], [2, 'Fácil']], 'Normal: la mira sigue a los blancos en movimiento. Fácil: también distancia y viento automáticos.'],
     ['🔺', 'Marcar blancos', 'mark', [[1, 'Sí'], [0, 'No']], 'Pequeñas flechas sobre los robots.'],
     ['☝️', 'Disparar en el móvil', 'los', [[1, 'Soltar'], [0, 'Botón derecha'], [2, 'Botón izquierda']], 'Soltar: en la mira, arrastra con un dedo para apuntar – levanta el dedo y sale el disparo. Botón derecha o izquierda: toca allí “Disparar” y apunta con la otra mano. Siempre: toca dos veces la imagen = mira sí o no.'],
@@ -12345,7 +12418,7 @@ A.Seiten = function (S) {
     ['🔥', 'Disparar', 'El gran botón rojo. En el ordenador: barra espaciadora o botón izquierdo del ratón.'],
     ['🤖', 'Sin sangre', 'Los robots de la banda de hojalata solo se desarman. El profesor Engranaje los vuelve a montar con cariño después.'],
     ['🎯', 'Acierto crítico', 'Cabeza, ojo o núcleo brillante: triple daño y más monedas.'],
-    ['📏', 'Muy lejos', 'La bala cae con la distancia. “Ajustar” mide y deja la mira puesta.'],
+    ['📏', 'Muy lejos', 'La bala cae con la distancia. “Ajustar” mide y deja la mira puesta; en “Tranquilo” el juego lo hace por ti.'],
     ['🌬️', 'Viento', 'El viento desvía la bala hacia un lado; arriba ves lo fuerte que sopla.'],
     ['🤫', 'Sé silencioso', 'Un disparo fuerte asusta a la banda. El arco, la ballesta, el rifle de aire y el silenciador son silenciosos.'],
     ['🎖️', 'Minijefes', 'Cada capítulo tiene dos líderes, cada uno con su truco y su punto débil. La hoja de misión te dice cómo vencerlos.'],
@@ -12470,7 +12543,17 @@ A.Runde = function (S, n, opt) {
   /* 16.12. (sein Wunsch: „in Ruhe rumsnipern … klar mal mit bissi Kniffel, aber kein Stress“): Spielweise Gemütlich (Standard)
      = anderthalbmal so viel Zeit, die Bande reagiert langsamer; Flott (in den Einstellungen) = knappere Zeit, schnellere Bande */
   var flott = einst.gang === 1, GANG = flott ? 1.3 : 1;
-  var zeit = L.zeit ? Math.round(L.zeit * (flott ? 1 : 1.5)) + wert.extraZeit : 0, zeitStart = zeit;
+  // Gemütlich (16.12., sein „zu weit weg … da sieht man nix“): Ziele höchstens 200 m weit (Fernschuss 220 m),
+  // Wetter-Nebel/Sand lichter (am Ende der Zielweite höchstens ~40 % statt ~60 %)
+  if (!flott) {
+    var dCap = L.art === 'fern' ? 220 : 200;
+    if (L.dist[1] > dCap) L.dist = [Math.min(L.dist[0], Math.round(dCap * (L.art === 'fern' ? 0.7 : 0.5))), dCap];
+    L.nebelGrenze = 0.7;
+  }
+  var zeit =L.zeit ? Math.round(L.zeit * (flott ? 1 : 1.5)) + wert.extraZeit : 0, zeitStart = zeit;
+  // 16.12. abends (sein „noch einen kleinen Zahn“): normale Roboter so zäh, wie es zu DEINER Waffe passt – s. A.robotPanzer im Kern
+  var ZAEH = A.robotPanzer(L, wert.dmg, flott);
+  R._zaeh = ZAEH;   // für die Prüfer
   var ziele = [], koerper = [], fluege = [], ereignisse = [], extra = [], texte = [], huelsen = [], pfeileFest = [];
   var hinNull = W.hindernisse.length;
   var r = A.zufall(L.seed);
@@ -12513,7 +12596,9 @@ A.Runde = function (S, n, opt) {
   var hatOptik = !!wert.optik, absehen = wert.absehen;
   if (!hatOptik && w.art === 'gewehr') absehen = w.id === 'bueffel' ? 'rohr' : 'kimme';
   var POSE_H = w.art === 'bogen' ? { x: -0.02, y: -0.1, z: -0.12, rx: 0.05, ry: 0.0, rz: 0.35 } : w.art === 'armbrust' ? { x: 0.14, y: -0.16, z: -0.28, rx: 0.03, ry: 0.05, rz: 0 } : { x: 0.15, y: -0.155, z: -0.33, rx: 0.025, ry: 0.055, rz: 0 };
-  var POSE_A = w.art === 'bogen' ? { x: -0.015, y: -0.035, z: -0.02, rx: 0, ry: 0, rz: 0.08 } : { x: 0, y: -(vm.optikY || 0.05), z: -0.12, rx: 0, ry: 0, rz: 0 };
+  // 16.12. (Bild Level 23 mit Bogen: Griff + Hand + Pfeilspitze lagen genau über dem Fadenkreuz und verdeckten das Ziel):
+  // beim Zielen sitzt der Bogen links unten neben der Mitte, wie beim echten Bogen schaut man am Griff vorbei
+  var POSE_A = w.art === 'bogen' ? { x: -0.06, y: -0.065, z: -0.02, rx: 0, ry: 0, rz: 0.08 } : { x: 0, y: -(vm.optikY || 0.05), z: -0.12, rx: 0, ry: 0, rz: 0 };
   if (vm.setzeZug) vm.setzeZug(w.art === 'armbrust' ? 1 : 0);
 
   /* ---------------- Ziele ---------------- */
@@ -12539,16 +12624,31 @@ A.Runde = function (S, n, opt) {
     });
     var alle = frei.length >= mind ? frei : W.fenster;
     var fen = alle.filter(function (f) { var x = ab(f); return x >= 35 && x <= maxD; });
-    if (fen.length < mind) fen = alle.slice().sort(function (a, b) { return ab(a) - ab(b); }).slice(0, Math.max(mind, 8));
+    // 16.12. (Menschen-Prüfer: Unterbosse in Fenstern 336–408 m weit): zu wenige in Reichweite → nur die nächstgelegenen
+    if (fen.length < mind) fen = alle.slice().sort(function (a, b) { return ab(a) - ab(b); }).slice(0, Math.max(mind, 2));
     return A.mischen(r, fen);
   }
   function zielNeu(typ, o) {
     o = o || {};
-    var z = Z.bauen(typ, { seed: Math.floor(r() * 99999), boss: o.boss, kniff: o.ub && o.ub.kniff, farbe: o.ub && o.ub.farbe, zub: o.zub, zubFarbe: o.zubFarbe });
+    var seed = Math.floor(r() * 99999);
+    var z = Z.bauen(typ, { seed: seed, boss: o.boss, kniff: o.ub && o.ub.kniff, farbe: o.ub && o.ub.farbe, zub: o.zub, zubFarbe: o.zubFarbe });
     var def = A.ZIELE[typ];
     // Gemütlich (16.12.): Endgegner und Unterbosse halten 30 % weniger aus, Schwachstellen sind etwas größer
     if (!flott) z.schwachMal = 1.3;
-    var zi = { z: z, typ: typ, def: def, hpMax: Math.max(1, def.hp * (o.hpMal || 1) * L.hp * (!flott && (def.boss || typ === 'unterboss') ? 0.7 : 1)), lebt: true, pos: z.gruppe.position, v: new V3(), yaw: 0,
+    var hpMax = Math.max(1, def.hp * (o.hpMal || 1) * L.hp * (!flott && (def.boss || typ === 'unterboss') ? 0.7 : 1));
+    if (def.robo && !def.boss && !def.unterboss && def.hp > 0) {   // normale Roboter: Panzerung nach deiner Waffe (s. ZAEH), jeder etwas anders (±20 %)
+      hpMax = def.hp * ZAEH.basis * (0.8 + 0.42 * (((seed * 9301 + 49297) % 233280) / 233280));
+      if (def.fliegt) hpMax = Math.min(hpMax, wert.dmg * 0.95);   // Drohnen: ein Treffer reicht immer
+    } else if (def.boss || def.unterboss) {
+      /* 16.12. abends (Menschen-Prüfer: Unterboss nach 1,4 Schüssen in 7 s erledigt, mit Upgrades der Endgegner nach 4 Schüssen):
+         Panzerung nach DEINER Waffe statt nach festem Level-Wert – Treffer auf die Schwachstelle (zählt dreifach):
+         Unterboss ≈ 2–4 (Riese/Mutter 4, Schild/Klappe 3, Späher/Duell/Flitzer 2), Endgegner ≈ 5 Kerntreffer (Flott etwas mehr).
+         Gemessen: Endgegner sonst 6 Schüsse/15 s, mit 16,5 waren es 18 Schüsse/41 s (zu viel für „einen kleinen Zahn“) → 13,5.
+         Ein Schwachstellen-Treffer nimmt weiter immer mind. 1/5 bzw. 1/10 (s. treffer) – nie aussichtslos. */
+      var gs = A.staerkeFaktor(ZAEH.staerke) * Math.min(1.4, 1 + 0.1 * (L.runde || 0));
+      hpMax = wert.dmg * gs * (def.boss ? (flott ? 15 : 13.5) : (o.hpMal || 4) * (flott ? 1.7 : 1.9));   // Flott: schwer durch Tempo und knappe Zeit, nicht durch zähe Bosse (19/2,6 und 16/2,2 → Prüfer verlor 14 + 30 auf Zeit)
+    }
+    var zi = { z: z, typ: typ, def: def, hpMax: hpMax, lebt: true, pos: z.gruppe.position, v: new V3(), yaw: 0,
       zustand: 'ruhe', t: r() * 3, naechst: 2 + r() * 5, duck: 0, duckZiel: 0, tempo: 0, alarm: false, alarmT: 0, o: o,
       freund: !!def.freund, robo: !!def.robo, fliegt: !!(def.fliegt || z.fliegt), boss: !!def.boss, geplant: 0, ausruf: 0, flash: 0, helfer: !!o.helfer, kipp: null, kerneWeg: 0,
       unterboss: !!def.unterboss, ub: o.ub || null, kniff: o.ub ? o.ub.kniff : '', gesucht: !!o.gesucht };
@@ -12559,6 +12659,30 @@ A.Runde = function (S, n, opt) {
     return zi;
   }
   function dreheZu(zi, x, z, streu) { zi.yaw = Math.atan2(x - zi.pos.x, z - zi.pos.z) + (streu || 0); zi.z.gruppe.rotation.y = zi.yaw; }
+  function kerneFrei(zi) {   // 16.12.: Endgegner – sind seine Kerne an drei Stellen des Laufwegs (Mitte, ±14 m) mit 35 cm Rand frei?
+    var h = zi.heim, wi = Math.atan2(auge.z - h.z, auge.x - h.x) + PI / 2, alt = zi.pos.clone(), C = new V3(), ok = true;
+    var ks = zi.z.kugeln.filter(function (k) { return k.art === 'kern'; });
+    if (!ks.length) return true;
+    [0, 14, -14].forEach(function (s) {
+      if (!ok) return;
+      var x = h.x + Math.cos(wi) * s, z = h.z + Math.sin(wi) * s;
+      zi.pos.set(x, W.hoehe(x, z), z); zi.z.gruppe.position.copy(zi.pos); zi.z.gruppe.updateMatrixWorld(true);
+      var frei = ks.filter(function (k) {
+        C.copy(k.p).applyMatrix4(k.teil.matrixWorld);
+        var unten = C.clone(); unten.y -= 0.35;
+        return [C, unten].every(function (q) { return W.sichtFrei(auge, q) && !(W.verdeckt && W.verdeckt(auge, q)); });
+      }).length;
+      if (frei < Math.ceil(ks.length * 0.75)) ok = false;
+    });
+    zi.pos.copy(alt); zi.z.gruppe.position.copy(alt); zi.z.gruppe.updateMatrixWorld(true);
+    return ok;
+  }
+  function teilSichtbar(zi, anteil) {   // 16.12.: ist vom Hochsitz aus ein Teil (bzw. dieser Anteil der Teile) des Ziels zu sehen?
+    zi.z.gruppe.updateMatrixWorld(true); var C = new V3();
+    var ks = zi.z.kugeln.filter(function (k) { return !k.weg; });
+    var frei = ks.filter(function (k) { C.copy(k.p).applyMatrix4(k.teil.matrixWorld); return W.sichtFrei(auge, C) && !(W.verdeckt && W.verdeckt(auge, C)); }).length;
+    return anteil ? frei >= Math.max(1, Math.ceil(ks.length * anteil)) : frei > 0;
+  }
   function stelle(zi, p, streu) { zi.pos.set(p.x, p.y != null ? p.y : W.hoehe(p.x, p.z), p.z); zi.heim = { x: p.x, z: p.z }; dreheZu(zi, auge.x, auge.z, streu == null ? zr() * 0.5 : streu); }
   function deckungNeu(nahe) {
     var sx2 = nahe.x - auge.x, sz2 = nahe.z - auge.z, l = Math.hypot(sx2, sz2), qx = -sz2 / l, qz = sx2 / l;
@@ -12580,6 +12704,9 @@ A.Runde = function (S, n, opt) {
   function roboterAufstellen(typ, dmin, dmax, mitDeckung, o) {
     var p = freierPlatz(dmin, dmax, { mind: 7, abstand: 1.5 });
     var zi = zielNeu(typ, o); stelle(zi, p);
+    // 16.12. (Menschen-Prüfer Level 3: eine Spinne stand in einer Senke – geprüft war die Sicht auf 0,7 m, sie ist aber
+    // flacher → bis zu 30 s nichts zu sehen): nach dem Aufstellen nachsehen, ob der KÖRPER zu sehen ist, sonst neuer Platz
+    for (var nv = 0; nv < 8 && !teilSichtbar(zi, 0.4); nv++) { andere.pop(); p = freierPlatz(dmin, dmax, { mind: 7, abstand: 1.5 }); stelle(zi, p); }
     if (mitDeckung && r() < 0.8) zi.versteck = deckungNeu(p);
     return zi;
   }
@@ -12613,8 +12740,29 @@ A.Runde = function (S, n, opt) {
       });
     } else if (art === 'konvoi') {
       var len = A.wegPunkt(W.weg, 1).len;
+      // 16.12. (sein Test Level 23: „zu weit weg … verschwindet hinter einem Riesenfelsen“): in allen 8 Konvoi-Leveln fing der
+      // Weg ~480 m weit an und war zu 35–45 % verdeckt. Jetzt wird die Sicht entlang des Weges alle 5 m gemessen: Die Bande
+      // taucht erst auf, wo man sie gut sieht (Gemütlich ≤ 175 m, Flott ≤ 280 m), und eilt durch verdeckte Stücke schnell hindurch
+      var KS = new V3(), kSicht = [], kStart = 0, kMax = flott ? 280 : 175, ks, kp;
+      for (ks = 0; ks <= len + 5; ks += 5) {
+        // ganzer Körper: Kopf (1,2 m), Bauch (0,7 m), Schultern links/rechts – erst wenn alles frei ist, zählt die Stelle als sichtbar
+        kp = A.wegPunkt(W.weg, Math.min(1, ks / len));
+        var kh = W.hoehe(kp.x, kp.z), kw = Math.atan2(kp.x - auge.x, kp.z - auge.z), kqx = Math.cos(kw) * 0.35, kqz = -Math.sin(kw) * 0.35, kfrei = true;
+        for (var kj = 0; kj < 4 && kfrei; kj++) {
+          KS.set(kp.x + (kj === 2 ? kqx : kj === 3 ? -kqx : 0), kh + [1.2, 0.7, 1.0, 1.0][kj], kp.z + (kj === 2 ? kqz : kj === 3 ? -kqz : 0));
+          kfrei = W.sichtFrei(auge, KS) && !W.verdeckt(auge, KS);
+        }
+        kSicht.push(kfrei);
+      }
+      for (ks = 0; ks < kSicht.length; ks++) {
+        kp = A.wegPunkt(W.weg, Math.min(1, ks * 5 / len));
+        if (Math.hypot(kp.x - auge.x, kp.z - auge.z) > kMax) continue;
+        for (var kr = 0; kr < 4 && ks + kr < kSicht.length && kSicht[ks + kr]; kr++);
+        if (kr === 4 || ks + kr >= kSicht.length) { kStart = ks * 5; break; }   // mindestens 20 m am Stück gut zu sehen
+      }
+      if (kStart > len - 60) kStart = Math.max(0, len - 60);
       robos.forEach(function (z, i) {
-        var zi = zielNeu(z.typ); zi.zustand = 'konvoi'; zi.s = -i * (9 + r() * 5); zi.quer = zr() * 1.2; zi.weglen = len;
+        var zi = zielNeu(z.typ); zi.zustand = 'konvoi'; zi.s = kStart - i * (9 + r() * 5); zi.sStart = kStart; zi.sicht = kSicht; zi.quer = zr() * 1.2; zi.weglen = len;
         zi.speed = { schrott: 1.3, blech: 1.15, spinne: 1.5, ketten: 1.0 }[z.typ] || 1.2;   // 16.12. ruhiger (war bis 2,1 m/s)
         zi.z.gruppe.visible = false;
       });
@@ -12624,6 +12772,9 @@ A.Runde = function (S, n, opt) {
         // so stand es hinter einer Bodenwelle und war nicht zu treffen. Jetzt wird die Sicht auf die Fass-Mitte geprüft
         var p = freierPlatz(L.dist[0], L.dist[1], { mind: 4, abstand: 1, hoehe: z.typ === 'fass' ? 0.35 : 0.7 });
         var zi = zielNeu(z.typ); stelle(zi, p, zr() * 0.2);
+        // 16.12. (Menschen-Prüfer Goldrausch 105: eine Platte hinter einem Stein → über eine Minute Warten auf nichts):
+        // nach dem Aufstellen wirklich nachsehen – ist kein Teil zu sehen, neuer Platz (bis zu 8 Versuche)
+        for (var nv = 0; nv < 8 && !teilSichtbar(zi); nv++) { andere.pop(); stelle(zi, freierPlatz(L.dist[0], L.dist[1], { mind: 4, abstand: 1, hoehe: z.typ === 'fass' ? 0.35 : 0.7 }), zr() * 0.2); }
       });
     } else if (art === 'ballons' || art === 'tauben') {
       var anz = L.ziele.length;
@@ -12661,6 +12812,9 @@ A.Runde = function (S, n, opt) {
     } else if (art === 'boss') {
       var bp = freierPlatz(L.dist[0], L.dist[1], { mind: 20, abstand: 6, breite: 0.35 });
       var bz = zielNeu('boss', { boss: L.ziele[0].boss || L.welt.bossTyp }); stelle(bz, bp, 0); bz.zustand = 'boss'; bz.heim = { x: bp.x, z: bp.z }; bz.richtung = 1; R.boss = bz;
+      // Gemütlich (16.12., Menschen-Prüfer Level 110: die Kerne lagen knapp über einem Geländer – 13 von 16 Schüssen blieben
+      // daran hängen): Platz nur, wenn die Kerne in der Mitte UND an beiden Enden seines Laufwegs mit Rand frei zu sehen sind
+      for (var bv = 0; !flott && bv < 12 && !kerneFrei(bz); bv++) { andere.pop(); bp = freierPlatz(L.dist[0], L.dist[1], { mind: 20, abstand: 6, breite: 0.35 }); stelle(bz, bp, 0); bz.heim = { x: bp.x, z: bp.z }; }
       bz.kerneAnz = bz.z.kugeln.filter(function (k) { return k.art === 'kern'; }).length || 4;
       L.ziele.slice(1).forEach(function (z) { roboterAufstellen('schrott', L.dist[0] * 0.6, L.dist[1], true, { helfer: true }); });
     }
@@ -12677,12 +12831,16 @@ A.Runde = function (S, n, opt) {
   /* ---------------- Unterbosse: Aufstellen und Kniffe ---------------- */
   function ubAufstellen() {
     var ub = L.ub, k = ub.kniff, zi, p, o = { ub: ub, hpMal: ub.hpMal };
+    // Gemütlich (16.12., Menschen-Prüfer: Kran-Kalle/Späher-Sven in Fenstern 220–400 m weit): nur Fenster bis knapp über
+    // die Zielweite – gibt es keins, steht er wie in Welten ohne Häuser auf dem Boden hinter Deckung
+    var ubFen = (k === 'duell' || k === 'spaeher') && W.fenster && W.fenster.length ? naheFenster(L.dist[1] + 30, flott ? 4 : 2) : null;
+    if (ubFen && !flott) { ubFen = ubFen.filter(function (f) { return Math.hypot(f.x - auge.x, f.z - auge.z) <= L.dist[1] + 12; }); if (!ubFen.length) ubFen = null; }
     if (k === 'mutter') {
       p = freierPlatz(L.dist[0], L.dist[1], { mind: 14, abstand: 0, breite: 0.4 });
       zi = zielNeu('unterboss', o); zi.pos.set(p.x, W.hoehe(p.x, p.z) + 12 + r() * 3, p.z); zi.heim = { x: p.x, z: p.z }; zi.zustand = 'mutter'; zi.flugW = r() * 6; zi.lukeT = 3.5;
       dreheZu(zi, auge.x, auge.z, 0);
-    } else if ((k === 'duell' || k === 'spaeher') && W.fenster && W.fenster.length) {
-      zi = zielNeu('unterboss', o); zi.fensterListe = naheFenster(L.dist[1] + 30, 4); zi.fensterNr = 0;
+    } else if (ubFen) {
+      zi = zielNeu('unterboss', o); zi.fensterListe = ubFen; zi.fensterNr = 0;
       ubInsFenster(zi, zi.fensterListe[0]); zi.zustand = k;
     } else {
       p = freierPlatz(L.dist[0], L.dist[1], { mind: 12, abstand: 3, breite: 0.4 });
@@ -13274,6 +13432,7 @@ A.Runde = function (S, n, opt) {
     if (!pb || (fl.ende && fl.ende.art !== 'luft' && fl.ende.t < tb - 0.001)) {
       if (!fl.ende || fl.ende.art === 'luft') return;
       pb = fl.ende.punkt.clone(); tb = fl.ende.t; kurz = true;
+      R._kurz = { art: fl.ende.art, p: [Math.round(pb.x), +pb.y.toFixed(1), Math.round(pb.z)], d: Math.round(pb.distanceTo(eye)), zielD: Math.round(best.s) };   // für den Prüfer
     }
     var o = pb.clone().sub(best.m), ox = o.dot(DH_R), oy = o.dot(DH_U);
     var ex = Math.max(0, Math.abs(ox) - best.hw), ey = Math.max(0, Math.abs(oy) - best.hh);
@@ -13298,10 +13457,30 @@ A.Runde = function (S, n, opt) {
     for (var i = 0; i < kand.length; i++) { var zi = kand[i]; if (!zi.lebt || !zi.robo) continue; zi.z.mitte(NZ); if (NZ.distanceTo(p) < zi.z.hoehe * (zi.z.skala || 1) * 0.7 + 1.2) return true; }
     return false;
   }
+  function sichtbarerTeilNahe(zi, p, off, rand) {
+    var sk = zi.z.skala || 1, best = null, bd = 1e9, C = new V3(), Q = new V3();
+    var blick = p.clone().sub(auge).normalize(), re = new V3().crossVectors(blick, OBEN).normalize(), ob = new V3().crossVectors(re, blick).normalize();
+    zi.z.kugeln.forEach(function (k) {
+      if (k.weg || k.schild || (k.luke && zi.lukeZu)) return;
+      C.copy(k.p).applyMatrix4(k.teil.matrixWorld).add(off);
+      var d = C.distanceTo(p); if (d > k.r * sk + rand || d >= bd) return;
+      // Mitte und vier Randpunkte: ein Kopf, der nur halb um die Fensterecke schaut, zählt auch
+      var rr = k.r * sk * 0.7, proben = [[0, 0], [rr, 0], [-rr, 0], [0, rr], [0, -rr]];
+      for (var i = 0; i < proben.length; i++) {
+        Q.copy(C).addScaledVector(re, proben[i][0]).addScaledVector(ob, proben[i][1]);
+        if (W.verdeckt && W.verdeckt(auge, Q)) continue;
+        bd = d; best = { k: k, p: Q.clone() }; return;
+      }
+    });
+    return best;
+  }
+  function geistEnde(out, g) {   // doch nichts Sichtbares getroffen: die Kugel endet am ersten Hindernis
+    out.punkte.length = g.n; out.ende = g.ende; return out;
+  }
   function flugbahn(p0, dir, tempo) {
     var p = p0.clone(), v = dir.clone().multiplyScalar(tempo), t = 0, wa = windBeschl(tempo);
     var dt = Math.min(1 / 120, 2.4 / tempo), out = { punkte: [{ p: p.clone(), t: 0 }], treffer: [], ende: null };
-    var durch = wert.durch, schon = [], a = new V3(), b = new V3();
+    var durch = wert.durch, schon = [], a = new V3(), b = new V3(), geist = null, geistDa = false;
     var kand = ziele.filter(function (zi) { return (zi.lebt || zi.requisit) && zi.z.gruppe.visible && !zi.weg; });
     B.szene.updateMatrixWorld();
     for (var i = 0; i < 20000 && t < 8; i++) {
@@ -13319,17 +13498,28 @@ A.Runde = function (S, n, opt) {
         var hit = zi.z.treffer(RA, RB);
         if (hit && (!best || hit.t < best.f)) best = { f: hit.t, art: 'ziel', zi: zi, hit: hit, off: OFF0.clone().lerp(OFF1, hit.t) };
       }
-      var hin = W.trifftHindernis(a, b, true);
+      var hin = geist ? null : W.trifftHindernis(a, b, true);
       if (hin && nahZiel(hin.punkt, kand)) hin = null;   // 16.12.: Rahmen/Kante direkt am Ziel – ob man es sieht, entscheidet W.verdeckt beim Treffer
       if (hin) { var fh = hin.t / len; if (!best || fh < best.f) best = { f: fh, art: 'hin', hin: hin }; }
-      if (b.y < W.hoehe(b.x, b.z)) { var fb = bodenSchnitt(a, b); if (!best || fb < best.f) best = { f: fb, art: 'boden' }; }
-      if (W.wasser.length) { var ww = W.imWasser(b.x, b.z); if (ww && b.y < ww.y && a.y >= ww.y) { var fw = (a.y - ww.y) / (a.y - b.y); if (!best || fw < best.f) best = { f: fw, art: 'wasser' }; } }
+      if (!geist && b.y < W.hoehe(b.x, b.z)) { var fb = bodenSchnitt(a, b); if (!best || fb < best.f) best = { f: fb, art: 'boden' }; }
+      if (!geist && W.wasser.length) { var ww = W.imWasser(b.x, b.z); if (ww && b.y < ww.y && a.y >= ww.y) { var fw = (a.y - ww.y) / (a.y - b.y); if (!best || fw < best.f) best = { f: fw, art: 'wasser' }; } }
       if (best) {
         var tt = t - dt + dt * best.f, punkt = a.clone().lerp(b, best.f), richt = v.clone().normalize();
         if (best.art === 'ziel') {
           var echt = best.hit.punkt.clone().add(best.off);
           // 16.12.: Was man von hier aus nicht sehen kann (ganz hinter Haus, Mauer, Fels), kann man auch nicht treffen
           var vd = W.verdeckt ? W.verdeckt(auge, echt) : null;
+          // Gemütlich (16.12., Menschen-Prüfer: viele „im Weg“, weil die Kugel die Kiste/den Stein direkt vor dem Roboter
+          // streifte, obwohl daneben Kopf oder Schulter zu sehen waren): liegt ein sichtbarer Teil des Roboters gleich daneben,
+          // zählt der Treffer dort
+          if (vd && !flott) {   // (Endgegner Level 150: Unterkörper hinter einem Bauwerk 44 m davor, Kerne darüber frei)
+            var ers = sichtbarerTeilNahe(best.zi, echt, best.off, 0.9);
+            if (ers) { echt = ers.p; best.hit = { k: ers.k, punkt: ers.p.clone().sub(best.off), t: best.hit.t }; vd = null; }
+          }
+          if (geist) {   // „gedanklich weitergeflogen“: zählt nur, was man vom Hochsitz aus wirklich frei sieht
+            if (vd || !W.sichtFrei(auge, echt)) return geistEnde(out, geist);
+            geist = null;
+          }
           if (vd) {
             out.punkte.push({ p: vd.punkt.clone(), t: tt });
             out.ende = { punkt: vd.punkt, t: tt, art: vd.art || 'stein', n: richt.clone().negate(), dir: richt }; return out;
@@ -13343,11 +13533,20 @@ A.Runde = function (S, n, opt) {
         var art = best.art === 'hin' ? best.hin.art : best.art === 'wasser' ? 'wasser' : bodenArt(punkt);
         var nrm = best.art === 'boden' ? W.gel.normale(punkt.x, punkt.z) : best.art === 'wasser' ? OBEN.clone() : richt.clone().negate();
         out.punkte.push({ p: punkt.clone(), t: tt });
-        out.ende = { punkt: punkt, t: tt, art: art, n: nrm, dir: richt, boden: best.art === 'boden' }; return out;
+        var endeHier = { punkt: punkt, t: tt, art: art, n: nrm, dir: richt, boden: best.art === 'boden' };
+        // Gemütlich (16.12., Menschen-Prüfer: Kugel blieb an Geländer, Mauerkante oder Bodenwelle hängen, über die man das Ziel
+        // frei sah): die Kugel fliegt „gedanklich“ weiter – trifft sie dann ein Ziel, das man vom Hochsitz aus FREI sieht, zählt es
+        if (!flott && !geistDa && best.art !== 'wasser') {
+          geistDa = true; geist = { ende: endeHier, bis: tt + 0.6, n: out.punkte.length };
+          p.copy(punkt); t = tt; continue;   // ab dem Hindernis weiterrechnen – ein Ziel direkt dahinter wird nicht übersprungen
+        }
+        out.ende = endeHier; return out;
       }
+      if (geist && t > geist.bis) return geistEnde(out, geist);
       if (i % 3 === 2) out.punkte.push({ p: p.clone(), t: t });
       if (p.y > auge.y + 900 || p.distanceTo(p0) > 2200) break;
     }
+    if (geist) return geistEnde(out, geist);
     out.punkte.push({ p: p.clone(), t: t });
     out.ende = { punkt: p.clone(), t: t, art: 'luft', dir: v.clone().normalize() };
     return out;
@@ -13573,6 +13772,10 @@ A.Runde = function (S, n, opt) {
     else {
       zi.flash = 1;
       if (voll && k.art === 'voll' && zi.z.teile.kopf) { zi.kopfZuck = 1; if (!k.schwach) melden('🎯 ¡En la cabeza!', '#ffd54a', 1.1); }
+      else if (zi.robo && !zi.boss && !zi.unterboss && !R._zaehGesagt && (D.kennt.zaeh || 0) < 3) {   // 16.12. abends: Roboter halten jetzt mehr aus – die ersten Runden einmal sagen, was hilft
+        R._zaehGesagt = 1; D.kennt.zaeh = (D.kennt.zaeh || 0) + 1;
+        melden('💪 ¡Este aguanta! Dale otra vez, o apunta a la cabeza: los tiros a la cabeza cuentan el triple.', '#fff3e0', 3.2);
+      }
       zi.zuck = 1; zi.zuckDir = tr.dir.clone();
       alarmEinzeln(zi, 0.05);
     }
@@ -13724,7 +13927,7 @@ A.Runde = function (S, n, opt) {
     ziele.forEach(function (zi) {
       if (zi === quelle || !zi.lebt || zi.freund) return;
       var d = zi.pos.distanceTo(p); if (d > rad) return;
-      if (zi.robo) { zi.hp -= L.hp * 1.4 * (1 - d / rad) + 1; zi.flash = 1; if (zi.hp <= 0) zerstoeren(zi, zi.pos.clone().sub(p).normalize(), null, false); else alarmEinzeln(zi, 0.1); }
+      if (zi.robo) { zi.hp -= Math.max(L.hp, zi.boss || zi.unterboss ? 0 : ZAEH.basis * 2.8) * 1.4 * (1 - d / rad) + 1;   /* Fass haut normale Roboter in der Nähe weiter um */ zi.flash = 1; if (zi.hp <= 0) zerstoeren(zi, zi.pos.clone().sub(p).normalize(), null, false); else alarmEinzeln(zi, 0.1); }
       else if (zi.typ === 'fass') spaeter(0.15 + Math.random() * 0.2, function () { if (zi.lebt) klassischTreffer(zi, { punkt: zi.z.mitte(new V3()), dir: zi.pos.clone().sub(p).normalize(), k: zi.z.kugeln[0] }, false); });
       else klassischTreffer(zi, { punkt: zi.z.mitte(new V3()), dir: zi.pos.clone().sub(p).normalize(), k: zi.z.kugeln[0] }, false);
     });
@@ -13893,8 +14096,9 @@ A.Runde = function (S, n, opt) {
         break;
       case 'konvoi':
         var sp = zi.speed * (zi.alarm && uhr > zi.alarmT ? 1.15 : 1) * GANG;   // 16.12. war ×1,5
+        if (zi.sicht && zi.s >= zi.sStart && zi.sicht[Math.floor(zi.s / 5)] === false) sp *= 3;   // hinter Fels/Haus: schnell durch
         zi.s += sp * dt;
-        if (zi.s < 0) { zi.z.gruppe.visible = false; zi.v.set(0, 0, 0); break; }
+        if (zi.s < (zi.sStart || 0)) { zi.z.gruppe.visible = false; zi.v.set(0, 0, 0); break; }
         if (!zi.z.gruppe.visible) zi.z.gruppe.visible = true;
         if (zi.s >= zi.weglen) { durchgekommen(zi); break; }
         var wp = A.wegPunkt(W.weg, zi.s / zi.weglen), qx = Math.cos(wp.ri), qz = -Math.sin(wp.ri);
@@ -13930,7 +14134,7 @@ A.Runde = function (S, n, opt) {
         if (!zi.wp || zi.pos.distanceTo(zi.wp) < 2) {
           var a = (r() - 0.5) * 2 * A.FAECHER * 0.85, d = klemm(zi.pos.distanceTo(auge) + zr() * 40, L.dist[0], L.dist[1]);
           var x = auge.x + Math.sin(a) * d, z = auge.z - Math.cos(a) * d;
-          zi.wp = new V3(x, Math.max(W.hoehe(x, z), auge.y - 22) + 6 + r() * 14, z);   // 16.12.: über Abgründen nicht ins Bodenlose sinken if (r() < 0.6) zi.schweben = 2.5 + r() * 2;   // 16.12. öfter und länger kurz stehen (war 35 %, 1–3 s)
+          zi.wp = new V3(x, Math.max(W.hoehe(x, z), auge.y - 22) + 6 + r() * 14, z);   /* 16.12.: über Abgründen nicht ins Bodenlose sinken */ if (r() < 0.6) zi.schweben = 2.5 + r() * 2;   // 16.12. öfter und länger kurz stehen (war 35 %, 1–3 s)
         }
         var soll = zi.wp.clone().sub(zi.pos).normalize().multiplyScalar(tempo);
         zi.v.lerp(soll, Math.min(1, dt * 1.5));
@@ -13999,7 +14203,9 @@ A.Runde = function (S, n, opt) {
   function schadenFuer(zi, k) {
     var zu = !!(k.luke && zi.lukeZu), voll = !zu && (k.art === 'voll' || k.art === 'kern');
     var d = wert.dmg * (voll ? wert.voll : 1);
-    if (k.art === 'panzer' || zu) d *= 0.4 * wert.panzer;
+    // Gemütlich (16.12., Menschen-Prüfer: Kettenbots im Konvoi nach 10 s Dauerbeschuss auf die Platte noch nicht kaputt):
+    // die Panzerplatte normaler Roboter schluckt weniger
+    if (k.art === 'panzer' || zu) d *= (flott || zi.unterboss || zi.boss ? 0.4 : 0.65) * wert.panzer;
     if (zi.boss && k.art !== 'kern') d *= 0.5;
     if (zi.unterboss) {
       if (k.schild) d *= 0.1;
@@ -14045,7 +14251,7 @@ A.Runde = function (S, n, opt) {
     }
     if (was === 'zielen' && zielen) {
       if (A.GFX.handy && !K.einF) { K.zielen = K.zwei = K.einF = 1; melden(einst.los == null || einst.los === 1 ? '☝️ Arrastra con un dedo para apuntar – al soltar = disparo · dos toques = cerrar la mira' : '✌️ Un dedo apunta y el otro toca “Disparar” · con el deslizador te acercas', '#e3f2fd', 6); }
-      else if (!K.zielen) { K.zielen = 1; melden('💥 Ahora toca “Disparar” o la barra espaciadora · acércate con el deslizador de la derecha o la rueda del ratón', '#e3f2fd', 4); }
+      else if (!K.zielen) { K.zielen = 1; melden(w.art === 'bogen' ? '🏹 Ahora toca “Soltar” o la barra espaciadora' : '💥 Ahora toca “Disparar” o la barra espaciadora · acércate con el deslizador de la derecha o la rueda del ratón', '#e3f2fd', 4); }
     }
     if (was === 'erster' && !K.schuss) { K.schuss = 1; }
     void tippT;
@@ -14207,7 +14413,13 @@ A.Runde = function (S, n, opt) {
     kam.updateMatrixWorld();
     // Entfernungsmesser (alle paar Bilder)
     messT = (messT + 1) % 4;
-    if (messT === 0 && !R.kk) { kam.getWorldDirection(MD); var m = messen(kam.position, MD); messung.d = m.d; messung.zi = m.zi; }
+    if (messT === 0 && !R.kk) {
+      kam.getWorldDirection(MD); var m = messen(kam.position, MD); messung.d = m.d; messung.zi = m.zi;
+      // Gemütlich + Zielhilfe Normal (16.12., Menschen-Prüfer schon in Level 1: genau auf den Kopf gezielt, Kugel 10–20 cm
+      // drüber, weil das Visier auf 100 m stand): das Visier stellt sich von selbst auf die Entfernung unterm Fadenkreuz –
+      // die Kugel geht dahin, wo man hinzielt; nur den Wind (blauer Punkt) muss man noch beachten
+      if (!flott && einst.zl === 1 && zielen && (m.zi || m.d < 700) && Math.abs(m.d - nullDist) > (w.art === 'bogen' ? 3 : 8)) nullSetzen(m.d);
+    }
     // Welt, Ziele, Effekte
     planTick();
     for (var i = 0; i < ziele.length; i++) {
@@ -14549,7 +14761,7 @@ var STIL = [
 '.ad-scroll{overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}',
 '.ad-laden{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 40%,#22323c,#0b1115);z-index:9;font-size:18px}',
 '.ad-laden .ad-adler{font-size:64px;animation:ad-schwebe 1.6s ease-in-out infinite}@keyframes ad-schwebe{50%{transform:translateY(-10px)}}',
-'@media (max-width:640px){.ad-feuer{width:92px;height:92px}.ad-ziel{width:72px;height:72px}.ad-chip{font-size:12px;padding:5px 9px}.ad-uhr{font-size:19px}.ad-melden{font-size:13px}.ad-pille{font-size:14px}}',
+'@media (max-width:640px){.ad-feuer{width:92px;height:92px}.ad-ziel{width:72px;height:72px}.ad-chip{font-size:12px;padding:5px 9px}.ad-uhr{font-size:19px}.ad-melden{font-size:13px}.ad-pille{font-size:14px}.ad-oben-mitte .ad-melden{top:calc(100% + 40px)}}',   /* 16.12.: Meldung am Handy unter die zweite Zeile links (lag über dem Roboter-Zähler) */
 /* Handy hochkant: Münzen unter den Pause-Knopf (statt daneben), Level-Schild darf zweizeilig werden */
 '@media (max-width:520px){.ad-unten-links .ad-reihe{flex-direction:column-reverse;align-items:flex-start}.ad-oben-rechts{flex-direction:column-reverse;align-items:flex-end;gap:6px}.ad-oben-links .ad-chip{white-space:normal;border-radius:12px;line-height:1.2}}',
 '@media (max-height:520px){.ad-feuer{width:84px;height:84px}.ad-ziel{width:66px;height:66px}}'
