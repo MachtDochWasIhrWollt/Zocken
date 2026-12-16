@@ -348,7 +348,7 @@ A.level = function (n) {
       anz = 8 + Math.floor(d * 5);
       for (k = 0; k < anz; k++) L.ziele.push({ typ: st[Math.floor(r() * st.length)] });
       L.ziele[0].typ = 'scheibe'; L.ziele[1].typ = 'flasche'; L.ziele[2].typ = 'melone';
-      L.dist = [40, 130 + d * 60]; L.zeit = 50 + anz * 6;
+      L.dist = [35, 85 + d * 40]; L.zeit = 50 + anz * 6;   // 16.12. (Menschen-Prüfer): Flaschen auf 150 m waren am Handy nur 2 Pixel breit
       break;
     case 'gold':
       anz = 8 + Math.floor(d * 4);
@@ -369,7 +369,7 @@ A.level = function (n) {
     case 'drohnen':
       anz = Math.min(8, 3 + Math.floor(d * 3) + runde);
       for (k = 0; k < anz; k++) L.ziele.push({ typ: 'drohne' });
-      L.dist = [60, 180]; L.zeit = 60 + anz * 14;
+      L.dist = [50, 140]; L.zeit = 70 + anz * 16;   // 16.12. näher (war 60–180 m) und etwas mehr Zeit
       break;
     case 'fern':
       anz = 2 + Math.floor(d * 2);
@@ -417,7 +417,7 @@ A.neuerStand = function () {
   return {
     v: 1, lv: 1, max: 1, m: 0, w: 'luft', hat: { luft: 1 }, up: {}, st: {}, tr: {},
     inv: { o: { std: 1 }, m: { std: 1 }, mu: { std: 1 }, p: { std: 1 }, x: {}, l: { natur: 1 } }, cfg: {},
-    einst: { ton: 1, musik: 1, zl: 1, mark: 1, empf: 1, wack: 1, schoen: 1, kk: 1 },
+    einst: { ton: 1, musik: 1, zl: 1, mark: 1, empf: 1, wack: 1, schoen: 1, kk: 1, gang: 0 },   // gang 0 = Gemütlich (16.12., sein Wunsch: „in Ruhe rumsnipern“), 1 = Flott
     stat: { s: 0, t: 0, v: 0, z: 0, b: 0, l: 0 }, kennt: {}, gespielt: 0
   };
 };
@@ -8336,7 +8336,7 @@ Ziel.prototype.zone = function (P, o) {
     var k = this.kugeln[i]; if (k.weg) continue;
     if (k.mesh && liegtIn(k.mesh, o, this.gruppe)) return k;
     KW.copy(k.p).applyMatrix4(k.teil.matrixWorld);
-    var re = k.r * this.skala * ((k.schwach || k.art === 'kern') ? 1.35 : k.art === 'voll' ? 1.15 : 1);
+    var re = k.r * this.skala * ((k.schwach || k.art === 'kern') ? 1.35 * (this.schwachMal || 1) : k.art === 'voll' ? 1.15 : 1);
     var s = KW.distanceTo(P) / re;
     if (k.teil !== this.gruppe && liegtIn(k.teil, o, this.gruppe)) s *= 0.8;
     if (s < bs) { bs = s; best = k; }
@@ -8358,7 +8358,7 @@ Ziel.prototype.kugelTreffer = function (a, b) {
     KW.copy(k.p).applyMatrix4(k.teil.matrixWorld);
     AP.subVectors(a, KW);
     // Kerne/Schwachstellen (16.12.) etwas größer – sonst landeten gute Schüsse knapp daneben im Panzer
-    var rr = k.r * this.skala * (k.art === 'kern' ? 1.25 : 1);
+    var rr = k.r * this.skala * (k.art === 'kern' ? 1.25 * (this.schwachMal || 1) : 1);
     var bq = AP.dot(SEG), cq = AP.lengthSq() - rr * rr, disk = bq * bq - len2 * cq;
     if (disk < 0) continue;
     var t = (-bq - Math.sqrt(disk)) / len2;
@@ -8576,6 +8576,7 @@ Z.drohne = function (o) {
   });
   z.kugel('rumpf', [0, 0, 0], 0.26); z.kugel('rumpf', [0, -0.08, 0.2], 0.07, 'voll');
   [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (p) { z.kugel('rumpf', [p[0] * 0.3, 0.05, p[1] * 0.3], 0.16); });
+  z.gruppe.scale.setScalar(1.5); z.skala = 1.5;   // 16.12. (sein Test Level 18): größere Drohne – am Handy besser zu sehen und zu treffen
   return z;
 };
 
@@ -8616,6 +8617,7 @@ Z.flasche = function (o) {
     b.add('metall', tf(new T.CylinderGeometry(0.017, 0.017, 0.015, 10), [0, 0.3, 0]), lin(0xc9a227));
   }, f);
   z.kugel('rumpf', [0, 0.13, 0], 0.09, 'koerper'); z.kugel('rumpf', [0, 0.26, 0], 0.04, 'voll');
+  z.schrot = 0.1;   // 16.12. (Menschen-Prüfer): 7 cm schmal – am Handy auf 90 m kaum zu treffen; Streifschuss in 9 cm zählt
   z.splitter = 'glas';
   return z;
 };
@@ -8630,6 +8632,7 @@ Z.dose = function (o) {
     b.add('farbe', tf(new T.CylinderGeometry(0.0335, 0.0335, 0.03, 16, 1, true), [0, 0.06, 0]), lin(0xf0f0f0));
   }, d);
   z.kugel('rumpf', [0, 0.06, 0], 0.075, 'koerper');
+  z.schrot = 0.08;   // 16.12.: wie die Flasche – Streifschuss zählt
   z.splitter = 'blech';
   return z;
 };
@@ -11739,6 +11742,12 @@ function zielfernrohr(g, I, W, H, pr, ppr, cx, cy, m, sk) {
         g.beginPath(); g.moveTo(b.x, b.y - d); g.lineTo(b.x + d, b.y); g.lineTo(b.x, b.y + d); g.lineTo(b.x - d, b.y); g.closePath(); g.stroke();
       }
     }
+    // 16.12.: Fadenkreuz liegt auf einem bewegten Ziel → grüne Ecken: das Fernrohr zieht mit, Vorhalten macht das Spiel
+    if (I.mitZiel && sk > 0.6) {
+      var ek = 17 * pr, el = 7 * pr; g.strokeStyle = '#7dff9a'; g.lineWidth = 2.2 * pr; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 3 * pr;
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { g.beginPath(); g.moveTo(cx + q[0] * ek, cy + q[1] * (ek - el)); g.lineTo(cx + q[0] * ek, cy + q[1] * ek); g.lineTo(cx + q[0] * (ek - el), cy + q[1] * ek); g.stroke(); });
+      g.shadowBlur = 0;
+    }
     // Windmesser: hier landet die Kugel seitlich
     if (I.windmesser && I.wind && sk > 0.6) {
       var wx = cx + I.windDrift * ppr;
@@ -12038,7 +12047,7 @@ A.Seiten = function (S) {
   var UB_TIPP = {
     riese: 'Aim right at the big yellow eye – every hit there counts triple.',
     schild: 'Shooting the shield does nothing – aim for the head poking out over the top. 5 headshots and he is gone!',
-    flitzer: 'When he stops to catch his breath, that’s the best moment. While he’s running, lead him a bit.',
+    flitzer: 'When he stops to catch his breath, that’s the best moment. While he runs, just stay on him – the scope follows along.',
     spaeher: 'He hears loud shots! With a bow, crossbow, air rifle or silencer you stay unseen.',
     mutter: 'Hit the eye at the front – every hit there counts. When the belly hatch opens, the glowing core counts too.',
     duell: 'As soon as it flashes, you have a few seconds: aim and shoot quickly – then he ducks away.',
@@ -12305,7 +12314,8 @@ A.Seiten = function (S) {
   var EINST = [
     ['🔊', 'Sound', 'ton', [[1, 'On'], [0, 'Off']]],
     ['🌲', 'Sounds of the world', 'musik', [[1, 'On'], [0, 'Off']], 'Wind, birds, waves …'],
-    ['🎯', 'Aim assist', 'zl', [[0, 'Off'], [1, 'Normal'], [2, 'Easy']], 'Normal shows where you need to lead the shot. Easy sets distance and wind for you.'],
+    ['🌿', 'Play style', 'gang', [[0, 'Relaxed'], [1, 'Brisk']], 'Relaxed: plenty of time, calm targets. Brisk: less time, a faster gang.'],
+    ['🎯', 'Aim assist', 'zl', [[0, 'Off'], [1, 'Normal'], [2, 'Easy']], 'Normal: the scope follows moving targets. Easy: distance and wind are automatic too.'],
     ['🔺', 'Mark targets', 'mark', [[1, 'On'], [0, 'Off']], 'Little arrows above the robots.'],
     ['☝️', 'Shooting on your phone', 'los', [[1, 'Let go'], [0, 'Button right'], [2, 'Button left']], 'Let go: in the scope, drag with one finger to aim – lift your finger and the shot is off. Button right or left: tap “Fire” there and aim with the other hand. Always: tap the picture twice = scope on or off.'],
     ['🖐️', 'Look around', 'empf', [[0.7, 'Slow'], [1, 'Normal'], [1.4, 'Fast']], 'How fast the picture turns when you drag.'],
@@ -12457,7 +12467,10 @@ A.Runde = function (S, n, opt) {
   var wert = A.werte(D), w = wert.w, bal = A.ballistik(w);
   var R = { L: L, n: n, fertig: false, pause: false, kk: null };
   var uhr = 0, zeitlupe = 1, zeitlupeZiel = 1;
-  var zeit = L.zeit ? L.zeit + wert.extraZeit : 0, zeitStart = zeit;
+  /* 16.12. (sein Wunsch: „in Ruhe rumsnipern … klar mal mit bissi Kniffel, aber kein Stress“): Spielweise Gemütlich (Standard)
+     = anderthalbmal so viel Zeit, die Bande reagiert langsamer; Flott (in den Einstellungen) = knappere Zeit, schnellere Bande */
+  var flott = einst.gang === 1, GANG = flott ? 1.3 : 1;
+  var zeit = L.zeit ? Math.round(L.zeit * (flott ? 1 : 1.5)) + wert.extraZeit : 0, zeitStart = zeit;
   var ziele = [], koerper = [], fluege = [], ereignisse = [], extra = [], texte = [], huelsen = [], pfeileFest = [];
   var hinNull = W.hindernisse.length;
   var r = A.zufall(L.seed);
@@ -12467,7 +12480,7 @@ A.Runde = function (S, n, opt) {
   var schussNr = 0;
 
   /* ---------------- Wind ---------------- */
-  var windX = L.wind * (L.windRicht || 1);
+  var windX = L.wind * (L.windRicht || 1) * (flott ? 1 : 0.6);   // Gemütlich (16.12.): schwächerer Wind – Weitschüsse ohne Rechnen machbar
   var wet = null;   // Wetter (16.12.): wird weiter unten gestartet; Böen verstärken den Wind (die Anzeige zeigt den echten Wert)
   function windJetzt() { return windX * (1 + 0.16 * Math.sin(uhr * 0.37) + 0.07 * Math.sin(uhr * 1.3 + 2)) * (wet ? wet.boe(uhr) : 1); }
   function windBeschl(tempo) { return windJetzt() * 2.2 * Math.sqrt(850 / Math.max(60, tempo)) * (w.art === 'gewehr' ? 0.55 : 0.35); }
@@ -12533,7 +12546,9 @@ A.Runde = function (S, n, opt) {
     o = o || {};
     var z = Z.bauen(typ, { seed: Math.floor(r() * 99999), boss: o.boss, kniff: o.ub && o.ub.kniff, farbe: o.ub && o.ub.farbe, zub: o.zub, zubFarbe: o.zubFarbe });
     var def = A.ZIELE[typ];
-    var zi = { z: z, typ: typ, def: def, hpMax: Math.max(1, def.hp * (o.hpMal || 1) * L.hp), lebt: true, pos: z.gruppe.position, v: new V3(), yaw: 0,
+    // Gemütlich (16.12.): Endgegner und Unterbosse halten 30 % weniger aus, Schwachstellen sind etwas größer
+    if (!flott) z.schwachMal = 1.3;
+    var zi = { z: z, typ: typ, def: def, hpMax: Math.max(1, def.hp * (o.hpMal || 1) * L.hp * (!flott && (def.boss || typ === 'unterboss') ? 0.7 : 1)), lebt: true, pos: z.gruppe.position, v: new V3(), yaw: 0,
       zustand: 'ruhe', t: r() * 3, naechst: 2 + r() * 5, duck: 0, duckZiel: 0, tempo: 0, alarm: false, alarmT: 0, o: o,
       freund: !!def.freund, robo: !!def.robo, fliegt: !!(def.fliegt || z.fliegt), boss: !!def.boss, geplant: 0, ausruf: 0, flash: 0, helfer: !!o.helfer, kipp: null, kerneWeg: 0,
       unterboss: !!def.unterboss, ub: o.ub || null, kniff: o.ub ? o.ub.kniff : '', gesucht: !!o.gesucht };
@@ -12590,7 +12605,7 @@ A.Runde = function (S, n, opt) {
         });
       }
     } else if (art === 'haeuser') {
-      var fen = naheFenster(Math.max(230, L.dist[1] + 20), robos.length);
+      var fen = naheFenster(flott ? Math.max(230, L.dist[1] + 20) : 165, robos.length);   // Gemütlich (16.12.): nähere Fenster – auf 200 m schaute nur ein 8-cm-Kopf heraus
       robos.forEach(function (z, i) {
         var f = fen[i % fen.length], zi = zielNeu(z.typ);
         zi.fenster = f; zi.zustand = 'fenster'; zi.seitK = 1; zi.schaut = false; zi.wechsel = 1 + r() * 3;
@@ -12600,12 +12615,14 @@ A.Runde = function (S, n, opt) {
       var len = A.wegPunkt(W.weg, 1).len;
       robos.forEach(function (z, i) {
         var zi = zielNeu(z.typ); zi.zustand = 'konvoi'; zi.s = -i * (9 + r() * 5); zi.quer = zr() * 1.2; zi.weglen = len;
-        zi.speed = { schrott: 1.5, blech: 1.3, spinne: 2.1, ketten: 1.05 }[z.typ] || 1.4;
+        zi.speed = { schrott: 1.3, blech: 1.15, spinne: 1.5, ketten: 1.0 }[z.typ] || 1.2;   // 16.12. ruhiger (war bis 2,1 m/s)
         zi.z.gruppe.visible = false;
       });
     } else if (art === 'stand' || art === 'gold') {
       L.ziele.forEach(function (z) {
-        var p = freierPlatz(L.dist[0], L.dist[1], { mind: 4, abstand: 1, hoehe: 0.7 });
+        // 16.12. (Menschen-Prüfer Level 136): das Fass ist nur knapp 1 m hoch (Mitte 0,44 m) – geprüft wurde die Sicht auf 0,7 m,
+        // so stand es hinter einer Bodenwelle und war nicht zu treffen. Jetzt wird die Sicht auf die Fass-Mitte geprüft
+        var p = freierPlatz(L.dist[0], L.dist[1], { mind: 4, abstand: 1, hoehe: z.typ === 'fass' ? 0.35 : 0.7 });
         var zi = zielNeu(z.typ); stelle(zi, p, zr() * 0.2);
       });
     } else if (art === 'ballons' || art === 'tauben') {
@@ -12785,7 +12802,7 @@ A.Runde = function (S, n, opt) {
         break;
       case 'flitzer':   // rennt von Platz zu Platz und verschnauft kurz
         if (zi.phase === 'renn') {
-          if (gehe(zi, zi.ziel, 6.5 + L.runde * 0.5, dt) || uhr > zi.phaseT) { zi.phase = 'pause'; zi.phaseT = uhr + 1.6 + r() * 1.2 - Math.min(0.8, L.runde * 0.2); }
+          if (gehe(zi, zi.ziel, 3.6 + L.runde * 0.3, dt) || uhr > zi.phaseT) { zi.phase = 'pause'; zi.phaseT = uhr + 2.6 + r() * 1.2 - Math.min(0.6, L.runde * 0.15); }   // 16.12. war 6,5 m/s + 1,6 s Pause
         } else {
           zi.v.set(0, 0, 0); zi.tempo = lerp(zi.tempo, 0, Math.min(1, dt * 6)); blickZu(zi, auge, dt, 3);
           if (uhr > zi.phaseT) {
@@ -12808,7 +12825,7 @@ A.Runde = function (S, n, opt) {
           if (zi.phase === 'start') { zi.phase = 'deckung'; zi.phaseT = uhr + 2.5 + r() * 2; }
           if (imF) zi.seitZiel = 1; else { zi.duckZiel = 1; zi.v.set(0, 0, 0); zi.tempo = 0; }
           if (uhr > zi.phaseT) {
-            zi.phase = 'zielt'; zi.zielDauer = Math.max(1.9, 3.6 - L.runde * 0.3 - L.d * 0.5); zi.phaseT = uhr + zi.zielDauer;
+            zi.phase = 'zielt'; zi.zielDauer = Math.max(flott ? 1.9 : 3, (flott ? 3.6 : 5) - L.runde * 0.3 - L.d * 0.5); zi.phaseT = uhr + zi.zielDauer;   // Gemütlich: mehr Zeit zum Kontern
             if (!D.kennt.duell) { D.kennt.duell = 1; melden('✨ See the flash? ' + zi.ub.name + ' is aiming – shoot first!', '#ffe0b2', 3); }
           }
         } else if (zi.phase === 'zielt') {
@@ -12857,7 +12874,7 @@ A.Runde = function (S, n, opt) {
     var q = querZumAuge(zi.heim.x, zi.heim.z), sw = Math.sin(zi.flugW), sw2 = Math.sin(zi.flugW * 2);
     var zx = zi.heim.x + q.qx * sw * 22 + q.ax * sw2 * 8, zz = zi.heim.z + q.qz * sw * 22 + q.az * sw2 * 8;
     var soll = new V3(zx, W.hoehe(zx, zz) + 11 + Math.sin(zi.flugW * 1.7) * 3, zz).sub(zi.pos).multiplyScalar(0.6);
-    if (soll.length() > 3.5) soll.setLength(3.5);
+    if (soll.length() > 2.4) soll.setLength(2.4);   // 16.12. gemütlicher (war 3,5 m/s)
     zi.v.lerp(soll, Math.min(1, dt * 1.2)); zi.pos.addScaledVector(zi.v, dt);
     zi.yaw = Math.atan2(auge.x - zi.pos.x, auge.z - zi.pos.z); zi.z.gruppe.rotation.set(0, zi.yaw, 0);
     var lok = zi.v.clone().applyAxisAngle(OBEN, -zi.yaw); zi.z.teile.rumpf.rotation.set(lok.z * 0.05, 0, -lok.x * 0.05);
@@ -13058,7 +13075,7 @@ A.Runde = function (S, n, opt) {
     if (finger2 && zeiger && (e.pointerId === finger2.id || e.pointerId === zeiger.id) && !R.pause) { pinchBewegung(e); return; }
     if (!zeiger || e.pointerId !== zeiger.id || R.pause) return;
     var dx = e.clientX - zeiger.x, dy = e.clientY - zeiger.y; zeiger.x = e.clientX; zeiger.y = e.clientY; zeiger.weg += Math.abs(dx) + Math.abs(dy);
-    var f = (kam.fov * PI / 180) / Math.max(200, ebene.clientHeight) * (einst.empf || 1) * (zeiger.maus ? 1 : 1.15);
+    var f = (kam.fov * PI / 180) / Math.max(200, ebene.clientHeight) * (einst.empf || 1) * (zeiger.maus ? 1 : 1.15) * bremse();
     yaw -= dx * f; pitch -= dy * f; pitch = klemm(pitch, -1.0, 0.7);
     ruhigT = 0;
     if (!D.kennt.umschauen && zeiger.weg > 120) { D.kennt.umschauen = 1; if (!zielen) melden('🔭 Good! Now tap “Aim” – or right mouse button', '#e3f2fd', 3.5); }
@@ -13364,6 +13381,16 @@ A.Runde = function (S, n, opt) {
       var tf = A.fallWinkel(w, wert.tempo, hochW, dd).t;
       // Wind weht entlang Welt-x: nur der Anteil quer zur Blickrichtung verschiebt die Kugel (16.12. – vorher falsch, sobald man nicht nach „Norden“ schaute)
       seitW = Math.atan2(0.5 * windBeschl(wert.tempo) * tf * tf * querX(los), dd);
+    }
+    /* 16.12. (sein Test Level 18: „wir sind keine Roboter … man hat kein Joypad in der Hand“): Zielhilfe Normal und Leicht
+       halten bei bewegten Zielen SELBST vor – Fadenkreuz aufs Ziel genügt, die Kugel fliegt dorthin, wo es bei Ankunft ist.
+       Nur „Zielhilfe: Aus“ verlangt noch echtes Vorhalten. */
+    if (einst.zl >= 1) {
+      var zv = mitZiel || (m || messen(kam.position, los)).zi;
+      if (zv && zv.v && !zv.freund && zv.v.lengthSq() > 0.04) {
+        var dv = klemm(kam.position.distanceTo(zv.z.mitte(new V3())), 5, 1200), tv = A.fallWinkel(w, wert.tempo, hochW, dv).t;
+        los = kam.position.clone().addScaledVector(los, dv).add(zukunft(zv, tv, new V3())).sub(kam.position).normalize();
+      }
     }
     var rechts = new V3().crossVectors(los, OBEN).normalize();
     var dir = los.clone().applyAxisAngle(rechts, hochW).applyAxisAngle(OBEN, seitW);
@@ -13756,7 +13783,7 @@ A.Runde = function (S, n, opt) {
   function alarmEinzeln(zi, verz) {
     if (zi.alarm || !zi.lebt || !zi.robo || zi.boss) return;
     if (!alarmLevel && R.art !== 'konvoi') return;
-    zi.alarm = true; zi.alarmT = uhr + (verz || 0);
+    zi.alarm = true; zi.alarmT = uhr + (verz || 0) + (flott ? 0 : 0.8);   // Gemütlich: die Bande braucht etwas länger zum Erschrecken
   }
   /* Punkt neben der Deckung, an dem der Roboter zum Gucken hervortritt (quer zur Blickrichtung des Spielers) */
   function guckPunkt(zi) {
@@ -13773,6 +13800,7 @@ A.Runde = function (S, n, opt) {
   }
   function drangsal() { return hauptZiele().filter(function (z) { return z.lebt; }).length <= 1 || (zeitStart > 0 && zeit < 20); }
   function gehe(zi, ziel, speed, dt) {
+    speed *= GANG;
     var dx = ziel.x - zi.pos.x, dz = ziel.z - zi.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.35) { zi.v.set(0, 0, 0); zi.tempo = lerp(zi.tempo, 0, Math.min(1, dt * 6)); return true; }
     var soll = Math.atan2(dx, dz), diff = ((soll - zi.yaw + PI * 3) % (PI * 2)) - PI;
@@ -13812,7 +13840,7 @@ A.Runde = function (S, n, opt) {
         break;
       case 'flucht':
         zi.duckZiel = 0.15;
-        if (gehe(zi, zi.versteck, 3.2 * tf, dt)) { zi.zustand = 'versteckt'; zi.wechsel = uhr + 1.5 + r() * 1.8; var dx = auge.x - zi.pos.x, dz = auge.z - zi.pos.z; zi.yaw = Math.atan2(dx, dz); zi.z.gruppe.rotation.y = zi.yaw; }
+        if (gehe(zi, zi.versteck, 2.6 * tf, dt)) { /* 16.12. war 3,2 */ zi.zustand = 'versteckt'; zi.wechsel = uhr + 1.5 + r() * 1.8; var dx = auge.x - zi.pos.x, dz = auge.z - zi.pos.z; zi.yaw = Math.atan2(dx, dz); zi.z.gruppe.rotation.y = zi.yaw; }
         break;
       /* Deckung (16.12., sein Fund in Level 3: „der Gegner kommt nicht aus der Deckung“):
          beim Gucken tritt er SEITLICH heraus (vorher nur Aufstehen – hinter großen Steinen sah man kaum den Kopf),
@@ -13843,9 +13871,9 @@ A.Runde = function (S, n, opt) {
         }
         break;
       case 'zickzack':   // ohne Deckung: hin und her rennen, dann kurz hinkauern
-        if (!zi.ziel2 || gehe(zi, zi.ziel2, 2.6 * tf, dt)) {
+        if (!zi.ziel2 || gehe(zi, zi.ziel2, 1.9 * tf, dt)) {   // 16.12. war 2,6
           zi.zz++;
-          if (zi.zz % 3 === 0) { zi.zustand = 'kauern'; zi.wechsel = uhr + 1.5 + r() * 2; zi.ziel2 = null; break; }
+          if (zi.zz % 2 === 0) { zi.zustand = 'kauern'; zi.wechsel = uhr + 2.2 + r() * 1.8; zi.ziel2 = null; break; }
           var sx2 = zi.pos.x - auge.x, sz2 = zi.pos.z - auge.z, l = Math.hypot(sx2, sz2), s = r() < 0.5 ? -1 : 1, dd = 3 + r() * 4;
           var nx = zi.heim.x + (-sz2 / l) * s * dd, nz = zi.heim.z + (sx2 / l) * s * dd;
           zi.ziel2 = W.imWasser(nx, nz, 1) ? { x: zi.heim.x, z: zi.heim.z } : { x: nx, z: nz };
@@ -13857,14 +13885,14 @@ A.Runde = function (S, n, opt) {
         if (uhr > zi.wechsel) zi.zustand = 'zickzack';
         break;
       case 'fenster':
-        if (uhr > zi.wechsel) { zi.schaut = !zi.schaut; zi.wechsel = uhr + (zi.schaut ? (zi.alarm ? 1.3 : 2.6) + r() * 1.6 : (zi.alarm ? 2.2 : 1.4) + r() * 2.6); }
+        if (uhr > zi.wechsel) { zi.schaut = !zi.schaut; zi.wechsel = uhr + (zi.schaut ? (zi.alarm ? 1.3 : 2.6) + r() * 1.6 + (flott ? 0 : 1.5) :(zi.alarm ? 2.2 : 1.4) + r() * 2.6); }
         var f = zi.fenster, alt = zi.seitK; zi.seitK += ((zi.schaut ? 0 : 1) - zi.seitK) * Math.min(1, dt * 4.5);
         zi.pos.set(f.x + f.sx * 1.15 * zi.seitK, f.y, f.z + f.sz * 1.15 * zi.seitK);
         zi.v.set(f.sx * 1.15 * (zi.seitK - alt) / Math.max(dt, 1e-3), 0, f.sz * 1.15 * (zi.seitK - alt) / Math.max(dt, 1e-3));
         zi.tempo = klemm(Math.abs(zi.seitK - alt) / Math.max(dt, 1e-3) * 0.4, 0, 0.6); zi.duckZiel = 0;
         break;
       case 'konvoi':
-        var sp = zi.speed * (zi.alarm && uhr > zi.alarmT ? 1.5 : 1);
+        var sp = zi.speed * (zi.alarm && uhr > zi.alarmT ? 1.15 : 1) * GANG;   // 16.12. war ×1,5
         zi.s += sp * dt;
         if (zi.s < 0) { zi.z.gruppe.visible = false; zi.v.set(0, 0, 0); break; }
         if (!zi.z.gruppe.visible) zi.z.gruppe.visible = true;
@@ -13896,19 +13924,21 @@ A.Runde = function (S, n, opt) {
     if (zi.kniff === 'mutter') { mutterTick(zi, dt); return; }
     if (zi.typ === 'drohne') {
       if (zi.geplant > 0) { zi.pos.addScaledVector(zi.v, dt); return; }
-      var tempo = zi.alarm && uhr > zi.alarmT ? 7.5 : 4;
+      var tempo = (zi.alarm && uhr > zi.alarmT ? 2.4 : 1.6) * GANG;   // 16.12. (sein Test Level 18: „wir sind keine Roboter“) – war 7,5 / 4 m/s
       if (zi.schweben > 0) { zi.schweben -= dt; zi.v.multiplyScalar(Math.pow(0.1, dt)); }
       else {
         if (!zi.wp || zi.pos.distanceTo(zi.wp) < 2) {
           var a = (r() - 0.5) * 2 * A.FAECHER * 0.85, d = klemm(zi.pos.distanceTo(auge) + zr() * 40, L.dist[0], L.dist[1]);
           var x = auge.x + Math.sin(a) * d, z = auge.z - Math.cos(a) * d;
-          zi.wp = new V3(x, W.hoehe(x, z) + 6 + r() * 16, z); if (r() < 0.5) zi.schweben = 1.5 + r() * 2;   // 16.12. öfter und länger kurz stehen (war 35 %, 1–3 s)
+          zi.wp = new V3(x, Math.max(W.hoehe(x, z), auge.y - 22) + 6 + r() * 14, z);   // 16.12.: über Abgründen nicht ins Bodenlose sinken if (r() < 0.6) zi.schweben = 2.5 + r() * 2;   // 16.12. öfter und länger kurz stehen (war 35 %, 1–3 s)
         }
         var soll = zi.wp.clone().sub(zi.pos).normalize().multiplyScalar(tempo);
         zi.v.lerp(soll, Math.min(1, dt * 1.5));
       }
       zi.pos.addScaledVector(zi.v, dt);
-      var bodenMin = W.hoehe(zi.pos.x, zi.pos.z) + 4; if (zi.pos.y < bodenMin) zi.pos.y = bodenMin;
+      // 16.12. (Menschen-Prüfer Level 102: „30–50 cm zu tief“): am Boden-Mindestabstand auch die Fallgeschwindigkeit stoppen –
+      // sonst hält die Zielhilfe nach unten vor, obwohl die Drohne gar nicht mehr sinkt
+      var bodenMin = W.hoehe(zi.pos.x, zi.pos.z) + 4; if (zi.pos.y < bodenMin) { zi.pos.y = bodenMin; if (zi.v.y < 0) zi.v.y = 0; }
       zi.yaw = Math.atan2(auge.x - zi.pos.x, auge.z - zi.pos.z); zi.z.gruppe.rotation.set(0, zi.yaw, 0);
       if (zi.z.teile.rumpf) { var lok = zi.v.clone().applyAxisAngle(OBEN, -zi.yaw); zi.z.teile.rumpf.rotation.set(lok.z * 0.06, 0, -lok.x * 0.06); }
       zi.pos.y += Math.sin(zi.t * 2.3) * 0.004;
@@ -14150,12 +14180,18 @@ A.Runde = function (S, n, opt) {
     var ruhSoll = still && !atemLeer ? 0.2 : atemLeer ? 1.6 : 1;
     ruhK += (ruhSoll - ruhK) * Math.min(1, dtEcht * 3);
     swT += dtEcht;
-    var amp = 0.0034 * wert.wackel * (einst.wack === 0 ? 0.3 : 1) * ruhK * (zielen ? 1 : 2.2);
+    var amp = 0.0034 * wert.wackel * (einst.wack === 0 ? 0.3 : 1) * ruhK * (zielen ? 1 : 2.2) * (flott ? 1 : 0.6);   // Gemütlich: ruhigere Hand
     sx = (Math.sin(swT * 0.83) + Math.sin(swT * 2.07 + 1) * 0.35) * amp;
     sy = (Math.sin(swT * 1.61 + 0.5) * 0.6 + Math.sin(swT * 3.3) * 0.2 + Math.sin(swT * 1.15) * 0.35) * amp;
     rueckP *= Math.exp(-dtEcht * 6.5); rueckY *= Math.exp(-dtEcht * 6.5); wackelKam *= Math.exp(-dtEcht * 9);
     // Zielhilfe „Leicht“: sanfter Magnet zum nächsten Roboter
     if (einst.zl >= 2 && zielen && messT === 0) magnet(dtEcht);
+    // Zielhilfe Normal/Leicht: Fernrohr zieht mit dem bewegten Ziel mit (16.12.)
+    if (einst.zl >= 1 && zielen && !R.kk) mitfuehren(dt); else mitZiel = null;
+    // einmal erklären, was der blaue Windpunkt bedeutet (Zielhilfe Normal)
+    if (messT === 0 && zielen && L.wind && einst.zl === 1 && (wert.wind || !flott) && !D.kennt.windpunkt && Math.abs(windDriftWinkel()) > 4 * (kam.fov * PI / 180) / Math.max(200, ebene.clientHeight)) {   // Punkt mind. ~4 Pixel neben der Mitte
+      D.kennt.windpunkt = 1; melden('🔵 The blue dot shows where the wind carries the bullet – put it on the target!', '#b3e5fc', 3.5);
+    }
     // Zielfernrohr
     scopeK += ((zielen ? 1 : 0) - scopeK) * Math.min(1, dtEcht * 12);
     adsK += ((zielen ? 1 : 0) - adsK) * Math.min(1, dtEcht * 10);
@@ -14206,6 +14242,45 @@ A.Runde = function (S, n, opt) {
     waffeBewegen(dtEcht);
     zeichnen(dtEcht);
   };
+  /* 16.12. (sein Test Level 18: „man hat kein Joypad in der Hand und das Fernrohr kommt nicht nach“):
+     Liegt das Fadenkreuz auf einem bewegten Ziel, wandert das Fernrohr von selbst mit (wie die Zielhilfe bei
+     Konsolenspielen). Man muss nur noch fein nachführen – das Vorhalten übernimmt schiessen(). */
+  var MF_D = new V3(), MF_P = new V3(), MF_A = new V3(), mitZiel = null;
+  /* „Bremse“ wie bei Konsolen-Zielhilfen: liegt das Fadenkreuz auf einem Roboter, dreht sich das Bild beim Ziehen langsamer –
+     das Feinzielen am Handy wird leichter, ohne dass etwas von selbst springt (Zielhilfe Normal und Leicht) */
+  function bremse() {
+    if (einst.zl < 1 || !zielen) return 1;
+    var z = mitZiel || messung.zi;
+    return z && z.lebt && !z.freund ? 0.6 : 1;
+  }
+  function mitfuehren(dt) {
+    mitZiel = null;
+    if (!(dt > 0)) return;
+    kam.getWorldDirection(MF_D);
+    var best = null, bw = 1e9;
+    for (var i = 0; i < ziele.length; i++) {
+      var zi = ziele[i];
+      if (!zi.lebt || zi.freund || !zi.z.gruppe.visible || zi.zustand === 'fenster' || zi.v.lengthSq() < 0.01) continue;
+      zi.z.mitte(MF_P); MF_A.subVectors(MF_P, auge); var l = MF_A.length(); if (l < 3) continue; MF_A.divideScalar(l);
+      var wkl = Math.acos(klemm(MF_A.dot(MF_D), -1, 1)), tol = Math.atan((zi.z.hoehe * (zi.z.skala || 1) * 0.9 + 1.2) / l);
+      if (wkl < tol && wkl / tol < bw) { bw = wkl / tol; best = zi; }
+    }
+    if (!best) return;
+    mitZiel = best;
+    if (!D.kennt.mitzieh) { D.kennt.mitzieh = 1; melden('🎯 Green corners: the scope follows along – just stay on target and shoot!', '#c8ffd4', 3.2); }
+    best.z.mitte(MF_P); MF_A.subVectors(MF_P, auge);
+    var y1 = Math.atan2(-MF_A.x, -MF_A.z), p1 = Math.atan2(MF_A.y, Math.hypot(MF_A.x, MF_A.z));
+    MF_A.addScaledVector(best.v, -dt);
+    var y0 = Math.atan2(-MF_A.x, -MF_A.z), p0 = Math.atan2(MF_A.y, Math.hypot(MF_A.x, MF_A.z));
+    yaw += ((y1 - y0 + PI * 3) % (PI * 2)) - PI;
+    pitch = klemm(pitch + (p1 - p0), -1.0, 0.7);
+    // dazu ganz sanft zur Mitte ziehen – wer am Rand klebt, rutscht langsam drauf (man kann jederzeit dagegen ziehen).
+    // Nur bei kleinen Fliegern (Drohnen, Ballons): bei Robotern und Bossen will man auf Kopf/Kern, nicht auf die Bauchmitte
+    if (!best.fliegt || best.boss || best.unterboss) return;
+    var zug = Math.min(1, dt * 1.1);
+    yaw += (((y1 - yaw + PI * 3) % (PI * 2)) - PI) * zug;
+    pitch = klemm(pitch + (p1 - pitch) * zug, -1.0, 0.7);
+  }
   var MAG = new V3();
   function magnet(dt) {
     var best = null, bd = 0.06;
@@ -14294,7 +14369,7 @@ A.Runde = function (S, n, opt) {
     HUD.zeichnen(S.hud, {
       kam: kam, ziele: ziele, scopeK: R.kk ? 0 : scopeK, absehen: absehen, zoom: zoomStufe, filter: wert.filter, messung: messung, leiter: leiter, nullDist: nullDist,
       schwach: schwachListe(),
-      wind: L.wind ? windJetzt() : 0, windPfeil: L.wind ? windPfeil() : '', windmesser: wert.wind && einst.zl === 1, windDrift: windDriftWinkel(), vorhalt: einst.zl >= 1 ? vorhaltPunkt() : null,
+      wind: L.wind ? windJetzt() : 0, windPfeil: L.wind ? windPfeil() : '', windmesser: (wert.wind || !flott) && einst.zl === 1, windDrift: windDriftWinkel(), vorhalt: null, mitZiel: !!mitZiel,   // 16.12.: kein Vorhalte-Rautenzeichen mehr – das Spiel hält selbst vor (Zielhilfe Normal/Leicht)
       einschlagW: einschlagWinkel(), atem: atem, atemLeer: atemLeer, laden: laden > 0 ? 1 - laden / ladeDauer : -1, bereit: bereit, texte: texte, treffer: trefferMarke, markieren: einst.mark !== 0,
       fernglas: wert.fernglas, kk: !!R.kk, sx: sx, sy: sy, bogen: w.art === 'bogen', zug: zug, auge: auge, w: w
     });
@@ -14334,7 +14409,9 @@ A.Runde = function (S, n, opt) {
   function windDriftWinkel() {
     if (!L.wind) return 0;
     var d = klemm(messung.d || 100, 10, 900), t = A.fallWinkel(w, wert.tempo, nullW, d).t;
-    return -Math.atan2(0.5 * windBeschl(wert.tempo) * t * t * querX(kam.getWorldDirection(WD)), d);
+    // 16.12. (Menschen-Prüfer: Weitschüsse 1,5–3 m daneben): Vorzeichen war verkehrt – der blaue Punkt lag auf der
+    // falschen Seite. Positiv = die Kugel landet RECHTS (so zeichnet ihn die Anzeige: Mitte + Winkel × Pixel je Winkel)
+    return Math.atan2(0.5 * windBeschl(wert.tempo) * t * t * querX(kam.getWorldDirection(WD)), d);
   }
   /* wie stark zeigt „rechts vom Blick“ in Windrichtung (Welt-x)? 1 = Wind kommt voll von der Seite, 0 = von vorn/hinten */
   var WD = new V3(), QX = new V3();
@@ -14367,6 +14444,12 @@ A.Runde = function (S, n, opt) {
     var d = p.clone().sub(auge).normalize(); yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y);
     return p.distanceTo(auge);
   };
+  /* für den Menschen-Prüfer: Finger übers Bild ziehen (wie onMove am Handy) */
+  R._fpx = function () { return (kam.fov * PI / 180) / Math.max(200, ebene.clientHeight); };   // Bildschirm: Winkel je Pixel (was das Auge sieht)
+  R._finger = function (dx, dy) { var f = R._fpx() * (einst.empf || 1) * 1.15 * bremse(); yaw -= dx * f; pitch -= dy * f; pitch = klemm(pitch, -1.0, 0.7); ruhigT = 0; };
+  R._mitZiel = function () { return mitZiel; };
+  R._windPunkt = function () { return (wert.wind || !flott) && einst.zl === 1 && L.wind ? windDriftWinkel() : 0; };   // was der blaue Punkt zeigt
+  R._zoomAuf = function (z) { zoomen(z / zoomStufe); return zoomStufe; };
   R._ziele = ziele; R._visier = nullSetzen; R._schiessen = schiessen; R._zielen = function (j) { if (zielen !== !!j) zielenUm(); };
   if (L.art === 'unterboss' && L.ub) melden(L.ub.sym + ' ' + L.ub.name + ': ' + L.ub.text, '#ffe0b2', 6);
   else if (L.art === 'gesucht' && L.steckbrief) melden('📜 Wanted: the robot that ' + L.steckbrief.text + '. Only he counts!', '#ffe0b2', 6);
