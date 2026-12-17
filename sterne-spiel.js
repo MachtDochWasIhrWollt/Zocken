@@ -706,7 +706,7 @@
       m.material.color.copy(farbe); m.position.copy(p); m.visible = true; sz.add(m);
       wellen.push({ m: m, bis: bis, l: dauer, lm: dauer });
     }
-    var wackeln = 0;
+    var wackeln = 0, kritT = 0;   // kritT: Volltreffer-Krachen höchstens alle 0,05 s
 
     // ── Drohnen + Komet ──
     var drohnen = [], drohnenMat = null;
@@ -941,6 +941,17 @@
             spruehen(p, new T.Color(0xffa040), 12, 14, 1.4);
           }
           break;
+        case 'krit': {   // 💥 Volltreffer kracht (18.12.): goldener Lichtblitz, Funken, bei dicken Brocken ein kleiner Ring
+          if (kritT > 0) break;   // höchstens ~20 pro Sekunde (am Handy ~10) – sonst flimmert es und frisst Akku
+          kritT = handy ? 0.1 : 0.05; p = posVon(e); f = new T.Color(0xffd84d);
+          spruehen(p, f, handy ? 10 : 16, 20, 1.5);
+          blitz(p, new T.Color(0xfff2b0), (e.typ === 'boss' ? 16 : 7) * VIS, 0.22);
+          if (e.typ === 'boss' || e.typ === 'b') druckwelle(p, f, 10 * VIS, 0.3);
+          break;
+        }
+        case 'dorn':
+          p = posVon(e); spruehen(p, new T.Color(0x7ef0a8), handy ? 8 : 12, 16, 1.2);
+          break;
         case 'schock':
           druckwelle(new T.Vector3(0, 0, 0), new T.Color(0xffa060), 150, 0.9);
           druckwelle(new T.Vector3(0, 0, 0), new T.Color(0xffe0a0), 110, 0.6);
@@ -1005,6 +1016,7 @@
       blick.th += (soll.th - blick.th) * k; blick.ph += (soll.ph - blick.ph) * k; blick.z += (soll.z - blick.z) * k;
       var dist = grundDist * blick.z, sp = Math.sin(blick.ph);
       kam.position.set(Math.sin(blick.th) * sp * dist, Math.cos(blick.ph) * dist, Math.cos(blick.th) * sp * dist);
+      if (kritT > 0) kritT -= dt;
       if (wackeln > 0) { var wa = wackeln * wackeln * 2.2; kam.position.x += (Math.random() - 0.5) * wa; kam.position.y += (Math.random() - 0.5) * wa; wackeln = Math.max(0, wackeln - dt * 2.2); }
       kam.up.set(0, blick.ph > PI / 2 ? -1 : 1, 0);
       kam.lookAt(0, 0, 0);
@@ -1273,7 +1285,12 @@
     kugel: 170, gKugel: 30, schockCd: 25,
     kristWelle: 0.05, kristG: 1.055, sprungAnteil: 0.85, sprungAbstand: 30, sprungEnergie: 0.85,
     repar: 0.001, abwehr: 0.025, pM: 1.06, pB: 1.05,
-    klBasis: 25000, klG: 150, labBasis: 250, labG: 1.32
+    klBasis: 25000, klG: 150, labBasis: 250, labG: 1.32,
+    // 18.12. Idle-Umbau: wie stark die endlosen Stufen wirken (so lässt es sich im sim.html nachstellen)
+    // (alles „sanft“: jede Stufe bringt etwas, aber immer weniger – sonst wächst es mit der Energie ins Unendliche)
+    // (nachgerechnet 18.12. im sim.html, 🧑 Mensch-Spieler: Rekord 1 h ≈ 103, 5 h ≈ 409, 20 h ≈ 780, Mk X nach ≈ 20 h, Runden Ø 25 min)
+    wucht: 0.85, jaeger: 1.05, dorn: 2.8, gratis: 0.25, rabatt: 0.95, tempoU: 1.05, multiU: 0.35,
+    abwehrU: 0.07, reparU: 0.007, schildU: 0.28, stossU: 2.1, kritU: 0.15, weiteU: 2.8, fundU: 0.21
   };
   var TYP = {
     q: { name: 'Quadrat', mehr: 'Quadrate', hp: 1, sp: 1, dmg: 1, lohn: 1, gr: 4.2, farbe: '#ff5c8a', ab: 1, w: 10 },
@@ -1317,9 +1334,14 @@
     return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   }
 
-  // Zahlen schön anzeigen: 1.234 · 12,3 Tsd. · 4,56 Mio. …
-  var NAMEN = ['Tsd.', 'Mio.', 'Mrd.', 'Bio.', 'Brd.', 'Trio.', 'Trd.', 'Quadr.', 'Quadrd.', 'Quint.', 'Quintd.', 'Sext.', 'Sextd.', 'Sept.', 'Septd.', 'Okt.', 'Oktd.', 'Non.', 'Nond.', 'Dez.', 'Dezd.'];
+  // Zahlen schön anzeigen: 1.234 · 12,3 Tsd. · 4,56 Mio. · 7,8 Mrd. · 9,1 Bio. – danach im Idle-Stil aa, ab, ac … az, ba …
+  // (18.12.2026, sein Wunsch „mit aa ab usw so idle Style“: so bleiben auch riesige Zahlen kurz und man sieht, wie es kracht)
+  var NAMEN = ['Tsd.', 'Mio.', 'Mrd.', 'Bio.'];
+  var ABC = 'abcdefghijklmnopqrstuvwxyz';
+  function idleName(i) { return ABC.charAt(Math.floor(i / 26) % 26) + ABC.charAt(i % 26); }   // 0 = aa (10^15), 1 = ab, … 26 = ba
   function komma(x) { return String(x).replace('.', ','); }
+  // FEIN ist nur ganz kurz > 0: wenn „jetzt → nach dem Kauf“ sonst gleich aussähe, zeigt die Kachel mehr Nachkommastellen
+  var FEIN = 0;
   function fmt(n) {
     if (!isFinite(n)) return '∞';
     if (n < 0) return '−' + fmt(-n);
@@ -1327,32 +1349,70 @@
     if (n < 1000) return String(Math.floor(n));
     if (n < 10000) { var g = String(Math.floor(n)); return g.slice(0, -3) + '.' + g.slice(-3); }
     var e = Math.floor(Math.log(n) / Math.LN10 / 3 + 1e-9);
-    if (e - 1 >= NAMEN.length) return komma(n.toExponential(1)).replace('e+', ' ·10^');
     var v = n / Math.pow(1000, e);
-    v = v < 10 ? Math.floor(v * 100) / 100 : v < 100 ? Math.floor(v * 10) / 10 : Math.floor(v);
-    return komma(v) + ' ' + NAMEN[e - 1];
+    var m = FEIN ? Math.pow(10, FEIN) : 1;
+    v = v < 10 ? Math.floor(v * 100 * m) / (100 * m) : v < 100 ? Math.floor(v * 10 * m) / (10 * m) : Math.floor(v * m) / m;
+    return komma(v) + ' ' + (e - 1 < NAMEN.length ? NAMEN[e - 1] : idleName(e - 1 - NAMEN.length));
   }
-  function kz(x) { return komma(Math.round(x * 100) / 100); }
-  function pct(x) { return komma(Math.round(x * 1000) / 10) + ' %'; }
+  function kz(x) { var m = Math.pow(10, 2 + FEIN); return komma(Math.round(x * m) / m); }
+  function kz1(x) { var m = Math.pow(10, 1 + FEIN); return komma(Math.round(x * m) / m); }
+  function pct(x) { var m = Math.pow(10, 1 + FEIN); return komma(Math.round(x * 100 * m) / m) + ' %'; }
 
   // ═════════════════════ Verbesserungen ═════════════════════
   // In der Runde (⚡ Energie) – drei Werkstätten: a = Angriff, s = Schutz, e = Ertrag
+  // 18.12.2026 Idle-Umbau (sein Wunsch: „Level 52 und alles voll? Nope“): KEINE Verbesserung ist mehr irgendwann voll.
+  // Bis zur alten Grenze wirkt jede Stufe wie bisher, danach wächst sie weiter – Prozent-Werte nähern sich sanft einem Höchstwert
+  // (wie in Idle-Spielen, damit nichts kippt), alles andere wächst einfach immer weiter. ab = erst ab Welle so-und-so zu haben.
   var UP = [
     { id: 'schaden', w: 'a', sym: '💥', name: 'Schaden', text: 'Jeder Schuss trifft härter.', c0: 5, kc: 1.17, max: 1e9, meil: 1.1, zeig: function (W) { return fmt(W.dmg); } },
-    { id: 'tempo', w: 'a', sym: '🔫', name: 'Feuertempo', text: 'Mehr Schüsse pro Sekunde.', c0: 8, kc: 1.3, max: 20, zeig: function (W) { return kz(W.rate) + ' pro Sek.'; } },
-    { id: 'weite', w: 'a', sym: '📡', name: 'Reichweite', text: 'Trifft Gegner schon von weiter weg.', c0: 10, kc: 1.36, max: 15, zeig: function (W) { return Math.round(W.weite) + ' Meter'; } },
-    { id: 'krit', w: 'a', sym: '🎯', name: 'Volltreffer', text: 'Manche Schüsse machen dreifachen Schaden.', c0: 30, kc: 1.33, max: 20, frei: 'f_krit', zeig: function (W) { return pct(W.krit); } },
-    { id: 'multi', w: 'a', sym: '🔱', name: 'Mehrfachschuss', text: 'Schießt oft auf zwei Gegner zugleich.', c0: 60, kc: 1.55, max: 8, frei: 'f_multi', zeig: function (W) { return pct(W.multi); } },
+    { id: 'tempo', w: 'a', sym: '🔫', name: 'Feuertempo', text: 'Mehr Schüsse pro Sekunde.', c0: 8, kc: 1.3, max: 1e9, zeig: function (W) { return kz(W.rate) + ' pro Sek.'; } },
+    { id: 'weite', w: 'a', sym: '📡', name: 'Reichweite', text: 'Trifft Gegner schon von weiter weg.', c0: 10, kc: 1.36, max: 1e9, zeig: function (W) { return kz1(W.weite) + ' Meter'; } },
+    { id: 'krit', w: 'a', sym: '🎯', name: 'Volltreffer', text: 'Manche Schüsse treffen mehrfach so hart.', c0: 30, kc: 1.33, max: 1e9, frei: 'f_krit', zeig: function (W) { return pct(W.krit); } },
+    { id: 'wucht', w: 'a', sym: '💢', name: 'Wucht', text: 'Volltreffer machen noch mehr Schaden.', c0: 120, kc: 1.35, max: 1e9, frei: 'f_krit', zeig: function (W) { return '×' + kz(W.kritX) + ' je Volltreffer'; } },
+    { id: 'multi', w: 'a', sym: '🔱', name: 'Mehrfachschuss', text: 'Schießt auf mehrere Gegner zugleich.', c0: 60, kc: 1.55, max: 1e9, frei: 'f_multi', zeig: function (W) { return multiText(W.multi); } },
+    { id: 'jaeger', w: 'a', sym: '👾', name: 'Mutterschiff-Jäger', text: 'Mehr Schaden an Mutterschiffen.', c0: 200, kc: 1.35, max: 1e9, ab: 20, zeig: function (W) { return '×' + kz(W.bossF) + ' Schaden'; } },
     { id: 'panzer', w: 's', sym: '🧱', name: 'Panzerung', text: 'Mehr Lebenspunkte für die Station.', c0: 5, kc: 1.17, max: 1e9, meil: 1.1, zeig: function (W) { return fmt(W.hpMax) + ' ❤'; } },
-    { id: 'repar', w: 's', sym: '🔧', name: 'Reparatur', text: 'Die Station flickt sich laufend selbst.', c0: 10, kc: 1.3, max: 20, zeig: function (W) { return pct(W.reparP) + ' pro Sek.'; } },
-    { id: 'abwehr', w: 's', sym: '🪨', name: 'Abwehr', text: 'Treffer tun weniger weh.', c0: 14, kc: 1.33, max: 20, zeig: function (W) { return '−' + pct(W.abwehr); } },
-    { id: 'schild', w: 's', sym: '🛡️', name: 'Schutzschild', text: 'Fängt in jeder Welle Schaden ab.', c0: 30, kc: 1.4, max: 12, frei: 'f_schild', zeig: function (W) { return fmt(W.schild) + ' je Welle'; } },
-    { id: 'stoss', w: 's', sym: '💨', name: 'Rückstoß', text: 'Jeder Treffer schubst Gegner zurück.', c0: 30, kc: 1.45, max: 10, frei: 'f_stoss', zeig: function (W) { return kz(W.stoss) + ' Meter'; } },
+    { id: 'repar', w: 's', sym: '🔧', name: 'Reparatur', text: 'Die Station flickt sich laufend selbst.', c0: 10, kc: 1.3, max: 1e9, zeig: function (W) { return pct(W.reparP) + ' pro Sek.'; } },
+    { id: 'abwehr', w: 's', sym: '🪨', name: 'Abwehr', text: 'Treffer tun weniger weh.', c0: 14, kc: 1.33, max: 1e9, zeig: function (W) { return '−' + pct(W.abwehr); } },
+    { id: 'schild', w: 's', sym: '🛡️', name: 'Schutzschild', text: 'Fängt in jeder Welle Schaden ab.', c0: 30, kc: 1.4, max: 1e9, frei: 'f_schild', zeig: function (W) { return fmt(W.schild) + ' je Welle'; } },
+    { id: 'stoss', w: 's', sym: '💨', name: 'Rückstoß', text: 'Jeder Treffer schubst Gegner zurück.', c0: 30, kc: 1.45, max: 1e9, frei: 'f_stoss', zeig: function (W) { return kz(W.stoss) + ' Meter'; } },
+    { id: 'dorn', w: 's', sym: '🌵', name: 'Dornen', text: 'Wer die Station rammt, bekommt selbst Schaden ab.', c0: 150, kc: 1.35, max: 1e9, ab: 30, zeig: function (W) { return fmt(W.dmg * W.dorn) + ' zurück'; } },
     { id: 'beute', w: 'e', sym: '⚡', name: 'Beute', text: 'Mehr Energie für jeden besiegten Gegner.', c0: 8, kc: 1.21, max: 1e9, meil: 1.05, zeig: function (W) { return '×' + kz(W.beute); } },
     { id: 'bonus', w: 'e', sym: '🎁', name: 'Wellen-Bonus', text: 'Extra-Energie nach jeder geschafften Welle.', c0: 10, kc: 1.24, max: 1e9, meil: 1.05, zeig: function (W, w) { return '+' + fmt(W.bonus * gLohn(w) * W.beute) + ' ⚡'; } },
-    { id: 'zins', w: 'e', sym: '🏦', name: 'Zinsen', text: 'Gesparte Energie wächst nach jeder Welle.', c0: 20, kc: 1.5, max: 10, frei: 'f_zins', zeig: function (W) { return pct(W.zins) + ' je Welle'; } },
-    { id: 'fund', w: 'e', sym: '💎', name: 'Kristall-Fund', text: 'Mehr Kristalle am Ende der Runde.', c0: 40, kc: 1.45, max: 20, frei: 'f_fund', zeig: function (W, w, st) { return '+' + pct(0.05 * (st.fund || 0)); } }
+    { id: 'zins', w: 'e', sym: '🏦', name: 'Zinsen', text: 'Gesparte Energie wächst nach jeder Welle.', c0: 20, kc: 1.5, max: 1e9, frei: 'f_zins', zeig: function (W) { return pct(W.zins) + ' je Welle'; } },
+    { id: 'fund', w: 'e', sym: '💎', name: 'Kristall-Fund', text: 'Mehr Kristalle am Ende der Runde.', c0: 40, kc: 1.45, max: 1e9, frei: 'f_fund', zeig: function (W) { return '+' + pct(W.fund); } },
+    { id: 'glueck', w: 'e', sym: '🍀', name: 'Glücksgriff', text: 'Manchmal ist ein Kauf gratis.', c0: 100, kc: 1.3, max: 1e9, ab: 20, zeig: function (W) { return pct(W.gratis) + ' gratis'; } }
   ];
+  var WERK = { a: '⚔️ Angriff', s: '🛡️ Schutz', e: '💰 Ertrag' };
+  function multiText(m) { var r = m % 1; return m < 1 ? pct(m) : (Math.floor(m) + 1) + ' Ziele' + (r > 0.00001 ? ' + ' + pct(r) : ''); }
+  // bis zur alten Grenze g wie bisher – danach: gl = gleichmäßig weiter, sanft = nähert sich h (wird nie ganz voll)
+  function bis(s, g) { return s < g ? s : g; }
+  function ueber(s, g) { return s > g ? s - g : 0; }
+  // sanft: nähert sich h wie u/(u+k) – auch Stufe 400 bringt noch ein sichtbares Stückchen (k = 1/(1−q), q nur als „Tempo“)
+  function sanftK(q) { return 1 / (1 - q); }
+  function sanft(s, g, h, q) { var u = ueber(s, g), k = sanftK(q); return h * u / (u + k); }
+  /** Wie viel bringt die nächste Stufe noch – im Vergleich zu einer frühen Stufe? (für 💡 Bester Kauf und den Auto-Kauf) */
+  function zuwachs(id, s) {
+    // (Zuwachs einer sanften Stufe = h·k / ((u+k)(u+k+1)), geteilt durch den Zuwachs einer frühen Stufe; nur = nur sanft ab 0)
+    function sf(g, h, q, frueh) { if (s < g) return 1; var u = s - g, k = sanftK(q); return h * k / ((u + k) * (u + k + 1)) / frueh; }
+    function nur(q) { var k = sanftK(q); return k * (k + 1) / ((s + k) * (s + k + 1)); }
+    switch (id) {
+      case 'tempo': return sf(20, BAL.tempoU, 0.98, 0.12);
+      case 'weite': return sf(15, BAL.weiteU, 0.92, 3);
+      case 'krit': return sf(20, BAL.kritU, 0.96, 0.02);
+      case 'multi': return sf(8, BAL.multiU, 0.96, 0.125);
+      case 'repar': return sf(20, BAL.reparU, 0.97, BAL.repar);
+      case 'abwehr': return sf(20, BAL.abwehrU, 0.95, BAL.abwehr);
+      case 'schild': return sf(12, BAL.schildU, 0.96, 0.08);
+      case 'stoss': return sf(10, BAL.stossU, 0.9, 1.2);
+      case 'zins': return sf(10, 0.05, 0.93, 0.01);
+      case 'fund': return sf(20, BAL.fundU, 0.96, 0.05);
+      case 'wucht': case 'jaeger': return nur(0.96);
+      case 'dorn': return nur(0.95);
+      case 'glueck': return nur(0.97);
+    }
+    return 1;
+  }
   // Für immer (💎 Kristalle) – die Werft
   var WERFT = [
     { id: 'w_schaden', w: 'a', sym: '💥', name: 'Stärkere Kanone', text: 'Schaden für immer höher (+6 % je Stufe).', c0: 3, kc: 1.15, max: 1e9, zeig: function (n) { return '×' + fmt(Math.pow(BAL.pM, n)) + ' Schaden'; } },
@@ -1384,12 +1444,11 @@
   var MEIL = [10, 25, 50, 75, 100];
   function meilAnz(s) { var n = 0; for (var i = 0; i < MEIL.length; i++) if (s >= MEIL[i]) n++; if (s >= 150) n += Math.floor((s - 100) / 50); return n; }
   function meilNaechst(s) { for (var i = 0; i < MEIL.length; i++) if (s < MEIL[i]) return MEIL[i]; return 100 + (Math.floor((s - 100) / 50) + 1) * 50; }
-  // 🏗️ Stations-Klassen (Mk I, II, III …): jede Klasse hebt die Obergrenzen der begrenzten Verbesserungen – Volles geht wieder weiter
-  // (Zinsen, Kristalle, Reichweite und Rückstoß bleiben gedeckelt – die schaukelten sich im Rechen-Spieler ins Unendliche)
-  var KLASSE_AB = 50, KLASSE_MAX = 9, KLASSE_PLUS = { w_tempo: 5, w_repar: 3, tempo: 3, repar: 2, schild: 1, krit: 3 };
+  // 🏗️ Stations-Klassen (Mk I, II, III …): jede Klasse macht alles in der Runde 5 % billiger (18.12.: in der Runde ist ja nichts mehr voll)
+  // und hebt in der Werft die Grenzen von Schnellladung und Bordwerkstatt; alle 3 Klassen eine Drohne mehr
+  var KLASSE_AB = 50, KLASSE_MAX = 9, KLASSE_PLUS = { w_tempo: 5, w_repar: 3 };   // Rabatt je Klasse: BAL.rabatt
   function maxVon(S, d) {
     var k = (S && S.klasse) || 0;
-    if (d.id === 'krit') return Math.min(35, d.max + 3 * k);   // Volltreffer höchstens 75 %
     if (d.id === 'f_drohne') return Math.min(6, d.max + Math.floor(k / 3));   // alle 3 Klassen eine Drohne mehr, höchstens 6
     return KLASSE_PLUS[d.id] ? d.max + KLASSE_PLUS[d.id] * k : d.max;
   }
@@ -1506,8 +1565,11 @@
   }
 
   function kosten(d, s) { return Math.ceil(d.c0 * Math.pow(d.kc, s)); }
+  /** Preis einer Verbesserung in der Runde – jede 🏗️ Stations-Klasse macht sie 5 % billiger */
+  function upKosten(S, d, s) { var k = (S && S.klasse) || 0, c = d.c0 * Math.pow(d.kc, s) * Math.pow(BAL.rabatt, k); return c < 1e15 ? Math.ceil(c) : c; }
   function startkapital(n) { return n ? Math.round(15 * n * Math.pow(1.1, n)) : 0; }
-  function istFrei(S, d) { return !d.frei || (S.werft[d.frei] || 0) > 0; }
+  /** Freigeschaltet? frei = in der Werft gekauft, ab = Rekord oder jetzige Welle hat diese Welle erreicht */
+  function istFrei(S, d, L) { return (!d.frei || (S.werft[d.frei] || 0) > 0) && (!d.ab || Math.max(S.rekord || 0, L ? L.welle : 0) >= d.ab); }
   function grund(S) { return rechne({}, S.werft, S); }
 
   /** Alle Werte der Station aus den Stufen der Runde (st) und der Werft (wf). */
@@ -1520,24 +1582,29 @@
     function ms(k) { return Math.pow(UPI[k].meil, meilAnz(s(k))); }
     var W = {};
     W.dmg = 3 * (1 + 0.25 * s('schaden')) * Math.pow(1.05, s('schaden')) * Math.pow(BAL.pM, f('w_schaden')) * ms('schaden') * lm('schaden');
-    W.rate = 1.1 * (1 + 0.12 * s('tempo')) * (1 + 0.04 * f('w_tempo')) * (1 + 0.02 * la('tempo'));
-    W.weite = 46 + 3 * s('weite') + la('weite');
-    W.krit = s('krit') ? 0.05 + 0.02 * s('krit') : 0;
-    W.kritX = 3 * lm('krit');
-    W.multi = 0.125 * s('multi');
+    // (18.12.: alles endlos – bis zur alten Grenze wie bisher, danach weiter; siehe bis/ueber/sanft)
+    var t = s('tempo'), wt = s('weite'), kr = s('krit'), mu = s('multi'), rp = s('repar'), ab = s('abwehr'), sd = s('schild'), so = s('stoss'), zi = s('zins'), fu = s('fund');
+    W.rate = 1.1 * (1 + 0.12 * bis(t, 20) + sanft(t, 20, BAL.tempoU, 0.98)) * (1 + 0.04 * f('w_tempo')) * (1 + 0.02 * la('tempo'));
+    W.weite = 46 + 3 * bis(wt, 15) + sanft(wt, 15, BAL.weiteU, 0.92) + la('weite');
+    W.krit = kr ? 0.05 + 0.02 * bis(kr, 20) + sanft(kr, 20, BAL.kritU, 0.96) : 0;
+    W.kritX = 3 * lm('krit') * (1 + sanft(s('wucht'), 0, BAL.wucht, 0.96));
+    W.multi = 0.125 * bis(mu, 8) + sanft(mu, 8, BAL.multiU, 0.96);   // über 1: so viele Ziele mehr (der Rest ist die Chance auf eins mehr)
     W.hpMax = 40 * (1 + 0.25 * s('panzer')) * Math.pow(1.05, s('panzer')) * Math.pow(BAL.pM, f('w_panzer')) * ms('panzer') * lm('huelle');
-    W.reparP = BAL.repar * s('repar') + BAL.repar * 0.5 * f('w_repar') + 0.0005 * la('repar');
+    W.reparP = BAL.repar * bis(rp, 20) + sanft(rp, 20, BAL.reparU, 0.97) + BAL.repar * 0.5 * f('w_repar') + 0.0005 * la('repar');
     W.repar = W.reparP * W.hpMax;
-    W.abwehr = BAL.abwehr * s('abwehr');
-    W.schild = 0.08 * s('schild') * W.hpMax;
-    W.stoss = 1.2 * s('stoss');
+    W.abwehr = BAL.abwehr * bis(ab, 20) + sanft(ab, 20, BAL.abwehrU, 0.95);
+    W.schild = (0.08 * bis(sd, 12) + sanft(sd, 12, BAL.schildU, 0.96)) * W.hpMax;
+    W.stoss = 1.2 * bis(so, 10) + sanft(so, 10, BAL.stossU, 0.9);
+    W.dorn = sanft(s('dorn'), 0, BAL.dorn, 0.95);
     W.beute = (1 + 0.15 * s('beute')) * Math.pow(BAL.pB, f('w_beute')) * ms('beute') * lm('beute');
     W.bonus = (4 + 4 * s('bonus')) * ms('bonus');
-    W.zins = 0.01 * s('zins');
-    W.kristall = (1 + 0.05 * s('fund')) * (1 + 0.05 * f('w_kristall')) * (1 + 0.03 * la('kristall')) * (1 + 0.02 * ((X && X._eAnz) || 0));
+    W.zins = 0.01 * bis(zi, 10) + sanft(zi, 10, 0.05, 0.93);
+    W.fund = 0.05 * bis(fu, 20) + sanft(fu, 20, BAL.fundU, 0.96);
+    W.gratis = sanft(s('glueck'), 0, BAL.gratis, 0.97);
+    W.kristall = (1 + W.fund) * (1 + 0.05 * f('w_kristall')) * (1 + 0.03 * la('kristall')) * (1 + 0.02 * ((X && X._eAnz) || 0));
     W.drohnen = f('f_drohne');
     W.drohnenF = 0.45 * lm('drohne');
-    W.bossF = lm('boss');
+    W.bossF = lm('boss') * (1 + sanft(s('jaeger'), 0, BAL.jaeger, 0.96));
     W.startF = lm('start');
     W.kometF = 1 + 0.1 * la('komet');
     W.schockCd = BAL.schockCd - la('schock');
@@ -1712,7 +1779,7 @@
     var best = null, bd = Infinity, r2 = r * r;
     for (var i = 0; i < L.gegner.length; i++) {
       var g = L.gegner[i];
-      if (g.weg || g === ausser || g.hp - g.pend <= 0) continue;
+      if (g.weg || g === ausser || g.hp - g.pend <= 0 || (ausser && ausser.length && ausser.indexOf(g) >= 0)) continue;
       var dx = g.x - ox, dy = g.y - oy;
       if (dx * dx + dy * dy > r2) continue;
       var d = g.x * g.x + g.y * g.y;
@@ -1740,6 +1807,13 @@
     g.pend = Math.max(0, g.pend - dmg); g.hp -= dmg; g.blitz = 0.1;
     if (g.hp <= 0) { tod(S, L, W, g, ev); return; }
     if (W.stoss > 0 && g.typ !== 'boss') schubs(g, W.stoss * (g.typ === 'b' ? 0.5 : 1));
+  }
+  /** 🌵 Dornen: wer die Station rammt, bekommt ein Vielfaches des Schuss-Schadens zurück */
+  function dornen(S, L, W, g, ev) {
+    if (g.weg) return;
+    g.hp -= W.dmg * W.dorn; g.blitz = 0.1;
+    if (ev) ev.push({ art: 'dorn', x: g.x, y: g.y });
+    if (g.hp <= 0) tod(S, L, W, g, ev);
   }
   function tod(S, L, W, g, ev) {
     if (g.weg) return;
@@ -1813,7 +1887,7 @@
         g.hitT = Math.min(g.hitT, 0.15);
       } else {
         g.hitT -= dt;
-        if (g.hitT <= 0) { g.hitT = 1; trifft(S, L, W, g.dmg, ev); if (L.tot) return; }
+        if (g.hitT <= 0) { g.hitT = 1; trifft(S, L, W, g.dmg, ev); if (L.tot) return; if (W.dorn > 0) dornen(S, L, W, g, ev); }
       }
     }
     // Schüsse der Schützen
@@ -1830,7 +1904,14 @@
       if (z) {
         var wi = Math.atan2(z.y, z.x); L.winkel = wi;
         schuss(L, W, Math.cos(wi) * BAL.spitze, Math.sin(wi) * BAL.spitze, z, 1);
-        if (W.multi > 0 && L.rng() < W.multi) { var z2 = ziel(L, 0, 0, W.weite, z); if (z2) schuss(L, W, Math.cos(wi) * BAL.spitze, Math.sin(wi) * BAL.spitze, z2, 1); }
+        if (W.multi > 0) {   // 🔱 Mehrfachschuss: bis 100 % ein zweites Ziel, darüber immer mehr Ziele (höchstens 6 extra)
+          var nM = Math.floor(W.multi), schon = [z];
+          if (W.multi % 1 > 0 && L.rng() < W.multi % 1) nM++;
+          for (var m = 0; m < nM && m < 6; m++) {
+            var z2 = ziel(L, 0, 0, W.weite, schon); if (!z2) break;
+            schon.push(z2); schuss(L, W, Math.cos(wi) * BAL.spitze, Math.sin(wi) * BAL.spitze, z2, 1);
+          }
+        }
         L.feuerT += 1 / W.rate; if (L.feuerT < 0) L.feuerT = 0;
       } else L.feuerT = 0;
     }
@@ -1853,7 +1934,11 @@
       }
       var ddx = z.x - b.x, ddy = z.y - b.y, dd2 = Math.sqrt(ddx * ddx + ddy * ddy) || 0.001, sch = BAL.kugel * dt;
       b.vx = ddx / dd2; b.vy = ddy / dd2;
-      if (dd2 <= sch + z.gr * 0.7) { L.kugeln.splice(i, 1); triffG(S, L, W, z, b.dmg, ev); }
+      if (dd2 <= sch + z.gr * 0.7) {
+        L.kugeln.splice(i, 1);
+        if (b.krit && ev) ev.push({ art: 'krit', x: z.x, y: z.y, n: b.dmg, typ: z.typ });   // fürs Krachen: Zahl + Funken am Gegner
+        triffG(S, L, W, z, b.dmg, ev);
+      }
       else { b.x += b.vx * sch; b.y += b.vy * sch; }
     }
     // Besiegte Gegner aufräumen
@@ -1861,16 +1946,18 @@
     L.gegner.length = j;
   }
   function kaufen(S, L, id, menge, ev) {
-    var d = UPI[id], n = 0;
-    if (!d || !L || L.tot || !istFrei(S, d)) return 0;
-    var alt = werte(S, L), s0 = L.stufen[id] || 0, mx = maxVon(S, d);
+    var d = UPI[id], n = 0, gratis = 0;
+    if (!d || !L || L.tot || !istFrei(S, d, L)) return 0;
+    var alt = werte(S, L), s0 = L.stufen[id] || 0, mx = maxVon(S, d), gl = alt.gratis || 0;
     while (n < menge) {
       var s = L.stufen[id] || 0;
       if (s >= mx) break;
-      var c = kosten(d, s);
+      var c = upKosten(S, d, s);
       if (L.energie < c) break;
       L.energie -= c; L.stufen[id] = s + 1; n++;
+      if (gl > 0 && L.rng() < gl) { L.energie += c; gratis++; }   // 🍀 Glücksgriff: diese Stufe war gratis
     }
+    if (gratis && ev) ev.push({ art: 'gratis', n: gratis });
     if (n) {
       L._w = null;
       var W = werte(S, L);
@@ -1959,6 +2046,10 @@
         case 'bonus': return w < 30 ? 1 : 0.3;
         case 'zins': return w < 25 ? 1.3 : 0.2;
         case 'fund': return 0.4;
+        case 'wucht': return W.krit >= 0.2 ? 1.1 : 0.4;
+        case 'jaeger': return w % 10 >= 6 || w % 10 === 0 ? 0.9 : 0.35;   // kurz vor dem nächsten Mutterschiff lohnt er sich
+        case 'dorn': return 0.4;
+        case 'glueck': return w < 40 ? 0.9 : 0.5;
       }
       return 0;
     },
@@ -1970,9 +2061,9 @@
     var W = werte(S, L), best = null, bs = Infinity, bc = 0, i, d, s, c;
     for (i = 0; i < UP.length; i++) {
       d = UP[i]; s = L.stufen[d.id] || 0;
-      if (s >= maxVon(S, d) || !istFrei(S, d)) continue;
-      var g = GEW[strat || 'klug'](d.id, S, L, W); if (g <= 0) continue;
-      c = kosten(d, s);
+      if (s >= maxVon(S, d) || !istFrei(S, d, L)) continue;
+      var g = GEW[strat || 'klug'](d.id, S, L, W) * zuwachs(d.id, s); if (g <= 0) continue;
+      c = upKosten(S, d, s);
       if (c / g < bs) { bs = c / g; best = d; bc = c; }
     }
     return best ? { d: best, c: bc } : null;
@@ -1981,7 +2072,7 @@
     var i, d, s;
     if (strat === 'zufall') {
       var opt = [];
-      for (i = 0; i < UP.length; i++) { d = UP[i]; s = L.stufen[d.id] || 0; if (s < maxVon(S, d) && istFrei(S, d) && L.energie >= kosten(d, s)) opt.push(d); }
+      for (i = 0; i < UP.length; i++) { d = UP[i]; s = L.stufen[d.id] || 0; if (s < maxVon(S, d) && istFrei(S, d, L) && L.energie >= upKosten(S, d, s)) opt.push(d); }
       if (opt.length && L.rng() < 0.6) { kaufen(S, L, opt[Math.floor(L.rng() * opt.length)].id, 1, ev); return true; }
       return false;
     }
@@ -2028,8 +2119,8 @@
         var wk = ['a', 's', 'e'][Math.floor(R() * 3)], bc = Infinity;
         for (var i = 0; i < UP.length; i++) {
           var u = UP[i], s = L.stufen[u.id] || 0;
-          if (u.w !== wk || s >= maxVon(S, u) || !istFrei(S, u)) continue;
-          var c = kosten(u, s); if (c <= L.energie && c < bc) { bc = c; d = u; }
+          if (u.w !== wk || s >= maxVon(S, u) || !istFrei(S, u, L)) continue;
+          var c = upKosten(S, u, s); if (c <= L.energie && c < bc) { bc = c; d = u; }
         }
         if (!d && b && L.energie >= b.c) d = b.d;
       }
@@ -2217,6 +2308,32 @@
     '.st-up.st-max .st-preis{background:#16314a;color:#7ef0a8}',
     '.st-up.st-zu{opacity:.6;border-style:dashed}',
     '.st-up.st-blink{animation:st-blink .35s}',
+    /* 18.12.2026 Idle-Laden: Kacheln im Raster + Leiste 1× / 10× / Max */
+    '.st-mrow{display:flex;align-items:center;gap:6px;flex:0 0 auto;padding:2px 0 1px}',
+    '.st-mrow>span{font-size:13.5px;font-weight:700;color:#9aa6d8;margin-right:1px}',
+    '.st-mk{min-height:40px;min-width:50px;padding:0 12px;border-radius:12px;border:1px solid #34428a;background:#18224f;font-weight:800;font-size:15px;flex:0 0 auto}',
+    '.st-mk:active{transform:scale(.96)}',
+    '.st-mk.st-an{background:#2b6be0;border-color:#5b95ff;color:#fff}',
+    '.st-mk.st-mauto{margin-left:auto;font-size:14px;padding:0 10px}',
+    '.st-mk.st-mauto.st-an{background:#10301f;border-color:#3ad07a;color:#7ef0a8}',
+    '.st-gitter{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 7px;flex:0 0 auto;padding-top:4px}',
+    '.st-up.st-ka{flex-direction:column;align-items:stretch;gap:2px;min-height:0;padding:8px 8px 7px;border-radius:15px;background:linear-gradient(180deg,#1a2458,#131b45)}',
+    '.st-kk{display:flex;align-items:center;gap:6px;min-height:34px}',
+    '.st-ka .st-sym{font-size:22px;width:28px;flex:0 0 auto}',
+    '.st-kn{display:flex;flex-direction:column;min-width:0;flex:1}',
+    '.st-kk b{font-size:14.5px;line-height:1.12;overflow-wrap:break-word}',
+    '.st-kst{font-size:12px;color:#8f9bcc;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}',
+    '.st-ka .st-uw{display:flex;flex-direction:column;white-space:normal;line-height:1.2;min-height:33px;margin-top:2px}',
+    '.st-ka .st-uw i{font-style:normal;font-weight:800;font-size:15px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.st-ka .st-uw em{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.st-ka.st-zu .st-uw{font-size:12.5px;color:#9aa6d8;line-height:1.3}',
+    '.st-ka .st-preis{max-width:none;width:100%;min-width:0;height:36px;margin-top:3px;font-size:14.5px}',
+    '.st-ka .st-bk{top:-8px;right:8px;font-size:11.5px}',
+    '.st-ston{position:absolute;right:10px;bottom:10px;min-height:40px;padding:0 11px;border-radius:20px;border:1px solid rgba(130,160,255,.45);background:rgba(16,24,64,.62);color:#dfe6ff;font-weight:700;font-size:13.5px;z-index:5;opacity:.85}',
+    '.st-ston[hidden]{display:none}',
+    '.st-ston.st-aus{opacity:.62;color:#9aa6d8}',
+    '.st-mitschock .st-ston{bottom:92px}',
+    '.st-mitston .st-funk{right:112px}',
     '@keyframes st-blink{0%{background:#2f6a52}100%{background:#151e48}}',
     '.st-q{display:block;width:100%;padding:10px 12px;border-radius:14px;border:1px solid #3b2d6a;background:#1a1740;text-align:left;flex:0 0 auto}',
     '.st-q b{display:block;font-size:16px;margin-bottom:6px}',
@@ -2337,6 +2454,7 @@
         '<div class="st-banner" data-r="banner"></div>' +
         '<div class="st-funk" data-r="funk" hidden><span data-r="funkText"></span><button type="button" data-a="funkZu" aria-label="Tipp schließen">✕</button></div>' +
         '<button type="button" class="st-schock" data-a="schock" data-r="schockK" hidden title="Schockwelle: schleudert alle Gegner zurück"><b>🌀</b><span data-r="schockText">Schock</span></button>' +
+        '<button type="button" class="st-ston" data-a="ston" data-r="stonK" hidden title="Schuss-Ton an oder aus – nur die Schüsse, alle anderen Töne bleiben">🔊 Schuss</button>' +
         '<button type="button" class="st-blick" data-a="blick" data-r="blickK" hidden title="Blick wieder wie am Anfang (oder doppelt tippen)">⟲ Blick zurück</button>' +
         '<div class="st-mitte" data-r="mitte" hidden></div>' +
       '</div>' +
@@ -2374,7 +2492,7 @@
     [].forEach.call(wurzel.querySelectorAll('[data-r]'), function (e) { R[e.getAttribute('data-r')] = e; });
     var cv = R.cv, ctx = cv.getContext('2d'), dpr = 1, cw = 0, ch = 0, bg = null, bgHue = -1;
     var tab = 'a', karten = [], wtab = 'a', uiT = 0, last = 0, raf = 0, uhr = 0, speicherT = 0;
-    var teile = [], texte = [], ringe = [], bannerT = 0, funkT = 0, blitz = 0, winkelAnz = -Math.PI / 2, totT = 0, ovArt = '', bestaetigen = '';
+    var teile = [], texte = [], ringe = [], bannerT = 0, funkT = 0, blitz = 0, winkelAnz = -Math.PI / 2, totT = 0, ovArt = '', bestaetigen = '', kritZahlT = 0;
     var rbo = null, w3 = null, cssW = 0, cssH = 0;
 
     // ── 3D-Bild (17.12.2026): an, wenn three.js da ist und es nicht abgeschaltet wurde; sonst flach wie früher ──
@@ -2558,18 +2676,27 @@
         aktualisiereKarten();
         return;
       }
+      // 18.12.2026 Knopf-Übersicht (sein Wunsch „pro Kategorie in eine Button-Übersicht, Idle-Style“): Kacheln im Raster,
+      // oben die Wahl 1× / 10× / Max – antippen kauft sofort. Gesperrtes steht hinten (sichtbar, aber zu).
       var defs = UP.filter(function (d) { return d.w === tab; });
-      defs.sort(function (a, b) { return (istFrei(S, a) ? 0 : 1) - (istFrei(S, b) ? 0 : 1); });
-      if (S.werft.f_auto) h += '<button type="button" class="st-auto' + (S.einst.auto ? ' st-an' : '') + '" data-a="auto">🤖 Auto-Kauf: <b>' + (S.einst.auto ? 'an' : 'aus') + '</b><span>' +
-        (S.einst.auto ? 'kauft selbst den 💡 besten Kauf' : 'antippen zum Einschalten') + '</span></button>';
+      defs.sort(function (a, b) { return (istFrei(S, a, L) ? 0 : 1) - (istFrei(S, b, L) ? 0 : 1); });
+      var me = S.einst.menge;
+      h += '<div class="st-mrow"><span>Kaufen:</span>' +
+        [[1, '1×', 'Eine Stufe pro Tipp'], [10, '10×', 'Zehn Stufen pro Tipp'], [0, 'Max', 'So viele Stufen, wie deine Energie reicht']].map(function (o) {
+          return '<button type="button" class="st-mk' + (me === o[0] ? ' st-an' : '') + '" data-a="kmenge" data-v="' + o[0] + '" title="' + o[2] + '">' + o[1] + '</button>';
+        }).join('') +
+        (S.werft.f_auto ? '<button type="button" class="st-mk st-mauto' + (S.einst.auto ? ' st-an' : '') + '" data-a="auto" title="' + (S.einst.auto ? 'Auto-Kauf ist an: kauft selbst den 💡 besten Kauf' : 'Auto-Kauf: antippen zum Einschalten') + '">🤖 ' + (S.einst.auto ? 'Auto an' : 'Auto aus') + '</button>' : '') +
+        '</div><div class="st-gitter">';
       defs.forEach(function (d) {
-        h += '<button type="button" class="st-up" data-a="kauf" data-id="' + d.id + '"><span class="st-bk">💡 Bester Kauf</span><span class="st-sym">' + d.sym + '</span>' +
-          '<span class="st-ut"><b>' + esc(d.name) + '<small></small></b><span class="st-uw"></span><span class="st-ux">' + esc(d.text) + '</span></span>' +
+        h += '<button type="button" class="st-up st-ka" data-a="kauf" data-id="' + d.id + '" title="' + esc(d.text) + '"><span class="st-bk">💡 Bester Kauf</span>' +
+          '<span class="st-kk"><span class="st-sym">' + d.sym + '</span><span class="st-kn"><b>' + esc(d.name) + '</b><small class="st-kst"></small></span></span>' +
+          '<span class="st-uw"></span>' +
           '<span class="st-preis"><i class="st-fill"></i><span></span></span></button>';
       });
+      h += '</div>';
       R.liste.innerHTML = h;
       karten = [].slice.call(R.liste.querySelectorAll('.st-up'));
-      karten.forEach(function (el) { el._sig = ''; el._d = UPI[el.getAttribute('data-id')]; el._small = el.querySelector('small'); el._uw = el.querySelector('.st-uw'); el._fill = el.querySelector('.st-fill'); el._preis = el.querySelector('.st-preis span'); });
+      karten.forEach(function (el) { el._sig = ''; el._d = UPI[el.getAttribute('data-id')]; el._small = el.querySelector('.st-kst'); el._uw = el.querySelector('.st-uw'); el._fill = el.querySelector('.st-fill'); el._preis = el.querySelector('.st-preis span'); });
       aktualisiereKarten();
     }
     function mengeKosten(d, s, en) {
@@ -2577,7 +2704,7 @@
       var bis = m === 1 ? 1 : m === 10 ? 10 : 1e6;
       var mx = maxVon(S, d);
       while (n < bis && s + n < mx) {
-        c = kosten(d, s + n);
+        c = upKosten(S, d, s + n);
         if (m === 0 && sum + c > en && n > 0) break;
         if (m === 0 && n > 2000) break;
         sum += c; n++;
@@ -2613,29 +2740,36 @@
       var bw = L && !L.tot ? besteWahl(S, L) : null, bestId = bw ? bw.d.id : '';
       [].forEach.call(wurzel.querySelectorAll('.st-laden .st-tab'), function (b) { var w2 = b.getAttribute('data-w'); b.classList.toggle('st-hatbest', !!bw && w2 === bw.d.w && w2 !== tab); });
       karten.forEach(function (el) {
-        var d = el._d, s = st[d.id] || 0, fr = istFrei(S, d), istMax = s >= maxVon(S, d), cls, uw, preis, small, fill = 0;
-        if (!fr) { cls = 'st-zu'; small = '🔒'; uw = 'In der 🛠️ Werft freischalten'; preis = '💎 Werft'; }
+        var d = el._d, s = st[d.id] || 0, fr = istFrei(S, d, L), istMax = s >= maxVon(S, d), cls, uw, preis, small, fill = 0;
+        if (!fr) {
+          cls = 'st-zu'; small = '🔒';
+          if (d.frei && !(S.werft[d.frei] > 0)) { uw = 'In der 🛠️ Werft freischalten'; preis = '💎 Werft'; }
+          else { uw = esc(d.text); preis = '🔒 ab Welle ' + d.ab; }
+        }
         else if (istMax) {
           cls = 'st-max'; small = 'Stufe ' + s; preis = '✓ Ganz oben';
-          uw = esc(d.zeig(W, w, st)) + (wirdHoeher(S, d) ? ' · <em>mehr mit 🏗️ ' + klasseName((S.klasse || 0) + 1) + '</em>' : '');
+          uw = '<i>' + esc(d.zeig(W, w, st)) + '</i>';
         }
         else {
           var mk = mengeKosten(d, s, en), nach = {}, k;
           for (k in st) nach[k] = st[k];
           nach[d.id] = s + Math.max(1, mk.n);
           var W2 = rechne(nach, S.werft, S);
-          small = 'Stufe ' + s + (d.meil ? ' · 🏅 ' + meilNaechst(s) : '');
-          uw = esc(d.zeig(W, w, st)) + ' → <em>' + esc(d.zeig(W2, w, nach)) + '</em>';
+          small = 'Stufe ' + fmt(s) + (d.meil ? ' · 🏅 ' + meilNaechst(s) : '');
+          var za = d.zeig(W, w, st), zb = d.zeig(W2, w, nach);
+          while (za === zb && FEIN < 3) { FEIN++; za = d.zeig(W, w, st); zb = d.zeig(W2, w, nach); }   // nie „gleich“ – nichts ist voll
+          FEIN = 0;
+          uw = '<i>' + esc(za) + '</i><em>→ ' + esc(zb) + '</em>';
           var kann = L && !L.tot && en >= mk.sum;
           cls = kann ? 'st-kann' : 'st-nicht';
-          preis = (mk.n > 1 ? mk.n + '× ' : '') + '⚡ ' + fmt(mk.sum);
+          preis = (mk.n > 1 ? fmt(mk.n) + '× ' : '') + '⚡ ' + fmt(mk.sum);
           fill = kann ? 0 : Math.min(100, en / mk.sum * 100);
           if (d.id === bestId) cls += ' st-best';
         }
         var sig = cls + '|' + small + '|' + uw + '|' + preis + '|' + Math.round(fill / 4);
         if (el._sig === sig) return;
         el._sig = sig;
-        el.className = 'st-up ' + cls;
+        el.className = 'st-up st-ka ' + cls;
         setT(el._small, small);
         if (el._uw.innerHTML !== uw) el._uw.innerHTML = uw;
         setT(el._preis, preis);
@@ -2645,14 +2779,20 @@
     function kaufKlick(el) {
       var d = UPI[el.getAttribute('data-id')];
       if (!d) return;
-      if (!istFrei(S, d)) { banner('🔒 Das schaltest du in der 🛠️ Werft mit 💎 frei'); return; }
+      if (!istFrei(S, d, L)) {
+        if (d.frei && !(S.werft[d.frei] > 0)) banner('🔒 Das schaltest du in der 🛠️ Werft mit 💎 frei');
+        else banner('🔒 ' + d.name + ' gibt es ab Welle ' + d.ab);
+        return;
+      }
       if (!L || L.tot) { banner('Starte zuerst eine Runde ▶'); return; }
       var s = L.stufen[d.id] || 0;
       if (s >= maxVon(S, d)) { banner('✓ ' + d.name + ' ist schon ganz oben'); return; }
       var m = S.einst.menge, n = kaufen(S, L, d.id, m === 0 ? 1e6 : m, ev);
-      if (!n) { banner('Noch nicht genug ⚡ – es fehlen ' + fmt(kosten(d, s) - L.energie)); return; }
+      if (!n) { banner('Noch nicht genug ⚡ – es fehlen ' + fmt(upKosten(S, d, s) - L.energie)); return; }
       ton('kauf');
       el.classList.remove('st-blink'); void el.offsetWidth; el.classList.add('st-blink');
+      // 💥 Großeinkauf kracht: ab 10 Stufen auf einmal funkt es an der Station
+      if (n >= 10) { if (w3) { try { w3.feier('kauf'); } catch (x) {} } else ringe.push({ r: 8, l: 0.6 }); texte.push({ x: 0, y: -14, t: '+' + fmt(n) + ' ' + d.sym, l: 1.6, f: '#7ef0a8' }); }
       if (!L.laeuft && !L.fortsetzen && !L.pause) zeigeMitte();
       verarbeiteEv(); speichernBald(); aktualisiereKarten(); ui();
     }
@@ -2907,7 +3047,7 @@
       var k = S.klasse || 0, c = klassePreis(k), kann = S.kristalle >= c;
       if (k >= KLASSE_MAX) return '<div class="st-klasse"><b>🏗️ Deine Station: ' + klasseName(k) + '</b><span>Die größte Klasse – mehr geht nicht. Stark!</span></div>';
       return '<button type="button" class="st-klasse' + (kann ? ' st-kann' : '') + '" data-a="klasse"><b>🏗️ Station ausbauen: ' + klasseName(k) + ' → ' + klasseName(k + 1) + '</b>' +
-        '<span>Danach geht weiter, was voll ist: Feuertempo, Volltreffer, Reparatur und Schild in der Runde, Schnellladung und Bordwerkstatt in der Werft' + (k % 3 === 2 ? ' – und eine Drohne mehr' : '') + '.</span>' +
+        '<span>Danach ist alles in der Runde 5 % billiger, und in der Werft gehen Schnellladung und Bordwerkstatt weiter' + (k % 3 === 2 ? ' – und eine Drohne mehr' : '') + '.</span>' +
         '<span class="st-ksicht">✨ Das sieht man auch: ' + KL_SICHT[k + 1] + '</span>' +
         '<i>' + (kann ? '🏗️ Ausbauen – ' : '') + '💎 ' + fmt(c) + '</i></button>';
     }
@@ -2994,7 +3134,12 @@
     function funker(wNeu) {
       if (!S.einst.tipps || !L || (L.letzterTipp && wNeu - L.letzterTipp < 2)) return;
       var W = werte(S, L), w = wNeu - 1, st = L.stufen, billig = Infinity;
-      UP.forEach(function (d) { var s = st[d.id] || 0; if (istFrei(S, d) && s < maxVon(S, d)) billig = Math.min(billig, kosten(d, s)); });
+      UP.forEach(function (d) { var s = st[d.id] || 0; if (istFrei(S, d, L) && s < maxVon(S, d)) billig = Math.min(billig, upKosten(S, d, s)); });
+      // neu freigeschaltet (ab Welle …): einmal kurz sagen, was es kann und wo es steht
+      for (var ni = 0; ni < UP.length; ni++) {
+        var nd = UP[ni];
+        if (nd.ab && wNeu === nd.ab && (S.rekord || 0) < nd.ab && istFrei(S, nd, L) && tipp('neu_' + nd.id, 'Neu bei ' + WERK[nd.w] + ': ' + nd.sym + ' ' + nd.name + ' – ' + nd.text, 1)) return;
+      }
       if (wNeu % 10 === 0 && tipp('boss', 'Achtung: In dieser Welle kommt ein Mutterschiff! Es hält viel aus – 💥 Schaden hilft.', 2)) return;
       if (w >= 2 && L.kaeufeWelle === 0 && L.energie >= billig * 2 && tipp('kauf', 'Du hast ⚡ übrig! Unten kannst du sie in Verbesserungen stecken – dann wird die Station stärker.', 3)) return;
       if (L.wSchaden > 0.35 * W.hpMax && tipp('schutz', 'Die Station steckt ganz schön was ein. 🧱 Panzerung oder 🔧 Reparatur (bei 🛡️ Schutz) helfen.', 2)) return;
@@ -3040,7 +3185,15 @@
             texte.push({ x: e.x, y: e.y, t: e.r.art === 'k' ? '+💎 ' + fmt(e.r.n) : '+⚡ ' + fmt(e.r.n), l: 2 });
             banner('☄️ Komet gefangen! ' + (e.r.art === 'k' ? '+💎 ' : '+⚡ ') + fmt(e.r.n), 2.6); ton('sieg'); break;
           case 'schock': ringe.push({ r: 8, l: 0.6 }); ton('schock'); break;
-          case 'meil': banner('🏅 Meilenstein! ' + e.d.name + ' Stufe ' + e.s + ' – wirkt jetzt ×' + kz(e.d.meil) + ' stärker', 3); ton('sieg'); break;
+          case 'krit':   // 💥 Volltreffer-Zahl fliegt hoch (golden, Idle-Stil) – höchstens ~6 pro Sekunde, damit das Feld ruhig bleibt
+            if (uhr - kritZahlT > 0.16 && texte.length < 24) { kritZahlT = uhr; texte.push({ x: e.x, y: e.y, t: fmt(e.n) + '!', l: 1.2, f: '#ffd84d', g: e.typ === 'boss' ? 1.45 : 1.15 }); }
+            teilchen(e.x, e.y, '#ffd84d', 5, 35); break;
+          case 'dorn': teilchen(e.x, e.y, '#7ef0a8', 6, 30); break;
+          case 'gratis': texte.push({ x: 0, y: -16, t: '🍀 ' + (e.n > 1 ? e.n + '× ' : '') + 'gratis!', l: 1.8, f: '#7ef0a8', g: 1.1 }); break;
+          case 'meil':
+            banner('🏅 Meilenstein! ' + e.d.name + ' Stufe ' + e.s + ' – wirkt jetzt ×' + kz(e.d.meil) + ' stärker', 3); ton('sieg');
+            if (w3) { try { w3.feier('frei'); } catch (x) {} } else ringe.push({ r: 8, l: 0.6 });   // 🏅 kracht an der Station
+            break;
           case 'auftrag':
             banner('📜 Auftrag geschafft: ' + auftragText(e.q) + ' – 💎 abholen!', 3.2); ton('sieg');
             if (tab === 'q') aktualisiereKarten();
@@ -3075,6 +3228,8 @@
         case 'tempo': S.einst.tempo = S.einst.tempo >= 3 ? 1 : S.einst.tempo + 1; speichernBald(); ui(); banner('⏩ Tempo: ' + S.einst.tempo + '×', 1.4); break;
         case 'setTempo': S.einst.tempo = +el.getAttribute('data-v'); speichernBald(); zeigeMehr(); ui(); break;
         case 'setMenge': S.einst.menge = +el.getAttribute('data-v'); speichernBald(); zeigeMehr(); aktualisiereKarten(); break;
+        case 'kmenge': S.einst.menge = +el.getAttribute('data-v'); speichernBald(); baueKarten(); break;
+        case 'ston': S.einst.schussTon = S.einst.schussTon === false; speichernBald(); ui(); banner(S.einst.schussTon ? '🔊 Schuss-Ton an' : '🔇 Schuss-Ton aus – alles andere bleibt an', 1.6); if (S.einst.schussTon) ton('schuss'); break;
         case 'setTipps': S.einst.tipps = el.getAttribute('data-v') === '1'; if (!S.einst.tipps) R.funk.hidden = true; speichernBald(); zeigeMehr(); break;
         case 'setTon': S.einst.ton = el.getAttribute('data-v') === '1'; speichernBald(); zeigeMehr(); break;
         case 'setSchuss': S.einst.schussTon = el.getAttribute('data-v') === '1'; speichernBald(); zeigeMehr(); if (S.einst.schussTon) ton('schuss'); break;
@@ -3125,7 +3280,7 @@
         case 'klasse': {
           var kp = klassePreis(S.klasse || 0);
           if (!klasseKaufen(S)) { banner('Noch ' + fmt(kp - S.kristalle) + ' 💎 sammeln'); break; }
-          ton('sieg'); banner('🏗️ Deine Station ist jetzt ' + klasseName(S.klasse) + '! Was voll war, geht wieder weiter.', 3.4);
+          ton('sieg'); banner('🏗️ Deine Station ist jetzt ' + klasseName(S.klasse) + '! Alles in der Runde ist 5 % billiger.', 3.4);
           speichern(); baueWerft(); break;
         }
         case 'forschen': {
@@ -3214,14 +3369,15 @@
         ctx.fillStyle = b.farbe; ctx.fillRect(bx, by, bw * b.f, 4 * dpr);
         overlayVoll = true;
       }
-      ctx.font = '800 ' + Math.round(16 * dpr) + 'px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.textAlign = 'center';
       for (i = 0; i < texte.length; i++) {
         var tx = texte[i]; p = w3.projiziere(tx.x, tx.y, 9);
         if (!p.vor) continue;
         var ty = p.y * dpr - (2.2 - tx.l) * 14 * dpr;
+        ctx.font = '800 ' + Math.round(16 * (tx.g || 1) * dpr) + 'px system-ui,sans-serif';
         ctx.globalAlpha = Math.min(1, tx.l);
         ctx.fillStyle = '#000'; ctx.fillText(tx.t, p.x * dpr + dpr, ty + dpr);
-        ctx.fillStyle = '#fff'; ctx.fillText(tx.t, p.x * dpr, ty);
+        ctx.fillStyle = tx.f || '#fff'; ctx.fillText(tx.t, p.x * dpr, ty);
         overlayVoll = true;
       }
       if (blitz > 0) {
@@ -3315,11 +3471,12 @@
       }
       for (i = 0; i < ringe.length; i++) { ctx.beginPath(); ctx.arc(cx, cy, ringe[i].r * sc, 0, Math.PI * 2); strich('#ffb37a', 2.5 * dpr, Math.max(0, ringe[i].l / 0.6)); }
       ctx.globalCompositeOperation = 'source-over';
-      ctx.font = '800 ' + Math.round(15 * dpr) + 'px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.textAlign = 'center';
       for (i = 0; i < texte.length; i++) {
         var tx = texte[i]; ctx.globalAlpha = Math.min(1, tx.l);
+        ctx.font = '800 ' + Math.round(15 * (tx.g || 1) * dpr) + 'px system-ui,sans-serif';
         ctx.fillStyle = '#000'; ctx.fillText(tx.t, cx + tx.x * sc + dpr, cy + tx.y * sc - (2.2 - tx.l) * 12 * dpr + dpr);
-        ctx.fillStyle = '#fff'; ctx.fillText(tx.t, cx + tx.x * sc, cy + tx.y * sc - (2.2 - tx.l) * 12 * dpr);
+        ctx.fillStyle = tx.f || '#fff'; ctx.fillText(tx.t, cx + tx.x * sc, cy + tx.y * sc - (2.2 - tx.l) * 12 * dpr);
       }
       ctx.globalAlpha = 1;
     }
@@ -3357,6 +3514,11 @@
       R.schockK.hidden = !schockDa;
       R.feld.classList.toggle('st-mitschock', schockDa);
       if (schockDa) { R.schockK.classList.toggle('st-lade', L.schockCd > 0); setT(R.schockText, L.schockCd > 0 ? Math.ceil(L.schockCd) + ' Sek.' : 'Schock'); }
+      // 🔊 Schuss-Ton-Knopf im Bild (18.12., sein Wunsch): dezent über dem Schock-Knopf, nur während einer Runde
+      var stDa = !!laeuft;
+      if (R.stonK.hidden === stDa) R.stonK.hidden = !stDa;
+      R.feld.classList.toggle('st-mitston', stDa);
+      if (laeuft) { var stAn = S.einst.schussTon !== false; setT(R.stonK, stAn ? '🔊 Schuss' : '🔇 Schuss'); R.stonK.classList.toggle('st-aus', !stAn); }
       var offen = S.auftr.liste.filter(function (q) { return q.fertig; }).length;
       R.qPunkt.hidden = !offen; setT(R.qPunkt, String(offen));
       var neuE = erfPruefen(S, L);

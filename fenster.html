@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=80">
+<link rel="stylesheet" href="schale.css?v=81">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB, dieselbe Datei wie Loch Nimmersatt) – danach liegt sie auf dem Gerät */
   #spiel.fb-hg { background: radial-gradient(130% 90% at 50% 0%, #fffaf0 0%, #f3e3c8 55%, #d8b88a 100%); color: #4a3524; }
@@ -30,8 +30,8 @@
   </div>
   <div class="se-spiel fb-hg" id="spiel"><div class="se-laden" id="laden"><b>🌷</b><span id="laden-text">Die Pflanzen werden gegossen …</span><div class="fb-balken"><i id="laden-balken"></i></div><span class="fb-lade-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 2 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
 </div>
-<script src="schale.js?v=80"></script>
-<script src="startbild.js?v=80"></script>
+<script src="schale.js?v=81"></script>
+<script src="startbild.js?v=81"></script>
 <script>
 (function () {
   'use strict';
@@ -99,7 +99,7 @@
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
     return kette;
   }).catch(function () { /* ohne 3D weiter */ });
-  dreiD.then(function () { return skript('fenster-spiel.js?v=80'); }).then(los, fehler);
+  dreiD.then(function () { return skript('fenster-spiel.js?v=81'); }).then(los, fehler);
 })();
 </script>
 </body>
