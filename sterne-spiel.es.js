@@ -1,3 +1,1250 @@
+// Spiele-Ecke – Sternenwache: Raumstation halten, Welle um Welle, in echtem 3D (three.js, eigene Datei loch-three.js).
+// Alles bleibt auf dem Gerät (Eintrag „spiele-ecke-sterne“ im Speicher), nichts geht ins Internet.
+/* Spiele-Ecke – Sternenwache in echtem 3D (17.12.2026, three.js).
+   Nur das Bild: Weltraum mit Nebel, Planeten und Sonnen je Sektor, die Raumstation in der Mitte, Gegner aus allen Richtungen,
+   Laserschüsse, Explosionen mit Funken, Trümmern und Lichtblitz. Die Spielregeln bleiben in sterne.js (Ebene x/y wie bisher) –
+   für die Tiefe fliegt jeder Gegner auf seiner eigenen schrägen Bahn heran (etwas über oder unter der Ebene, an der Station
+   kommen alle zusammen). Blick: mit dem Finger wischen dreht, zwei Finger oder Mausrad holen heran, Doppeltippen = zurück.
+   Klappt 3D nicht (alter Browser, kein WebGL), gibt neu() null zurück – dann malt sterne.js flach wie früher.
+   Aufruf: SternWelt3D.neu(feld, { TYP, tipp(clientX, clientY), verloren() }) */
+(function () {
+  'use strict';
+  var T = null, PI = Math.PI;
+
+  // ═════════════════════ Kleine Helfer ═════════════════════
+  var NOISE = [
+    'float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}',
+    'float rausch(vec3 x){vec3 i=floor(x);vec3 f=fract(x);f=f*f*(3.0-2.0*f);',
+    ' return mix(mix(mix(hash(i),hash(i+vec3(1.,0.,0.)),f.x),mix(hash(i+vec3(0.,1.,0.)),hash(i+vec3(1.,1.,0.)),f.x),f.y),',
+    '  mix(mix(hash(i+vec3(0.,0.,1.)),hash(i+vec3(1.,0.,1.)),f.x),mix(hash(i+vec3(0.,1.,1.)),hash(i+vec3(1.,1.,1.)),f.x),f.y),f.z);}',
+    'float fbm(vec3 p){float s=0.0,a=0.5;for(int i=0;i<5;i++){s+=a*rausch(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}'
+  ].join('\n');
+  function zufall(a) {
+    return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  function richtung(v) { var l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; return new T.Vector3(v[0] / l, v[1] / l, v[2] / l); }
+  var glowTexCache = null, funkelTexCache = null;
+  function glowTex() {
+    if (glowTexCache) return glowTexCache;
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,.75)'); g.addColorStop(0.45, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    glowTexCache = new T.CanvasTexture(c);
+    return glowTexCache;
+  }
+  /** Stern mit vier Strahlen – für Sonnen und die Mündung */
+  function funkelTex() {
+    if (funkelTexCache) return funkelTexCache;
+    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.12, 'rgba(255,255,255,.8)'); g.addColorStop(0.35, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    x.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < 2; i++) {
+      var s = x.createLinearGradient(0, 128, 256, 128);
+      s.addColorStop(0, 'rgba(255,255,255,0)'); s.addColorStop(0.5, 'rgba(255,255,255,.55)'); s.addColorStop(1, 'rgba(255,255,255,0)');
+      x.save(); x.translate(128, 128); x.rotate(i * PI / 2); x.translate(-128, -128); x.fillStyle = s; x.fillRect(0, 125, 256, 6); x.restore();
+    }
+    funkelTexCache = new T.CanvasTexture(c);
+    return funkelTexCache;
+  }
+  function glowMat(farbe, deckung) {
+    return new T.SpriteMaterial({ map: glowTex(), color: farbe, transparent: true, opacity: deckung === undefined ? 1 : deckung, blending: T.AdditiveBlending, depthWrite: false });
+  }
+  /** Gitter-Bild für die Sonnensegel der Station */
+  function segelTex() {
+    var c = document.createElement('canvas'); c.width = 128; c.height = 64;
+    var x = c.getContext('2d');
+    x.fillStyle = '#0a1b4a'; x.fillRect(0, 0, 128, 64);
+    for (var i = 0; i < 8; i++) for (var j = 0; j < 4; j++) {
+      var g = x.createLinearGradient(i * 16, j * 16, i * 16 + 16, j * 16 + 16);
+      g.addColorStop(0, '#1d4fb8'); g.addColorStop(1, '#0d2a72');
+      x.fillStyle = g; x.fillRect(i * 16 + 1, j * 16 + 1, 14, 14);
+    }
+    var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+    return t;
+  }
+
+  // ═════════════════════ Die zehn Sektoren: eigener Himmel, eigene Kulisse ═════════════════════
+  // neb: Nebelfarben · planet: typ 0 Fels/Mond, 1 Gasriese, 2 Erde, 3 Lava, 4 Eis · Extras: mond, guertel, ring, haufen,
+  // sonne2 (Doppelsonne), grosseSonne, kristalle, galaxie, loch
+  var WELTEN = [
+    { neb: [0x2848d8, 0x6a5cff, 0x8fb8ff], seed: 1.7, planet: { typ: 2, r: 430, dir: [-0.42, -0.55, -0.72], dist: 1900, a: 0x174fb0, b: 0x3c8f45, c: 0xf2f6ff, atmo: 0x5aa8ff }, mond: { r: 60, dir: [0.4, -0.36, -0.84], dist: 900, a: 0xa4a4b0 } },
+    { neb: [0x5038c0, 0xc8702a, 0x9f96d8], seed: 4.2, planet: { typ: 1, r: 430, dir: [0.4, -0.56, -0.73], dist: 1800, a: 0xd8a568, b: 0x8a5432, c: 0xfff0c8, atmo: 0xffd8a0 }, guertel: true },
+    { neb: [0xd0284a, 0x8a1a6a, 0xff8a6a], seed: 7.9, planet: { typ: 3, r: 380, dir: [-0.4, -0.58, -0.71], dist: 1600, a: 0x2a0d08, b: 0xff4a10, c: 0xffd04a, atmo: 0xff6a2a } },
+    { neb: [0x1a7ad0, 0x2ad0c8, 0xbff0ff], seed: 2.3, planet: { typ: 4, r: 330, dir: [0.38, -0.52, -0.77], dist: 1800, a: 0xcfeaff, b: 0x5a9ad8, c: 0xffffff, atmo: 0x9fe0ff, ring: true } },
+    { neb: [0x1aa890, 0x3a6ad8, 0xfff0c0], seed: 9.1, planet: { typ: 0, r: 340, dir: [-0.38, -0.58, -0.72], dist: 1500, a: 0x8a7a68 }, haufen: [0.22, -0.28, -0.93] },
+    { neb: [0xb03ad0, 0xff7a3a, 0xffd0a0], seed: 5.5, planet: { typ: 0, r: 380, dir: [0.38, -0.6, -0.7], dist: 1600, a: 0xc08050 }, sonne2: true },
+    { neb: [0xff6a10, 0xffb030, 0xfff0c0], seed: 3.3, planet: { typ: 3, r: 300, dir: [0.38, -0.58, -0.72], dist: 1500, a: 0x1a0a06, b: 0xff6a10, c: 0xffe070, atmo: 0xffa040 }, grosseSonne: [-0.16, -0.28, -0.95] },
+    { neb: [0x10c8d0, 0x8a4aff, 0xc0ffff], seed: 6.6, planet: { typ: 4, r: 420, dir: [-0.38, -0.56, -0.74], dist: 1800, a: 0xb8a8ff, b: 0x4a3ac8, c: 0xe8f8ff, atmo: 0x8af0ff }, kristalle: true },
+    { neb: [0x8a3ad0, 0x3a5aff, 0xffd0f0], seed: 8.8, planet: { typ: 1, r: 430, dir: [0.38, -0.56, -0.74], dist: 1800, a: 0x9a7ad8, b: 0x4a3a98, c: 0xf0e0ff, atmo: 0xc8a8ff }, galaxie: [-0.14, -0.3, -0.94] },
+    { neb: [0x5a2ad0, 0x22104a, 0xffb050], seed: 1.1, planet: null, loch: [-0.2, -0.4, -0.9] }
+  ];
+
+  // ═════════════════════ Shader ═════════════════════
+  var HIMMEL_V = 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  var HIMMEL_F = NOISE + '\nuniform vec3 cA; uniform vec3 cB; uniform vec3 cC; uniform float seed; varying vec3 vD;\n' +
+    'void main(){ vec3 d = normalize(vD); vec3 p = d * 2.3 + vec3(seed, seed * 0.7, seed * 1.3);\n' +
+    ' float n = fbm(p); float n2 = fbm(p * 1.7 + vec3(n * 1.8) + 3.0);\n' +
+    ' float band = exp(-pow(dot(d, normalize(vec3(0.25, 1.0, 0.35))) * 3.0, 2.0));\n' +
+    ' vec3 col = vec3(0.0015, 0.002, 0.009);\n' +
+    ' col += cA * pow(smoothstep(0.36, 0.92, n2), 1.6) * 0.6;\n' +
+    ' col += cB * pow(smoothstep(0.42, 0.95, n), 1.8) * 0.5 * (0.4 + band);\n' +
+    ' col += cC * band * 0.05 * (0.4 + n);\n' +
+    ' col *= 0.4 + 0.6 * smoothstep(0.2, 0.62, fbm(p * 3.1 + 7.0));\n' +
+    ' gl_FragColor = vec4(col, 1.0); }';
+  var PLANET_V = 'varying vec3 vN; varying vec3 vP; varying vec3 vV; void main(){ vN = normalize(normalMatrix * normal); vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }';
+  var PLANET_F = NOISE + '\nuniform vec3 cA; uniform vec3 cB; uniform vec3 cC; uniform vec3 atmo; uniform vec3 sonne; uniform int typ; uniform float seed;\n' +
+    'varying vec3 vN; varying vec3 vP; varying vec3 vV;\n' +
+    'void main(){ vec3 p = normalize(vP); vec3 n = normalize(vN); vec3 L = normalize((viewMatrix * vec4(sonne, 0.0)).xyz);\n' +
+    ' float dif = max(dot(n, L), 0.0); vec3 col; vec3 glut = vec3(0.0); vec3 q = p * 1.0 + vec3(seed);\n' +
+    ' if (typ == 1) { float b = p.y * 7.0 + fbm(q * 3.0) * 1.8; col = mix(cA, cB, 0.5 + 0.5 * sin(b * 2.6)); col = mix(col, cC, smoothstep(0.55, 0.95, fbm(q * 7.0 + vec3(0.0, p.y * 9.0, 0.0))) * 0.45); }\n' +
+    ' else if (typ == 2) { float h = fbm(q * 2.6); col = h > 0.5 ? mix(cB, vec3(0.55, 0.48, 0.32), smoothstep(0.56, 0.78, h)) : cA * (0.55 + 0.7 * h);\n' +
+    '   col = mix(col, vec3(0.95), smoothstep(0.82, 0.95, abs(p.y))); float w = smoothstep(0.52, 0.78, fbm(q * 4.2 + 3.0)); col = mix(col, cC, w * 0.85); }\n' +
+    ' else if (typ == 3) { float h = fbm(q * 3.2); float riss = smoothstep(0.045, 0.0, abs(h - 0.5)); col = cA * (0.7 + h); glut = cB * riss * 1.6 + cC * pow(riss, 5.0) * 1.2; }\n' +
+    ' else if (typ == 4) { float h = fbm(q * 3.4); col = mix(cB, cA, h); col = mix(col, cC, smoothstep(0.62, 0.9, h)); col = mix(col, cC, smoothstep(0.72, 0.92, abs(p.y))); }\n' +
+    ' else { float h = fbm(q * 4.0); float k = rausch(q * 26.0); col = mix(cA * 0.5, cA, h) * (0.78 + 0.3 * k); }\n' +
+    ' vec3 V = normalize(vV); float rand = pow(1.0 - max(dot(n, V), 0.0), 2.5);\n' +
+    ' vec3 farbe = col * (dif * 1.25 + 0.025) + glut * (1.0 - dif * 0.4) + atmo * rand * (0.15 + dif) * 0.9;\n' +
+    ' gl_FragColor = vec4(farbe, 1.0); }';
+  var ATMO_F = 'uniform vec3 atmo; uniform vec3 sonne; varying vec3 vN; varying vec3 vP; varying vec3 vV;\n' +
+    'void main(){ vec3 n = normalize(vN); vec3 V = normalize(vV); vec3 L = normalize((viewMatrix * vec4(sonne, 0.0)).xyz);\n' +
+    ' float f = pow(1.0 - abs(dot(n, V)), 3.0); float l = 0.25 + max(dot(n, L), 0.0);\n' +
+    ' gl_FragColor = vec4(atmo * f * l * 1.4, f * l); }';
+  var RING_F = NOISE + '\nuniform vec3 cA; uniform vec3 cC; uniform float r0; uniform float r1; varying vec3 vP;\n' +
+    'void main(){ float r = (length(vP.xy) - r0) / (r1 - r0); float b = rausch(vec3(r * 40.0, 0.0, 0.0)) * 0.6 + rausch(vec3(r * 140.0, 3.0, 0.0)) * 0.4;\n' +
+    ' float a = smoothstep(0.0, 0.08, r) * smoothstep(1.0, 0.85, r) * (0.25 + 0.75 * b) * 0.75; gl_FragColor = vec4(mix(cA, cC, b) * a, a); }';
+  var RING_V = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  // Scheibe des Schwarzen Lochs: wirbelt ganz langsam
+  var SCHEIBE_F = NOISE + '\nuniform float zeit; uniform float r0; uniform float r1; varying vec3 vP;\n' +
+    'void main(){ float r = (length(vP.xy) - r0) / (r1 - r0); float w = atan(vP.y, vP.x);\n' +
+    ' float n = fbm(vec3(cos(w) * 2.0 + r * 3.0, sin(w) * 2.0 - zeit * 0.05, r * 6.0 - zeit * 0.08));\n' +
+    ' float a = smoothstep(0.0, 0.06, r) * pow(1.0 - r, 1.6) * (0.35 + 0.9 * n);\n' +
+    ' vec3 c = mix(vec3(1.0, 0.95, 0.8), vec3(1.0, 0.45, 0.1), smoothstep(0.0, 0.6, r)); gl_FragColor = vec4(c * a * 2.4, a); }';
+  // Spielebene: feine Kreise alle 25 Meter, die Reichweite als leuchtender gestrichelter Ring, außen weich ausgeblendet
+  var EBENE_V = 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  var EBENE_F = 'uniform float weite; uniform vec3 farbe; uniform vec3 rfarbe; varying vec2 vP;\n' +
+    'float linie(float r, float m, float b){ return smoothstep(b, 0.0, abs(r - m)); }\n' +
+    'void main(){ float r = length(vP); float a = 0.0;\n' +
+    ' for (int i = 1; i <= 4; i++) a += linie(r, float(i) * 25.0, 0.35) * 0.09;\n' +
+    ' float w = atan(vP.y, vP.x); float strich = step(0.45, fract(w * 30.0 / 6.2831853));\n' +
+    ' float rw = linie(r, weite, 0.55) * (0.35 + 0.5 * strich); float innen = smoothstep(weite, weite * 0.4, r) * 0.045;\n' +
+    ' a *= smoothstep(108.0, 92.0, r);\n' +
+    ' vec3 c = farbe * a + rfarbe * (rw + innen); gl_FragColor = vec4(c, max(a, rw + innen)); }';
+  // Lebensring um die Station: Bogen nach Lebenspunkten, Farbe grün → gelb → rot
+  var HP_F = 'uniform float anteil; uniform vec3 farbe; varying vec3 vP;\n' +
+    'void main(){ float w = atan(vP.x, vP.y) / 6.2831853 + 0.5; float an = step(w, anteil);\n' +
+    ' vec3 c = mix(vec3(0.25, 0.3, 0.45) * 0.5, farbe * 1.6, an); gl_FragColor = vec4(c, 0.55 + 0.4 * an); }';
+  // Schutzschild: Glaskugel, die nur am Rand leuchtet (und bei Treffern aufblitzt)
+  var SCHILD_V = 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }';
+  var SCHILD_F = 'uniform float staerke; uniform float blitz; uniform vec3 farbe; varying vec3 vN; varying vec3 vV;\n' +
+    'void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); float a = (f * 0.55 + 0.03) * staerke + blitz * (0.12 + f * 0.6);\n' +
+    ' gl_FragColor = vec4(farbe * a, a); }';
+  // Funken: runde, weiche Punkte, die zum Rand hin ausblenden
+  var FUNKEN_V = 'attribute vec3 farbe; attribute float gr; attribute float alpha; uniform float skal; varying vec3 vC; varying float vA;\n' +
+    'void main(){ vC = farbe; vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.5, gr * skal / -mv.z); }';
+  var FUNKEN_F = 'varying vec3 vC; varying float vA; void main(){ vec2 c = gl_PointCoord - 0.5; float d = length(c) * 2.0; float a = smoothstep(1.0, 0.0, d); a *= a;\n' +
+    ' gl_FragColor = vec4(vC * a * vA, a * vA); }';
+
+  // ═════════════════════ Formen der Gegner (17.12.2026: „bei den Gegnern noch einen drauflegen“) ═════════════════════
+  // Jeder Gegner ist EIN Körper aus vielen Teilen – zusammengeschweißt, also nur ein Zeichen-Aufruf (schont das Handy).
+  // Jedes Teil hat seine eigene Farbe und eigenes Leuchten (Augen, Fenster, Düsen, Kanten), das auch im Schatten strahlt.
+  // Vorne ist +z (dorthin schauen die Schiffe = zur Station), oben +y, Größe etwa Radius 1 (wird mit der Gegner-Größe skaliert).
+  var GEO = null, LEUCHT = { value: 1 };
+  function klemm(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function farbe(h, k) { var c = new T.Color(h); return k === undefined ? c : c.multiplyScalar(k); }
+  function mische(a, b, t) { return new T.Color(a).lerp(new T.Color(b), t); }
+  /** Ein Bauteil: Form + Farbe + Leuchten (oder eine Funktion (x, y, z) → [Farbe, Leuchten] für Verläufe), gedreht und skaliert */
+  function teil(geo, f, l, pos, rot, sk) {
+    var g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    var s3 = typeof sk === 'number' ? new T.Vector3(sk, sk, sk) : sk ? new T.Vector3(sk[0], sk[1], sk[2]) : new T.Vector3(1, 1, 1);
+    g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(pos ? pos[0] : 0, pos ? pos[1] : 0, pos ? pos[2] : 0),
+      new T.Quaternion().setFromEuler(new T.Euler(rot ? rot[0] : 0, rot ? rot[1] : 0, rot ? rot[2] : 0)), s3));
+    var P = g.attributes.position.array, n = P.length / 3, c = new Float32Array(n * 3), e = new Float32Array(n * 3);
+    var fn = typeof f === 'function', cf = fn ? null : farbe(f), cl = fn || !l ? null : farbe(l);
+    for (var i = 0; i < n; i++) {
+      if (fn) { var q = f(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); cf = q[0]; cl = q[1]; }
+      c[i * 3] = cf.r; c[i * 3 + 1] = cf.g; c[i * 3 + 2] = cf.b;
+      if (cl) { e[i * 3] = cl.r; e[i * 3 + 1] = cl.g; e[i * 3 + 2] = cl.b; }
+    }
+    return { p: P, n: g.attributes.normal.array, c: c, e: e };
+  }
+  function schweisse(teile) {
+    var n = 0, i, o = 0;
+    for (i = 0; i < teile.length; i++) n += teile[i].p.length;
+    var P = new Float32Array(n), N = new Float32Array(n), C = new Float32Array(n), E = new Float32Array(n);
+    for (i = 0; i < teile.length; i++) { var q = teile[i]; P.set(q.p, o); N.set(q.n, o); C.set(q.c, o); E.set(q.e, o); o += q.p.length; }
+    var g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3));
+    g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setAttribute('leucht', new T.BufferAttribute(E, 3));
+    g.computeBoundingSphere();
+    return g;
+  }
+  /** Metall-Stoff, der die Leucht-Farben der Teile dazurechnet (LEUCHT.value lässt alle zusammen leicht pulsieren) */
+  function leuchtEinbau(sh) {
+    sh.uniforms.leuchtK = LEUCHT;
+    sh.vertexShader = 'attribute vec3 leucht;\nvarying vec3 vLeucht;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvLeucht = leucht;');
+    sh.fragmentShader = 'uniform float leuchtK;\nvarying vec3 vLeucht;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vLeucht * leuchtK;');
+  }
+  function leuchtSchluessel() { return 'sw-leucht'; }
+  function leuchtMat(o) {
+    var m = new T.MeshStandardMaterial(o);
+    m.vertexColors = true; m.onBeforeCompile = leuchtEinbau; m.customProgramCacheKey = leuchtSchluessel;
+    return m;
+  }
+  function keil(pkte, tiefe, fase) {
+    var sh = new T.Shape(); sh.moveTo(pkte[0][0], pkte[0][1]);
+    for (var i = 1; i < pkte.length; i++) sh.lineTo(pkte[i][0], pkte[i][1]);
+    sh.closePath();
+    return new T.ExtrudeGeometry(sh, fase ? { depth: tiefe, bevelEnabled: true, bevelThickness: fase, bevelSize: fase, bevelSegments: 1 } : { depth: tiefe, bevelEnabled: false });
+  }
+  function nachVorn(v) { var q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), v.clone().normalize()); var e = new T.Euler().setFromQuaternion(q); return [e.x, e.y, e.z]; }
+
+  function baueFormen(TYP) {
+    if (GEO) return GEO;
+    GEO = { form: {} };
+    var BOX = new T.BoxGeometry(1, 1, 1), ZYL = new T.CylinderGeometry(1, 1, 1, 24), KUGEL = new T.SphereGeometry(1, 16, 10), OKT = new T.OctahedronGeometry(1, 0);
+    var DUNKEL = 0x15131c, DUESE = 0xffa040;
+    function scheibe(t, f, l, pos, r) { t.push(teil(ZYL, f, l, pos, [PI / 2, 0, 0], [r, 0.02, r])); }   // flache Scheibe nach vorn/hinten
+    function duese(t, x, y, z, r, len, gluehen) {
+      t.push(teil(new T.CylinderGeometry(r * 0.85, r, len, 16), DUNKEL, null, [x, y, z], [PI / 2, 0, 0], 1));
+      scheibe(t, 0xffc080, farbe(gluehen || DUESE, 3), [x, y, z - len / 2 - 0.012], r * 0.75);
+    }
+
+    // ── Quadrat → Würfel-Drohne: gepanzerter Würfel mit leuchtendem Auge ──
+    (function () {
+      var F = TYP.q.farbe, rumpf = mische(F, 0x262a3c, 0.62), platte = mische(F, 0xd8deec, 0.5), gl = farbe(F, 2.6), t = [];
+      t.push(teil(BOX, rumpf, null, 0, 0, 1.12));
+      [[0, 0.62, 0, 0.98, 0.1, 0.94], [0, -0.62, 0, 0.98, 0.1, 0.94], [0.62, 0, 0, 0.1, 0.98, 0.94], [-0.62, 0, 0, 0.1, 0.98, 0.94]].forEach(function (q) {
+        t.push(teil(BOX, platte, null, [q[0], q[1], q[2]], 0, [q[3], q[4], q[5]]));
+      });
+      [[0, 0.675, 0, 0.07, 0.02, 0.8], [0.675, 0, 0, 0.02, 0.07, 0.8], [-0.675, 0, 0, 0.02, 0.07, 0.8]].forEach(function (q) {
+        t.push(teil(BOX, gl, farbe(F, 1.3), [q[0], q[1], q[2]], 0, [q[3], q[4], q[5]]));
+      });
+      t.push(teil(BOX, DUNKEL, null, [0, 0, 0.6], 0, [0.96, 0.96, 0.08]));
+      t.push(teil(ZYL, farbe(F), farbe(F, 3.2), [0, 0, 0.655], [PI / 2, 0, 0], [0.3, 0.08, 0.3]));
+      t.push(teil(ZYL, 0xffffff, farbe(0xffffff, 3), [0, 0, 0.7], [PI / 2, 0, 0], [0.1, 0.02, 0.1]));
+      t.push(teil(new T.TorusGeometry(0.37, 0.05, 8, 32), platte, farbe(F, 0.3), [0, 0, 0.66], 0, 1));
+      [-0.46, 0.46].forEach(function (x) { t.push(teil(BOX, gl, gl, [x, 0, 0.655], 0, [0.05, 0.84, 0.04])); });
+      [-0.46, 0.46].forEach(function (y) { t.push(teil(BOX, gl, gl, [0, y, 0.655], 0, [0.84, 0.05, 0.04])); });
+      duese(t, 0, 0, -0.72, 0.3, 0.3);
+      t.push(teil(new T.CylinderGeometry(0.022, 0.022, 0.55, 6), platte, null, [0.32, 0.92, -0.2], 0, 1));
+      t.push(teil(KUGEL, gl, gl, [0.32, 1.2, -0.2], 0, 0.06));
+      GEO.form.q = { geo: schweisse(t), flammen: [[0, 0, -1.02, 0.8, 0xff9a40]], metall: 0.72, rau: 0.32, schiff: 0.16 };
+    })();
+
+    // ── Pfeil → Pfeil-Jäger: schlanker Jäger mit gepfeilten Flügeln und zwei Düsen ──
+    (function () {
+      var F = TYP.p.farbe, rumpf = mische(F, 0x2c2f3a, 0.5), hell = mische(F, 0xffffff, 0.3), gl = farbe(F, 2.8), t = [];
+      t.push(teil(new T.ConeGeometry(0.27, 1.15, 12), hell, null, [0, 0, 0.7], [PI / 2, 0, 0], 1));
+      t.push(teil(new T.CylinderGeometry(0.27, 0.23, 0.95, 12), rumpf, null, [0, 0, -0.35], [PI / 2, 0, 0], 1));
+      [1, -1].forEach(function (s) {
+        t.push(teil(keil([[0.18 * s, 0.25], [1.12 * s, -0.62], [1.08 * s, -0.8], [0.2 * s, -0.72]], 0.06), rumpf, null, [0, 0.03, 0], [PI / 2, 0, 0], 1));
+        t.push(teil(BOX, gl, gl, [1.1 * s, 0, -0.71], 0, [0.07, 0.09, 0.3]));
+        t.push(teil(BOX, farbe(F), farbe(F, 1.5), [0.64 * s, 0.04, -0.17], [0, Math.atan2(0.94 * s, -0.87), 0], [0.035, 0.02, 1.15]));
+      });
+      t.push(teil(KUGEL, 0x0e2a44, farbe(0x3aa8ff, 0.55), [0, 0.19, 0.28], 0, [0.16, 0.12, 0.42]));
+      t.push(teil(BOX, rumpf, null, [0, 0.33, -0.62], [-0.4, 0, 0], [0.05, 0.42, 0.4]));
+      t.push(teil(BOX, gl, gl, [0, 0.53, -0.71], [-0.4, 0, 0], [0.06, 0.05, 0.2]));
+      [0.15, -0.15].forEach(function (x) { duese(t, x, -0.02, -0.92, 0.12, 0.28); });
+      GEO.form.p = { geo: schweisse(t), flammen: [[0.15, -0.02, -1.17, 0.55, 0xffa040], [-0.15, -0.02, -1.17, 0.55, 0xffa040]], metall: 0.72, rau: 0.3, schiff: 0.38 };
+    })();
+
+    // ── Brocken → glühender Asteroid: zerklüfteter Fels mit Lava-Rissen ──
+    (function () {
+      var F = TYP.b.farbe, g = new T.IcosahedronGeometry(1, 4), pos = g.attributes.position, merk = {}, z = zufall(23);
+      for (var i = 0; i < pos.count; i++) {
+        var x = pos.getX(i), y = pos.getY(i), w = pos.getZ(i), k = x.toFixed(3) + ',' + y.toFixed(3) + ',' + w.toFixed(3);
+        if (!merk[k]) merk[k] = 0.84 + 0.2 * (Math.sin(x * 2.3 + 1) * Math.sin(y * 2.9 + 2) * Math.sin(w * 2.1 + 0.5) * 0.5 + 0.5) + z() * 0.08
+          - 0.16 * Math.max(0, Math.sin(x * 5.1 + w * 3.3 + 0.7) - 0.6) * 2.5;
+        pos.setXYZ(i, x * merk[k], y * merk[k], w * merk[k]);
+      }
+      g.scale(1.08, 0.86, 1); g.computeVertexNormals();
+      // Lava-Risse wie bei einer Kruste aus Platten: Grenzen zwischen den nächsten zwei von 13 Punkten auf der Kugel
+      var fels1 = farbe(0x171312), fels2 = farbe(0x3e3632), lava = farbe(0xff5a14), schwarz = farbe(0x0c0807), zp = zufall(41), pk = [];
+      for (var j = 0; j < 11; j++) { var u = zp() * 2 - 1, wq = zp() * PI * 2, sq = Math.sqrt(1 - u * u); pk.push([Math.cos(wq) * sq, u, Math.sin(wq) * sq]); }
+      var t = [teil(g, function (x, y, w) {
+        var r = Math.sqrt(x * x + y * y + w * w), nx = x / r, ny = y / r, nz = w / r, d1 = 9, d2 = 9;
+        for (var q = 0; q < pk.length; q++) { var dx = nx - pk[q][0], dy = ny - pk[q][1], dz = nz - pk[q][2], d = dx * dx + dy * dy + dz * dz; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+        var rand = Math.sqrt(d2) - Math.sqrt(d1), c = fels1.clone().lerp(fels2, klemm((r - 0.84) * 2.6, 0, 1));
+        if (rand < 0.04) { var k = 1 - rand / 0.04; return [c.lerp(schwarz, 0.6), lava.clone().multiplyScalar(0.4 + 1.5 * k)]; }
+        return [c, null];
+      })];
+      [[0.78, 0.38, 0.25, 0.3], [-0.55, -0.5, 0.45, 0.24], [0.1, 0.62, -0.7, 0.22]].forEach(function (q) {
+        t.push(teil(new T.DodecahedronGeometry(1, 0), fels1.clone().lerp(fels2, 0.5), null, [q[0], q[1], q[2]], [q[0] * 3, q[1] * 3, 0], q[3]));
+      });
+      GEO.form.b = { geo: schweisse(t), flammen: [], metall: 0.06, rau: 0.92, flach: true };
+    })();
+
+    // ── Schütze → Kanonenboot: Sechseck-Rumpf, Geschützturm mit langem Rohr, Seitengondeln ──
+    (function () {
+      var F = TYP.s.farbe, rumpf = mische(F, 0x221f33, 0.6), hell = mische(F, 0xe4e0ff, 0.45), gl = farbe(F, 2.8), t = [];
+      t.push(teil(new T.CylinderGeometry(0.95, 0.72, 0.3, 6), rumpf, null, 0, 0, 1));
+      t.push(teil(new T.CylinderGeometry(0.7, 0.38, 0.26, 6), DUNKEL, null, [0, -0.27, 0], 0, 1));
+      t.push(teil(new T.CylinderGeometry(0.56, 0.78, 0.12, 6), hell, null, [0, 0.21, 0], 0, 1));
+      for (var i = 0; i < 6; i++) { var a = i * PI / 3 + PI / 6; t.push(teil(BOX, gl, gl, [Math.sin(a) * 0.805, 0.12, Math.cos(a) * 0.805], [0, a, 0], [0.84, 0.045, 0.03])); }
+      t.push(teil(new T.CylinderGeometry(0.3, 0.36, 0.24, 14), rumpf, null, [0, 0.38, 0], 0, 1));
+      t.push(teil(new T.SphereGeometry(0.26, 14, 8, 0, PI * 2, 0, PI / 2), hell, null, [0, 0.48, 0], 0, 1));
+      t.push(teil(new T.CylinderGeometry(0.075, 0.095, 1.0, 10), DUNKEL, null, [0, 0.47, 0.55], [PI / 2, 0, 0], 1));
+      t.push(teil(new T.CylinderGeometry(0.12, 0.12, 0.14, 12), rumpf, farbe(F, 0.6), [0, 0.47, 1.02], [PI / 2, 0, 0], 1));
+      scheibe(t, gl, farbe(0xffffff, 2.6), [0, 0.47, 1.1], 0.07);
+      [1, -1].forEach(function (s) {
+        t.push(teil(BOX, hell, null, [0.98 * s, -0.02, -0.05], 0, [0.22, 0.2, 0.7]));
+        t.push(teil(BOX, gl, gl, [0.98 * s, -0.02, 0.31], 0, [0.16, 0.12, 0.03]));
+        duese(t, 0.98 * s, -0.02, -0.46, 0.09, 0.12, 0xc8a0ff);
+      });
+      t.push(teil(ZYL, gl, gl, [0, -0.41, 0], 0, [0.22, 0.02, 0.22]));
+      GEO.form.s = { geo: schweisse(t), flammen: [[0.98, -0.02, -0.6, 0.42, 0xc8a0ff], [-0.98, -0.02, -0.6, 0.42, 0xc8a0ff]], metall: 0.7, rau: 0.3, schiff: 0.12, ring: 1 };
+      // Kreisender Ring mit vier Lichtern (dreht sich ums Boot)
+      var rt = [teil(new T.TorusGeometry(1.32, 0.035, 6, 64), farbe(F, 1.6), null, 0, [PI / 2, 0, 0], 1)];
+      for (i = 0; i < 4; i++) { a = i * PI / 2; rt.push(teil(KUGEL, farbe(0xffffff, 1.6), null, [Math.cos(a) * 1.32, 0, Math.sin(a) * 1.32], 0, 0.09)); }
+      GEO.sRing = schweisse(rt);
+    })();
+
+    // ── Teiler → Kristall-Träger: glühender Kern, Kristall-Splitter, zwei angedockte Pfeil-Jäger (die fliegen beim Platzen los) ──
+    (function () {
+      var F = TYP.t.farbe, Fp = TYP.p.farbe, glas = mische(F, 0x06281f, 0.6), hell = mische(F, 0xffffff, 0.2), t = [];
+      t.push(teil(new T.IcosahedronGeometry(0.36, 1), farbe(F), farbe(F, 3.2), 0, 0, 1));
+      [[0, 1, 0], [0, -1, 0], [1, 0.2, 0.3], [-1, 0.2, -0.3], [0.3, 0.1, 1], [-0.3, 0.1, -1], [0.7, -0.6, -0.5], [-0.7, -0.6, 0.5], [0.6, 0.7, -0.6], [-0.6, 0.6, 0.7]].forEach(function (d, i) {
+        var v = new T.Vector3(d[0], d[1], d[2]).normalize(), lang = 0.5 + (i % 3) * 0.1;
+        t.push(teil(OKT, function (x, y, w) {
+          var k = klemm((Math.sqrt(x * x + y * y + w * w) - 0.3) / 0.8, 0, 1);
+          return [glas.clone().lerp(hell, k * 0.6), farbe(F, 0.22 + k * 1.5)];
+        }, null, [v.x * 0.55, v.y * 0.55, v.z * 0.55], nachVorn(v), [0.19, lang, 0.19]));
+      });
+      t.push(teil(new T.TorusGeometry(0.62, 0.035, 6, 40), hell, farbe(F, 2.4), 0, [PI / 2, 0, 0], 1));
+      var pr = mische(Fp, 0x30343f, 0.4);
+      [1, -1].forEach(function (s) {
+        t.push(teil(new T.ConeGeometry(0.15, 0.6, 8), pr, null, [0.82 * s, 0, 0.06], [PI / 2, 0, 0], 1));
+        t.push(teil(keil([[0, 0.12], [0.26, -0.2], [-0.26, -0.2]], 0.03), pr, null, [0.82 * s, 0.015, -0.06], [PI / 2, 0, 0], 1));
+        t.push(teil(BOX, farbe(Fp, 2.5), farbe(Fp, 2.5), [0.82 * s, 0, -0.25], 0, [0.08, 0.06, 0.04]));
+      });
+      GEO.form.t = { geo: schweisse(t), flammen: [], metall: 0.35, rau: 0.16 };
+    })();
+
+    // ── Mutterschiffe: je Sektor eines von dreien (Untertasse, Schlachtkreuzer, Kristall-Königin) ──
+    (function () {
+      var F = TYP.boss.farbe, rumpf = mische(F, 0x1c1418, 0.82), hell = mische(F, 0xc8c0c8, 0.62), gl = farbe(F, 2.6), gold = farbe(0xffd27a), t = [], i, a, x, w;
+      // 1) Untertasse mit Kuppel, Lichterkranz, vier Geschütztürmen und Hangar-Licht
+      var prof = [[0, -0.3], [0.3, -0.29], [0.62, -0.22], [0.9, -0.1], [1.02, -0.02], [1.03, 0.02], [0.96, 0.07], [0.72, 0.13], [0.48, 0.17], [0.3, 0.19], [0, 0.2]].map(function (p) { return new T.Vector2(p[0], p[1]); });
+      t.push(teil(new T.LatheGeometry(prof, 56), rumpf, null, 0, 0, 1));
+      t.push(teil(new T.TorusGeometry(1.02, 0.045, 8, 72), gl, gl, 0, [PI / 2, 0, 0], 1));
+      t.push(teil(new T.TorusGeometry(0.84, 0.022, 6, 72), DUNKEL, null, [0, 0.1, 0], [PI / 2, 0, 0], 1));
+      t.push(teil(new T.TorusGeometry(0.5, 0.02, 6, 60), DUNKEL, null, [0, 0.17, 0], [PI / 2, 0, 0], 1));
+      for (i = 0; i < 16; i++) { a = i / 16 * PI * 2; t.push(teil(BOX, i % 2 ? hell : mische(hell, 0x000000, 0.35), null, [Math.cos(a) * 0.93, 0.045, Math.sin(a) * 0.93], [0, -a, -0.5], [0.12, 0.02, 0.3])); }
+      for (i = 0; i < 18; i++) { a = i / 18 * PI * 2; t.push(teil(KUGEL, gold, farbe(0xffd27a, 3), [Math.cos(a) * 0.9, -0.11, Math.sin(a) * 0.9], 0, 0.045)); }
+      t.push(teil(new T.SphereGeometry(0.34, 28, 14, 0, PI * 2, 0, PI / 2), 0x3a0a14, farbe(F, 1.1), [0, 0.17, 0], 0, 1));
+      t.push(teil(new T.TorusGeometry(0.34, 0.03, 6, 40), hell, null, [0, 0.18, 0], [PI / 2, 0, 0], 1));
+      for (i = 0; i < 8; i++) { a = i / 8 * PI * 2 + PI / 8; t.push(teil(BOX, gl, farbe(F, 1.6), [Math.cos(a) * 0.72, 0.14, Math.sin(a) * 0.72], [0, -a, -0.21], [0.4, 0.02, 0.03])); }
+      for (i = 0; i < 4; i++) {
+        a = i / 4 * PI * 2 + PI / 4; x = Math.cos(a) * 0.55; w = Math.sin(a) * 0.55;
+        t.push(teil(new T.CylinderGeometry(0.09, 0.11, 0.08, 10), DUNKEL, null, [x, 0.2, w], 0, 1));
+        t.push(teil(new T.CylinderGeometry(0.025, 0.025, 0.24, 6), hell, null, [x + Math.cos(a) * 0.12, 0.24, w + Math.sin(a) * 0.12], [0, -a, -PI / 2], 1));
+      }
+      t.push(teil(new T.TorusGeometry(0.34, 0.035, 6, 36), 0xffa040, farbe(0xff8a30, 2.6), [0, -0.29, 0], [PI / 2, 0, 0], 1));
+      t.push(teil(ZYL, farbe(F), farbe(F, 2.8), [0, -0.305, 0], 0, [0.24, 0.02, 0.24]));
+      GEO.form.boss0 = { geo: schweisse(t), flammen: [[0, -0.42, 0, 0.9, F]], metall: 0.78, rau: 0.26, ring: 2 };
+      var rt = [teil(new T.TorusGeometry(1.32, 0.028, 6, 96), farbe(F, 1.5), null, 0, [PI / 2, 0, 0], 1)];
+      for (i = 0; i < 8; i++) { a = i / 8 * PI * 2; rt.push(teil(KUGEL, i % 2 ? farbe(0xffd27a, 1.6) : farbe(0xffffff, 1.6), null, [Math.cos(a) * 1.32, 0, Math.sin(a) * 1.32], 0, 0.06)); }
+      GEO.bossRing = schweisse(rt);
+
+      // 2) Schlachtkreuzer: langer Keil mit Brücke, Fensterreihen und drei großen Triebwerken
+      t = [];
+      var unten = [[0, 1.3], [0.7, -0.75], [0.55, -1.0], [-0.55, -1.0], [-0.7, -0.75]];
+      t.push(teil(keil(unten, 0.2, 0.02), rumpf, null, [0, 0.0, 0], [PI / 2, 0, 0], 1));
+      t.push(teil(keil([[0, 0.78], [0.45, -0.6], [0.35, -0.86], [-0.35, -0.86], [-0.45, -0.6]], 0.12, 0.015), hell, null, [0, 0.14, 0], [PI / 2, 0, 0], 1));
+      t.push(teil(keil([[0, 0.9], [0.38, -0.72], [-0.38, -0.72]], 0.1), DUNKEL, null, [0, -0.2, 0], [PI / 2, 0, 0], 1));
+      t.push(teil(BOX, hell, null, [0, 0.26, -0.55], 0, [0.36, 0.24, 0.3]));
+      t.push(teil(BOX, rumpf, null, [0, 0.42, -0.6], 0, [0.62, 0.08, 0.18]));
+      t.push(teil(BOX, 0xffd890, farbe(0xffd890, 2.5), [0, 0.42, -0.505], 0, [0.5, 0.03, 0.02]));
+      t.push(teil(BOX, 0xffd890, farbe(0xffd890, 2.2), [0, 0.28, -0.395], 0, [0.26, 0.03, 0.02]));
+      [1, -1].forEach(function (s) {
+        var p0 = new T.Vector2(0.7 * s, -0.75), p1 = new T.Vector2(0, 1.3), wi = Math.atan2(p1.x - p0.x, p1.y - p0.y), nx = 0.95 * s, nz = -0.32;
+        for (var k = 0; k < 11; k++) {
+          var q = 0.08 + k * 0.075, px = p0.x + (p1.x - p0.x) * q + nx * 0.012, pz = p0.y + (p1.y - p0.y) * q + nz * 0.012;
+          t.push(teil(BOX, 0xffd890, farbe(0xffd890, 2.4), [px, -0.1, pz], [0, wi, 0], [0.02, 0.035, 0.09]));
+        }
+      });
+      t.push(teil(BOX, gl, gl, [0, 0.145, 0.05], 0, [0.04, 0.012, 1.3]));
+      [-0.32, 0, 0.32].forEach(function (x) { duese(t, x, -0.08, -1.08, 0.17, 0.3); });
+      [[0.2, 0.2], [-0.2, 0.2], [0.13, 0.46], [-0.13, 0.46]].forEach(function (q) {
+        t.push(teil(new T.CylinderGeometry(0.06, 0.075, 0.06, 10), DUNKEL, null, [q[0], 0.175, q[1]], 0, 1));
+        t.push(teil(new T.CylinderGeometry(0.018, 0.018, 0.18, 6), hell, null, [q[0], 0.195, q[1] + 0.09], [PI / 2, 0, 0], 1));
+      });
+      GEO.form.boss1 = { geo: schweisse(t), flammen: [[-0.32, -0.08, -1.35, 0.7, 0xff9a40], [0, -0.08, -1.35, 0.8, 0xff9a40], [0.32, -0.08, -1.35, 0.7, 0xff9a40]], metall: 0.75, rau: 0.3, schiff: 0.05 };
+
+      // 3) Kristall-Königin: glühendes Herz in einer Krone aus Kristallen, goldene Ringe
+      t = [];
+      var glas = mische(F, 0x1a0010, 0.7), hellK = mische(F, 0xff2a8a, 0.45), herzL = farbe(0xff3a6a, 2.4);
+      function kristall(x, y, w) { var k = klemm((Math.sqrt(x * x + y * y + w * w) - 0.35) / 0.95, 0, 1); return [glas.clone().lerp(hellK, k), hellK.clone().multiplyScalar(0.04 + k * k * 1.1)]; }
+      t.push(teil(new T.IcosahedronGeometry(0.3, 2), 0xff7a9a, herzL, 0, 0, 1));
+      t.push(teil(new T.IcosahedronGeometry(0.4, 1), 0x2a0a18, null, 0, [0.3, 0.2, 0], [1, 0.32, 1]));   // dunkler Gürtel ums Herz
+      t.push(teil(new T.TorusGeometry(0.45, 0.06, 8, 40), 0x2a0a18, null, 0, [PI / 2, 0, 0], 1));
+      for (i = 0; i < 10; i++) {
+        a = i / 10 * PI * 2; var v = new T.Vector3(Math.cos(a), i % 2 ? 0.25 : -0.12, Math.sin(a)).normalize(), lang = i % 2 ? 0.42 : 0.55;
+        t.push(teil(OKT, kristall, null, [v.x * 0.66, v.y * 0.66, v.z * 0.66], nachVorn(v), [0.15, lang, 0.15]));
+      }
+      t.push(teil(OKT, kristall, null, [0, 0.68, 0], 0, [0.26, 0.58, 0.26]));
+      t.push(teil(OKT, kristall, null, [0, -0.58, 0], 0, [0.2, 0.42, 0.2]));
+      t.push(teil(new T.TorusGeometry(0.62, 0.035, 8, 56), gold, farbe(0xffd27a, 0.8), 0, [PI / 2, 0, 0], 1));
+      t.push(teil(new T.TorusGeometry(0.5, 0.028, 8, 48), gold, farbe(0xffd27a, 0.6), 0, [PI / 2 - 0.5, 0, 0.3], 1));
+      GEO.form.boss2 = { geo: schweisse(t), flammen: [], metall: 0.25, rau: 0.3 };
+    })();
+
+    GEO.schuss = new T.CylinderGeometry(0.2, 0.2, 3.2, 6, 1); GEO.schuss.rotateX(PI / 2);
+    GEO.truemmer = new T.TetrahedronGeometry(0.6, 0);
+    GEO.welle = new T.RingGeometry(0.9, 1, 96); GEO.welle.rotateX(-PI / 2);
+    (function () {
+      var weiss = 0xcfe9e2, mint = 0x3affb0, ml = farbe(0x3affb0, 2.2), t = [], sx;
+      t.push(teil(KUGEL, weiss, null, [0, 0, 0], 0, [0.62, 0.38, 1.05]));
+      t.push(teil(new T.ConeGeometry(0.34, 0.9, 12), weiss, null, [0, 0, 1.25], [PI / 2, 0, 0], 1));
+      t.push(teil(KUGEL, 0x0b3a30, farbe(0x6ffff0, 1.6), [0, 0.22, 0.5], 0, [0.26, 0.16, 0.36]));   // Cockpit
+      t.push(teil(BOX, mint, ml, [0, 0.36, -0.1], 0, [0.08, 0.05, 1.3]));                             // Rücken-Streifen
+      for (sx = -1; sx <= 1; sx += 2) {
+        t.push(teil(keil([[0, 0.5], [sx * 1.15, -0.3], [sx * 1.15, -0.62], [0, -0.55]], 0.08, 0.02), weiss, null, [sx * 0.3, 0.0, 0], [PI / 2, 0, 0], 1));
+        t.push(teil(new T.CylinderGeometry(0.2, 0.24, 1.0, 12), 0x2a3038, null, [sx * 1.25, -0.02, -0.35], [PI / 2, 0, 0], 1));
+        t.push(teil(new T.TorusGeometry(0.22, 0.04, 6, 16), mint, ml, [sx * 1.25, -0.02, 0.15], 0, 1));
+        t.push(teil(ZYL, 0xc0ffe8, farbe(mint, 3), [sx * 1.25, -0.02, -0.86], [PI / 2, 0, 0], [0.16, 0.02, 0.16]));
+        t.push(teil(BOX, mint, ml, [sx * 0.8, -0.02, -0.25], 0, [0.5, 0.04, 0.06]));
+      }
+      GEO.drohne = schweisse(t);
+    })();
+    GEO.komet = new T.IcosahedronGeometry(1.6, 1);
+    return GEO;
+  }
+
+  // ═════════════════════ Die Welt ═════════════════════
+  function neu(feld, o) {
+    T = window.THREE;
+    if (!T || !T.WebGLRenderer) return null;
+    var handy = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600;
+    var r;
+    try { r = new T.WebGLRenderer({ antialias: true, powerPreference: handy ? 'default' : 'high-performance' }); } catch (e) { return null; }
+    if (!r || !r.getContext()) return null;
+    var pr = Math.min(handy ? 1.6 : 2, window.devicePixelRatio || 1);
+    r.setPixelRatio(pr);
+    r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
+    var cvs = r.domElement; cvs.className = 'st-3d';
+    feld.insertBefore(cvs, feld.firstChild);
+    var TYP = o.TYP;
+    baueFormen(TYP);
+    var sz = new T.Scene();
+    var kam = new T.PerspectiveCamera(40, 1, 1, 7000);
+    var breite = 1, hoehe = 1, tot = false, weg = false, uhr = 0;
+
+    // ── Licht + Spiegelungen ──
+    var sonneDir = richtung([0.45, 0.78, 0.48]);
+    var sonne = new T.DirectionalLight(0xfff0dc, 2.6); sonne.position.copy(sonneDir).multiplyScalar(100); sz.add(sonne);
+    var gegenlicht = new T.DirectionalLight(0x7a9aff, 1.1); gegenlicht.position.set(-60, -20, -80); sz.add(gegenlicht);
+    var sonne2 = new T.DirectionalLight(0x9fc8ff, 0); sonne2.position.set(-80, 30, -40); sz.add(sonne2);
+    var himmelLicht = new T.HemisphereLight(0x6a80ff, 0x241038, 0.55); sz.add(himmelLicht);
+    var blitzLicht = new T.PointLight(0xffb070, 0, 140, 1); sz.add(blitzLicht);
+    (function umgebung() {
+      var es = new T.Scene();
+      var kugel = new T.Mesh(new T.SphereGeometry(50, 32, 16), new T.MeshBasicMaterial({ side: T.BackSide, vertexColors: true }));
+      var p = kugel.geometry.attributes.position, c = new Float32Array(p.count * 3);
+      for (var i = 0; i < p.count; i++) {
+        var y = p.getY(i) / 50, a = new T.Color(0x0a1030).lerp(new T.Color(0x3a4a9a), Math.max(0, y)).lerp(new T.Color(0x2a1030), Math.max(0, -y) * 0.6);
+        c[i * 3] = a.r; c[i * 3 + 1] = a.g; c[i * 3 + 2] = a.b;
+      }
+      kugel.geometry.setAttribute('color', new T.BufferAttribute(c, 3)); es.add(kugel);
+      [[sonneDir.x * 40, sonneDir.y * 40, sonneDir.z * 40, 0xffffff, 14], [-30, -8, -30, 0x6a9aff, 9], [10, 35, -25, 0xbfd0ff, 7]].forEach(function (q) {
+        var m = new T.Mesh(new T.PlaneGeometry(q[4], q[4] * 0.6), new T.MeshBasicMaterial({ color: q[3], side: T.DoubleSide }));
+        m.position.set(q[0], q[1], q[2]); m.lookAt(0, 0, 0); es.add(m);
+      });
+      var pm = new T.PMREMGenerator(r);
+      sz.environment = pm.fromScene(es, 0.04).texture; sz.environmentIntensity = 0.9;
+      pm.dispose();
+    })();
+
+    // ── Himmel: Nebel einmal je Sektor in einen Würfel gemalt (kostet danach nichts mehr) ──
+    var himmelMat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, vertexShader: HIMMEL_V, fragmentShader: HIMMEL_F,
+      uniforms: { cA: { value: new T.Color() }, cB: { value: new T.Color() }, cC: { value: new T.Color() }, seed: { value: 0 } } });
+    var himmelSz = new T.Scene(); himmelSz.add(new T.Mesh(new T.SphereGeometry(100, 64, 32), himmelMat));
+    var wuerfel = new T.WebGLCubeRenderTarget(handy ? 768 : 1024, { type: T.HalfFloatType });
+    var wuerfelKam = new T.CubeCamera(1, 500, wuerfel);
+    sz.background = wuerfel.texture;
+
+    // Sterne: viele kleine und ein paar helle, fest am Himmel
+    function sternFeld(n, rad, gr, hell, samen, rund) {
+      var g = new T.BufferGeometry(), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), z = zufall(samen);
+      var farben = [new T.Color(0xffffff), new T.Color(0xcfe0ff), new T.Color(0xfff0d0), new T.Color(0xffd0c0), new T.Color(0xc8d8ff)];
+      for (var i = 0; i < n; i++) {
+        var u = z() * 2 - 1, w = z() * PI * 2, s = Math.sqrt(1 - u * u);
+        pos[i * 3] = Math.cos(w) * s * rad; pos[i * 3 + 1] = u * rad; pos[i * 3 + 2] = Math.sin(w) * s * rad;
+        var f = farben[Math.floor(z() * farben.length)], h = hell * (0.35 + z() * 0.65);
+        col[i * 3] = f.r * h; col[i * 3 + 1] = f.g * h; col[i * 3 + 2] = f.b * h;
+      }
+      g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3));
+      return new T.Points(g, new T.PointsMaterial({ size: gr * pr, sizeAttenuation: false, vertexColors: true, map: rund ? glowTex() : null,
+        transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false }));
+    }
+    sz.add(sternFeld(handy ? 1800 : 2600, 3200, 1.6, 1, 3, false));
+    sz.add(sternFeld(90, 3100, 5, 1.2, 9, true));
+
+    // ── Spielebene + Station ──
+    var ebeneMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: EBENE_V, fragmentShader: EBENE_F,
+      uniforms: { weite: { value: 46 }, farbe: { value: new T.Color(0x8fb0ff) }, rfarbe: { value: new T.Color(0x7fe8ff) } } });
+    var ebene = new T.Mesh(new T.CircleGeometry(112, 128), ebeneMat); ebene.rotation.x = -PI / 2; ebene.renderOrder = -1; sz.add(ebene);
+
+    var station = new T.Group(); sz.add(station);
+    var metall = new T.MeshStandardMaterial({ color: 0xdfe6f5, metalness: 0.78, roughness: 0.3 });
+    var dunkel = new T.MeshStandardMaterial({ color: 0x3a4566, metalness: 0.65, roughness: 0.42 });
+    var gold = new T.MeshStandardMaterial({ color: 0xffc95a, metalness: 0.95, roughness: 0.22 });
+    var leucht = new T.MeshBasicMaterial({ color: 0x9ff6ff, toneMapped: false });
+    var segelMat = new T.MeshStandardMaterial({ map: segelTex(), metalness: 0.55, roughness: 0.25, emissive: 0x0a2a7a, emissiveIntensity: 0.35 });
+    var kern = new T.Mesh(new T.SphereGeometry(4, 40, 24), metall); station.add(kern);
+    var guertel = new T.Mesh(new T.TorusGeometry(4.05, 0.5, 12, 48), dunkel); guertel.rotation.x = PI / 2; station.add(guertel);
+    var fenster = new T.InstancedMesh(new T.BoxGeometry(0.55, 0.3, 0.25), leucht, 24), mx = new T.Object3D();
+    for (var i = 0; i < 24; i++) {
+      var fw = (i % 12) / 12 * PI * 2 + (i >= 12 ? PI / 12 : 0), fy = i < 12 ? 1.35 : -1.35, fr = Math.sqrt(16 - fy * fy) + 0.02;
+      mx.position.set(Math.cos(fw) * fr, fy, Math.sin(fw) * fr); mx.lookAt(0, fy, 0); mx.updateMatrix(); fenster.setMatrixAt(i, mx.matrix);
+    }
+    station.add(fenster);
+    var wohnring = new T.Group(); station.add(wohnring);
+    var ringM = new T.Mesh(new T.TorusGeometry(7.6, 0.78, 14, 80), metall); ringM.rotation.x = PI / 2; wohnring.add(ringM);
+    var ringL = new T.Mesh(new T.TorusGeometry(7.6, 0.2, 6, 80), leucht); ringL.rotation.x = PI / 2; ringL.position.y = 0.62; wohnring.add(ringL);
+    var ringU = new T.Mesh(new T.TorusGeometry(7.6, 0.2, 6, 80), leucht); ringU.rotation.x = PI / 2; ringU.position.y = -0.62; wohnring.add(ringU);
+    for (i = 0; i < 4; i++) {
+      var sp = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 3.2, 10), dunkel);
+      sp.rotation.z = PI / 2; var sg = new T.Group(); sg.rotation.y = i * PI / 2; sp.position.x = 5.6; sg.add(sp); wohnring.add(sg);
+    }
+    var navR = new T.Mesh(new T.SphereGeometry(0.28, 10, 8), new T.MeshBasicMaterial({ color: 0xff3a4a, toneMapped: false })); navR.position.set(8.5, 0, 0); wohnring.add(navR);
+    var navG = new T.Mesh(new T.SphereGeometry(0.28, 10, 8), new T.MeshBasicMaterial({ color: 0x3aff8a, toneMapped: false })); navG.position.set(-8.5, 0, 0); wohnring.add(navG);
+    // Sonnensegel: vier Flügel zwischen den Speichen, leicht schräg wie ein Windrad (drehen mit dem Ring)
+    for (i = 0; i < 4; i++) {
+      var fl = new T.Group(); fl.rotation.y = i * PI / 2 + PI / 4; wohnring.add(fl);
+      var seg = new T.Mesh(new T.BoxGeometry(2.5, 0.12, 2.3), segelMat); seg.position.x = 5.6; seg.rotation.x = 0.42; fl.add(seg);
+      var rahmen = new T.Mesh(new T.BoxGeometry(2.7, 0.08, 0.14), gold); rahmen.position.set(5.6, 0, 0); fl.add(rahmen);
+    }
+    // unten: kurze Antenne mit goldener Schüssel
+    var mast = new T.Mesh(new T.CylinderGeometry(0.3, 0.45, 3.2, 10), dunkel); mast.position.y = -5; station.add(mast);
+    var schuessel = new T.Mesh(new T.SphereGeometry(1.5, 22, 10, 0, PI * 2, 0, PI / 2.6), gold); schuessel.rotation.x = PI; schuessel.position.y = -6.2; station.add(schuessel);
+    station.scale.setScalar(1.18);
+    // oben: der drehbare Geschützturm (zielt auf den Gegner, der gerade dran ist)
+    var turm = new T.Group(); turm.position.y = 3.7; station.add(turm);
+    turm.add(new T.Mesh(new T.CylinderGeometry(1.5, 1.95, 1.0, 22), dunkel));
+    var kopf = new T.Group(); kopf.position.y = 0.9; turm.add(kopf);
+    var gehaeuse = new T.Mesh(new T.BoxGeometry(2.6, 1.3, 2.3), metall); kopf.add(gehaeuse);
+    var lauf = new T.Group(); kopf.add(lauf);
+    [-0.48, 0.48].forEach(function (z) { var l = new T.Mesh(new T.CylinderGeometry(0.2, 0.26, 4.2, 12), dunkel); l.rotation.z = -PI / 2; l.position.set(2.3, 0, z); lauf.add(l); });
+    var muendung = new T.Object3D(); muendung.position.set(4.5, 0, 0); lauf.add(muendung);
+    var zusatzRohre = new T.Group(); zusatzRohre.visible = false; lauf.add(zusatzRohre);
+    [-1.25, 1.25].forEach(function (z) {
+      var l = new T.Mesh(new T.CylinderGeometry(0.15, 0.2, 3.2, 10), dunkel); l.rotation.z = -PI / 2; l.position.set(1.9, 0.15, z); zusatzRohre.add(l);
+      var h = new T.Mesh(new T.BoxGeometry(1.2, 0.7, 0.55), metall); h.position.set(0.4, 0.1, z); zusatzRohre.add(h);
+      var r = new T.Mesh(new T.TorusGeometry(0.2, 0.05, 6, 14), leucht); r.rotation.y = PI / 2; r.position.set(3.4, 0.15, z); zusatzRohre.add(r);
+    });
+    var feuer = new T.Sprite(new T.SpriteMaterial({ map: funkelTex(), color: 0x9ff6ff, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    feuer.scale.setScalar(0.001); muendung.add(feuer);
+    var kernGlow = new T.Sprite(glowMat(0x6ff3ff, 0.35)); kernGlow.scale.setScalar(16); station.add(kernGlow);
+    var schildMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: SCHILD_V, fragmentShader: SCHILD_F,
+      uniforms: { staerke: { value: 0 }, blitz: { value: 0 }, farbe: { value: new T.Color(0x5aa8ff) } } });
+    var schild = new T.Mesh(new T.SphereGeometry(12.6, 48, 24), schildMat); station.add(schild);
+    var hpMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: RING_V, fragmentShader: HP_F,
+      uniforms: { anteil: { value: 1 }, farbe: { value: new T.Color(0x5cf08f) } } });
+    var hpRing = new T.Mesh(new T.RingGeometry(10.4, 11.2, 128), hpMat); hpRing.rotation.x = -PI / 2; hpRing.position.y = -0.3; station.add(hpRing);
+    var stationTreffer = 0, stationGlut = new T.Color();
+
+    // ── Die Station wächst mit ihrer Klasse (Mk II … Mk X): man sieht, wie weit man schon ist ──
+    var ausbau = [], mkJetzt = -1, gyro1 = null, gyro2 = null, funkler = null, aura = null, mkLicht = null;
+    function abKlasse(obj, k, eltern) { obj.visible = false; (eltern || station).add(obj); ausbau.push({ o: obj, k: k }); return obj; }
+    (function () {
+      var i, a, g;
+      mkLicht = new T.MeshBasicMaterial({ color: 0x9ff6ff, toneMapped: false });
+      // Mk II: Außenring mit Lichterkette, über vier Streben am Wohnring befestigt (dreht mit)
+      g = abKlasse(new T.Group(), 1, wohnring);
+      var ar = new T.Mesh(new T.TorusGeometry(9.4, 0.17, 8, 120), metall); ar.rotation.x = PI / 2; g.add(ar);
+      var arL = new T.Mesh(new T.TorusGeometry(9.4, 0.07, 6, 120), leucht); arL.rotation.x = PI / 2; arL.position.y = 0.2; g.add(arL);
+      for (i = 0; i < 4; i++) { var st = new T.Mesh(new T.CylinderGeometry(0.13, 0.13, 1.2, 8), dunkel); st.rotation.z = PI / 2; var sg = new T.Group(); sg.rotation.y = i * PI / 2; st.position.x = 8.85; sg.add(st); g.add(sg); }
+      var lk = new T.InstancedMesh(new T.SphereGeometry(0.2, 8, 6), mkLicht, 16), lo = new T.Object3D();
+      for (i = 0; i < 16; i++) { a = i / 16 * PI * 2; lo.position.set(Math.cos(a) * 9.4, 0.25, Math.sin(a) * 9.4); lo.updateMatrix(); lk.setMatrixAt(i, lo.matrix); }
+      g.add(lk);
+      // Mk III: vier Wohn-Module auf dem Wohnring, mit Fensterreihen
+      g = abKlasse(new T.Group(), 2, wohnring);
+      for (i = 0; i < 4; i++) {
+        a = i * PI / 2 + PI / 4;
+        var mg = new T.Group(); mg.position.set(Math.cos(a) * 7.6, 0, Math.sin(a) * 7.6); mg.rotation.y = -a; g.add(mg);
+        mg.add(new T.Mesh(new T.CylinderGeometry(0.95, 0.95, 2.6, 18), metall));
+        var dk = new T.Mesh(new T.SphereGeometry(0.95, 18, 8, 0, PI * 2, 0, PI / 2), gold); dk.position.y = 1.3; mg.add(dk);
+        for (var j = 0; j < 3; j++) { var fe = new T.Mesh(new T.BoxGeometry(0.12, 0.28, 0.5), leucht); fe.position.set(0.95, -0.6 + j * 0.6, 0); mg.add(fe); var fe2 = fe.clone(); fe2.position.x = -0.95; mg.add(fe2); }
+      }
+      // Mk IV: vier Sensor-Arme schräg nach oben, mit leuchtenden Spitzen
+      g = abKlasse(new T.Group(), 3);
+      for (i = 0; i < 4; i++) {
+        var arm = new T.Group(); arm.rotation.y = i * PI / 2 + PI / 4; g.add(arm);
+        var st2 = new T.Mesh(new T.CylinderGeometry(0.12, 0.2, 5.2, 8), dunkel); st2.position.set(4.2, 3.6, 0); st2.rotation.z = -0.95; arm.add(st2);
+        var sp = new T.Mesh(new T.SphereGeometry(0.32, 12, 8), mkLicht); sp.position.set(6.3, 5.1, 0); arm.add(sp);
+        var sps = new T.Sprite(glowMat(0x9ff6ff, 0.8)); sps.position.copy(sp.position); sps.scale.setScalar(2.4); arm.add(sps);
+      }
+      // Mk VI und VII: zwei schräge Kreisel-Ringe, die sich gegeneinander drehen
+      function kreisel(neig) {
+        var k = new T.Group(); k.rotation.x = neig;
+        var kr = new T.Mesh(new T.TorusGeometry(10.2, 0.12, 6, 120), gold); kr.rotation.x = PI / 2; k.add(kr);
+        for (var q = 0; q < 6; q++) { var kn = new T.Mesh(new T.SphereGeometry(0.32, 10, 8), mkLicht); var w = q / 6 * PI * 2; kn.position.set(Math.cos(w) * 10.2, 0, Math.sin(w) * 10.2); k.add(kn); }
+        return k;
+      }
+      gyro1 = abKlasse(new T.Group(), 5); gyro1.add(kreisel(0.42));
+      gyro2 = abKlasse(new T.Group(), 6); gyro2.add(kreisel(-0.42));
+      // Mk VIII: Lichtfunken, die um die Station kreisen
+      funkler = abKlasse(new T.Group(), 7);
+      for (i = 0; i < 18; i++) { var fs = new T.Sprite(glowMat(i % 3 ? 0x9ff6ff : 0xffd27a, 0.9)); fs.scale.setScalar(1.1 + (i % 4) * 0.25); fs.userData = { w: i / 18 * PI * 2, h: Math.sin(i * 2.3) * 3, r: 11 + (i % 3) * 0.6 }; funkler.add(fs); }
+      // Mk IX: goldene Krone aus Zacken auf dem Außenring
+      g = abKlasse(new T.Group(), 8, wohnring);
+      for (i = 0; i < 12; i++) { a = i / 12 * PI * 2; var z = new T.Mesh(new T.ConeGeometry(0.35, 1.8, 8), gold); z.position.set(Math.cos(a) * 9.4, 1.05, Math.sin(a) * 9.4); g.add(z); }
+      // Mk X: goldene Aura
+      aura = abKlasse(new T.Sprite(glowMat(0xffd27a, 0.32)), 9); aura.scale.setScalar(34);
+    })();
+    function setzeKlasse(k) {
+      if (k === mkJetzt) return;
+      var hoch = mkJetzt >= 0 && k > mkJetzt;
+      mkJetzt = k;
+      for (var i = 0; i < ausbau.length; i++) ausbau[i].o.visible = k >= ausbau[i].k;
+      // Mk V: alles Leuchtende wird golden, der Gürtel um den Kern auch
+      leucht.color.set(k >= 4 ? 0xffe08a : 0x9ff6ff); mkLicht.color.set(k >= 4 ? 0xffe08a : 0x9ff6ff);
+      guertel.material = k >= 4 ? gold : dunkel;
+      if (hoch) {   // Ausbau-Moment: Lichtblitz und Ringwelle
+        druckwelle(new T.Vector3(0, 0, 0), new T.Color(0xffd27a), 60, 1.2); druckwelle(new T.Vector3(0, 0, 0), new T.Color(0x9ff6ff), 40, 0.8);
+        blitz(new T.Vector3(0, 3, 0), new T.Color(0xfff0c0), 50, 0.9, funkelTex());
+        spruehen(new T.Vector3(0, 2, 0), new T.Color(0xffd27a), handy ? 80 : 140, 40, 2.4);
+      }
+    }
+
+    // ── Pools: Gegner, Schüsse, Funken, Trümmer, Blitze, Druckwellen ──
+    var szGegner = new T.Group(); sz.add(szGegner);
+    var pools = { q: [], p: [], b: [], s: [], t: [], boss0: [], boss1: [], boss2: [] }, aktiv = [], bild = 0;
+    var ringMat = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.85 });
+    var GOLD = new T.Color(0xffd84d);
+    function gegnerModell(art) {
+      var gtyp = art.slice(0, 4) === 'boss' ? 'boss' : art, F = GEO.form[art], farbe = new T.Color(TYP[gtyp].farbe), grp = new T.Group();
+      var teile = { typ: art, gtyp: gtyp, form: F };
+      var mat = leuchtMat({ color: 0xffffff, metalness: F.metall, roughness: F.rau, flatShading: !!F.flach, emissive: farbe, emissiveIntensity: 0 });
+      var koerper = new T.Mesh(F.geo, mat); grp.add(koerper);
+      var glow = new T.Sprite(glowMat(farbe, 0.35)); glow.scale.setScalar(gtyp === 'boss' ? 2.5 : 2.8); grp.add(glow);
+      var fl = [];
+      F.flammen.forEach(function (q) { var s = new T.Sprite(glowMat(q[4], 0.95)); s.position.set(q[0], q[1], q[2]); s.scale.setScalar(q[3]); s.userData.gr = q[3]; koerper.add(s); fl.push(s); });
+      if (F.ring) { var ring = new T.Mesh(F.ring === 2 ? GEO.bossRing : GEO.sRing, ringMat); koerper.add(ring); teile.ring = ring; }
+      teile.koerper = koerper; teile.mat = mat; teile.glow = glow; teile.farbe = farbe; teile.flammen = fl;
+      grp.userData = teile;
+      return grp;
+    }
+    function holeGegner(g) {
+      var art = g.typ === 'boss' ? 'boss' + (Math.max(0, weltNr) % 3) : g.typ;
+      var m = pools[art].pop() || gegnerModell(art);
+      m.visible = true; szGegner.add(m);
+      return m;
+    }
+    function gibGegner(m) { m.visible = false; szGegner.remove(m); pools[m.userData.typ].push(m); }
+
+    var szSchuss = new T.Group(); sz.add(szSchuss);
+    var schussPool = [], schussAktiv = [];
+    var schussMat = new T.MeshBasicMaterial({ color: 0xbff8ff, toneMapped: false }), kritMat = new T.MeshBasicMaterial({ color: 0xffe66b, toneMapped: false });
+    function holeSchuss(krit) {
+      var m = schussPool.pop();
+      if (!m) { m = new T.Mesh(GEO.schuss, schussMat); var gl = new T.Sprite(glowMat(0x6ff3ff, 0.7)); gl.scale.setScalar(2.6); m.add(gl); m.userData.gl = gl; }
+      m.material = krit ? kritMat : schussMat; m.userData.gl.material.color.set(krit ? 0xffd040 : 0x6ff3ff);
+      m.scale.setScalar(krit ? 1.45 : 1); m.visible = true; szSchuss.add(m);
+      return m;
+    }
+    var gkPool = [], gkAktiv = [];
+    function holeGk() {
+      var s = gkPool.pop();
+      if (!s) { s = new T.Sprite(glowMat(0xd6a0ff, 1)); s.scale.setScalar(3.2); }
+      s.visible = true; szSchuss.add(s);
+      return s;
+    }
+
+    // Funken (ein einziges Punkte-Bündel für alles)
+    var FMAX = handy ? 1100 : 1800, fPos = new Float32Array(FMAX * 3), fCol = new Float32Array(FMAX * 3), fGr = new Float32Array(FMAX), fA = new Float32Array(FMAX);
+    var funkGeo = new T.BufferGeometry();
+    funkGeo.setAttribute('position', new T.BufferAttribute(fPos, 3).setUsage(T.DynamicDrawUsage));
+    funkGeo.setAttribute('farbe', new T.BufferAttribute(fCol, 3).setUsage(T.DynamicDrawUsage));
+    funkGeo.setAttribute('gr', new T.BufferAttribute(fGr, 1).setUsage(T.DynamicDrawUsage));
+    funkGeo.setAttribute('alpha', new T.BufferAttribute(fA, 1).setUsage(T.DynamicDrawUsage));
+    funkGeo.boundingSphere = new T.Sphere(new T.Vector3(), 1e5);
+    var funkMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: FUNKEN_V, fragmentShader: FUNKEN_F, uniforms: { skal: { value: 600 } } });
+    var funkPunkte = new T.Points(funkGeo, funkMat); funkPunkte.frustumCulled = false; sz.add(funkPunkte);
+    var funken = [];
+    function funke(x, y, z, vx, vy, vz, farbe, gr, leben, zieh) {
+      if (funken.length >= FMAX) funken.shift();
+      funken.push({ x: x, y: y, z: z, vx: vx, vy: vy, vz: vz, r: farbe.r, g: farbe.g, b: farbe.b, gr: gr, l: leben, lm: leben, zieh: zieh || 0.9 });
+    }
+    var tmpC = new T.Color(), weiss = new T.Color(1.6, 1.5, 1.3);
+    function spruehen(p, farbe, n, kraft, gr) {
+      for (var i = 0; i < n; i++) {
+        var u = Math.random() * 2 - 1, w = Math.random() * PI * 2, s = Math.sqrt(1 - u * u), v = kraft * (0.3 + Math.random() * 0.9);
+        tmpC.copy(Math.random() < 0.25 ? weiss : farbe).multiplyScalar(1.2 + Math.random() * 0.8);
+        funke(p.x, p.y, p.z, Math.cos(w) * s * v, u * v * 0.8, Math.sin(w) * s * v, tmpC, (gr || 1.6) * (0.6 + Math.random() * 0.8), 0.45 + Math.random() * 0.6, 0.93);
+      }
+    }
+    // Trümmer: kleine kantige Stücke, die davonwirbeln und kleiner werden
+    var truemmerPool = [], truemmer = [];
+    function truemmerWurf(p, farbe, n, kraft, gr) {
+      for (var i = 0; i < n; i++) {
+        var m = truemmerPool.pop();
+        if (!m) m = new T.Mesh(GEO.truemmer, new T.MeshStandardMaterial({ metalness: 0.4, roughness: 0.5, flatShading: true }));
+        m.material.color.copy(farbe).multiplyScalar(0.45); m.material.emissive.copy(farbe); m.material.emissiveIntensity = 0.6;
+        var u = Math.random() * 2 - 1, w = Math.random() * PI * 2, s = Math.sqrt(1 - u * u), v = kraft * (0.4 + Math.random() * 0.8);
+        m.position.copy(p); m.scale.setScalar(gr * (0.5 + Math.random() * 0.8)); m.visible = true; sz.add(m);
+        truemmer.push({ m: m, vx: Math.cos(w) * s * v, vy: u * v * 0.7, vz: Math.sin(w) * s * v, rx: (Math.random() - 0.5) * 9, ry: (Math.random() - 0.5) * 9, l: 0.9 + Math.random() * 0.6, lm: 1.5, gr: m.scale.x });
+      }
+    }
+    // Lichtblitze (Sprite, wächst schnell und verblasst) und Druckwellen (flacher Ring)
+    var blitzPool = [], blitze = [];
+    function blitz(p, farbe, gr, dauer, tex) {
+      var s = blitzPool.pop();
+      if (!s) s = new T.Sprite(new T.SpriteMaterial({ map: glowTex(), transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      s.material.map = tex || glowTex(); s.material.color.copy(farbe); s.position.copy(p); s.visible = true; sz.add(s);
+      blitze.push({ s: s, gr: gr, l: dauer, lm: dauer });
+    }
+    var wellePool = [], wellen = [];
+    function druckwelle(p, farbe, bis, dauer) {
+      var m = wellePool.pop();
+      if (!m) m = new T.Mesh(GEO.welle, new T.MeshBasicMaterial({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false }));
+      m.material.color.copy(farbe); m.position.copy(p); m.visible = true; sz.add(m);
+      wellen.push({ m: m, bis: bis, l: dauer, lm: dauer });
+    }
+    var wackeln = 0;
+
+    // ── Drohnen + Komet ──
+    var drohnen = [], drohnenMat = null;
+    function drohneModell() {
+      var g = new T.Group();
+      if (!drohnenMat) drohnenMat = leuchtMat({ metalness: 0.5, roughness: 0.3, envMapIntensity: 1.2 });
+      var k = new T.Mesh(GEO.drohne, drohnenMat); k.scale.setScalar(0.75); g.add(k);
+      [-0.94, 0.94].forEach(function (x) { var s = new T.Sprite(glowMat(0x5affb0, 0.85)); s.position.set(x, 0, -0.8); s.scale.setScalar(1.1); g.add(s); });
+      g.add(new T.Sprite(glowMat(0x5affb0, 0.2))).scale.setScalar(3.4);
+      sz.add(g); return g;
+    }
+    var komet = new T.Group(); komet.visible = false; sz.add(komet);
+    komet.add(new T.Mesh(GEO.komet, new T.MeshStandardMaterial({ color: 0xffd84d, emissive: 0xffb020, emissiveIntensity: 0.9, metalness: 0.6, roughness: 0.3, flatShading: true })));
+    var kometGlow = new T.Sprite(glowMat(0xffd84d, 0.9)); kometGlow.scale.setScalar(12); komet.add(kometGlow);
+    var KOMET_H = 14;
+
+    // ── Kulisse je Sektor ──
+    var kulisse = null, weltNr = -1, zeitU = [];
+    function weg3(obj) {
+      obj.traverse(function (k) {
+        if (k.geometry && !istFeste(k.geometry)) k.geometry.dispose();
+        if (k.material) [].concat(k.material).forEach(function (m) { m.dispose(); });
+      });
+    }
+    function istFeste(g) { for (var k in GEO) if (GEO[k] === g) return true; return false; }
+    function inRichtung(obj, dir, dist) { var d = richtung(dir); obj.position.copy(d.multiplyScalar(dist)); }
+    function baueWelt(nr) {
+      var w = WELTEN[nr % WELTEN.length], runde = Math.floor(nr / WELTEN.length);
+      if (kulisse) { sz.remove(kulisse); weg3(kulisse); }
+      kulisse = new T.Group(); sz.add(kulisse); zeitU = [];
+      // Himmel neu malen (in späteren Runden etwas verschoben, damit es anders aussieht)
+      himmelMat.uniforms.cA.value.set(w.neb[0]); himmelMat.uniforms.cB.value.set(w.neb[1]); himmelMat.uniforms.cC.value.set(w.neb[2]);
+      himmelMat.uniforms.seed.value = w.seed + runde * 2.7;
+      wuerfelKam.update(r, himmelSz);
+      ebeneMat.uniforms.farbe.value.set(w.neb[2]);
+      himmelLicht.color.set(w.neb[0]).lerp(new T.Color(0xffffff), 0.5);
+      sonne2.intensity = 0;
+      if (w.planet) {
+        var P = w.planet, pu = { cA: { value: new T.Color(P.a) }, cB: { value: new T.Color(P.b || P.a) }, cC: { value: new T.Color(P.c || P.a) },
+          atmo: { value: new T.Color(P.atmo || 0x000000) }, sonne: { value: sonneDir }, typ: { value: P.typ }, seed: { value: w.seed * 3 + runde } };
+        var pl = new T.Mesh(new T.SphereGeometry(P.r, 96, 48), new T.ShaderMaterial({ vertexShader: PLANET_V, fragmentShader: PLANET_F, uniforms: pu }));
+        inRichtung(pl, P.dir, P.dist); pl.rotation.set(0.35, runde * 1.3, 0.2); kulisse.add(pl);
+        if (P.atmo) {
+          var at = new T.Mesh(new T.SphereGeometry(P.r * 1.035, 96, 48), new T.ShaderMaterial({ vertexShader: PLANET_V, fragmentShader: ATMO_F, uniforms: pu,
+            transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+          at.position.copy(pl.position); kulisse.add(at);
+        }
+        if (P.ring) {
+          var rg = new T.Mesh(new T.RingGeometry(P.r * 1.35, P.r * 2.3, 160, 1), new T.ShaderMaterial({ vertexShader: RING_V, fragmentShader: RING_F, transparent: true, depthWrite: false, side: T.DoubleSide,
+            blending: T.AdditiveBlending, uniforms: { cA: { value: new T.Color(0x9fc8ff) }, cC: { value: new T.Color(0xffffff) }, r0: { value: P.r * 1.35 }, r1: { value: P.r * 2.3 } } }));
+          rg.position.copy(pl.position); rg.rotation.set(-1.15, 0.2, 0.4); kulisse.add(rg);
+        }
+      }
+      if (w.mond) {
+        var md = new T.Mesh(new T.SphereGeometry(w.mond.r, 48, 24), new T.ShaderMaterial({ vertexShader: PLANET_V, fragmentShader: PLANET_F,
+          uniforms: { cA: { value: new T.Color(w.mond.a) }, cB: { value: new T.Color(w.mond.a) }, cC: { value: new T.Color(w.mond.a) }, atmo: { value: new T.Color(0) }, sonne: { value: sonneDir }, typ: { value: 0 }, seed: { value: 5.1 } } }));
+        inRichtung(md, w.mond.dir, w.mond.dist); kulisse.add(md);
+      }
+      if (w.guertel) {   // Asteroidengürtel rings um die Station, weit draußen
+        var n = handy ? 170 : 260, ag = new T.DodecahedronGeometry(1, 0), am = new T.MeshStandardMaterial({ color: 0x8a6a52, metalness: 0.1, roughness: 0.9, flatShading: true });
+        var a = new T.InstancedMesh(ag, am, n), o3 = new T.Object3D(), z = zufall(77 + runde);
+        for (var i = 0; i < n; i++) {
+          var wi = z() * PI * 2, ra = 150 + z() * 120, s = 1.5 + Math.pow(z(), 3) * 9;
+          o3.position.set(Math.cos(wi) * ra, (z() - 0.5) * 26 - 8, Math.sin(wi) * ra); o3.rotation.set(z() * 6, z() * 6, z() * 6); o3.scale.set(s, s * (0.6 + z() * 0.5), s * (0.7 + z() * 0.5));
+          o3.updateMatrix(); a.setMatrixAt(i, o3.matrix);
+        }
+        kulisse.add(a);
+      }
+      if (w.haufen) {   // Sternhaufen: dichte Wolke heller Sterne
+        var hg = new T.BufferGeometry(), hn = 700, hp = new Float32Array(hn * 3), hc = new Float32Array(hn * 3), hz = zufall(31 + runde), hd = richtung(w.haufen).multiplyScalar(2600);
+        for (i = 0; i < hn; i++) {
+          var gs = function () { return (hz() + hz() + hz() - 1.5) * 260; };
+          hp[i * 3] = hd.x + gs(); hp[i * 3 + 1] = hd.y + gs() * 0.7; hp[i * 3 + 2] = hd.z + gs();
+          var hf = new T.Color().setHSL(0.08 + hz() * 0.6, 0.7, 0.75).multiplyScalar(0.8 + hz());
+          hc[i * 3] = hf.r; hc[i * 3 + 1] = hf.g; hc[i * 3 + 2] = hf.b;
+        }
+        hg.setAttribute('position', new T.BufferAttribute(hp, 3)); hg.setAttribute('color', new T.BufferAttribute(hc, 3));
+        kulisse.add(new T.Points(hg, new T.PointsMaterial({ size: 3.4 * pr, sizeAttenuation: false, vertexColors: true, map: glowTex(), transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false })));
+        var hglow = new T.Sprite(glowMat(0x9fd8ff, 0.28)); hglow.position.copy(hd); hglow.scale.setScalar(1500); kulisse.add(hglow);
+      }
+      if (w.sonne2) {   // Doppelsonne: zwei Sonnen am Himmel, zwei Lichter
+        [[[-0.2, -0.3, -0.93], 0xffb070, 560], [[0.17, -0.24, -0.96], 0x9fc8ff, 400]].forEach(function (q) {
+          var sd = richtung(q[0]).multiplyScalar(3000), s1 = new T.Sprite(new T.SpriteMaterial({ map: funkelTex(), color: q[1], transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
+          s1.position.copy(sd); s1.scale.setScalar(q[2]); kulisse.add(s1);
+          var s2 = new T.Sprite(glowMat(q[1], 0.5)); s2.position.copy(sd); s2.scale.setScalar(q[2] * 3); kulisse.add(s2);
+        });
+        sonne2.intensity = 1.4; sonne2.color.set(0x9fc8ff);
+      }
+      if (w.grosseSonne) {   // Sonnenwind: eine riesige Sonne ganz nah
+        var gd = richtung(w.grosseSonne).multiplyScalar(2800);
+        var gs1 = new T.Sprite(new T.SpriteMaterial({ map: funkelTex(), color: 0xffc070, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })); gs1.position.copy(gd); gs1.scale.setScalar(1300); kulisse.add(gs1);
+        var gs2 = new T.Sprite(glowMat(0xff8a30, 0.55)); gs2.position.copy(gd); gs2.scale.setScalar(3200); kulisse.add(gs2);
+        sonne2.intensity = 1.2; sonne2.color.set(0xffa050); sonne2.position.copy(richtung(w.grosseSonne).multiplyScalar(100));
+      }
+      if (w.kristalle) {   // Kristallnebel: schwebende, leuchtende Kristalle
+        var kn = handy ? 70 : 110, kg = new T.OctahedronGeometry(1, 0); kg.scale(0.55, 1.6, 0.55);
+        var km = new T.MeshStandardMaterial({ color: 0x9ff0ff, emissive: 0x30c8ff, emissiveIntensity: 0.55, metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.85, flatShading: true });
+        var ki = new T.InstancedMesh(kg, km, kn), ko = new T.Object3D(), kz = zufall(55 + runde);
+        for (i = 0; i < kn; i++) {
+          var kw = kz() * PI * 2, kr = 118 + kz() * 180, ks = 2 + Math.pow(kz(), 2) * 12;
+          ko.position.set(Math.cos(kw) * kr, (kz() - 0.6) * 110, Math.sin(kw) * kr); ko.rotation.set(kz() * 1.2, kz() * 6, kz() * 1.2); ko.scale.setScalar(ks);
+          ko.updateMatrix(); ki.setMatrixAt(i, ko.matrix);
+        }
+        kulisse.add(ki);
+      }
+      if (w.galaxie) {   // Galaxienrand: eine Spiralgalaxie füllt den Himmel
+        var c = document.createElement('canvas'); c.width = c.height = 512;
+        var x = c.getContext('2d'), gz = zufall(99 + runde);
+        x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512);
+        x.globalCompositeOperation = 'lighter';
+        var kg2 = x.createRadialGradient(256, 256, 0, 256, 256, 90); kg2.addColorStop(0, 'rgba(255,240,210,.95)'); kg2.addColorStop(1, 'rgba(255,200,150,0)');
+        x.fillStyle = kg2; x.fillRect(0, 0, 512, 512);
+        for (i = 0; i < 9000; i++) {
+          var arm = i % 2, t = gz(), rr = 18 + t * 230, ww = arm * PI + t * 5.2 + (gz() - 0.5) * (0.5 - t * 0.25), st = (gz() - 0.5) * 22 * (1 - t * 0.4);
+          var px = 256 + Math.cos(ww) * rr + Math.cos(ww + PI / 2) * st, py = 256 + Math.sin(ww) * rr * 0.62 + Math.sin(ww + PI / 2) * st * 0.62;
+          x.fillStyle = gz() < 0.2 ? 'rgba(255,190,230,.35)' : 'rgba(170,190,255,.28)'; x.fillRect(px, py, 1.6, 1.6);
+        }
+        var gt = new T.CanvasTexture(c); gt.colorSpace = T.SRGBColorSpace;
+        var gal = new T.Sprite(new T.SpriteMaterial({ map: gt, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
+        gal.position.copy(richtung(w.galaxie).multiplyScalar(3000)); gal.scale.setScalar(2600); gal.material.rotation = 0.5; kulisse.add(gal);
+      }
+      if (w.loch) {   // Schwarzes Loch mit glühender Scheibe
+        var ld = richtung(w.loch).multiplyScalar(1700);
+        var sl = new T.Mesh(new T.SphereGeometry(110, 48, 24), new T.MeshBasicMaterial({ color: 0x000000 })); sl.position.copy(ld); kulisse.add(sl);
+        var su = { zeit: { value: 0 }, r0: { value: 135 }, r1: { value: 470 } };
+        var sch = new T.Mesh(new T.RingGeometry(135, 470, 200, 4), new T.ShaderMaterial({ vertexShader: RING_V, fragmentShader: SCHEIBE_F, uniforms: su, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending }));
+        sch.position.copy(ld); sch.rotation.set(-1.25, 0, 0.25); kulisse.add(sch); zeitU.push(su.zeit);
+        var lr = new T.Sprite(glowMat(0xffb060, 0.6)); lr.position.copy(ld); lr.scale.setScalar(380); kulisse.add(lr);
+        sonne2.intensity = 0.8; sonne2.color.set(0xffa060); sonne2.position.copy(richtung(w.loch).multiplyScalar(100));
+      }
+      weltNr = nr;
+    }
+
+    // ── Blick: drehen, heranholen, zurück ──
+    var BLICK0 = { th: 0, ph: 1.0, z: 0.56 }, blick = { th: BLICK0.th, ph: BLICK0.ph, z: BLICK0.z }, soll = { th: BLICK0.th, ph: BLICK0.ph, z: BLICK0.z };
+    var grundDist = 250, fahrt = false, zeiger = {}, ziehAb = null, pinchAb = 0, letzterTipp = 0, letzterTippXY = [0, 0];
+    function passeKamera() {
+      var tanY = Math.tan(kam.fov * PI / 360), t = Math.min(tanY, tanY * kam.aspect);
+      grundDist = 104 / Math.sin(Math.atan(t)) * (kam.aspect < 1 ? 0.92 : 0.86);
+      // Gegner im Bild so groß zeichnen, dass ein Würfel im normalen Blick gut 38 Pixel breit ist (Handy ~1,75×, großer PC ~1,1×)
+      var pxProEinheit = (hoehe / 2) / (tanY * grundDist * BLICK0.z);
+      VIS = klemme(38 / (5.5 * pxProEinheit), 1.1, 1.75); VIS_BOSS = 1 + (VIS - 1) * 0.5;
+    }
+    function klemme(v, a, b) { return v < a ? a : v > b ? b : v; }
+    function zeigerXY() { var a = []; for (var k in zeiger) a.push(zeiger[k]); return a; }
+    function runter(e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { cvs.setPointerCapture(e.pointerId); } catch (x) {}
+      zeiger[e.pointerId] = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: Date.now(), weit: false };
+      var z = zeigerXY();
+      if (z.length === 2) { pinchAb = Math.hypot(z[0].x - z[1].x, z[0].y - z[1].y) || 1; ziehAb = { z: soll.z }; z[0].weit = z[1].weit = true; }
+    }
+    function bewegt(e) {
+      var p = zeiger[e.pointerId]; if (!p) return;
+      var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (!p.weit && Math.hypot(p.x - p.x0, p.y - p.y0) > 7) p.weit = true;
+      var z = zeigerXY();
+      if (z.length >= 2) {
+        var d = Math.hypot(z[0].x - z[1].x, z[0].y - z[1].y) || 1;
+        soll.z = klemme(ziehAb.z * pinchAb / d, 0.22, 1.25);
+      } else if (p.weit) {
+        soll.th -= dx * 0.0065; soll.ph = klemme(soll.ph - dy * 0.0055, 0.12, 2.1);
+        fahrt = false;
+      }
+    }
+    function hoch(e) {
+      var p = zeiger[e.pointerId]; delete zeiger[e.pointerId];
+      if (!p || p.weit || zeigerXY().length) return;
+      if (Date.now() - p.t0 > 450) return;
+      var jetzt = Date.now();
+      if (jetzt - letzterTipp < 320 && Math.hypot(e.clientX - letzterTippXY[0], e.clientY - letzterTippXY[1]) < 40) { zurueck(); letzterTipp = 0; return; }
+      letzterTipp = jetzt; letzterTippXY = [e.clientX, e.clientY];
+      if (o.tipp) o.tipp(e.clientX, e.clientY);
+    }
+    function rad(e) { e.preventDefault(); soll.z = klemme(soll.z * Math.exp(e.deltaY * 0.0011), 0.22, 1.25); }
+    function abbruch(e) { delete zeiger[e.pointerId]; }
+    cvs.addEventListener('pointerdown', runter);
+    cvs.addEventListener('pointermove', bewegt);
+    cvs.addEventListener('pointerup', hoch);
+    cvs.addEventListener('pointercancel', abbruch);
+    cvs.addEventListener('wheel', rad, { passive: false });
+    function zurueck() { soll.th = Math.round((soll.th - BLICK0.th) / (PI * 2)) * PI * 2 + BLICK0.th; soll.ph = BLICK0.ph; soll.z = BLICK0.z; }
+    function veraendert() { var dth = ((soll.th - BLICK0.th) % (PI * 2) + PI * 3) % (PI * 2) - PI; return Math.abs(dth) > 0.08 || Math.abs(soll.ph - BLICK0.ph) > 0.06 || Math.abs(soll.z - BLICK0.z) > 0.05; }
+    var verloren = false;
+    cvs.addEventListener('webglcontextlost', function (e) { e.preventDefault(); if (weg) return; verloren = true; if (o.verloren) setTimeout(o.verloren, 0); });
+
+    // ── Rechnen: Gegner-Höhe, Bildschirm-Lage ──
+    function neigung(id) { var f = (id * 0.6180339887) % 1; return (f - 0.5) * 0.62; }
+    var VIS = 1.4, VIS_BOSS = 1.2;   // wird in passeKamera nach Bildschirmgröße gesetzt
+    function visF(g) { return g.typ === 'boss' ? VIS_BOSS : VIS; }
+    function bildPos(g, v) {   // wo der Gegner im Bild steht (etwas weiter außen als im Spiel)
+      var d = Math.sqrt(g.x * g.x + g.y * g.y) || 1, f = (d + g.gr * (visF(g) - 1) * 0.6) / d;
+      return v.set(g.x * f, hoeheVon(g), g.y * f);
+    }
+    function hoeheVon(g) { var d = Math.sqrt(g.x * g.x + g.y * g.y); return g.typ === 'boss' ? d * 0.12 + 2 : d * neigung(g.id); }
+    var vTmp = new T.Vector3(), vTmp2 = new T.Vector3(), vMuendung = new T.Vector3();
+    function projiziere(x, y, h) {
+      vTmp.set(x, h, y).project(kam);
+      return { x: (vTmp.x * 0.5 + 0.5) * breite, y: (-vTmp.y * 0.5 + 0.5) * hoehe, vor: vTmp.z < 1 };
+    }
+
+    // ── Ereignisse aus dem Spiel ──
+    function posVon(e) {
+      for (var i = 0; i < aktiv.length; i++) { var g = aktiv[i].g; if (Math.abs(g.x - e.x) < 0.01 && Math.abs(g.y - e.y) < 0.01) return aktiv[i].m.position.clone(); }
+      return new T.Vector3(e.x, 0, e.y);
+    }
+    function ereignis(e) {
+      if (weg) return;
+      var p, f;
+      switch (e.art) {
+        case 'tod': {
+          p = posVon(e); f = new T.Color(TYP[e.typ].farbe);
+          var gr = { q: 1, p: 0.8, b: 1.5, s: 1.1, t: 1.2, boss: 3.4 }[e.typ] || 1, vs = e.typ === 'boss' ? VIS_BOSS : VIS, tg = TYP[e.typ].gr * vs;
+          spruehen(p, f, Math.round((handy ? 22 : 32) * gr), 26 * Math.sqrt(gr) * vs, 1.8 * Math.sqrt(gr));
+          truemmerWurf(p, f, e.typ === 'boss' ? 14 : e.typ === 'b' ? 7 : 4, 18 * Math.sqrt(gr) * vs, tg * 0.3);
+          blitz(p, f.clone().lerp(new T.Color(0xffffff), 0.4), tg * 4, 0.32);
+          druckwelle(p, f, tg * (gr >= 1.4 ? 4 : 2.6), gr >= 1.4 ? 0.55 : 0.38);
+          blitzLicht.position.copy(p); blitzLicht.color.copy(f); blitzLicht.intensity = Math.max(blitzLicht.intensity, 2.5 * gr);
+          break;
+        }
+        case 'bossweg':
+          p = posVon(e); f = new T.Color(0xff6a4a);
+          druckwelle(p, new T.Color(0xffd07a), 70, 1.1); blitz(p, new T.Color(0xfff0c0), 70, 0.7, funkelTex());
+          spruehen(p, new T.Color(0xffd07a), handy ? 70 : 120, 55, 3);
+          wackeln = Math.max(wackeln, 1.2); break;
+        case 'treffer':
+          stationTreffer = 0.22; wackeln = Math.max(wackeln, 0.18);
+          if (schildMat.uniforms.staerke.value > 0.05) schildMat.uniforms.blitz.value = 1;
+          else {
+            var w = Math.random() * PI * 2;
+            p = new T.Vector3(Math.cos(w) * 7.5, (Math.random() - 0.3) * 3, Math.sin(w) * 7.5);
+            spruehen(p, new T.Color(0xffa040), 12, 14, 1.4);
+          }
+          break;
+        case 'schock':
+          druckwelle(new T.Vector3(0, 0, 0), new T.Color(0xffa060), 150, 0.9);
+          druckwelle(new T.Vector3(0, 0, 0), new T.Color(0xffe0a0), 110, 0.6);
+          blitz(new T.Vector3(0, 0, 0), new T.Color(0xffb070), 40, 0.45);
+          wackeln = Math.max(wackeln, 0.6); break;
+        case 'kometfang':
+          p = new T.Vector3(e.x, KOMET_H, e.y);
+          spruehen(p, new T.Color(0xffd84d), 60, 30, 2.4); blitz(p, new T.Color(0xfff0a0), 30, 0.5, funkelTex()); druckwelle(p, new T.Color(0xffd84d), 26, 0.6);
+          break;
+        case 'tot':
+          p = new T.Vector3(0, 0, 0);
+          spruehen(p, new T.Color(0x6ff3ff), handy ? 130 : 200, 48, 3); spruehen(p, new T.Color(0xffa040), handy ? 90 : 140, 36, 2.6);
+          truemmerWurf(p, new T.Color(0xc8d4f0), 22, 30, 1.4);
+          blitz(p, new T.Color(0xffffff), 90, 1.0, funkelTex()); druckwelle(p, new T.Color(0x9ff6ff), 160, 1.4);
+          blitzLicht.position.set(0, 5, 0); blitzLicht.color.set(0xffd0a0); blitzLicht.intensity = 12;
+          wackeln = 1.6; tot = true; station.visible = false; break;
+      }
+    }
+
+    // ── Jedes Bild ──
+    var balken = [];
+    var dockAn = false, dockGemerkt = null;
+    /* Kamera-Abstand, bei dem die Station (gut 21 Einheiten breit, mit Außenring) zielPx Pixel breit ist */
+    function zoomFuer(zielPx) {
+      // gemessen statt geschätzt: wie viele Pixel ist 1 Einheit an der Station gerade breit? (klappt bei Hoch- und Querformat)
+      kam.updateMatrixWorld();
+      var a = new T.Vector3(0, 0, 0).project(kam), b = new T.Vector3().setFromMatrixColumn(kam.matrixWorld, 0).multiplyScalar(10).project(kam);
+      var px = Math.sqrt(Math.pow((b.x - a.x) * breite / 2, 2) + Math.pow((b.y - a.y) * hoehe / 2, 2)) / 10;
+      return px > 0 ? klemme(blick.z * px * 21 / zielPx, 0.16, 0.62) : 0.27;
+    }
+    function dock(an, zielPx) {
+      if (an && !dockAn) { dockGemerkt = { th: soll.th, ph: soll.ph, z: soll.z }; dockAn = true; }
+      if (an) { soll.ph = 1.06; soll.z = zielPx > 0 ? zoomFuer(zielPx) : 0.27; }
+      else if (!an && dockAn) {
+        dockAn = false;
+        if (dockGemerkt) { var d = (dockGemerkt.th - blick.th) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; soll.th = blick.th + d; soll.ph = dockGemerkt.ph; soll.z = dockGemerkt.z; dockGemerkt = null; }
+      }
+    }
+    /** Kleiner Jubel an der Station (Kauf in der Werft, Forschung) */
+    function feier(art) {
+      if (weg) return;
+      var f = new T.Color(art === 'labor' ? 0xc89bff : art === 'frei' ? 0xffd27a : 0x7ff0ff), p = new T.Vector3(0, 4, 0);
+      spruehen(p, f, handy ? 40 : 70, 26, 1.8);
+      druckwelle(new T.Vector3(0, 0.5, 0), f, art === 'frei' ? 30 : 22, 0.6);
+      blitz(p, f.clone().lerp(new T.Color(0xffffff), 0.5), art === 'frei' ? 28 : 18, 0.45, funkelTex());
+    }
+    function zeichne(L, W, inf, dt) {
+      if (weg || verloren) return;
+      uhr += dt;
+      var imDock = !!inf.dock;
+      if (imDock) L = null;
+      if (inf.sektor !== weltNr) baueWelt(inf.sektor);
+      bild++;
+      // Blick
+      if ((inf.fahrt || imDock) && !zeigerXY().length) soll.th += dt * (imDock ? 0.16 : 0.06);
+      var k = Math.min(1, dt * 9);
+      blick.th += (soll.th - blick.th) * k; blick.ph += (soll.ph - blick.ph) * k; blick.z += (soll.z - blick.z) * k;
+      var dist = grundDist * blick.z, sp = Math.sin(blick.ph);
+      kam.position.set(Math.sin(blick.th) * sp * dist, Math.cos(blick.ph) * dist, Math.cos(blick.th) * sp * dist);
+      if (wackeln > 0) { var wa = wackeln * wackeln * 2.2; kam.position.x += (Math.random() - 0.5) * wa; kam.position.y += (Math.random() - 0.5) * wa; wackeln = Math.max(0, wackeln - dt * 2.2); }
+      kam.up.set(0, blick.ph > PI / 2 ? -1 : 1, 0);
+      kam.lookAt(0, 0, 0);
+      for (var z = 0; z < zeitU.length; z++) zeitU[z].value = uhr;
+
+      LEUCHT.value = 0.9 + 0.12 * Math.sin(uhr * 3.1);
+      // Station
+      var lebt = !L || !L.tot;
+      if (lebt && tot) { tot = false; station.visible = true; }
+      if (!lebt && !tot) { tot = true; station.visible = false; }
+      wohnring.rotation.y += dt * 0.12;
+      if (inf.klasse !== undefined) setzeKlasse(inf.klasse);
+      zusatzRohre.visible = !!(W && W.multi > 0);
+      if (mkJetzt >= 5) { gyro1.rotation.y += dt * 0.35; gyro2.rotation.y -= dt * 0.28; }
+      if (mkJetzt >= 7) for (var fk = 0; fk < funkler.children.length; fk++) {
+        var fq = funkler.children[fk], ud = fq.userData, fw = ud.w + uhr * 0.5;
+        fq.position.set(Math.cos(fw) * ud.r, ud.h + Math.sin(uhr * 1.3 + fk) * 0.6, Math.sin(fw) * ud.r);
+      }
+      if (mkJetzt >= 9) aura.material.opacity = 0.26 + 0.08 * Math.sin(uhr * 1.6);
+      navR.visible = navG.visible = (uhr % 1.6) < 0.25;
+      hpRing.visible = ebene.visible = !imDock;   // im Dock keine Anzeigen, nur die Station
+      ebeneMat.uniforms.weite.value = W.weite;
+      var fr = L ? Math.max(0, Math.min(1, L.hp / W.hpMax)) : 1;
+      hpMat.uniforms.anteil.value = fr;
+      hpMat.uniforms.farbe.value.set(fr > 0.5 ? 0x5cf08f : fr > 0.25 ? 0xffd84d : 0xff5a6a);
+      var sa = L && W.schild > 0 ? Math.max(0, L.schild / W.schild) : 0;
+      schildMat.uniforms.staerke.value += (sa - schildMat.uniforms.staerke.value) * Math.min(1, dt * 6);
+      schildMat.uniforms.blitz.value = Math.max(0, schildMat.uniforms.blitz.value - dt * 3.5);
+      schild.visible = schildMat.uniforms.staerke.value > 0.01 || schildMat.uniforms.blitz.value > 0.01;
+      if (stationTreffer > 0) { stationTreffer = Math.max(0, stationTreffer - dt); }
+      stationGlut.setRGB(stationTreffer * 1.1, stationTreffer * 0.12, stationTreffer * 0.08);
+      metall.emissive.copy(stationGlut); dunkel.emissive.copy(stationGlut);
+      kernGlow.material.opacity = 0.28 + (fr < 0.25 ? 0.2 * Math.abs(Math.sin(uhr * 5)) : 0);
+      kernGlow.material.color.set(fr < 0.25 ? 0xff6a6a : 0x6ff3ff);
+      // Turm zielt (Drehung aus dem Spiel, Neigung zum nächsten Gegner)
+      var wi = L ? L.winkel : imDock ? uhr * 0.35 : -PI / 2, nah = null, nd = Infinity, i, g, m;
+      if (L) for (i = 0; i < L.gegner.length; i++) { g = L.gegner[i]; if (g.weg) continue; var dd = g.x * g.x + g.y * g.y; if (dd < nd) { nd = dd; nah = g; } }
+      var sollGier = -wi, diff = sollGier - kopf.rotation.y;
+      while (diff > PI) diff -= PI * 2; while (diff < -PI) diff += PI * 2;
+      kopf.rotation.y += diff * Math.min(1, dt * 14);
+      var sollNick = nah ? Math.atan2(hoeheVon(nah) - 5.4, Math.sqrt(nd) - 2.5) : 0;
+      lauf.rotation.z += (klemme(sollNick, -0.7, 0.9) - lauf.rotation.z) * Math.min(1, dt * 8);
+      if (feuer.userData.l > 0) { feuer.userData.l -= dt; var fl = Math.max(0, feuer.userData.l / 0.09); feuer.scale.setScalar(5.5 * fl + 0.001); feuer.material.opacity = fl; }
+
+      // Gegner
+      balken.length = 0;
+      if (L) for (i = 0; i < L.gegner.length; i++) {
+        g = L.gegner[i];
+        if (g.weg) continue;
+        m = g._m;
+        if (!m || m.userData.g !== g) {
+          m = g._m = holeGegner(g); m.userData.g = g; aktiv.push({ g: g, m: m });
+          var ft = new T.Color(TYP[g.typ].farbe);
+          bildPos(g, vTmp2); blitz(vTmp2, ft, g.gr * 3 * visF(g), 0.35); druckwelle(vTmp2, ft, g.gr * 2.6 * visF(g), 0.4);
+        }
+        m.userData.f = bild; m.visible = true;
+        var U = m.userData, vf = visF(g);
+        bildPos(g, m.position); var h = m.position.y;
+        var auf = Math.min(1, g.alter * 3.5), sk = g.gr * vf * (auf < 1 ? 0.3 + 0.7 * auf * auf : 1);
+        m.scale.setScalar(sk);
+        // Schiffe schauen zur Station und schaukeln leicht, der Fels taumelt, Kristalle und Untertassen drehen sich
+        if (U.form.schiff !== undefined) { U.koerper.lookAt(0, 0, 0); U.koerper.rotateZ(Math.sin(uhr * 1.7 + g.id * 1.3) * U.form.schiff); }
+        else if (g.typ === 'b') U.koerper.rotation.set(g.rot * 0.5, g.rot * 0.8, g.rot * 0.3);
+        else U.koerper.rotation.set(Math.sin(uhr * 0.6 + g.id) * 0.07, g.rot * 0.55, Math.cos(uhr * 0.5 + g.id) * 0.07);
+        if (U.ring) { U.ring.rotation.y = uhr * (U.typ === 's' ? 1.3 : -0.45); U.ring.rotation.x = U.typ === 's' ? Math.sin(uhr * 0.9 + g.id) * 0.3 : 0; }
+        for (var fi = 0; fi < U.flammen.length; fi++) {
+          var fs = U.flammen[fi]; fs.scale.setScalar(fs.userData.gr * (0.78 + 0.34 * Math.abs(Math.sin(uhr * 23 + fi * 1.7 + g.id))));
+        }
+        // Abgas-Funken hinter den Düsen
+        if (U.flammen.length && Math.random() < (handy ? 0.16 : 0.3)) {
+          var fq = U.flammen[(bild + g.id) % U.flammen.length]; fq.getWorldPosition(vTmp2);
+          funke(vTmp2.x, vTmp2.y, vTmp2.z, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, tmpC.copy(fq.material.color).multiplyScalar(1.4), 0.5 + sk * 0.16, 0.35, 0.9);
+        }
+        var bl = g.blitz > 0;
+        U.mat.emissiveIntensity = bl ? 1.7 : 0;
+        if (bl) m.scale.setScalar(sk * 1.07);
+        U.glow.material.color.copy(g.sturm ? GOLD : U.farbe);
+        U.glow.material.opacity = (bl ? 0.9 : g.sturm ? 0.75 : 0.3) * auf * (g.typ === 'boss' ? 0.55 : 1);
+        if ((g.typ === 'boss' || g.typ === 'b' || g.typ === 't') && g.hp < g.hpMax) balken.push({ x: m.position.x, y: m.position.z, h: h + g.gr * vf * (g.typ === 'boss' ? 0.7 : 1.25), f: g.hp / g.hpMax, farbe: TYP[g.typ].farbe, gr: g.gr * vf });
+      }
+      if (imDock) for (i = 0; i < aktiv.length; i++) aktiv[i].m.visible = false;   // im Dock nur versteckt, nicht weggeräumt
+      else for (i = aktiv.length - 1; i >= 0; i--) {
+        var a = aktiv[i];
+        if (a.m.userData.f !== bild || a.g.weg) { if (a.g._m === a.m) a.g._m = null; a.m.userData.g = null; gibGegner(a.m); aktiv.splice(i, 1); }
+      }
+
+      // Schüsse der Station und der Drohnen
+      muendung.getWorldPosition(vMuendung);
+      var neue = 0, kritNeu = false;
+      if (L) for (i = 0; i < L.kugeln.length; i++) {
+        var b = L.kugeln[i], zg = b.z;
+        if (!b._m) {
+          b._m = holeSchuss(b.krit); schussAktiv.push(b);
+          var ausStation = b.x * b.x + b.y * b.y < 13 * 13;
+          b._h0 = ausStation ? vMuendung.y : 3;
+          if (ausStation) { neue++; if (b.krit) kritNeu = true; }
+          b._d0 = Math.max(1, Math.hypot(zg.x - b.x, zg.y - b.y));
+        }
+        b._f = bild; b._m.visible = true;
+        var zh = hoeheVon(zg), rest = Math.hypot(zg.x - b.x, zg.y - b.y), pr2 = klemme(1 - rest / b._d0, 0, 1);
+        b._m.position.set(b.x, b._h0 + (zh - b._h0) * pr2, b.y);
+        vTmp2.set(zg.x, zh, zg.y); b._m.lookAt(vTmp2);
+      }
+      if (imDock) for (i = 0; i < schussAktiv.length; i++) schussAktiv[i]._m.visible = false;
+      else for (i = schussAktiv.length - 1; i >= 0; i--) {
+        b = schussAktiv[i];
+        if (b._f !== bild) {
+          if (b.z && !b.z.weg && b._m) { vTmp2.copy(b._m.position); spruehen(vTmp2, b.krit ? new T.Color(0xffe66b) : new T.Color(0xbff8ff), b.krit ? 10 : 5, 12, 1.1); }
+          b._m.visible = false; szSchuss.remove(b._m); schussPool.push(b._m); b._m = null; schussAktiv.splice(i, 1);
+        }
+      }
+      if (neue) { feuer.userData.l = 0.09; feuer.material.color.set(kritNeu ? 0xffe066 : 0x9ff6ff); }
+      // Schüsse der Schützen
+      if (L) for (i = 0; i < L.gk.length; i++) {
+        var q = L.gk[i];
+        if (!q._m) {
+          q._m = holeGk(); gkAktiv.push(q);
+          var best = null, bd = Infinity;
+          for (var j = 0; j < L.gegner.length; j++) { var sg = L.gegner[j]; if (sg.typ !== 's') continue; var d2 = (sg.x - q.x) * (sg.x - q.x) + (sg.y - q.y) * (sg.y - q.y); if (d2 < bd) { bd = d2; best = sg; } }
+          q._s = best ? neigung(best.id) : 0;
+        }
+        q._f = bild; q._m.visible = true;
+        q._m.position.set(q.x, Math.sqrt(q.x * q.x + q.y * q.y) * q._s, q.y);
+      }
+      if (imDock) for (i = 0; i < gkAktiv.length; i++) gkAktiv[i]._m.visible = false;
+      else for (i = gkAktiv.length - 1; i >= 0; i--) {
+        q = gkAktiv[i];
+        if (q._f !== bild) { spruehen(q._m.position, new T.Color(0xd6a0ff), 6, 10, 1.2); q._m.visible = false; szSchuss.remove(q._m); gkPool.push(q._m); q._m = null; gkAktiv.splice(i, 1); }
+      }
+      // Drohnen
+      var nDr = imDock ? W.drohnen : L && !L.tot ? W.drohnen : 0;
+      while (drohnen.length < nDr) drohnen.push(drohneModell());
+      for (i = 0; i < drohnen.length; i++) {
+        var dr = drohnen[i]; dr.visible = i < nDr;
+        if (!dr.visible) continue;
+        var da = (L ? L.zeit : uhr) * 0.9 + i * 2 * PI / nDr;
+        var dh = 3 + Math.sin(uhr * 1.7 + i * 1.9) * 0.8;
+        dr.position.set(Math.cos(da) * 20, dh, Math.sin(da) * 20);
+        dr.lookAt(Math.cos(da + 0.3) * 20, dh, Math.sin(da + 0.3) * 20);
+        dr.rotateZ(-0.45);
+      }
+      // Komet
+      komet.visible = !!(L && L.komet);
+      if (komet.visible) {
+        komet.position.set(L.komet.x, KOMET_H, L.komet.y);
+        komet.rotation.y += dt * 2; komet.rotation.x += dt * 1.3;
+        kometGlow.scale.setScalar(11 + Math.sin(uhr * 7) * 2.5);
+        var spv = Math.hypot(L.komet.vx, L.komet.vy) || 1;
+        for (i = 0; i < (handy ? 2 : 3); i++) funke(komet.position.x - L.komet.vx / spv * 1.5, KOMET_H + (Math.random() - 0.5) * 1.2, komet.position.z - L.komet.vy / spv * 1.5,
+          -L.komet.vx / spv * 4 + (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, -L.komet.vy / spv * 4 + (Math.random() - 0.5) * 3, tmpC.set(1.6, 1.1, 0.35), 2.4, 0.7, 0.96);
+      }
+      // Sturm: goldener Schimmer über der Ebene
+      ebeneMat.uniforms.rfarbe.value.set(inf.sturm ? 0xffd84d : 0x7fe8ff);
+
+      // Funken, Trümmer, Blitze, Druckwellen
+      var n = 0;
+      for (i = 0; i < funken.length; i++) {
+        var fu = funken[i]; fu.l -= dt;
+        if (fu.l <= 0) continue;
+        fu.x += fu.vx * dt; fu.y += fu.vy * dt; fu.z += fu.vz * dt; var zf = Math.pow(fu.zieh, dt * 60); fu.vx *= zf; fu.vy *= zf; fu.vz *= zf;
+        var al = fu.l / fu.lm;
+        fPos[n * 3] = fu.x; fPos[n * 3 + 1] = fu.y; fPos[n * 3 + 2] = fu.z;
+        fCol[n * 3] = fu.r; fCol[n * 3 + 1] = fu.g; fCol[n * 3 + 2] = fu.b; fGr[n] = fu.gr * (0.5 + al * 0.5); fA[n] = Math.min(1, al * 1.6);
+        funken[n++] = fu;
+      }
+      funken.length = n;
+      funkGeo.setDrawRange(0, n);
+      funkGeo.attributes.position.needsUpdate = funkGeo.attributes.farbe.needsUpdate = funkGeo.attributes.gr.needsUpdate = funkGeo.attributes.alpha.needsUpdate = true;
+      for (i = truemmer.length - 1; i >= 0; i--) {
+        var tr = truemmer[i]; tr.l -= dt;
+        if (tr.l <= 0) { tr.m.visible = false; sz.remove(tr.m); truemmerPool.push(tr.m); truemmer.splice(i, 1); continue; }
+        tr.m.position.x += tr.vx * dt; tr.m.position.y += tr.vy * dt; tr.m.position.z += tr.vz * dt;
+        tr.vx *= 0.985; tr.vy *= 0.985; tr.vz *= 0.985; tr.m.rotation.x += tr.rx * dt; tr.m.rotation.y += tr.ry * dt;
+        tr.m.scale.setScalar(tr.gr * Math.min(1, tr.l / 0.5)); tr.m.material.emissiveIntensity = 0.6 * Math.min(1, tr.l);
+      }
+      for (i = blitze.length - 1; i >= 0; i--) {
+        var bz = blitze[i]; bz.l -= dt;
+        if (bz.l <= 0) { bz.s.visible = false; sz.remove(bz.s); blitzPool.push(bz.s); blitze.splice(i, 1); continue; }
+        var t = 1 - bz.l / bz.lm; bz.s.scale.setScalar(bz.gr * (0.35 + 0.65 * Math.sqrt(t))); bz.s.material.opacity = (1 - t) * (1 - t);
+      }
+      for (i = wellen.length - 1; i >= 0; i--) {
+        var we = wellen[i]; we.l -= dt;
+        if (we.l <= 0) { we.m.visible = false; sz.remove(we.m); wellePool.push(we.m); wellen.splice(i, 1); continue; }
+        var tw = 1 - we.l / we.lm; we.m.scale.setScalar(Math.max(0.01, we.bis * (1 - (1 - tw) * (1 - tw)))); we.m.material.opacity = (1 - tw) * 0.9;
+      }
+      blitzLicht.intensity = Math.max(0, blitzLicht.intensity - dt * 14);
+
+      funkMat.uniforms.skal.value = r.domElement.height / (2 * Math.tan(kam.fov * PI / 360));
+      r.render(sz, kam);
+      return neue ? { schuesse: neue, krit: kritNeu } : null;
+    }
+
+    var versatzX = 0, versatzY = 0, gemerkt = null;
+    function setzeVersatz() {
+      if (versatzX || versatzY) kam.setViewOffset(breite, hoehe, versatzX, versatzY, breite, hoehe);
+      else kam.clearViewOffset();
+    }
+    function groesse(w, h) {
+      if (weg) return;
+      breite = Math.max(1, w); hoehe = Math.max(1, h);
+      r.setSize(breite, hoehe, false);
+      kam.aspect = breite / hoehe; setzeVersatz(); kam.updateProjectionMatrix(); passeKamera();
+    }
+    /* Startbildschirm: die Station an eine andere Stelle des Bildes schieben (in CSS-Pixeln; 0, 0 = wieder mittig) */
+    function versatz(dx, dy) {
+      if (weg) return;
+      versatzX = Math.round(dx || 0); versatzY = Math.round(dy || 0);
+      setzeVersatz(); kam.updateProjectionMatrix();
+    }
+    function kometTreffer(cx, cy, L) {
+      if (!L || !L.komet) return false;
+      var rc = cvs.getBoundingClientRect(), p = projiziere(L.komet.x, L.komet.y, KOMET_H);
+      var rand = projiziere(L.komet.x + 9, L.komet.y, KOMET_H), rr = Math.max(40, Math.hypot(rand.x - p.x, rand.y - p.y));
+      return Math.hypot(cx - rc.left - p.x, cy - rc.top - p.y) <= rr;
+    }
+    function aufgeben() {
+      if (weg) return;
+      weg = true;
+      cvs.removeEventListener('pointerdown', runter); cvs.removeEventListener('pointermove', bewegt); cvs.removeEventListener('pointerup', hoch);
+      cvs.removeEventListener('pointercancel', abbruch); cvs.removeEventListener('wheel', rad);
+      try {
+        sz.traverse(function (k) { if (k.geometry && !istFeste(k.geometry)) k.geometry.dispose(); if (k.material) [].concat(k.material).forEach(function (m) { m.dispose(); }); });
+        wuerfel.dispose(); if (sz.environment) sz.environment.dispose();
+        r.dispose(); r.forceContextLoss();
+      } catch (e) {}
+      if (cvs.parentNode) cvs.parentNode.removeChild(cvs);
+    }
+    groesse(feld.clientWidth, feld.clientHeight);
+    baueWelt(0);
+    return {
+      zeichne: zeichne, ereignis: ereignis, groesse: groesse, projiziere: projiziere, kometTreffer: kometTreffer, balken: balken,
+      zurueck: zurueck, veraendert: veraendert, weg: aufgeben, versatz: versatz, dock: dock, feier: feier,
+      /* Startbildschirm: beim Öffnen den Blick merken, beim Schließen auf dem kürzesten Weg dorthin zurückdrehen */
+      blickMerken: function () { gemerkt = { th: soll.th, ph: soll.ph, z: soll.z }; },
+      blickZurueck: function () {
+        if (!gemerkt) return;
+        var d = (gemerkt.th - blick.th) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI;
+        soll.th = blick.th + d; soll.ph = gemerkt.ph; soll.z = gemerkt.z; gemerkt = null;
+      }, neuStation: function () { tot = false; station.visible = true; },
+      _blick: function (th, ph, z) { soll.th = blick.th = th; soll.ph = blick.ph = ph; soll.z = blick.z = z; }
+    };
+  }
+
+  window.SternWelt3D = { neu: neu };
+})();
 /* Spiele-Ecke – Sternenwache (09.12.2026): ein eigenes Weltraum-Aufbauspiel, ganz ohne Werbung.
    In der Mitte steht die Station, ein leuchtendes Strich-Dreieck. Sie dreht sich von selbst zum nächsten Gegner
    und schießt aus der Spitze. Von allen Seiten kommen Wellen von Strich-Gegnern – endlos, alle 10 Wellen ein Mutterschiff.
@@ -19,8 +1266,9 @@
     tempo: 9, fenster: 14, nachlauf: 20, pause: 1.2,
     nBasis: 6, nProWelle: 0.45, nMax: 26,
     kugel: 170, gKugel: 30, schockCd: 25,
-    kristWelle: 0.05, kristG: 1.06, sprungAnteil: 0.85, sprungEnergie: 0.85,
-    repar: 0.001, abwehr: 0.025, pM: 1.06, pB: 1.05
+    kristWelle: 0.05, kristG: 1.055, sprungAnteil: 0.85, sprungAbstand: 30, sprungEnergie: 0.85,
+    repar: 0.001, abwehr: 0.025, pM: 1.06, pB: 1.05,
+    klBasis: 25000, klG: 150, labBasis: 250, labG: 1.32
   };
   var TYP = {
     q: { name: 'Cuadrados', mehr: 'Cuadrados', hp: 1, sp: 1, dmg: 1, lohn: 1, gr: 4.2, farbe: '#ff5c8a', ab: 1, w: 10 },
@@ -85,18 +1333,18 @@
   // ═════════════════════ Verbesserungen ═════════════════════
   // In der Runde (⚡ Energie) – drei Werkstätten: a = Angriff, s = Schutz, e = Ertrag
   var UP = [
-    { id: 'schaden', w: 'a', sym: '💥', name: 'Daño', text: 'Cada disparo pega más fuerte.', c0: 5, kc: 1.17, max: 1e9, zeig: function (W) { return fmt(W.dmg); } },
+    { id: 'schaden', w: 'a', sym: '💥', name: 'Daño', text: 'Cada disparo pega más fuerte.', c0: 5, kc: 1.17, max: 1e9, meil: 1.1, zeig: function (W) { return fmt(W.dmg); } },
     { id: 'tempo', w: 'a', sym: '🔫', name: 'Cadencia', text: 'Más disparos por segundo.', c0: 8, kc: 1.3, max: 20, zeig: function (W) { return kz(W.rate) + ' por seg.'; } },
     { id: 'weite', w: 'a', sym: '📡', name: 'Alcance', text: 'Alcanza enemigos desde más lejos.', c0: 10, kc: 1.36, max: 15, zeig: function (W) { return Math.round(W.weite) + ' metros'; } },
     { id: 'krit', w: 'a', sym: '🎯', name: 'Tiro certero', text: 'Algunos disparos hacen el triple de daño.', c0: 30, kc: 1.33, max: 20, frei: 'f_krit', zeig: function (W) { return pct(W.krit); } },
     { id: 'multi', w: 'a', sym: '🔱', name: 'Disparo múltiple', text: 'A menudo dispara a dos enemigos a la vez.', c0: 60, kc: 1.55, max: 8, frei: 'f_multi', zeig: function (W) { return pct(W.multi); } },
-    { id: 'panzer', w: 's', sym: '🧱', name: 'Blindaje', text: 'Más vida para la estación.', c0: 5, kc: 1.17, max: 1e9, zeig: function (W) { return fmt(W.hpMax) + ' ❤'; } },
+    { id: 'panzer', w: 's', sym: '🧱', name: 'Blindaje', text: 'Más vida para la estación.', c0: 5, kc: 1.17, max: 1e9, meil: 1.1, zeig: function (W) { return fmt(W.hpMax) + ' ❤'; } },
     { id: 'repar', w: 's', sym: '🔧', name: 'Reparación', text: 'La estación se repara sola sin parar.', c0: 10, kc: 1.3, max: 20, zeig: function (W) { return pct(W.reparP) + ' por seg.'; } },
     { id: 'abwehr', w: 's', sym: '🪨', name: 'Resistencia', text: 'Los golpes duelen menos.', c0: 14, kc: 1.33, max: 20, zeig: function (W) { return '−' + pct(W.abwehr); } },
     { id: 'schild', w: 's', sym: '🛡️', name: 'Escudo', text: 'Absorbe daño en cada oleada.', c0: 30, kc: 1.4, max: 12, frei: 'f_schild', zeig: function (W) { return fmt(W.schild) + ' por oleada'; } },
     { id: 'stoss', w: 's', sym: '💨', name: 'Retroceso', text: 'Cada impacto empuja a los enemigos hacia atrás.', c0: 30, kc: 1.45, max: 10, frei: 'f_stoss', zeig: function (W) { return kz(W.stoss) + ' metros'; } },
-    { id: 'beute', w: 'e', sym: '⚡', name: 'Botín', text: 'Más energía por cada enemigo vencido.', c0: 8, kc: 1.21, max: 1e9, zeig: function (W) { return '×' + kz(W.beute); } },
-    { id: 'bonus', w: 'e', sym: '🎁', name: 'Bono de oleada', text: 'Energía extra tras cada oleada superada.', c0: 10, kc: 1.24, max: 1e9, zeig: function (W, w) { return '+' + fmt(W.bonus * gLohn(w) * W.beute) + ' ⚡'; } },
+    { id: 'beute', w: 'e', sym: '⚡', name: 'Botín', text: 'Más energía por cada enemigo vencido.', c0: 8, kc: 1.21, max: 1e9, meil: 1.05, zeig: function (W) { return '×' + kz(W.beute); } },
+    { id: 'bonus', w: 'e', sym: '🎁', name: 'Bono de oleada', text: 'Energía extra tras cada oleada superada.', c0: 10, kc: 1.24, max: 1e9, meil: 1.05, zeig: function (W, w) { return '+' + fmt(W.bonus * gLohn(w) * W.beute) + ' ⚡'; } },
     { id: 'zins', w: 'e', sym: '🏦', name: 'Intereses', text: 'La energía ahorrada crece tras cada oleada.', c0: 20, kc: 1.5, max: 10, frei: 'f_zins', zeig: function (W) { return pct(W.zins) + ' por oleada'; } },
     { id: 'fund', w: 'e', sym: '💎', name: 'Hallazgo de cristales', text: 'Más cristales al final de la ronda.', c0: 40, kc: 1.45, max: 20, frei: 'f_fund', zeig: function (W, w, st) { return '+' + pct(0.05 * (st.fund || 0)); } }
   ];
@@ -117,55 +1365,198 @@
     { id: 'w_kristall', w: 'e', sym: '💎', name: 'Buscacristales', text: 'Más cristales en cada ronda.', c0: 8, kc: 1.3, max: 20, zeig: function (n) { return '+' + pct(0.05 * n) + ' 💎'; } },
     { id: 'f_zins', w: 'e', sym: '🏦', name: 'Intereses', text: 'Desbloquea «Intereses»: la energía ahorrada crece.', c0: 40, kc: 1, max: 1 },
     { id: 'f_fund', w: 'e', sym: '🔎', name: 'Hallazgo de cristales', text: 'Desbloquea «Hallazgo de cristales»: aún más cristales por ronda.', c0: 800, kc: 1, max: 1 },
-    { id: 'f_sprung', w: 'e', sym: '⏩', name: 'Salto inicial', text: 'Empieza más adelante (hasta el 85 % de tu récord) – con la energía adecuada.', c0: 300, kc: 1, max: 1 }
+    { id: 'f_sprung', w: 'e', sym: '⏩', name: 'Salto inicial', text: 'Empieza justo antes de tu récord – con la energía adecuada.', c0: 300, kc: 1, max: 1 },
+    { id: 'f_auto', w: 'e', sym: '🤖', name: 'Compra automática', text: 'Desbloquea «Compra automática»: la estación compra sola la mejor opción durante la ronda (se puede activar y desactivar).', c0: 15000, kc: 1, max: 1 }
   ];
   var UPI = {}, WFI = {};
   UP.forEach(function (d) { UPI[d.id] = d; });
   WERFT.forEach(function (d) { WFI[d.id] = d; });
 
+  // ═════════════════════ Ausbau ohne Ende (17.12.2026) ═════════════════════
+  // Sein Wunsch: „Der Kern ist geschickt und lange investieren – irgendwie alles gestuft.“ Dazu Vorschläge von Sonnet und Fable.
+  // 🏅 Meilensteine: Schaden, Panzerung, Beute und Wellen-Bonus bekommen bei Stufe 10, 25, 50, 75, 100 und danach alle 50 einen Schub
+  // (Schaden/Panzerung ×1,1, Beute/Wellen-Bonus ×1,05 – mehr schaukelt die Energie hoch, im Rechen-Spieler ausprobiert)
+  var MEIL = [10, 25, 50, 75, 100];
+  function meilAnz(s) { var n = 0; for (var i = 0; i < MEIL.length; i++) if (s >= MEIL[i]) n++; if (s >= 150) n += Math.floor((s - 100) / 50); return n; }
+  function meilNaechst(s) { for (var i = 0; i < MEIL.length; i++) if (s < MEIL[i]) return MEIL[i]; return 100 + (Math.floor((s - 100) / 50) + 1) * 50; }
+  // 🏗️ Stations-Klassen (Mk I, II, III …): jede Klasse hebt die Obergrenzen der begrenzten Verbesserungen – Volles geht wieder weiter
+  // (Zinsen, Kristalle, Reichweite und Rückstoß bleiben gedeckelt – die schaukelten sich im Rechen-Spieler ins Unendliche)
+  var KLASSE_AB = 50, KLASSE_MAX = 9, KLASSE_PLUS = { w_tempo: 5, w_repar: 3, tempo: 3, repar: 2, schild: 1, krit: 3 };
+  function maxVon(S, d) {
+    var k = (S && S.klasse) || 0;
+    if (d.id === 'krit') return Math.min(35, d.max + 3 * k);   // Volltreffer höchstens 75 %
+    if (d.id === 'f_drohne') return Math.min(6, d.max + Math.floor(k / 3));   // alle 3 Klassen eine Drohne mehr, höchstens 6
+    return KLASSE_PLUS[d.id] ? d.max + KLASSE_PLUS[d.id] * k : d.max;
+  }
+  function wirdHoeher(S, d) { var k = (S && S.klasse) || 0; return k < KLASSE_MAX && maxVon({ klasse: k + 1 }, d) > maxVon(S, d); }
+  function klassePreis(k) { return BAL.klBasis * Math.pow(BAL.klG, k); }   // Mk II 25 Tsd., Mk III 3,75 Mio., Mk IV 560 Mio. … (17.12. per Mensch-Spieler nachgerechnet: Mk X nach ~20 Std.)
+  function klasseName(k) { return 'Mk ' + roemisch(k + 1); }
+  function klasseKaufen(S) {
+    var k = S.klasse || 0, c = klassePreis(k);
+    if (S.rekord < KLASSE_AB || k >= KLASSE_MAX || S.kristalle < c) return false;
+    S.kristalle -= c; S.klasse = k + 1; S._wv = (S._wv || 0) + 1;
+    return true;
+  }
+  // 🔬 Forschungslabor = der Upgrade-Generator: Jede Forschung würfelt Karten, eine davon nimmt man – sie wirkt für immer.
+  // Seltenheit: Normal ×1, Selten ×2, Episch ×3, Legendär ×5. Je 10 Forschungen steigt das Labor eine Stufe:
+  // ab Stufe 2 einmal gratis neu würfeln, ab Stufe 3 jede Stufe öfter Legendär (bis +15 %), ab Stufe 4 vier Karten.
+  var LAB_AB = 40;
+  var LAB = [
+    { id: 'schaden', sym: '💥', name: 'Daño', p: 5, mal: 1, txt: ' % de daño' },
+    { id: 'huelle', sym: '🧱', name: 'Casco', p: 5, mal: 1, txt: ' % de vida' },
+    { id: 'beute', sym: '⚡', name: 'Energía', p: 4, mal: 1, txt: ' % de energía' },
+    { id: 'boss', sym: '👾', name: 'Cazador de nodrizas', p: 10, mal: 1, txt: ' % de daño a naves nodriza' },
+    { id: 'start', sym: '🚀', name: 'Capital inicial', p: 10, mal: 1, txt: ' % de capital inicial' },
+    { id: 'kristall', sym: '💎', name: 'Cristales', p: 3, max: 30, txt: ' % de cristales' },
+    { id: 'tempo', sym: '🔫', name: 'Cadencia', p: 2, max: 20, txt: ' % de cadencia' },
+    { id: 'weite', sym: '📡', name: 'Alcance', p: 1, max: 8, txt: ' m de alcance' },
+    { id: 'repar', sym: '🔧', name: 'Reparación', p: 0.05, max: 20, txt: ' % de reparación por seg.' },
+    { id: 'komet', sym: '☄️', name: 'Cometas', p: 10, max: 15, txt: ' % de cometas (más a menudo y más botín)' },
+    { id: 'drohne', sym: '🛸', name: 'Drones', p: 10, mal: 1, txt: ' % de daño de drones', brauch: 'f_drohne' },
+    { id: 'krit', sym: '🎯', name: 'Potencia certera', p: 10, max: 30, mal: 1, txt: ' % de daño certero', brauch: 'f_krit' },
+    { id: 'schock', sym: '🌀', name: 'Onda expansiva', p: 1, max: 10, txt: ' s menos de recarga', brauch: 'f_schock' }
+  ];
+  var LABI = {}; LAB.forEach(function (a) { LABI[a.id] = a; });
+  var SELTEN = [
+    { name: 'Común', f: 1, w: 62, farbe: '#9aa6d8' }, { name: 'Rara', f: 2, w: 28, farbe: '#4ad6ff' },
+    { name: 'Épica', f: 3, w: 8, farbe: '#c07cff' }, { name: 'Legendaria', f: 5, w: 2, farbe: '#ffcf4a' }
+  ];
+  function laborPreis(n) { var c = BAL.labBasis * Math.pow(BAL.labG, n); return c < 1e6 ? Math.ceil(c) : c; }
+  function laborStufe(n) { return 1 + Math.floor(n / 10); }
+  function laborKarten(n) { return laborStufe(n) >= 4 ? 4 : 3; }
+  function laborLegendaer(n) { return SELTEN[3].w + Math.min(15, Math.max(0, laborStufe(n) - 2)); }
+  function labGesamt(a, u) {   // Gesamtwirkung von u Punkten als Text
+    if (a.mal) return '×' + kz(Math.pow(1 + a.p / 100, u)) + a.txt.replace(' % ', ' ');
+    return '+' + kz(Math.round(a.p * u * 100) / 100) + a.txt;
+  }
+  function labKarte(a, u) { return a.mal ? '+' + kz(Math.round((Math.pow(1 + a.p / 100, u) - 1) * 1000) / 10) + a.txt : '+' + kz(Math.round(a.p * u * 100) / 100) + a.txt; }
+  function laborWuerfeln(S) {
+    var Lb = S.labor, rnd = mulberry((Lb.seed || 1) + Lb.n * 7919 + (Lb.wurf || 0) * 104729), topf = [], aus = [], i;
+    LAB.forEach(function (a) { if ((!a.brauch || S.werft[a.brauch]) && (!a.max || (Lb.k[a.id] || 0) < a.max)) topf.push(a); });
+    var anz = Math.min(laborKarten(Lb.n), topf.length), leg = laborLegendaer(Lb.n);
+    for (i = 0; i < anz; i++) {
+      var a = topf.splice(Math.floor(rnd() * topf.length), 1)[0], x = rnd() * 100, r;
+      r = x < leg ? 3 : x < leg + SELTEN[2].w ? 2 : x < leg + SELTEN[2].w + SELTEN[1].w ? 1 : 0;
+      var u = SELTEN[r].f;
+      if (a.max) u = Math.min(u, a.max - (Lb.k[a.id] || 0));
+      aus.push({ a: a.id, r: r, u: u });
+    }
+    return aus;
+  }
+  function forschen(S) {
+    var Lb = S.labor;
+    if (S.rekord < LAB_AB || Lb.angebot) return false;
+    var c = laborPreis(Lb.n);
+    if (S.kristalle < c) return false;
+    S.kristalle -= c; Lb.wurf = 0; Lb.angebot = laborWuerfeln(S);
+    return Lb.angebot.length > 0;
+  }
+  function laborNeu(S) {
+    var Lb = S.labor;
+    if (!Lb.angebot || laborStufe(Lb.n) < 2 || Lb.wurf) return false;
+    Lb.wurf = 1; Lb.angebot = laborWuerfeln(S);
+    return true;
+  }
+  function laborNehmen(S, i) {
+    var Lb = S.labor, k = Lb.angebot && Lb.angebot[i];
+    if (!k) return null;
+    Lb.k[k.a] = (Lb.k[k.a] || 0) + k.u; Lb.n++; Lb.angebot = null; Lb.wurf = 0; S._wv = (S._wv || 0) + 1;
+    return k;
+  }
+  // 🏆 Erfolge in 5 Stufen (Bronze bis Rubin) – jede Stufe gibt für immer +2 % Kristalle
+  var ERF_STUFE = ['Bronce', 'Plata', 'Oro', 'Diamante', 'Rubí'], ERF_FARBE = ['#d0884a', '#cfd8e8', '#ffcf4a', '#7fe8ff', '#ff5a7a'];
+  var ERF = [
+    { id: 'gegner', sym: '⚔️', ziel: [100, 1000, 10000, 100000, 1000000], text: function (z) { return fmt(z) + ' enemigos vencidos'; } },
+    { id: 'boss', sym: '👾', ziel: [1, 10, 50, 250, 1000], text: function (z) { return fmt(z) + (z === 1 ? ' nave nodriza vencida' : ' naves nodriza vencidas'); } },
+    { id: 'welle', sym: '🌊', ziel: [25, 50, 100, 200, 300], text: function (z) { return 'Oleada ' + fmt(z) + ' alcanzada'; } },
+    { id: 'komet', sym: '☄️', ziel: [5, 25, 100, 300, 1000], text: function (z) { return fmt(z) + ' cometas dorados atrapados'; } },
+    { id: 'kauf', sym: '🛒', ziel: [100, 1000, 10000, 50000, 250000], text: function (z) { return fmt(z) + ' mejoras compradas'; } },
+    { id: 'kristall', sym: '💎', ziel: [1000, 1e5, 1e7, 1e9, 1e12], text: function (z) { return fmt(z) + ' cristales reunidos'; } },
+    { id: 'auftrag', sym: '📜', ziel: [5, 25, 100, 250, 500], text: function (z) { return fmt(z) + ' misiones cumplidas'; } },
+    { id: 'labor', sym: '🔬', ziel: [5, 25, 50, 100, 200], text: function (z) { return '{0} investigaciones'.replace('{0}', fmt(z)); } }
+  ];
+  function erfWert(S, L, id) {
+    switch (id) {
+      case 'gegner': return S.besiegt + (L && !L.abgerechnet ? L.kills : 0);
+      case 'boss': return S.stat.boss || 0;
+      case 'welle': return Math.max(S.rekord, L && !L.wunsch && !L.abgerechnet ? L.welle : 0);
+      case 'komet': return S.kometen || 0;
+      case 'kauf': return S.stat.kauf || 0;
+      case 'kristall': return S.gesamtKristalle;
+      case 'auftrag': return S.auftr ? S.auftr.stufe : 0;
+      case 'labor': return S.labor.n;
+    }
+    return 0;
+  }
+  function erfStufe(e, v) { var n = 0; for (var i = 0; i < e.ziel.length; i++) if (v >= e.ziel[i]) n++; return n; }
+  function erfPruefen(S, L) {   // trägt neue Stufen ein und gibt sie zurück
+    var neu = [], anz = 0;
+    for (var i = 0; i < ERF.length; i++) {
+      var e = ERF[i], t = erfStufe(e, erfWert(S, L, e.id)), alt = S.erf[e.id] || 0;
+      if (t > alt) { S.erf[e.id] = t; neu.push({ e: e, t: t }); alt = t; }
+      anz += alt;
+    }
+    if (anz !== S._eAnz) { S._eAnz = anz; S._wv = (S._wv || 0) + 1; }
+    return neu;
+  }
+
   function kosten(d, s) { return Math.ceil(d.c0 * Math.pow(d.kc, s)); }
   function startkapital(n) { return n ? Math.round(15 * n * Math.pow(1.1, n)) : 0; }
   function istFrei(S, d) { return !d.frei || (S.werft[d.frei] || 0) > 0; }
+  function grund(S) { return rechne({}, S.werft, S); }
 
   /** Alle Werte der Station aus den Stufen der Runde (st) und der Werft (wf). */
-  function rechne(st, wf) {
+  function rechne(st, wf, X) {
     function s(k) { return st[k] || 0; }
     function f(k) { return wf[k] || 0; }
+    var lk = (X && X.labor && X.labor.k) || {};
+    function la(k) { return lk[k] || 0; }
+    function lm(k) { return Math.pow(1 + LABI[k].p / 100, la(k)); }
+    function ms(k) { return Math.pow(UPI[k].meil, meilAnz(s(k))); }
     var W = {};
-    W.dmg = 3 * (1 + 0.25 * s('schaden')) * Math.pow(1.05, s('schaden')) * Math.pow(BAL.pM, f('w_schaden'));
-    W.rate = 1.1 * (1 + 0.12 * s('tempo')) * (1 + 0.04 * f('w_tempo'));
-    W.weite = 46 + 3 * s('weite');
+    W.dmg = 3 * (1 + 0.25 * s('schaden')) * Math.pow(1.05, s('schaden')) * Math.pow(BAL.pM, f('w_schaden')) * ms('schaden') * lm('schaden');
+    W.rate = 1.1 * (1 + 0.12 * s('tempo')) * (1 + 0.04 * f('w_tempo')) * (1 + 0.02 * la('tempo'));
+    W.weite = 46 + 3 * s('weite') + la('weite');
     W.krit = s('krit') ? 0.05 + 0.02 * s('krit') : 0;
+    W.kritX = 3 * lm('krit');
     W.multi = 0.125 * s('multi');
-    W.hpMax = 40 * (1 + 0.25 * s('panzer')) * Math.pow(1.05, s('panzer')) * Math.pow(BAL.pM, f('w_panzer'));
-    W.reparP = BAL.repar * s('repar') + BAL.repar * 0.5 * f('w_repar');
+    W.hpMax = 40 * (1 + 0.25 * s('panzer')) * Math.pow(1.05, s('panzer')) * Math.pow(BAL.pM, f('w_panzer')) * ms('panzer') * lm('huelle');
+    W.reparP = BAL.repar * s('repar') + BAL.repar * 0.5 * f('w_repar') + 0.0005 * la('repar');
     W.repar = W.reparP * W.hpMax;
     W.abwehr = BAL.abwehr * s('abwehr');
     W.schild = 0.08 * s('schild') * W.hpMax;
     W.stoss = 1.2 * s('stoss');
-    W.beute = (1 + 0.15 * s('beute')) * Math.pow(BAL.pB, f('w_beute'));
-    W.bonus = 4 + 4 * s('bonus');
+    W.beute = (1 + 0.15 * s('beute')) * Math.pow(BAL.pB, f('w_beute')) * ms('beute') * lm('beute');
+    W.bonus = (4 + 4 * s('bonus')) * ms('bonus');
     W.zins = 0.01 * s('zins');
-    W.kristall = (1 + 0.05 * s('fund')) * (1 + 0.05 * f('w_kristall'));
+    W.kristall = (1 + 0.05 * s('fund')) * (1 + 0.05 * f('w_kristall')) * (1 + 0.03 * la('kristall')) * (1 + 0.02 * ((X && X._eAnz) || 0));
     W.drohnen = f('f_drohne');
+    W.drohnenF = 0.45 * lm('drohne');
+    W.bossF = lm('boss');
+    W.startF = lm('start');
+    W.kometF = 1 + 0.1 * la('komet');
+    W.schockCd = BAL.schockCd - la('schock');
     return W;
   }
   function werte(S, L) {
-    if (!L._w || L._wv !== S._wv) { L._w = rechne(L.stufen, S.werft); L._wv = S._wv; }
+    if (!L._w || L._wv !== S._wv) { L._w = rechne(L.stufen, S.werft, S); L._wv = S._wv; }
     return L._w;
   }
 
   // ═════════════════════ Spielstand ═════════════════════
   function neuS() {
     return { v: 1, kristalle: 0, gesamtKristalle: 0, werft: {}, rekord: 0, runden: 0, besiegt: 0,
-      einst: { tempo: 1, tipps: true, ton: true, menge: 1, sprung: 1 }, tipp: {}, lauf: null,
-      willkommen: false, auftr: null, kometen: 0, _wv: 0 };
+      einst: { tempo: 1, tipps: true, ton: true, menge: 1, sprung: 1, sprungVoll: true, schussTon: true, flach: false, fahrt: false, auto: false }, tipp: {}, lauf: null,
+      willkommen: false, auftr: null, kometen: 0, _wv: 0,
+      klasse: 0, labor: { n: 0, k: {}, angebot: null, wurf: 0, seed: 1 + Math.floor(Math.random() * 1e9) }, stat: { boss: 0, kauf: 0 }, erf: {} };
   }
   function ergaenze(d) {
     var n = neuS(), k;
     for (k in n) if (d[k] === undefined) d[k] = n[k];
     for (k in n.einst) if (d.einst[k] === undefined) d.einst[k] = n.einst[k];
-    d._wv = 0;
+    if (!d.labor.k) d.labor.k = {};
+    d._wv = 0; d._eAnz = 0;
+    for (k in d.erf) d._eAnz += d.erf[k] || 0;
     return d;
   }
 
@@ -233,21 +1624,22 @@
   }
 
   // ═════════════════════ Eine Runde ═════════════════════
-  function sprungMax(S) { return Math.max(1, Math.floor(S.rekord * BAL.sprungAnteil / 10) * 10); }
+  // Sprungstart: bis 85 % des Rekords – aber nie mehr als 30 Wellen davor (sonst dauert eine Runde später über eine Stunde)
+  function sprungMax(S) { var R = S.rekord || 0; return Math.max(1, Math.floor(Math.max(R * BAL.sprungAnteil, R - BAL.sprungAbstand) / 10) * 10); }
   function sprungEnergie(S, s) {
-    var sum = 0, wb = rechne({}, S.werft).beute;
+    var sum = 0, wb = grund(S).beute;
     for (var w = 1; w < s; w++) sum += (anzahl(w) * 1.25 + 8) * gLohn(w);
     return sum * wb * BAL.sprungEnergie;
   }
   function neuerLauf(S, start, seed) {
     start = Math.max(1, start || 1);
-    var L = { welle: start, startWelle: start, energie: startkapital(S.werft.w_start || 0), stufen: {}, kristallLauf: 0,
+    var L = { welle: start, startWelle: start, energie: startkapital(S.werft.w_start || 0) * grund(S).startF, stufen: {}, kristallLauf: 0,
       kills: 0, zeit: 0, gid: 0, gegner: [], kugeln: [], gk: [], dT: [], feuerT: 0, schockCd: 0, winkel: -Math.PI / 2,
       seed: seed || (Date.now() % 1e9), laeuft: false, tot: false, pause: false, komet: null, kometT: 35, kaeufe: 0, wBonus: 1 };
     L.rng = mulberry(L.seed);
     if (start > 1) {
       L.energie += sprungEnergie(S, start);
-      L.kristallLauf = kristBis(start - 1) * rechne({}, S.werft).kristall;
+      L.kristallLauf = kristBis(start - 1) * grund(S).kristall;
     }
     L.hp = werte(S, L).hpMax;
     L.kometT = 30 + L.rng() * 40;
@@ -256,11 +1648,11 @@
   }
   function laufDaten(L) {
     return { welle: L.welle, startWelle: L.startWelle, hp: L.hp, energie: L.energie, stufen: L.stufen,
-      kristallLauf: L.kristallLauf, kills: L.kills, zeit: L.zeit, seed: L.seed, kaeufe: L.kaeufe };
+      kristallLauf: L.kristallLauf, kills: L.kills, zeit: L.zeit, seed: L.seed, kaeufe: L.kaeufe, wunsch: L.wunsch ? 1 : 0 };
   }
   function ausDaten(S, d) {
     var L = neuerLauf(S, 1, d.seed);
-    L.welle = d.welle; L.startWelle = d.startWelle || 1; L.stufen = d.stufen || {}; L._w = null;
+    L.welle = d.welle; L.startWelle = d.startWelle || 1; L.stufen = d.stufen || {}; L._w = null; L.wunsch = !!d.wunsch;
     L.energie = d.energie || 0; L.kristallLauf = d.kristallLauf || 0; L.kills = d.kills || 0; L.zeit = d.zeit || 0; L.kaeufe = d.kaeufe || 0;
     L.hp = Math.max(1, Math.min(d.hp || 1, werte(S, L).hpMax));
     welleStart(S, L, null);
@@ -324,7 +1716,7 @@
     return best;
   }
   function schuss(L, W, ox, oy, z, faktor) {
-    var krit = W.krit > 0 && L.rng() < W.krit, dmg = W.dmg * faktor * (krit ? 3 : 1);
+    var krit = W.krit > 0 && L.rng() < W.krit, dmg = W.dmg * faktor * (krit ? W.kritX : 1) * (z.typ === 'boss' ? W.bossF : 1);
     z.pend += dmg;
     L.kugeln.push({ x: ox, y: oy, z: z, dmg: dmg, krit: krit, vx: 0, vy: 0 });
   }
@@ -350,6 +1742,7 @@
     L.energie += g.lohn * W.beute; L.kills++;
     zaehle(S, 'kills', null, 1, ev); zaehle(S, 'typ', g.typ, 1, ev);
     if (g.typ === 'boss') {
+      if (S.stat) S.stat.boss = (S.stat.boss || 0) + 1;
       var k = (4 + L.welle * 0.3) * W.kristall * L.wBonus;
       L.kristallLauf += k; zaehle(S, 'boss', null, 1, ev);
       if (ev) ev.push({ art: 'bossweg', x: g.x, y: g.y, k: k });
@@ -362,7 +1755,7 @@
     L.energie += bonus + zins; L.kristallLauf += k;
     if (L.wSchaden === 0) zaehle(S, 'sauber', null, 1, ev);
     L.welle = w + 1; L.plan = null; L.wPause = BAL.pause;
-    zaehle(S, 'welle', null, L.welle, ev);
+    if (!L.wunsch) zaehle(S, 'welle', null, L.welle, ev);   // bei frei gewählter Start-Welle zählt der Auftrag „Erreiche Welle …“ nicht
     if (ev) ev.push({ art: 'welle', w: w, plus: bonus + zins, k: k });
   }
   function schritt(S, L, dt, ev) {
@@ -393,7 +1786,7 @@
         var a0 = L.rng() * Math.PI * 2, a1 = a0 + Math.PI + (L.rng() - 0.5) * 1.2, sp = 15;
         var sx = Math.cos(a0) * 118, sy = Math.sin(a0) * 118, tx = Math.cos(a1) * 118, ty = Math.sin(a1) * 118, dd = Math.sqrt((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy));
         L.komet = { x: sx, y: sy, vx: (tx - sx) / dd * sp, vy: (ty - sy) / dd * sp, t: 0 };
-        L.kometT = 70 + L.rng() * 60;
+        L.kometT = (70 + L.rng() * 60) / W.kometF;
         if (ev) ev.push({ art: 'komet' });
       }
     }
@@ -442,7 +1835,7 @@
       L.dT[j] = (L.dT[j] || 0) - dt;
       if (L.dT[j] <= 0) {
         var zd = ziel(L, dx, dy, 42, null);
-        if (zd) { schuss(L, W, dx, dy, zd, 0.45); L.dT[j] = 1 / (W.rate * 0.8); } else L.dT[j] = 0;
+        if (zd) { schuss(L, W, dx, dy, zd, W.drohnenF); L.dT[j] = 1 / (W.rate * 0.8); } else L.dT[j] = 0;
       }
     }
     // Kugeln fliegen (sie folgen ihrem Ziel; ist es schon weg, suchen sie sich in der Nähe ein neues)
@@ -465,10 +1858,10 @@
   function kaufen(S, L, id, menge, ev) {
     var d = UPI[id], n = 0;
     if (!d || !L || L.tot || !istFrei(S, d)) return 0;
-    var alt = werte(S, L);
+    var alt = werte(S, L), s0 = L.stufen[id] || 0, mx = maxVon(S, d);
     while (n < menge) {
       var s = L.stufen[id] || 0;
-      if (s >= d.max) break;
+      if (s >= mx) break;
       var c = kosten(d, s);
       if (L.energie < c) break;
       L.energie -= c; L.stufen[id] = s + 1; n++;
@@ -479,13 +1872,15 @@
       if (W.hpMax > alt.hpMax) L.hp += W.hpMax - alt.hpMax;
       if (W.schild > alt.schild) L.schild += W.schild - alt.schild;
       L.kaeufeWelle += n; L.kaeufe += n;
+      if (S.stat) S.stat.kauf = (S.stat.kauf || 0) + n;
       zaehle(S, 'kaufe', null, n, ev);
+      if (d.meil && meilAnz(s0 + n) > meilAnz(s0) && ev) ev.push({ art: 'meil', d: d, s: s0 + n });
     }
     return n;
   }
   function werftKaufen(S, id, L) {
     var d = WFI[id], s = S.werft[id] || 0;
-    if (!d || s >= d.max) return false;
+    if (!d || s >= maxVon(S, d)) return false;
     var c = kosten(d, s);
     if (S.kristalle < c) return false;
     var alt = L ? werte(S, L) : null;
@@ -497,7 +1892,7 @@
   function schock(S, L, ev) {
     if (!(S.werft.f_schock > 0) || !L || L.schockCd > 0 || L.tot || !L.laeuft || L.pause) return false;
     var W = werte(S, L), liste = L.gegner.slice();
-    L.schockCd = BAL.schockCd;
+    L.schockCd = W.schockCd;
     for (var i = 0; i < liste.length; i++) {
       var g = liste[i]; if (g.weg) continue;
       var d = Math.sqrt(g.x * g.x + g.y * g.y);
@@ -516,6 +1911,7 @@
     L.komet = null; S.kometen = (S.kometen || 0) + 1;
     if (L.rng() < 0.5) { r = { art: 'k', n: Math.max(1, Math.round((2 + L.welle / 8) * W.kristall * L.wBonus)) }; L.kristallLauf += r.n; }
     else { r = { art: 'e', n: 15 * gLohn(L.welle) * W.beute }; L.energie += r.n; }
+    if (W.kometF > 1) { var mehr = r.n * (W.kometF - 1); if (r.art === 'k') { mehr = Math.round(mehr); L.kristallLauf += mehr; } else L.energie += mehr; r.n += mehr; }
     zaehle(S, 'komet', null, 1, ev);
     if (ev) ev.push({ art: 'kometfang', x: km.x, y: km.y, r: r });
     return r;
@@ -524,11 +1920,13 @@
     if (L.abgerechnet) return L.abgerechnet;
     var k = Math.floor(L.kristallLauf), altMax = sprungMax(S);
     S.kristalle += k; S.gesamtKristalle += k;
-    L.neuRekord = L.welle > S.rekord;
+    // Frei gewählte Start-Welle (17.12.2026): als Rekord zählt sie erst, wenn man dort mindestens 3 Wellen geschafft hat –
+    // sonst könnte man sich per Sprungstart Kristalle für Wellen holen, die man nie gespielt hat
+    L.neuRekord = L.welle > S.rekord && (!L.wunsch || L.welle - L.startWelle >= 3);
     if (L.neuRekord) S.rekord = L.welle;
     // Sprungstart: wer „ganz vorn“ gewählt hatte, bleibt ganz vorn. Scheitert ein Sprung sofort, geht's nächstes Mal sanfter los.
-    if (S.einst.sprung > 1 && S.einst.sprung === altMax) S.einst.sprung = sprungMax(S);
-    if (L.startWelle > 1 && L.welle - L.startWelle < 3) {
+    if (S.einst.sprungVoll || (S.einst.sprung > 1 && S.einst.sprung === altMax)) S.einst.sprung = sprungMax(S);
+    if (L.startWelle > 1 && !L.wunsch && L.welle - L.startWelle < 3) {
       S.einst.sprung = L.startWelle > 10 ? L.startWelle - 10 : 1;
       L.sprungZurueck = S.einst.sprung;
     }
@@ -562,23 +1960,35 @@
     einfach: function (id) { return id === 'schaden' || id === 'panzer' ? 1 : 0; },
     angriff: function (id) { return id === 'schaden' || id === 'tempo' ? 1 : 0; }
   };
-  function botKauf(S, L, strat) {
+  /** 💡 Bester Kauf: welche Verbesserung bringt jetzt am meisten fürs Geld? (gleiche Rechnung wie der kluge Rechen-Spieler) */
+  function besteWahl(S, L, strat) {
     var W = werte(S, L), best = null, bs = Infinity, bc = 0, i, d, s, c;
-    if (strat === 'zufall') {
-      var opt = [];
-      for (i = 0; i < UP.length; i++) { d = UP[i]; s = L.stufen[d.id] || 0; if (s < d.max && istFrei(S, d) && L.energie >= kosten(d, s)) opt.push(d); }
-      if (opt.length && L.rng() < 0.6) { kaufen(S, L, opt[Math.floor(L.rng() * opt.length)].id, 1); return true; }
-      return false;
-    }
     for (i = 0; i < UP.length; i++) {
       d = UP[i]; s = L.stufen[d.id] || 0;
-      if (s >= d.max || !istFrei(S, d)) continue;
-      var g = GEW[strat](d.id, S, L, W); if (g <= 0) continue;
+      if (s >= maxVon(S, d) || !istFrei(S, d)) continue;
+      var g = GEW[strat || 'klug'](d.id, S, L, W); if (g <= 0) continue;
       c = kosten(d, s);
       if (c / g < bs) { bs = c / g; best = d; bc = c; }
     }
-    if (best && L.energie >= bc) { kaufen(S, L, best.id, 1); return true; }
+    return best ? { d: best, c: bc } : null;
+  }
+  function botKauf(S, L, strat, ev) {
+    var i, d, s;
+    if (strat === 'zufall') {
+      var opt = [];
+      for (i = 0; i < UP.length; i++) { d = UP[i]; s = L.stufen[d.id] || 0; if (s < maxVon(S, d) && istFrei(S, d) && L.energie >= kosten(d, s)) opt.push(d); }
+      if (opt.length && L.rng() < 0.6) { kaufen(S, L, opt[Math.floor(L.rng() * opt.length)].id, 1, ev); return true; }
+      return false;
+    }
+    var b = besteWahl(S, L, strat);
+    if (b && L.energie >= b.c) { kaufen(S, L, b.d.id, 1, ev); return true; }
     return false;
+  }
+  var LGEW = { schaden: 1, huelle: 0.9, beute: 0.8, kristall: 1.3, boss: 0.5, start: 0.3, tempo: 0.9, weite: 0.4, repar: 0.5, komet: 0.4, drohne: 0.6, krit: 0.7, schock: 0.3 };
+  function botKarte(S) {
+    var a = S.labor.angebot, best = 0, bw = -1;
+    for (var i = 0; i < a.length; i++) { var w = (LGEW[a[i].a] || 0.3) * a[i].u; if (w > bw) { bw = w; best = i; } }
+    return best;
   }
   var WGEW = { w_schaden: 1, w_panzer: 0.9, w_beute: 1, w_kristall: 0.9, w_start: 0.4, w_tempo: 0.8, w_repar: 0.7,
     f_krit: 3, f_multi: 2.5, f_schild: 2.5, f_stoss: 1.2, f_schock: 1.5, f_zins: 3, f_fund: 1.5, f_sprung: 2, f_drohne: 1.4 };
@@ -587,31 +1997,90 @@
       var best = null, bs = Infinity, bc = 0;
       for (var i = 0; i < WERFT.length; i++) {
         var d = WERFT[i], s = S.werft[d.id] || 0;
-        if (s >= d.max) continue;
+        if (s >= maxVon(S, d)) continue;
         var g = nurSchaden ? (d.id === 'w_schaden' || d.id === 'w_panzer' ? 1 : 0) : WGEW[d.id];
         if (!g) continue;
         var c = kosten(d, s);
         if (c / g < bs) { bs = c / g; best = d; bc = c; }
       }
+      if (!nurSchaden && S.rekord >= KLASSE_AB && (S.klasse || 0) < KLASSE_MAX) { c = klassePreis(S.klasse || 0); if (c / 3 < bs) { bs = c / 3; best = 'klasse'; bc = c; } }
+      if (!nurSchaden && S.rekord >= LAB_AB) { c = laborPreis(S.labor.n); if (c / 3 < bs) { bs = c / 3; best = 'labor'; bc = c; } }
       if (!best || S.kristalle < bc) return;
-      werftKaufen(S, best.id, null);
+      if (best === 'klasse') klasseKaufen(S);
+      else if (best === 'labor') { if (forschen(S)) laborNehmen(S, botKarte(S)); else return; }
+      else werftKaufen(S, best.id, null);
+    }
+  }
+  // 🧑 Menschen-Spieler (17.12.2026, sein Wunsch: „nachrechnen, dass man Stunden als Mensch und nicht als Automat zocken kann“):
+  // Kein Auto-Kauf. Schaut nur alle paar Sekunden in den Laden und tippt dann ein paar Mal – meistens auf den 💡 besten Kauf,
+  // sonst auf das Günstigste in irgendeiner Werkstatt. Fängt nicht jeden Kometen. In der Werft kauft er quer durch,
+  // große Sachen (Station ausbauen, Freischalten) sofort, wenn das Geld reicht; im Labor nimmt er die seltenste Karte.
+  function menschBlick(S, L, R, tipps) {
+    for (var n = 0; n < tipps; n++) {
+      var b = besteWahl(S, L, 'klug'), d = null;
+      if (b && L.energie >= b.c && R() < 0.65) d = b.d;
+      else {
+        var wk = ['a', 's', 'e'][Math.floor(R() * 3)], bc = Infinity;
+        for (var i = 0; i < UP.length; i++) {
+          var u = UP[i], s = L.stufen[u.id] || 0;
+          if (u.w !== wk || s >= maxVon(S, u) || !istFrei(S, u)) continue;
+          var c = kosten(u, s); if (c <= L.energie && c < bc) { bc = c; d = u; }
+        }
+        if (!d && b && L.energie >= b.c) d = b.d;
+      }
+      if (!d) return n;
+      kaufen(S, L, d.id, 1, null);
+    }
+    return tipps;
+  }
+  function menschWerft(S, R) {
+    for (var runde = 0; runde < 2000; runde++) {
+      if (S.rekord >= KLASSE_AB && (S.klasse || 0) < KLASSE_MAX && S.kristalle >= klassePreis(S.klasse || 0)) { klasseKaufen(S); continue; }
+      var Lb = S.labor;
+      if (S.rekord >= LAB_AB && S.kristalle >= laborPreis(Lb.n) && R() < 0.5) {
+        if (forschen(S)) {
+          var a = Lb.angebot, best = 0;
+          for (var j = 1; j < a.length; j++) if (a[j].r > a[best].r || (a[j].r === a[best].r && (LGEW[a[j].a] || 0) > (LGEW[a[best].a] || 0))) best = j;
+          laborNehmen(S, best); continue;
+        }
+      }
+      var opt = [];
+      for (var i = 0; i < WERFT.length; i++) {
+        var d = WERFT[i], s = S.werft[d.id] || 0;
+        if (d.id === 'f_auto' || s >= maxVon(S, d) || !WGEW[d.id]) continue;
+        var c = kosten(d, s); if (c <= S.kristalle) opt.push({ d: d, c: c });
+      }
+      if (!opt.length) return;
+      var frei = opt.filter(function (x) { return x.d.id.charAt(0) === 'f'; });
+      var x = R();
+      var wahl = frei.length && x < 0.6 ? frei[0] : x < 0.75 ? opt.reduce(function (m, y) { return y.c < m.c ? y : m; }) : opt[Math.floor(R() * opt.length)];
+      werftKaufen(S, wahl.d.id, null);
     }
   }
   /** Viele Runden am Stück durchrechnen (ohne Bild): wie weit kommt man, wie lange dauert es? */
   function simKarriere(o) {
     o = o || {};
-    var S = neuS(), aus = [], summe = 0, strat = o.strat || 'klug';
+    var S = neuS(), aus = [], summe = 0, strat = o.strat || 'klug', mensch = strat === 'mensch', MR = mulberry(o.seed || 4242);
+    var blickT = o.blick || 6, tipps = o.tipps || 5;
     sichereAuftraege(S);
     for (var r = 0; r < (o.runden || 20); r++) {
       var start = (o.sprung !== false && S.werft.f_sprung) ? Math.min(S.einst.sprung, sprungMax(S)) : 1;
       var L = neuerLauf(S, start, 1000 + r * 7919);
       // „Bereit?“-Pause wie im echten Spiel: erst in Ruhe einkaufen, dann geht's los
-      for (var nb = 0, fehl = 0; nb < 5000 && fehl < 40; nb++) { if (botKauf(S, L, strat)) fehl = 0; else fehl++; }
+      if (mensch) { while (menschBlick(S, L, MR, 20) === 20) {} }
+      else for (var nb = 0, fehl = 0; nb < 5000 && fehl < 40; nb++) { if (botKauf(S, L, strat)) fehl = 0; else fehl++; }
       L.laeuft = true;
-      var t = 0, dt = 0.05, kt = 0, maxT = o.maxZeit || 7200, ev = [];
+      var t = 0, dt = 0.05, kt = 0, bt = blickT, maxT = o.maxZeit || 7200, ev = [];
       while (!L.tot && t < maxT) {
-        schritt(S, L, dt, ev); ev.length = 0; t += dt; kt -= dt;
-        if (kt <= 0) {
+        schritt(S, L, dt, ev); ev.length = 0; t += dt; kt -= dt; bt -= dt;
+        if (mensch) {
+          if (bt <= 0) { bt = blickT * (0.6 + MR() * 0.8); menschBlick(S, L, MR, tipps); }
+          if (kt <= 0) {
+            kt = 0.5;
+            if (S.werft.f_schock && L.hp < 0.45 * werte(S, L).hpMax && MR() < 0.3) schock(S, L, null);
+            if (L.komet && MR() < 0.08) fangeKomet(S, L, null);
+          }
+        } else if (kt <= 0) {
           kt = 0.5;
           var n = 0; while (n++ < 60 && botKauf(S, L, strat)) {}
           if (S.werft.f_schock && L.hp < 0.5 * werte(S, L).hpMax) schock(S, L, null);
@@ -621,10 +2090,12 @@
       var k = laufEnde(S, L), auftr = 0;
       for (var i = 0; i < 3; i++) if (S.auftr.liste[i].fertig) { auftr += abholen(S, i); i = -1; }
       summe += t;
-      aus.push({ r: r + 1, start: start, welle: L.welle, min: Math.round(t / 6) / 10, summeMin: Math.round(summe / 60), krist: k, auftr: auftr, kges: S.gesamtKristalle, stufen: JSON.stringify(L.stufen) });
-      botWerft(S, o.werftNurSchaden);
+      erfPruefen(S, null);
+      aus.push({ r: r + 1, start: start, welle: L.welle, rek: S.rekord, kl: S.klasse, lab: S.labor.n, min: Math.round(t / 6) / 10, summeMin: Math.round(summe / 60), krist: k, auftr: auftr, kges: S.gesamtKristalle, erf: S._eAnz, stufen: JSON.stringify(L.stufen) });
+      if (mensch) menschWerft(S, MR); else botWerft(S, o.werftNurSchaden);
+      if (o.bisMin && summe / 60 >= o.bisMin) break;
     }
-    aus.werft = JSON.stringify(S.werft);
+    aus.werft = JSON.stringify(S.werft); aus.labor = JSON.stringify(S.labor.k); aus.erf = S._eAnz;
     return aus;
   }
 
@@ -670,6 +2141,62 @@
     '.st-liste{flex:1;min-height:0;overflow-y:auto;padding:2px 8px 10px;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}',
     '.st-up{display:flex;align-items:center;gap:9px;width:100%;min-height:62px;padding:8px 9px;border-radius:14px;border:1px solid #2f3c7e;background:#151e48;text-align:left;flex:0 0 auto}',
     '.st-up:active{transform:scale(.985)}',
+    '.st-up{position:relative}',
+    '.st-start3d .st-kopf,.st-start3d .st-werte,.st-start3d .st-laden,.st-start3d .st-feld>:not(.st-3d){visibility:hidden}',
+    '.st-start3d .st-feld{position:absolute;left:0;top:0;width:100%;height:100%;z-index:1}',   /* .st-haupt hat keine eigene Lage: also ganz .st füllen (auch eingebettet nie übers Fenster hinaus) */
+    '.st-start3d .st-ov{visibility:hidden}',   /* der 3D-Startbildschirm ist in der Mitte durchsichtig: das Willkommen darunter erst nach „Spielen“ zeigen */
+    '.st-bk{display:none;position:absolute;top:-5px;right:12px;padding:1px 8px;border-radius:9px;background:#ffcf4a;color:#3a2600;font-size:12px;font-weight:800;line-height:17px;box-shadow:0 2px 0 #b8860b;pointer-events:none}',
+    '.st-up.st-best{border-color:#ffcf4a;box-shadow:inset 0 0 0 1px #ffcf4a66}',
+    '.st-up.st-best .st-bk{display:block}',
+    '.st-tab.st-hatbest::after{content:"💡";position:absolute;top:-6px;left:-2px;font-size:14px}',
+    '.st-auto{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:6px 12px;border-radius:12px;border:2px dashed #3b4a8f;background:#111a42;color:#cfd8ff;font-weight:700;font-size:15px;flex:0 0 auto;text-align:left}',
+    '.st-auto b{color:#ff8a8a}',
+    '.st-auto.st-an{border-style:solid;border-color:#3ad07a;background:#10301f}',
+    '.st-auto.st-an b{color:#7ef0a8}',
+    '.st-auto span{margin-left:auto;font-size:12.5px;font-weight:600;color:#9aa6d8;text-align:right}',
+    '.st-erf{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:12px;background:#141c44;border:1px solid #26306a;flex:0 0 auto}',
+    '.st-erf>b{font-size:22px;font-weight:400;width:30px;text-align:center}',
+    '.st-erf>div{flex:1;min-width:0}',
+    '.st-erf>div>span{display:block;font-size:14px;font-weight:700}',
+    '.st-ebar{height:8px;border-radius:4px;background:#0b1130;margin-top:4px;overflow:hidden}',
+    '.st-ebar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffcf4a,#ff9a3a)}',
+    '.st-erf small{display:block;font-size:12px;color:#9aa6d8;margin-top:2px}',
+    '.st-medal{display:flex;gap:3px;flex:0 0 auto}',
+    '.st-medal i{width:13px;height:13px;border-radius:50%;background:#2a3366;box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}',
+    '.st-klasse{display:block;width:100%;padding:10px 12px;border-radius:14px;border:2px solid #ffcf4a;background:linear-gradient(180deg,#3a2c08,#221a06);color:#fff3c4;text-align:left;flex:0 0 auto}',
+    '.st-klasse b{display:block;font-size:16.5px}',
+    '.st-klasse span{display:block;font-size:13px;color:#e8d79a;margin:2px 0 7px;line-height:1.35}',
+    '.st-klasse i{display:inline-block;font-style:normal;font-weight:800;padding:6px 14px;border-radius:10px;background:#5a4a1a;color:#ffe9a0}',
+    '.st-klasse.st-kann i{background:linear-gradient(180deg,#38c8e8,#1d93b8);color:#fff}',
+    '.st-lkopf{padding:6px 4px 2px;flex:0 0 auto}',
+    '.st-lkopf b{display:block;font-size:18px}',
+    '.st-lkopf span{display:block;font-size:13.5px;color:#9aa6d8}',
+    '.st-karten{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;flex:0 0 auto;padding-top:2px}',
+    '.st-karten.st-k4{grid-template-columns:repeat(2,1fr)}',
+    '@media (min-width:700px){.st-karten.st-k4{grid-template-columns:repeat(4,1fr)}}',
+    '.st-karten.st-k2{grid-template-columns:repeat(2,1fr)}.st-karten.st-k1{grid-template-columns:1fr}',
+    '.st-karte{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 5px 9px;min-width:0;border-radius:16px;border:3px solid var(--rf);background:radial-gradient(120% 90% at 50% 0%,#28327a,#111843);color:#eef2ff;box-shadow:0 0 14px -3px var(--rf);text-align:center;animation:st-kein .35s ease-out both}',
+    '.st-karte:nth-child(2){animation-delay:.08s}.st-karte:nth-child(3){animation-delay:.16s}.st-karte:nth-child(4){animation-delay:.24s}',
+    '@keyframes st-kein{from{transform:translateY(14px) scale(.9);opacity:0}to{transform:none;opacity:1}}',
+    '.st-karte:active{transform:scale(.97)}',
+    '.st-karte{position:relative;overflow:hidden}',
+    '.st-karte::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-70%;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.32),transparent);transform:skewX(-15deg);animation:st-glanz 1.1s .4s ease-out both;pointer-events:none}',
+    '.st-karte:nth-child(2)::after{animation-delay:.55s}.st-karte:nth-child(3)::after{animation-delay:.7s}.st-karte:nth-child(4)::after{animation-delay:.85s}',
+    '@keyframes st-glanz{from{left:-70%}to{left:140%}}',
+    '.st-karte i{font-style:normal;font-size:12px;font-weight:800;color:var(--rf);letter-spacing:.5px}',
+    '.st-karte b{font-size:34px;font-weight:400;line-height:1.15}',
+    '.st-karte span{font-weight:800;font-size:15px;line-height:1.2}',
+    '.st-karte em{font-style:normal;font-size:13.5px;color:#cfe0ff;min-height:34px;line-height:1.25}',
+    '.st-karte u{text-decoration:none;margin-top:4px;padding:6px 18px;border-radius:10px;background:var(--rf);color:#0b1130;font-weight:800}',
+    '.st-neu{display:block;width:100%;min-height:46px;border-radius:12px;border:2px solid #4ad6ff;background:#10264a;color:#cfefff;font-weight:800;font-size:16px;flex:0 0 auto}',
+    '.st .st-gross.st-nicht{background:#2a3366;box-shadow:0 3px 0 #1a2150;color:#b8c2ee}',
+    '.st-forsch{flex:0 0 auto}',
+    '.st-meine{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;flex:0 0 auto}',
+    '.st-meine div{display:grid;grid-template-columns:auto 1fr;column-gap:7px;align-items:center;padding:6px 8px;border-radius:10px;background:#141c44;border:1px solid #26306a;min-width:0}',
+    '.st-meine b{grid-row:span 2;font-size:21px;font-weight:400}',
+    '.st-meine span{font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.st-meine em{font-style:normal;font-size:12.5px;color:#7ef0a8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.st-tl.st-an{border-color:#c07cff;background:#2a1a4a}',
     '.st-sym{font-size:25px;width:34px;text-align:center;flex:0 0 auto}',
     '.st-ut{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}',
     '.st-ut b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -724,10 +2251,30 @@
     '.st-schock.st-lade{opacity:.55;border-color:#6a4a3a}',
     '.st-mitte{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,360px);text-align:center;padding:16px;border-radius:18px;background:rgba(12,18,50,.92);border:1px solid #3a4a9a;z-index:7;max-height:96%;overflow-y:auto}',
     '.st-mitte[hidden]{display:none}',
+    '.st-mit3d .st-mitte{top:auto;bottom:10px;transform:translateX(-50%);max-height:calc(100% - 20px)}',   /* 3D: unten, damit die Station darüber zu sehen bleibt */
     '.st-mitte h3{margin:0 0 6px;font-size:20px}',
     '.st-mitte p{margin:0 0 4px;font-size:15.5px;line-height:1.4;color:#dfe5ff}',
     '.st-mitte .st-gross{margin-top:10px}',
     '.st-werft{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;background:#0a1030}',
+    '.st-wpanel{flex:1;min-height:0;display:flex;flex-direction:column}',
+    '.st-dock{display:none}',
+    '.st-werft3d .st-kopf,.st-werft3d .st-werte,.st-werft3d .st-laden,.st-werft3d .st-feld>:not(.st-3d){visibility:hidden}',
+    '.st-werft3d .st-feld{position:absolute;left:0;top:0;width:100%;height:100%;z-index:1}',
+    '.st-werft3d .st-werft{background:radial-gradient(120% 60% at 50% 18%,rgba(60,120,255,.10),rgba(7,11,29,0) 60%)}',
+    '.st-werft3d .st-wkopf{background:linear-gradient(180deg,rgba(13,20,51,.92),rgba(13,20,51,.55));border-bottom:1px solid rgba(120,160,255,.18);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}',
+    '.st-werft3d .st-dock{display:flex;flex:0 0 auto;height:clamp(150px,31vh,290px);align-items:flex-end;justify-content:center;padding-bottom:8px;pointer-events:none}',
+    '.st-dock span{display:inline-flex;align-items:center;gap:6px;padding:5px 13px;border-radius:999px;background:rgba(8,14,40,.72);border:1px solid rgba(255,207,74,.55);color:#ffe9a0;font-weight:800;font-size:14px;box-shadow:0 0 18px -4px rgba(255,207,74,.6)}',
+    '.st-werft3d .st-wpanel{background:linear-gradient(180deg,rgba(16,24,66,.93),rgba(9,14,40,.97) 120px);border-top:1px solid rgba(140,180,255,.35);border-radius:20px 20px 0 0;box-shadow:0 -10px 30px -10px rgba(80,140,255,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}',
+    '.st-werft3d .st-wfuss{background:transparent}',
+    '.st-werft3d .st-feld>.st-banner{visibility:visible;top:78px;white-space:normal;text-align:center;width:max-content;max-width:90%;background:rgba(16,24,64,.82);border-color:rgba(255,207,74,.6)}',
+    '.st-quer.st-werft3d .st-feld>.st-banner{left:calc((100% - 560px) / 2);max-width:calc(100% - 600px)}',
+    '.st-ziel{margin:8px 0 2px;padding:8px 10px;border-radius:12px;background:linear-gradient(180deg,rgba(255,207,74,.16),rgba(255,207,74,.06));border:1px solid rgba(255,207,74,.45);color:#fff0c0;font-size:15px;line-height:1.35}',
+    '.st-klasse .st-ksicht{display:block;margin:-3px 0 8px;font-size:13px;color:#fff0b8;font-weight:700}',
+    /* breites Fenster: Station links groß, Werft rechts */
+    '.st-quer.st-werft3d .st-werft{display:grid;grid-template-columns:1fr minmax(400px,560px);grid-template-rows:auto 1fr}',
+    '.st-quer.st-werft3d .st-wkopf{grid-column:1/3}',
+    '.st-quer.st-werft3d .st-dock{height:auto;grid-column:1;grid-row:2;padding-bottom:22px}',
+    '.st-quer.st-werft3d .st-wpanel{grid-column:2;grid-row:2;border-radius:20px 0 0 0;border-top:0;border-left:1px solid rgba(140,180,255,.35)}',
     '.st-werft[hidden]{display:none}',
     '.st-wkopf{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#0d1433;border-bottom:1px solid #222d63;flex:0 0 auto}',
     '.st-wkopf div{flex:1;min-width:0}',
@@ -739,6 +2286,27 @@
     '.st-wliste{max-width:720px;width:100%;margin:0 auto}',
     '.st-wliste .st-uw{white-space:normal;line-height:1.3}',
     '.st-werft .st-tabs{max-width:720px;width:100%;margin:0 auto}',
+    /* 17.12.2026: echtes 3D – das 3D-Bild liegt unten, die flache Leinwand darüber zeigt nur noch Zahlen und Balken */
+    '.st-feld canvas.st-3d{z-index:0;touch-action:none;cursor:grab}',
+    '.st-feld canvas.st-3d:active{cursor:grabbing}',
+    '.st-mit3d .st-feld canvas[data-r="cv"]{pointer-events:none;z-index:1}',
+    '.st-blick{position:absolute;left:10px;bottom:10px;min-height:44px;padding:0 12px;border-radius:22px;border:1px solid #4a5aa8;background:rgba(16,24,64,.85);font-weight:700;font-size:14.5px;z-index:6}',
+    '.st-blick[hidden]{display:none}',
+    '.st-wahl{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:7px;margin:6px 0 10px}',
+    '.st-sek{position:relative;min-height:64px;padding:8px 9px;border-radius:14px;border:2px solid transparent;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:2px;line-height:1.15;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}',
+    '.st-sek b{font-size:15px;padding-right:13px;overflow-wrap:break-word}',
+    '@media (max-width:420px){.st-sek b{font-size:13.5px;letter-spacing:-.2px}}',
+    '.st-sek span{font-size:12.5px;opacity:.85}',
+    '.st-sek i{position:absolute;right:7px;top:6px;font-style:normal;font-size:13px}',
+    '.st-sek.st-an{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 0 18px rgba(140,200,255,.45)}',
+    '.st-zahl{display:flex;align-items:center;gap:6px;margin:6px 0 4px}',
+    '.st-zahl button{flex:0 0 auto;min-width:54px;min-height:50px;border-radius:14px;border:1px solid #3a4890;background:#1b2552;font-weight:800;font-size:17px}',
+    '.st-zahl b{flex:1;text-align:center;font-size:22px;white-space:nowrap}',
+    '.st-hinweis{padding:9px 11px;border-radius:12px;background:#2a2142;border:1px solid #6a4aa8;font-size:14.5px;line-height:1.4;margin:6px 0}',
+    '.st-ruhig{padding:9px 11px;border-radius:12px;background:#13304a;border:1px solid #3a7ab8;font-size:14.5px;line-height:1.4;margin:0 0 10px}',
+    '.st-alt{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid #3a4890;background:#1b2552;margin-top:8px}',
+    '.st-alt b{display:block;font-size:16px}',
+    '.st-alt span{display:block;font-size:13.5px;color:#9aa6d8;margin-top:2px}',
     '@media (max-height:540px){.st-k{min-height:38px}.st-kopf{padding:4px 8px}.st-werte{padding:4px 8px}.st-hp,.st-geld{height:28px}.st-hp span{line-height:26px}.st-tab{min-height:42px}.st-tab b{font-size:16px}.st-up{min-height:54px;padding:5px 8px}.st-preis{height:40px}.st-welle span{display:none}}',
     '@media (max-width:380px){.st-k{padding:0 8px;font-size:14px}.st-welle b{font-size:17px}.st-geld{padding:0 7px;font-size:14px}.st-tab span{font-size:12.5px}.st-ux{display:none}}'
   ].join('\n');
@@ -764,6 +2332,7 @@
         '<div class="st-banner" data-r="banner"></div>' +
         '<div class="st-funk" data-r="funk" hidden><span data-r="funkText"></span><button type="button" data-a="funkZu" aria-label="Cerrar consejo">✕</button></div>' +
         '<button type="button" class="st-schock" data-a="schock" data-r="schockK" hidden title="Onda expansiva: lanza a todos los enemigos hacia atrás"><b>🌀</b><span data-r="schockText">Onda</span></button>' +
+        '<button type="button" class="st-blick" data-a="blick" data-r="blickK" hidden title="Volver a la vista inicial (o toca dos veces)">⟲ Vista inicial</button>' +
         '<div class="st-mitte" data-r="mitte" hidden></div>' +
       '</div>' +
       '<div class="st-laden">' +
@@ -801,7 +2370,27 @@
     var cv = R.cv, ctx = cv.getContext('2d'), dpr = 1, cw = 0, ch = 0, bg = null, bgHue = -1;
     var tab = 'a', karten = [], wtab = 'a', uiT = 0, last = 0, raf = 0, uhr = 0, speicherT = 0;
     var teile = [], texte = [], ringe = [], bannerT = 0, funkT = 0, blitz = 0, winkelAnz = -Math.PI / 2, totT = 0, ovArt = '', bestaetigen = '';
-    var rbo = null;
+    var rbo = null, w3 = null, cssW = 0, cssH = 0;
+
+    // ── 3D-Bild (17.12.2026): an, wenn three.js da ist und es nicht abgeschaltet wurde; sonst flach wie früher ──
+    function starte3D() {
+      if (w3 || dead || S.einst.flach || !window.SternWelt3D || !window.THREE) return false;
+      try {
+        w3 = window.SternWelt3D.neu(R.feld, {
+          TYP: TYP,
+          tipp: function (cx, cy) { if (L && L.komet && !L.tot && w3 && w3.kometTreffer(cx, cy, L)) { fangeKomet(S, L, ev); verarbeiteEv(); ui(); speichernBald(); } },
+          verloren: function () { stoppe3D(); banner('🖼️ La vista 3D falló un momento – ahora en vista sencilla', 3.5); }
+        });
+      } catch (e) { w3 = null; }
+      wurzel.classList.toggle('st-mit3d', !!w3);
+      if (w3) { cw = 0; cssW = cssH = 0; overlayVoll = true; groesse(); }
+      return !!w3;
+    }
+    function stoppe3D() {
+      if (!w3) return;
+      try { w3.weg(); } catch (e) {}
+      w3 = null; wurzel.classList.remove('st-mit3d'); R.blickK.hidden = true; cw = 0; groesse();
+    }
 
     function laden() {
       try { var d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d && d.v === 1) return ergaenze(d); } catch (e) {}
@@ -817,35 +2406,65 @@
     }
     function speichernBald() { speicherT = 1.5; }
 
-    // ── Töne (leise, abschaltbar) ──
-    var ac = null, tonZ = {};
-    function ton(art) {
+    // ── Töne (17.12.2026 neu: kräftiger, mit Laser-Schuss und echtem Knall; alles live erzeugt, abschaltbar) ──
+    // Ein Mischpult mit Begrenzer davor, damit viele Explosionen auf einmal nie kratzen. Der Schuss-Ton ist extra abschaltbar.
+    var ac = null, tonZ = {}, tonAus = null, rausch = null;
+    function audio() {
+      if (ac) return ac;
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      ac = new AC();
+      var komp = ac.createDynamicsCompressor();
+      komp.threshold.value = -14; komp.knee.value = 10; komp.ratio.value = 6; komp.attack.value = 0.002; komp.release.value = 0.18;
+      tonAus = ac.createGain(); tonAus.gain.value = 0.95; tonAus.connect(komp); komp.connect(ac.destination);
+      var n = Math.floor(ac.sampleRate * 1.5), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      rausch = b;
+      return ac;
+    }
+    function ton(art, stark) {
       if (!S.einst.ton || dead) return;
-      var jetzt = Date.now(), min = { boom: 70, au: 260, kauf: 60 }[art] || 0;
+      if ((art === 'schuss' || art === 'krit') && S.einst.schussTon === false) return;
+      var jetzt = Date.now(), min = { schuss: 70, krit: 90, boom: 45, au: 180, kauf: 50, schild: 140, warp: 120 }[art] || 0;
       if (tonZ[art] && jetzt - tonZ[art] < min) return;
       tonZ[art] = jetzt;
       try {
-        if (!ac) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = new AC(); }
+        if (!audio()) return;
         if (ac.state === 'suspended') ac.resume();
-        var t = ac.currentTime;
+        if (art === 'nix') return;
+        var t = ac.currentTime + 0.004, s = stark || 1;
         var osc = function (typ, f0, f1, dauer, vol, ab) {
           var o = ac.createOscillator(), g = ac.createGain();
           o.type = typ; o.frequency.setValueAtTime(f0, t + ab);
           if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + ab + dauer);
           g.gain.setValueAtTime(0.0001, t + ab);
-          g.gain.exponentialRampToValueAtTime(vol, t + ab + 0.01);
+          g.gain.exponentialRampToValueAtTime(vol, t + ab + 0.006);
           g.gain.exponentialRampToValueAtTime(0.0001, t + ab + dauer);
-          o.connect(g); g.connect(ac.destination); o.start(t + ab); o.stop(t + ab + dauer + 0.03);
+          o.connect(g); g.connect(tonAus); o.start(t + ab); o.stop(t + ab + dauer + 0.05);
         };
-        if (art === 'boom') osc('triangle', 190, 50, 0.16, 0.05, 0);
-        else if (art === 'au') osc('sawtooth', 120, 60, 0.14, 0.035, 0);
-        else if (art === 'kauf') { osc('sine', 660, 0, 0.08, 0.07, 0); osc('sine', 990, 0, 0.12, 0.06, 0.06); }
-        else if (art === 'welle') { osc('sine', 523, 0, 0.15, 0.06, 0); osc('sine', 659, 0, 0.15, 0.06, 0.09); osc('sine', 784, 0, 0.2, 0.06, 0.18); }
-        else if (art === 'alarm') { osc('square', 220, 0, 0.18, 0.03, 0); osc('square', 220, 0, 0.18, 0.03, 0.32); }
-        else if (art === 'sieg') { osc('sine', 523, 0, 0.15, 0.07, 0); osc('sine', 659, 0, 0.15, 0.07, 0.1); osc('sine', 784, 0, 0.15, 0.07, 0.2); osc('sine', 1046, 0, 0.3, 0.07, 0.3); }
-        else if (art === 'tot') osc('sawtooth', 300, 40, 1.2, 0.07, 0);
-        else if (art === 'schock') osc('sine', 140, 40, 0.5, 0.12, 0);
-        else if (art === 'komet') { osc('sine', 1200, 0, 0.1, 0.05, 0); osc('sine', 1500, 0, 0.14, 0.05, 0.08); }
+        var knall = function (dauer, vol, f0, f1, ab, art2) {
+          var q = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+          q.buffer = rausch; q.loop = true; q.playbackRate.value = 0.8 + Math.random() * 0.4;
+          f.type = art2 || 'lowpass'; f.frequency.setValueAtTime(f0, t + ab); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + ab + dauer); f.Q.value = 0.8;
+          g.gain.setValueAtTime(0.0001, t + ab); g.gain.exponentialRampToValueAtTime(vol, t + ab + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + ab + dauer);
+          q.connect(f); f.connect(g); g.connect(tonAus); q.start(t + ab, Math.random() * 0.5); q.stop(t + ab + dauer + 0.05);
+        };
+        var p = 0.92 + Math.random() * 0.16;
+        switch (art) {
+          case 'schuss': osc('square', 1650 * p, 240 * p, 0.075, 0.03, 0); osc('sine', 980 * p, 170 * p, 0.1, 0.07, 0); break;
+          case 'krit': osc('sawtooth', 2300 * p, 300, 0.11, 0.04, 0); osc('sine', 1320, 1980, 0.14, 0.06, 0.01); break;
+          case 'boom': knall(0.32 * s, 0.32 * s, 2600, 160, 0); osc('sine', 150, 42, 0.24 * s, 0.32 * s, 0); break;
+          case 'boomGross': knall(1.2, 0.55, 3200, 80, 0); osc('sine', 95, 28, 1.0, 0.6, 0); knall(0.7, 0.35, 900, 50, 0.14); osc('triangle', 60, 25, 0.8, 0.3, 0.05); break;
+          case 'au': osc('sine', 120, 45, 0.24, 0.42, 0); knall(0.2, 0.22, 1600, 250, 0); break;
+          case 'schild': osc('triangle', 520, 1500, 0.16, 0.09, 0); knall(0.12, 0.08, 6000, 2500, 0, 'highpass'); break;
+          case 'kauf': osc('sine', 880, 0, 0.07, 0.11, 0); osc('sine', 1320, 0, 0.12, 0.1, 0.055); break;
+          case 'welle': osc('triangle', 523, 0, 0.16, 0.12, 0); osc('triangle', 659, 0, 0.16, 0.12, 0.09); osc('triangle', 784, 0, 0.24, 0.12, 0.18); osc('sine', 1568, 0, 0.3, 0.05, 0.18); break;
+          case 'alarm': osc('square', 440, 660, 0.35, 0.045, 0); osc('square', 660, 440, 0.35, 0.045, 0.38); osc('sine', 110, 0, 0.7, 0.15, 0); break;
+          case 'sieg': [523, 659, 784, 1046].forEach(function (f, i) { osc('triangle', f, 0, i === 3 ? 0.45 : 0.16, 0.13, i * 0.1); osc('sine', f * 2, 0, 0.2, 0.04, i * 0.1); }); break;
+          case 'tot': knall(2.2, 0.6, 2800, 40, 0); osc('sawtooth', 320, 35, 1.6, 0.12, 0); osc('sine', 70, 22, 1.8, 0.55, 0); break;
+          case 'schock': osc('sine', 160, 35, 0.7, 0.5, 0); knall(0.8, 0.35, 400, 4000, 0, 'bandpass'); break;
+          case 'komet': [1175, 1480, 1760, 2350].forEach(function (f, i) { osc('sine', f, 0, 0.18, 0.07, i * 0.05); }); break;
+          case 'warp': osc('sine', 260, 900, 0.18, 0.05, 0); break;
+        }
       } catch (e) {}
     }
 
@@ -853,27 +2472,33 @@
     function setT(el, t) { if (el.textContent !== t) el.textContent = t; }
     function banner(t, dauer) { R.banner.textContent = t; R.banner.classList.add('st-zeig'); bannerT = dauer || 2.4; }
     function funk(t) { R.funkText.textContent = '📻 ' + t; R.funk.hidden = false; funkT = 10; }
-    function W0() { return L ? werte(S, L) : rechne({}, S.werft); }
+    function W0() { return L ? werte(S, L) : grund(S); }
     function welleJetzt() { return L ? L.welle : 1; }
 
     // ── Runden ──
     function wochenende() { var d = new Date().getDay(); return d === 0 || d === 6; }
-    function neueRunde(startW) {
+    function neueRunde(startW, wunsch) {
+      vomStart = false;
       if (L && !L.tot) speichern();
-      var sw = Math.min(startW || 1, S.werft.f_sprung ? sprungMax(S) : 1);
+      var grenze = S.werft.f_sprung ? sprungMax(S) : 1;
+      var sw = wunsch ? Math.max(1, Math.min(9999, startW || 1)) : Math.min(startW || 1, grenze);
       L = neuerLauf(S, sw);
+      // 🎯 Frei gewählte Welle jenseits des Sprungstarts: passende Energie ja, geschenkte Kristalle nein
+      if (wunsch && sw > grenze) { L.wunsch = true; L.kristallLauf = 0; }
       L.wBonus = wochenende() ? 1.5 : 1;
+      if (w3) w3.neuStation();
       teile = []; texte = []; ringe = []; totT = 0; blitz = 0;
       schliesseOv(); schliesseWerft();
       if (L.energie >= 5) { L.laeuft = false; zeigeMitte(); }
-      else { L.laeuft = true; R.mitte.hidden = true; }
+      else { L.laeuft = true; R.mitte.hidden = true; mitteVersatz(); }
       if (L.wBonus > 1) banner('🎉 Fin de semana: ¡50 % más cristales!', 3.5);
       speichern(); baueKarten(); ui();
     }
     function weiter() {
       if (!L || L.tot) return;
+      vomStart = false;
       L.laeuft = true; L.pause = false; last = 0;
-      R.mitte.hidden = true; ui();
+      R.mitte.hidden = true; mitteVersatz(); ui();
     }
     function pausiere() {
       if (!L || L.tot || !L.laeuft || L.pause) return;
@@ -884,7 +2509,8 @@
       if (!L || L.tot) {
         h = '<h3>🚀 Guardia Estelar</h3>' + (S.rekord ? '<p>Tu récord: oleada ' + S.rekord + '</p>' : '<p>¡Defiende la estación todo lo que puedas!</p>') +
           '<button type="button" class="st-gross" data-a="neu">▶ Empezar nueva ronda</button>' +
-          (S.runden ? '<button type="button" class="st-zweit" data-a="werft">🛠️ Astillero · 💎 ' + fmt(S.kristalle) + '</button>' : '');
+          (S.runden ? '<button type="button" class="st-zweit" data-a="werft">🛠️ Astillero · 💎 ' + fmt(S.kristalle) + '</button>' : '') +
+          '<button type="button" class="st-zweit" data-a="wahl">🎯 Elegir oleada</button>';
       } else if (L.pause) {
         h = '<h3>⏸ Pausa</h3><p>Puedes comprar con calma aquí abajo.</p><button type="button" class="st-gross" data-a="weiter">▶ Continuar</button>';
       } else if (!L.laeuft) {
@@ -892,30 +2518,47 @@
         else h = '<h3>¿Todo listo?</h3><p>Tienes ⚡ ' + fmt(L.energie) + ' para empezar. Primero compra algo abajo – y luego:</p>' +
           '<button type="button" class="st-gross" data-a="weiter">▶ Adelante' + (L.welle > 1 ? ' (oleada ' + L.welle + ')' : '') + '</button>' +
           (L.energie >= 20 ? '<button type="button" class="st-zweit" data-a="verteilen" title="El taller compra por ti mejoras adecuadas – una mezcla inteligente de ataque, defensa y ganancia.">🤖 Compra automática</button>' : '');
-      } else { m.hidden = true; return; }
+      } else { m.hidden = true; mitteVersatz(); return; }
       m.innerHTML = h; m.hidden = false;
+      mitteVersatz();
+    }
+    /* 3D: Steht unten ein Fenster (Bereit?, Pause …), rückt die Station ins freie Stück darüber */
+    function mitteVersatz() {
+      if (!w3 || !w3.versatz || startBild || werftOffen()) return;
+      var m = R.mitte, fh = R.feld.clientHeight;
+      if (m.hidden || !fh) { w3.versatz(0, 0); return; }
+      var frei = fh - m.offsetHeight - 20;
+      w3.versatz(0, Math.max(0, Math.round(fh / 2 - Math.max(60, frei / 2))));
     }
 
     // ── Laden-Liste (Werkstätten + Aufträge) ──
+    var erfEls = [];
     function baueKarten() {
       var h = '';
-      karten = [];
+      karten = []; erfEls = [];
       [].forEach.call(wurzel.querySelectorAll('.st-laden .st-tab'), function (b) { b.classList.toggle('st-an', b.getAttribute('data-w') === tab); });
       if (tab === 'q') {
         h = '<div class="st-qinfo">Misiones extra – cada una da 💎 cristales. Al completar una, llega otra nueva.</div>';
         S.auftr.liste.forEach(function (q, i) {
           h += '<button type="button" class="st-q" data-a="abholen" data-i="' + i + '"><b></b><div class="st-qbar"><i></i><span></span></div><div class="st-qlohn"></div></button>';
         });
+        // 🏆 Erfolge (5 Stufen je Erfolg, jede Stufe +2 % Kristalle für immer)
+        h += '<div class="st-qinfo">🏆 <b>Logros</b> – cada nivel da +2 % 💎 para siempre <span data-e="bon"></span></div>';
+        ERF.forEach(function (e) { h += '<div class="st-erf" data-e="' + e.id + '"><b>' + e.sym + '</b><div><span></span><div class="st-ebar"><i></i></div><small></small></div><span class="st-medal"><i></i><i></i><i></i><i></i><i></i></span></div>'; });
         R.liste.innerHTML = h;
         karten = [].slice.call(R.liste.querySelectorAll('.st-q'));
         karten.forEach(function (el) { el._sig = ''; });
+        erfEls = [].slice.call(R.liste.querySelectorAll('.st-erf'));
+        erfEls.forEach(function (el) { el._sig = ''; el._e = ERF.filter(function (e) { return e.id === el.getAttribute('data-e'); })[0]; });
         aktualisiereKarten();
         return;
       }
       var defs = UP.filter(function (d) { return d.w === tab; });
       defs.sort(function (a, b) { return (istFrei(S, a) ? 0 : 1) - (istFrei(S, b) ? 0 : 1); });
+      if (S.werft.f_auto) h += '<button type="button" class="st-auto' + (S.einst.auto ? ' st-an' : '') + '" data-a="auto">🤖 Compra auto: <b>' + (S.einst.auto ? 'sí' : 'no') + '</b><span>' +
+        (S.einst.auto ? 'compra sola la 💡 mejor compra' : 'toca para activar') + '</span></button>';
       defs.forEach(function (d) {
-        h += '<button type="button" class="st-up" data-a="kauf" data-id="' + d.id + '"><span class="st-sym">' + d.sym + '</span>' +
+        h += '<button type="button" class="st-up" data-a="kauf" data-id="' + d.id + '"><span class="st-bk">💡 Mejor compra</span><span class="st-sym">' + d.sym + '</span>' +
           '<span class="st-ut"><b>' + esc(d.name) + '<small></small></b><span class="st-uw"></span><span class="st-ux">' + esc(d.text) + '</span></span>' +
           '<span class="st-preis"><i class="st-fill"></i><span></span></span></button>';
       });
@@ -927,7 +2570,8 @@
     function mengeKosten(d, s, en) {
       var m = S.einst.menge, n = 0, sum = 0, c;
       var bis = m === 1 ? 1 : m === 10 ? 10 : 1e6;
-      while (n < bis && s + n < d.max) {
+      var mx = maxVon(S, d);
+      while (n < bis && s + n < mx) {
         c = kosten(d, s + n);
         if (m === 0 && sum + c > en && n > 0) break;
         if (m === 0 && n > 2000) break;
@@ -947,24 +2591,41 @@
           el.querySelector('.st-qbar span').textContent = fmt(q.stand) + ' / ' + fmt(q.ziel);
           el.querySelector('.st-qlohn').textContent = q.fertig ? '✓ Recoger: 💎 ' + fmt(q.lohn) : 'Premio: 💎 ' + fmt(q.lohn);
         });
+        var bon = R.liste.querySelector('[data-e="bon"]');
+        if (bon) setT(bon, S._eAnz ? '(ahora +' + (2 * S._eAnz) + ' %)' : '');
+        erfEls.forEach(function (el) {
+          var e = el._e, tt = S.erf[e.id] || 0, v = erfWert(S, L, e.id), sig = tt + '|' + Math.floor(v);
+          if (el._sig === sig) return; el._sig = sig;
+          var voll = tt >= e.ziel.length, z = voll ? e.ziel[e.ziel.length - 1] : e.ziel[tt];
+          el.querySelector('div > span').textContent = e.text(z);
+          el.querySelector('.st-ebar i').style.width = (voll ? 100 : Math.min(100, v / z * 100)) + '%';
+          el.querySelector('small').textContent = voll ? '✓ ¡Los 5 niveles logrados!' : fmt(Math.floor(v)) + ' / ' + fmt(z) + ' · siguiente nivel: ' + ERF_STUFE[tt];
+          [].forEach.call(el.querySelectorAll('.st-medal i'), function (m, i) { m.style.background = i < tt ? ERF_FARBE[i] : ''; });
+        });
         return;
       }
       var W = W0(), w = welleJetzt(), st = L ? L.stufen : {}, en = L && !L.tot ? L.energie : 0;
+      var bw = L && !L.tot ? besteWahl(S, L) : null, bestId = bw ? bw.d.id : '';
+      [].forEach.call(wurzel.querySelectorAll('.st-laden .st-tab'), function (b) { var w2 = b.getAttribute('data-w'); b.classList.toggle('st-hatbest', !!bw && w2 === bw.d.w && w2 !== tab); });
       karten.forEach(function (el) {
-        var d = el._d, s = st[d.id] || 0, fr = istFrei(S, d), istMax = s >= d.max, cls, uw, preis, small, fill = 0;
+        var d = el._d, s = st[d.id] || 0, fr = istFrei(S, d), istMax = s >= maxVon(S, d), cls, uw, preis, small, fill = 0;
         if (!fr) { cls = 'st-zu'; small = '🔒'; uw = 'En el 🛠️ Astillero'; preis = '💎 Astillero'; }
-        else if (istMax) { cls = 'st-max'; small = 'Nivel ' + s; uw = d.zeig(W, w, st); preis = '✓ Al máximo'; }
+        else if (istMax) {
+          cls = 'st-max'; small = 'Nivel ' + s; preis = '✓ Al máximo';
+          uw = esc(d.zeig(W, w, st)) + (wirdHoeher(S, d) ? ' · <em>más con 🏗️ ' + klasseName((S.klasse || 0) + 1) + '</em>' : '');
+        }
         else {
           var mk = mengeKosten(d, s, en), nach = {}, k;
           for (k in st) nach[k] = st[k];
           nach[d.id] = s + Math.max(1, mk.n);
-          var W2 = rechne(nach, S.werft);
-          small = 'Nivel ' + s;
+          var W2 = rechne(nach, S.werft, S);
+          small = 'Nivel ' + s + (d.meil ? ' · 🏅 ' + meilNaechst(s) : '');
           uw = esc(d.zeig(W, w, st)) + ' → <em>' + esc(d.zeig(W2, w, nach)) + '</em>';
           var kann = L && !L.tot && en >= mk.sum;
           cls = kann ? 'st-kann' : 'st-nicht';
           preis = (mk.n > 1 ? mk.n + '× ' : '') + '⚡ ' + fmt(mk.sum);
           fill = kann ? 0 : Math.min(100, en / mk.sum * 100);
+          if (d.id === bestId) cls += ' st-best';
         }
         var sig = cls + '|' + small + '|' + uw + '|' + preis + '|' + Math.round(fill / 4);
         if (el._sig === sig) return;
@@ -982,7 +2643,7 @@
       if (!istFrei(S, d)) { banner('🔒 Esto se desbloquea en el 🛠️ Astillero con 💎'); return; }
       if (!L || L.tot) { banner('Primero empieza una ronda ▶'); return; }
       var s = L.stufen[d.id] || 0;
-      if (s >= d.max) { banner('✓ ' + d.name + ' ya está al máximo'); return; }
+      if (s >= maxVon(S, d)) { banner('✓ ' + d.name + ' ya está al máximo'); return; }
       var m = S.einst.menge, n = kaufen(S, L, d.id, m === 0 ? 1e6 : m, ev);
       if (!n) { banner('Aún no tienes suficiente ⚡ – te faltan ' + fmt(kosten(d, s) - L.energie)); return; }
       ton('kauf');
@@ -996,11 +2657,12 @@
     function schliesseOv() {
       var war = ovArt; ovArt = ''; R.ov.hidden = true; R.ov.innerHTML = ''; bestaetigen = '';
       if (war === 'willkommen') { S.willkommen = true; speichern(); if (!L) neueRunde(1); }
-      if (war === 'ende' || war === 'mehr') zeigeMitte();
+      if (war === 'ende' || war === 'mehr' || war === 'wahl' || war === 'vonvorn' || war === 'frueher') zeigeMitte();
     }
     function zeigeWillkommen() {
       oeffneOv('willkommen', '<h2>🚀 ¡Bienvenidos a la Guardia Estelar!</h2><ul>' +
-        '<li>En el centro está tu <b>estación</b>. Gira sola y dispara desde la punta.</li>' +
+        '<li>En el centro está tu <b>estación</b>. Su cañón apunta y dispara solo – no tienes que hacer nada.</li>' +
+        (w3 ? '<li>👆 Desliza por la pantalla para girar la vista. Con dos dedos acercas la imagen.</li>' : '') +
         '<li>Cada enemigo vencido te da <b>⚡ energía</b>. Con ella compras mejoras abajo: ⚔️ Ataque, 🛡️ Defensa o 💰 Ganancia.</li>' +
         '<li>Tarde o temprano son demasiados – y la estación cae. No pasa nada: recibes <b>💎 cristales</b>. Son tuyos para siempre y en el 🛠️ Astillero te hacen cada vez más fuerte.</li>' +
         '<li>📜 Las misiones dan cristales extra. Si pasa un <b>☄️ cometa dorado</b>: ¡tócalo!</li>' +
@@ -1033,12 +2695,35 @@
         '<div class="st-klein">Comprar por toque</div><div class="st-chips">' + chip('setMenge', 1, e.menge === 1, '1 nivel') + chip('setMenge', 10, e.menge === 10, '10 niveles') + chip('setMenge', 0, e.menge === 0, 'Lo máximo') + '</div>' +
         '<div class="st-zeile"><span>📻 Consejos por radio</span>' + chip('setTipps', e.tipps ? 0 : 1, e.tipps, e.tipps ? '✓ Sí' : 'No') + '</div>' +
         '<div class="st-zeile"><span>🔊 Sonidos</span>' + chip('setTon', e.ton ? 0 : 1, e.ton, e.ton ? '✓ Sí' : 'No') + '</div>' +
+        '<div class="st-zeile"><span>🔫 Sonido de disparo</span>' + chip('setSchuss', e.schussTon ? 0 : 1, e.schussTon, e.schussTon ? '✓ Sí' : 'No') + '</div>' +
+        (moegl3D() ? '<div class="st-klein">Imagen</div><div class="st-chips">' + chip('setBild', 0, !e.flach, '🌌 Espacio 3D') + chip('setBild', 1, e.flach, '▫️ Sencillo (ahorra batería)') + '</div>' +
+          (w3 ? '<div class="st-zeile"><span>🎥 La vista gira sola despacio</span>' + chip('setFahrt', e.fahrt ? 0 : 1, e.fahrt, e.fahrt ? '✓ Sí' : 'No') + '</div>' +
+            '<p class="st-klein">👆 Girar la vista: desliza por la pantalla · acercar: dos dedos o rueda del ratón · doble toque: vista inicial</p>' : '') : '') +
+        '<button type="button" class="st-zweit" data-a="wahl">🎯 Elegir oleada – empieza donde quieras</button>' +
         '<button type="button" class="st-zweit" data-a="werft">🛠️ Astillero – más fuerte para siempre (💎 ' + fmt(S.kristalle) + ')</button>' +
         '<button type="button" class="st-zweit" data-a="hilfe">❓ Cómo se juega</button>' +
         (laeuft ? '<button type="button" class="st-zweit" data-a="aufgeben">🏳️ Terminar ronda (igual recibes los cristales)</button>' : '') +
+        '<button type="button" class="st-zweit" data-a="vonvorn">🔄 Empezar desde cero</button>' +
+        (frueherListe().length ? '<button type="button" class="st-zweit" data-a="frueher">↩ Partida anterior (' + frueherListe().length + ')</button>' : '') +
         (startDa() ? '<button type="button" class="st-zweit" data-a="heim">🏠 Pantalla de inicio</button>' : opts.heim ? '<button type="button" class="st-zweit" data-a="heim">🏠 Todos los juegos</button>' : '') +
         '<p class="st-klein" style="margin-top:12px">Récord: oleada ' + (S.rekord || '–') + ' · Rondas: ' + S.runden + ' · Enemigos vencidos: ' + fmt(S.besiegt + (L && !L.abgerechnet ? L.kills : 0)) + ' · Cristales reunidos: ' + fmt(S.gesamtKristalle) + '</p>' +
         '<button type="button" class="st-gross" data-a="ovzu">✓ Listo</button>');
+    }
+    /* Was kann man sich in der Werft jetzt leisten? (macht Lust auf „nur noch eine Runde“) */
+    function werftZiel() {
+      var n = 0, billig = null, kl = false;
+      WERFT.forEach(function (d) {
+        var s = S.werft[d.id] || 0;
+        if (d.id === 'f_auto' || s >= maxVon(S, d)) return;
+        var c = kosten(d, s);
+        if (c <= S.kristalle) n++;
+        else if (!billig || c < billig.c) billig = { d: d, c: c };
+      });
+      if (S.rekord >= KLASSE_AB && (S.klasse || 0) < KLASSE_MAX && S.kristalle >= klassePreis(S.klasse || 0)) kl = true;
+      if (kl) return '<p class="st-ziel">🏗️ Tus 💎 alcanzan para <b>ampliar a ' + klasseName((S.klasse || 0) + 1) + '</b> – ¡al Astillero!</p>';
+      if (n) return '<p class="st-ziel">🛠️ Tus 💎 ya alcanzan para <b>' + n + (n === 1 ? ' mejora' : ' mejoras') + '</b> en el Astillero.</p>';
+      if (billig) return '<p class="st-ziel">🎯 Próxima meta: <b>' + esc(billig.d.name) + '</b> – faltan 💎 ' + fmt(billig.c - S.kristalle) + '</p>';
+      return '';
     }
     function zeigeEnde() {
       var k = Math.max(0, L.abgerechnet), erst = S.runden === 1;
@@ -1047,8 +2732,131 @@
         '<p style="font-size:19px">💎 <b>+' + fmt(k) + '</b> cristales <span class="st-klein">(ahora ' + fmt(S.kristalle) + ')</span></p>' +
         (L.sprungZurueck ? '<p>⏩ El salto fue demasiado lejos – la próxima vez empiezas en la <b>' + (L.sprungZurueck > 1 ? 'Oleada ' + L.sprungZurueck : 'Oleada 1') + '</b>. Consejo: ¡compra antes de tocar «Adelante»!</p>' : '') +
         (erst ? '<p>Los cristales no se pierden nunca. En el <b>🛠️ Astillero</b> hacen tu estación más fuerte para siempre – así llegas un poco más lejos cada vez.</p>' : '') +
+        (L.wunsch ? '<p class="st-klein">🎯 Oleada inicial elegida ' + L.startWelle + ': solo hay cristales por las oleadas que superes allí.' +
+          (!L.neuRekord && L.welle > S.rekord ? ' Cuenta como récord en cuanto superes 3 oleadas allí.' : '') + '</p>' : '') +
+        werftZiel() +
         '<button type="button" class="st-gross" data-a="werft">🛠️ Al Astillero (gastar 💎)</button>' +
-        '<button type="button" class="st-zweit" data-a="neu">▶ Jugar otra vez</button>');
+        '<button type="button" class="st-zweit" data-a="neu">▶ Jugar otra vez</button>' +
+        '<button type="button" class="st-zweit" data-a="wahl">🎯 Elegir oleada</button>');
+    }
+
+    // ── 🎯 Welle wählen (17.12.2026): jeder darf überall starten – wer nicht stark genug ist, hat halt Pech 😄 ──
+    var wahlN = 0;
+    /* Vom Startbildschirm geöffnet? Dann führen „Abbrechen“ und „Fertig“ dorthin zurück statt ins Spiel */
+    var vomStart = false;
+    function moegl3D() { return !!(window.SternWelt3D && window.THREE); }
+    function sprungGrenze() { return S.werft.f_sprung ? sprungMax(S) : 1; }
+    function zeigeWahl(n) {
+      var rek = S.rekord || 0, sm = sprungGrenze();
+      if (n === undefined) n = wahlN || Math.max(1, sm);
+      wahlN = n = Math.max(1, Math.min(9999, Math.round(n)));
+      var nSek = Math.max(10, Math.min(40, sektor(Math.max(rek, n)).i + 3)), aktSek = sektor(n).i, i;
+      var h = '<h2>🎯 Elegir oleada</h2><p>Empieza en la oleada que quieras' + (rek ? ' – tu récord es la <b>oleada ' + rek + '</b>' : '') + '.</p>';
+      h += '<div class="st-wahl">';
+      for (i = 0; i < nSek; i++) {
+        var w = i * 25 + 1, hue = HUES[i % HUES.length];
+        h += '<button type="button" class="st-sek' + (aktSek === i ? ' st-an' : '') + '" data-a="wahlW" data-v="' + w + '" style="background:linear-gradient(135deg,hsl(' + hue + ',62%,36%),hsl(' + hue + ',66%,13%))">' +
+          (rek >= w ? '<i title="Ya estuviste aquí">✓</i>' : '') + '<b>' + esc(sektor(w).name) + '</b><span>desde la oleada ' + w + '</span></button>';
+      }
+      h += '</div><div class="st-klein">Ajuste exacto</div><div class="st-zahl">' +
+        '<button type="button" data-a="wahlW" data-v="' + (n - 10) + '">−10</button><button type="button" data-a="wahlW" data-v="' + (n - 1) + '">−1</button>' +
+        '<b>Oleada ' + n + '</b>' +
+        '<button type="button" data-a="wahlW" data-v="' + (n + 1) + '">+1</button><button type="button" data-a="wahlW" data-v="' + (n + 10) + '">+10</button></div>';
+      if (n > 1 && n <= sm) h += '<div class="st-ruhig">⏩ Salto inicial: recibes la ⚡ energía adecuada y, al instante, los 💎 cristales de todas las oleadas anteriores.</div>';
+      else if (n > 1) {
+        h += '<div class="st-hinweis">⚠️ Elección libre: recibes ⚡ energía adecuada para comprar – pero 💎 cristales solo por las oleadas que de verdad superes allí.' +
+          (n > rek + 25 ? ' Sin muchas mejoras del Astillero será muy difícil – ¡mucha suerte! 😄' : '') + '</div>';
+        if (!S.werft.f_sprung && n <= sprungMax(S)) h += '<p class="st-klein">💡 Con «⏩ Salto inicial» del Astillero recibirías también al instante los cristales de las oleadas anteriores.</p>';
+      }
+      if (L && !L.tot) h += '<p class="st-klein">Tu ronda actual (oleada ' + L.welle + ') terminará – claro que recibes sus 💎 cristales.</p>';
+      h += '<button type="button" class="st-gross" data-a="wahlLos">▶ Empezar en la oleada ' + n + ' 🚀</button><button type="button" class="st-zweit" data-a="ovzu">Cancelar</button>';
+      var alt = R.ov.querySelector('.st-box'), sc = alt ? alt.scrollTop : 0;
+      oeffneOv('wahl', h);
+      if (sc) R.ov.querySelector('.st-box').scrollTop = sc;
+    }
+    function starteWahl() {
+      var n = wahlN || 1, plus = 0;
+      if (L && !L.tot) {
+        L.tot = true; L.laeuft = false;
+        plus = Math.max(0, laufEnde(S, L));
+      }
+      if (S.werft.f_sprung && n <= sprungMax(S)) { S.einst.sprung = n; S.einst.sprungVoll = n === sprungMax(S); }   // fürs nächste „Gleich nochmal“ merken
+      neueRunde(n, true);
+      if (plus) banner('💎 +' + fmt(plus) + ' cristales de la ronda anterior', 3);
+      else if (L.wunsch) banner('🎯 Oleada ' + n + ' – ¡demuestra lo que puede tu estación!', 3);
+    }
+
+    // ── 🔄 Ganz von vorn + ↩ Früherer Spielstand: nichts geht verloren, der alte Stand wird vorher aufgehoben ──
+    var FKEY = KEY + '-frueher';
+    function frueherListe() { try { var a = JSON.parse(localStorage.getItem(FKEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function frueherSchreiben(a) { try { localStorage.setItem(FKEY, JSON.stringify(a)); } catch (e) {} }
+    function standKopie() {
+      if (L && !L.tot) S.lauf = laufDaten(L);
+      var kopie = {}; for (var k in S) if (k !== '_wv') kopie[k] = S[k];
+      return JSON.parse(JSON.stringify(kopie));
+    }
+    function werftSumme(d) { var s = 0; for (var k in (d.werft || {})) s += d.werft[k] || 0; return s; }
+    function eintrag(d) { return { zeit: Date.now(), rekord: d.rekord || 0, kristalle: Math.floor(d.kristalle || 0), werft: werftSumme(d), runden: d.runden || 0, daten: d }; }
+    function lohntAufheben(d) { return (d.rekord || 0) > 0 || (d.kristalle || 0) > 0 || werftSumme(d) > 0; }
+    function aufheben(liste, d) {
+      liste.unshift(eintrag(d));
+      while (liste.length > 3) {   // höchstens drei – weg fällt der kleinste (nie der gerade aufgehobene)
+        var weg = 1;
+        for (var i = 2; i < liste.length; i++) if (liste[i].rekord < liste[weg].rekord || (liste[i].rekord === liste[weg].rekord && liste[i].werft < liste[weg].werft)) weg = i;
+        liste.splice(weg, 1);
+      }
+      return liste;
+    }
+    function zeigeVonVorn() {
+      oeffneOv('vonvorn', '<h2>🔄 ¿Empezar desde cero?</h2>' +
+        '<p>Volverás a empezar desde cero:</p><ul>' +
+        '<li>💎 Cristales: <b>' + fmt(S.kristalle) + '</b> → 0</li>' +
+        '<li>🛠️ Astillero: <b>' + werftSumme(S) + ' niveles</b> → ninguno</li>' +
+        (S.klasse ? '<li>🏗️ Estación: <b>' + klasseName(S.klasse) + '</b> → ' + klasseName(0) + '</li>' : '') +
+        (S.labor.n ? '<li>🔬 Laboratorio: <b>' + S.labor.n + ' cartas</b> → ninguna</li>' : '') +
+        (S._eAnz ? '<li>🏆 Logros: <b>' + S._eAnz + ' niveles</b> → ninguno</li>' : '') +
+        '<li>🏆 Récord: <b>' + (S.rekord ? 'Oleada ' + S.rekord : '–') + '</b> → ninguno todavía</li>' +
+        (L && !L.tot ? '<li>Tu ronda actual (oleada ' + L.welle + ')</li>' : '') +
+        '</ul><p>Tus ajustes (velocidad, sonido, imagen) se mantienen.</p>' +
+        '<div class="st-ruhig">💾 Tranquilo: tu partida actual se guarda. Con «↩ Partida anterior» la recuperas cuando quieras.</div>' +
+        '<button type="button" class="st-gross" data-a="vonvornJa">🔄 Sí, desde cero</button><button type="button" class="st-zweit" data-a="ovzu">Cancelar</button>');
+    }
+    function ladeStand(d, banner0) {
+      var einst = S.einst;
+      S = ergaenze(d); S.einst = einst; S.willkommen = true;
+      sichereAuftraege(S);
+      L = null;
+      if (S.lauf) { L = ausDaten(S, S.lauf); L.fortsetzen = true; L.laeuft = false; L.wBonus = wochenende() ? 1.5 : 1; }
+      teile = []; texte = []; ringe = []; totT = 0; blitz = 0; wahlN = 0;
+      if (w3) w3.neuStation();
+      schliesseOv(); schliesseWerft();
+      speichern(); baueKarten(); zeigeMitte(); ui();
+      banner(banner0, 3);
+    }
+    function vonVorn() {
+      var d = standKopie();
+      if (lohntAufheben(d)) frueherSchreiben(aufheben(frueherListe(), d));
+      var n = neuS(); n.willkommen = true; n.tipp = S.tipp;
+      ladeStand(n, '🔄 Todo desde el principio – ¡diviértete!');
+    }
+    function zeigeFrueher() {
+      var a = frueherListe(), h = '<h2>↩ Partida anterior</h2><p>Tócala para recuperarla. Tu partida actual pasa a esta lista – no se pierde nada.</p>';
+      a.forEach(function (f, i) {
+        var dt = new Date(f.zeit), wann = dt.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) + ' · ' + dt.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        h += '<button type="button" class="st-alt" data-a="frueherNimm" data-i="' + i + '"><b>🏆 ' + (f.rekord ? 'Récord: oleada ' + f.rekord : 'sin récord aún') + ' · 💎 ' + fmt(f.kristalle) + ' · 🛠️ ' + f.werft + ' niveles</b>' +
+          '<span>guardada el ' + wann + (f.runden ? ' · ' + f.runden + ' rondas jugadas' : '') + '</span></button>';
+      });
+      if (!a.length) h += '<p class="st-klein">Todavía no hay ninguna.</p>';
+      h += '<button type="button" class="st-zweit" data-a="ovzu" style="margin-top:12px">Volver</button>';
+      oeffneOv('frueher', h);
+    }
+    function nimmFrueher(i) {
+      var a = frueherListe(), f = a[i];
+      if (!f || !f.daten) return;
+      var jetzt = standKopie();
+      if (lohntAufheben(jetzt)) a[i] = eintrag(jetzt); else a.splice(i, 1);
+      frueherSchreiben(a);
+      ladeStand(f.daten, '↩ Partida anterior recuperada (récord: oleada ' + (f.rekord || 0) + ')');
     }
 
     // ── Werft ──
@@ -1057,18 +2865,76 @@
       schliesseOv();
       var h = '<div class="st-wkopf"><div><b>🛠️ Astillero</b><span>Aquí tu estación se hace más fuerte <b style="display:inline;font-size:inherit">para siempre</b>.</span></div>' +
         '<div class="st-geld st-kr">💎 <b data-w="kr"></b></div></div>' +
+        '<div class="st-dock"><span data-w="dock"></span></div><div class="st-wpanel">' +
         '<div class="st-tabs">' +
           '<button type="button" class="st-tab st-ta" data-a="wtab" data-w="a"><b>⚔️</b><span>Ataque</span></button>' +
           '<button type="button" class="st-tab st-ts" data-a="wtab" data-w="s"><b>🛡️</b><span>Defensa</span></button>' +
           '<button type="button" class="st-tab st-te" data-a="wtab" data-w="e"><b>💰</b><span>Ganancia</span></button>' +
-        '</div><div class="st-liste" data-w="liste"></div><div class="st-wfuss" data-w="fuss"></div>';
+          '<button type="button" class="st-tab st-tl" data-a="wtab" data-w="l"><b>🔬</b><span>Lab</span></button>' +
+        '</div><div class="st-liste" data-w="liste"></div><div class="st-wfuss" data-w="fuss"></div></div>';
       R.werft.innerHTML = h; R.werft.hidden = false;
       if (L && !L.tot && L.laeuft && !L.pause) { L.pause = true; L.werftPause = true; }
       baueWerft();
+      // 3D: die Station fährt ins Dock (erst nach dem Startbildschirm-Schließen, das den Blick sonst zurückdreht)
+      if (w3 && w3.dock) { wurzel.classList.add('st-werft3d'); groesse(); setTimeout(dockStart, 0); }
+    }
+    function dockStart() {
+      if (!w3 || !werftOffen() || !wurzel.classList.contains('st-werft3d')) return;
+      w3.dock(true); groesse(); dockVersatz(); setTimeout(dockVersatz, 350);
+    }
+    function dockVersatz() {
+      var sp = w3 && werftOffen() ? R.werft.querySelector('.st-dock') : null;
+      if (!sp || !wurzel.classList.contains('st-werft3d')) return;
+      var f = R.feld.getBoundingClientRect(), s = sp.getBoundingClientRect();
+      if (!f.width || !s.width || !s.height) return;
+      // Station füllt den Schaufenster-Bereich – egal ob Handy hochkant oder breiter PC-Bildschirm
+      if (w3.dock) w3.dock(true, wurzel.classList.contains('st-quer') ? Math.min(s.height * 0.5, s.width * 0.5) : Math.min(s.height * 0.92, s.width * 0.66));
+      w3.versatz((f.left + f.width / 2) - (s.left + s.width / 2), (f.top + f.height / 2) - (s.top + s.height / 2 - 12));
+    }
+    function dockZu() {
+      if (!wurzel.classList.contains('st-werft3d')) return;
+      wurzel.classList.remove('st-werft3d');
+      if (w3) { w3.dock(false); w3.versatz(0, 0); }
+      groesse(); setTimeout(mitteVersatz, 30);
+    }
+    var KL_SICHT = ['', 'un anillo exterior con guirnalda de luces', 'cuatro módulos habitables con ventanas', 'brazos sensores con puntas luminosas', 'todas las luces se vuelven doradas', 'un anillo giratorio', 'un segundo anillo giratorio', 'un enjambre de chispas de luz', 'una corona dorada', 'un resplandor dorado'];
+    function klasseHtml() {
+      var k = S.klasse || 0, c = klassePreis(k), kann = S.kristalle >= c;
+      if (k >= KLASSE_MAX) return '<div class="st-klasse"><b>🏗️ Tu estación: ' + klasseName(k) + '</b><span>La clase más grande – no hay nada más. ¡Genial!</span></div>';
+      return '<button type="button" class="st-klasse' + (kann ? ' st-kann' : '') + '" data-a="klasse"><b>🏗️ Ampliar estación: ' + klasseName(k) + ' → ' + klasseName(k + 1) + '</b>' +
+        '<span>Después sigue subiendo lo que está al máximo: Cadencia, Tiro certero, Reparación y Escudo en la ronda, Recarga rápida y Taller a bordo en el Astillero' + (k % 3 === 2 ? ' – y un dron más' : '') + '.</span>' +
+        '<span class="st-ksicht">✨ También se nota: ' + KL_SICHT[k + 1] + '</span>' +
+        '<i>' + (kann ? '🏗️ Ampliar – ' : '') + '💎 ' + fmt(c) + '</i></button>';
+    }
+    function laborHtml() {
+      var Lb = S.labor, st = laborStufe(Lb.n), h = '<div class="st-lkopf"><b>🔬 Laboratorio · nivel ' + st + '</b><span>Cada investigación saca cartas al azar – tú eliges una. Funciona para siempre.</span></div>';
+      if (S.rekord < LAB_AB) return h + '<div class="st-qinfo">🔒 El laboratorio se abre cuando tu récord llegue a la oleada ' + LAB_AB + ' (ahora: oleada ' + S.rekord + ').</div>';
+      if (Lb.angebot) {
+        h += '<div class="st-qinfo">Elige una carta:</div><div class="st-karten st-k' + Lb.angebot.length + '">';
+        Lb.angebot.forEach(function (k, i) {
+          var a = LABI[k.a], rr = SELTEN[k.r];
+          h += '<button type="button" class="st-karte" data-a="lnimm" data-i="' + i + '" style="--rf:' + rr.farbe + '"><i>' + rr.name + '</i><b>' + a.sym + '</b><span>' + esc(a.name) + '</span><em>' + esc(labKarte(a, k.u)) + '</em><u>Elegir</u></button>';
+        });
+        h += '</div>';
+        if (st >= 2 && !Lb.wurf) h += '<button type="button" class="st-neu" data-a="lneu">🎲 Volver a tirar (1× gratis)</button>';
+      } else {
+        var c = laborPreis(Lb.n), kann = S.kristalle >= c;
+        h += '<button type="button" class="st-gross st-forsch' + (kann ? '' : ' st-nicht') + '" data-a="forschen">🔬 Investigar – 💎 ' + fmt(c) + '</button>';
+      }
+      var n10 = 10 - Lb.n % 10, nst = st + 1, was = nst === 2 ? '1 tirada gratis' : nst === 4 ? '4 cartas a elegir' : 'más Legendarias';
+      h += '<div class="st-qinfo">Solo ' + n10 + (n10 === 1 ? ' investigación más' : ' investigaciones más') + ' hasta el laboratorio nivel ' + nst + ' (' + was + ') · Legendaria: ' + laborLegendaer(Lb.n) + ' %</div>';
+      var meine = LAB.filter(function (a) { return Lb.k[a.id]; });
+      if (meine.length) {
+        h += '<div class="st-qinfo"><b>Tu investigación</b> (' + Lb.n + (Lb.n === 1 ? ' carta' : ' cartas') + ')</div><div class="st-meine">';
+        meine.forEach(function (a) { var u = Lb.k[a.id]; h += '<div><b>' + a.sym + '</b><span>' + esc(a.name) + '</span><em>' + esc(labGesamt(a, u)) + (a.max && u >= a.max ? ' ✓' : '') + '</em></div>'; });
+        h += '</div>';
+      }
+      return h;
     }
     function schliesseWerft() {
       if (R.werft.hidden) return;
       R.werft.hidden = true; R.werft.innerHTML = '';
+      dockZu();
       if (L && L.werftPause) { L.werftPause = false; L.pause = false; last = 0; }
       zeigeMitte(); baueKarten(); ui();
     }
@@ -1076,19 +2942,26 @@
       var liste = R.werft.querySelector('[data-w="liste"]'), fuss = R.werft.querySelector('[data-w="fuss"]'), h = '';
       [].forEach.call(R.werft.querySelectorAll('.st-tab'), function (b) { b.classList.toggle('st-an', b.getAttribute('data-w') === wtab); });
       R.werft.querySelector('[data-w="kr"]').textContent = fmt(S.kristalle);
+      var dk = R.werft.querySelector('[data-w="dock"]'), ndr = S.werft.f_drohne || 0;
+      if (dk) dk.textContent = '🏗️ ' + klasseName(S.klasse || 0) + (ndr ? ' · 🛸 ' + ndr + (ndr === 1 ? ' dron' : ' drones') : '');
+      if (wtab === 'l') h = laborHtml();
+      else {
+      if (S.rekord >= KLASSE_AB) h += klasseHtml();
       WERFT.filter(function (d) { return d.w === wtab; }).forEach(function (d) {
-        var s = S.werft[d.id] || 0, istMax = s >= d.max, c = kosten(d, s), kann = !istMax && S.kristalle >= c, uw, small;
+        var s = S.werft[d.id] || 0, istMax = s >= maxVon(S, d), c = kosten(d, s), kann = !istMax && S.kristalle >= c, uw, small;
         if (d.max === 1) { small = istMax ? '✓ desbloqueado' : '🔒'; uw = esc(d.text); }
         else {
           small = 'Nivel ' + s;
           uw = s ? esc(d.zeig(s)) : 'nada aún';
           if (!istMax) uw += ' → <em>' + esc(d.zeig(s + 1)) + '</em>';
+          else if (wirdHoeher(S, d)) uw += ' · <em>más con 🏗️ ' + klasseName((S.klasse || 0) + 1) + '</em>';
         }
         h += '<button type="button" class="st-up st-kr ' + (istMax ? 'st-max' : kann ? 'st-kann' : 'st-nicht') + '" data-a="wkauf" data-id="' + d.id + '">' +
           '<span class="st-sym">' + d.sym + '</span><span class="st-ut"><b>' + esc(d.name) + '<small>' + small + '</small></b><span class="st-uw">' + uw + '</span>' +
           (d.max === 1 ? '' : '<span class="st-ux">' + esc(d.text) + '</span>') + '</span>' +
           '<span class="st-preis"><i class="st-fill" style="width:' + (istMax || kann ? 0 : Math.min(100, S.kristalle / c * 100)) + '%"></i><span>' + (istMax ? (d.max === 1 ? '✓ Desbloqueado' : '✓ Al máximo') : (d.max === 1 ? '🔓 ' : '') + '💎 ' + fmt(c)) + '</span></span></button>';
       });
+      }
       liste.className = 'st-liste st-wliste';
       liste.innerHTML = h;
       var f = '';
@@ -1116,7 +2989,7 @@
     function funker(wNeu) {
       if (!S.einst.tipps || !L || (L.letzterTipp && wNeu - L.letzterTipp < 2)) return;
       var W = werte(S, L), w = wNeu - 1, st = L.stufen, billig = Infinity;
-      UP.forEach(function (d) { var s = st[d.id] || 0; if (istFrei(S, d) && s < d.max) billig = Math.min(billig, kosten(d, s)); });
+      UP.forEach(function (d) { var s = st[d.id] || 0; if (istFrei(S, d) && s < maxVon(S, d)) billig = Math.min(billig, kosten(d, s)); });
       if (wNeu % 10 === 0 && tipp('boss', 'Atención: ¡en esta oleada viene una nave nodriza! Aguanta mucho – el 💥 Daño ayuda.', 2)) return;
       if (w >= 2 && L.kaeufeWelle === 0 && L.energie >= billig * 2 && tipp('kauf', '¡Te sobra ⚡! Abajo puedes invertirla en mejoras – así la estación se hace más fuerte.', 3)) return;
       if (L.wSchaden > 0.35 * W.hpMax && tipp('schutz', 'La estación está recibiendo muchos golpes. 🧱 Blindaje o 🔧 Reparación (en 🛡️ Defensa) ayudan.', 2)) return;
@@ -1129,6 +3002,7 @@
 
     // ── Ereignisse aus dem Spiel ──
     function teilchen(x, y, farbe, n, tempo) {
+      if (w3) return;   // im 3D-Bild sprühen die Funken dort
       for (var i = 0; i < n && teile.length < 450; i++) {
         var a = Math.random() * Math.PI * 2, v = (0.4 + Math.random()) * (tempo || 40);
         teile.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 0.4 + Math.random() * 0.5, lmax: 0.9, farbe: farbe, len: 1.5 + Math.random() * 2.5 });
@@ -1137,14 +3011,15 @@
     function verarbeiteEv() {
       for (var i = 0; i < ev.length; i++) {
         var e = ev[i];
+        if (w3) { try { w3.ereignis(e); } catch (x) {} }
         switch (e.art) {
           case 'tod':
             teilchen(e.x, e.y, TYP[e.typ].farbe, e.typ === 'boss' ? 40 : e.typ === 'b' ? 16 : 9, e.typ === 'boss' ? 55 : 40);
-            ton('boom'); break;
+            if (e.typ === 'boss') ton('boomGross'); else ton('boom', e.typ === 'b' ? 1.35 : e.typ === 'p' ? 0.75 : 1); break;
           case 'bossweg':
             texte.push({ x: e.x, y: e.y, t: '+💎 ' + fmt(e.k), l: 2.2 });
             banner('🏆 ¡Nave nodriza vencida! +💎 ' + fmt(e.k), 3); ton('sieg'); break;
-          case 'treffer': blitz = 0.25; ton('au'); break;
+          case 'treffer': blitz = 0.25; ton(L && L.schild > 0 ? 'schild' : 'au'); break;
           case 'welle':
             banner('✅ ¡Oleada ' + e.w + ' superada! +⚡ ' + fmt(e.plus), 2.2); ton('welle');
             if (sektor(e.w + 1).i !== sektor(e.w).i) banner('🌌 ¡Nuevo sector: ' + sektor(e.w + 1).name + '!', 3.2);
@@ -1160,6 +3035,7 @@
             texte.push({ x: e.x, y: e.y, t: e.r.art === 'k' ? '+💎 ' + fmt(e.r.n) : '+⚡ ' + fmt(e.r.n), l: 2 });
             banner('☄️ ¡Cometa atrapado! ' + (e.r.art === 'k' ? '+💎 ' : '+⚡ ') + fmt(e.r.n), 2.6); ton('sieg'); break;
           case 'schock': ringe.push({ r: 8, l: 0.6 }); ton('schock'); break;
+          case 'meil': banner('🏅 ¡Hito! ' + e.d.name + ' nivel ' + e.s + ' – ahora ×' + kz(e.d.meil) + ' más fuerte', 3); ton('sieg'); break;
           case 'auftrag':
             banner('📜 Misión cumplida: ' + auftragText(e.q) + ' – ¡recoge los 💎!', 3.2); ton('sieg');
             if (tab === 'q') aktualisiereKarten();
@@ -1180,7 +3056,7 @@
       ton('nix');
       switch (a) {
         case 'mehr': zeigeMehr(); break;
-        case 'ovzu': schliesseOv(); break;
+        case 'ovzu': schliesseOv(); if (vomStart) { vomStart = false; zumStart(); } break;
         case 'hilfe': zeigeHilfe(); break;
         case 'heim': schliesseOv(); if (L && L.laeuft && !L.pause && !L.tot) pausiere(); speichern(); if (!zumStart() && opts.heim) opts.heim(); break;
         case 'pause': if (L && !L.tot) { if (L.laeuft && !L.pause) pausiere(); else weiter(); } break;
@@ -1196,6 +3072,20 @@
         case 'setMenge': S.einst.menge = +el.getAttribute('data-v'); speichernBald(); zeigeMehr(); aktualisiereKarten(); break;
         case 'setTipps': S.einst.tipps = el.getAttribute('data-v') === '1'; if (!S.einst.tipps) R.funk.hidden = true; speichernBald(); zeigeMehr(); break;
         case 'setTon': S.einst.ton = el.getAttribute('data-v') === '1'; speichernBald(); zeigeMehr(); break;
+        case 'setSchuss': S.einst.schussTon = el.getAttribute('data-v') === '1'; speichernBald(); zeigeMehr(); if (S.einst.schussTon) ton('schuss'); break;
+        case 'setBild':
+          S.einst.flach = el.getAttribute('data-v') === '1'; speichernBald();
+          if (S.einst.flach) stoppe3D(); else if (!starte3D()) banner('🖼️ El 3D no funciona ahora en este dispositivo', 3);
+          zeigeMehr(); break;
+        case 'setFahrt': S.einst.fahrt = el.getAttribute('data-v') === '1'; speichernBald(); zeigeMehr(); break;
+        case 'blick': if (w3) w3.zurueck(); R.blickK.hidden = true; break;
+        case 'wahl': zeigeWahl(); break;
+        case 'wahlW': zeigeWahl(+el.getAttribute('data-v')); break;
+        case 'wahlLos': starteWahl(); break;
+        case 'vonvorn': zeigeVonVorn(); break;
+        case 'vonvornJa': vonVorn(); break;
+        case 'frueher': zeigeFrueher(); break;
+        case 'frueherNimm': nimmFrueher(+el.getAttribute('data-i')); break;
         case 'aufgeben':
           if (bestaetigen !== 'aufgeben') { bestaetigen = 'aufgeben'; el.textContent = '🏳️ ¿Seguro? Toca otra vez'; break; }
           schliesseOv(); if (L && !L.tot) { L.tot = true; L.laeuft = false; ev.push({ art: 'tot' }); verarbeiteEv(); } break;
@@ -1209,17 +3099,45 @@
         }
         case 'funkZu': R.funk.hidden = true; break;
         case 'schock': if (L && schock(S, L, ev)) { verarbeiteEv(); ui(); } else if (L && L.schockCd > 0) banner('🌀 Lista en ' + Math.ceil(L.schockCd) + ' seg.'); break;
-        case 'neu': neueRunde(S.werft.f_sprung ? S.einst.sprung : 1); break;
+        case 'neu':
+          if (L && L.tot && L.wunsch) neueRunde(L.startWelle, true);   // nach einer frei gewählten Welle: dort nochmal
+          else neueRunde(S.werft.f_sprung ? S.einst.sprung : 1);
+          break;
         case 'werft': zeigeWerft(); break;
         case 'wzu': schliesseWerft(); break;
         case 'wtab': wtab = el.getAttribute('data-w'); baueWerft(); break;
         case 'wkauf': {
           var d = WFI[el.getAttribute('data-id')], s = S.werft[d.id] || 0;
-          if (s >= d.max) break;
+          if (s >= maxVon(S, d)) break;
           if (!werftKaufen(S, d.id, L)) { banner('Reúne ' + fmt(kosten(d, s) - S.kristalle) + ' 💎 más'); break; }
-          ton('kauf'); banner(d.max === 1 ? '🔓 ' + d.name + ' – ¡ya disponible!' : '✓ ' + d.name + ' sube de nivel', 2); speichern(); baueWerft(); break;
+          ton('kauf'); banner(d.max === 1 ? '🔓 ' + d.name + ' – ¡ya disponible!' : '✓ ' + d.name + ' sube de nivel', 2); speichern(); baueWerft();
+          if (w3 && w3.feier) w3.feier(d.max === 1 ? 'frei' : 'kauf'); break;
         }
-        case 'sprung': S.einst.sprung = +el.getAttribute('data-v'); speichernBald(); baueWerft(); break;
+        case 'sprung': S.einst.sprung = +el.getAttribute('data-v'); S.einst.sprungVoll = S.einst.sprung === sprungMax(S); speichernBald(); baueWerft(); break;
+        case 'auto':
+          S.einst.auto = !S.einst.auto; speichernBald(); baueKarten();
+          banner(S.einst.auto ? '🤖 Compra automática activada – la estación compra sola' : '🤖 Compra automática desactivada', 2); break;
+        case 'klasse': {
+          var kp = klassePreis(S.klasse || 0);
+          if (!klasseKaufen(S)) { banner('Reúne ' + fmt(kp - S.kristalle) + ' 💎 más'); break; }
+          ton('sieg'); banner('🏗️ ¡Tu estación ahora es ' + klasseName(S.klasse) + '! Lo que estaba al máximo vuelve a subir.', 3.4);
+          speichern(); baueWerft(); break;
+        }
+        case 'forschen': {
+          if (S.rekord < LAB_AB) { banner('🔒 El laboratorio se abre con récord de oleada ' + LAB_AB); break; }
+          var fp = laborPreis(S.labor.n);
+          if (!forschen(S)) { banner('Reúne ' + fmt(fp - S.kristalle) + ' 💎 más'); break; }
+          ton('komet'); speichern(); baueWerft(); if (w3 && w3.feier) w3.feier('labor'); break;
+        }
+        case 'lneu': if (laborNeu(S)) { ton('kauf'); speichern(); baueWerft(); } break;
+        case 'lnimm': {
+          var altW = L && !L.tot ? werte(S, L) : null, kk = laborNehmen(S, +el.getAttribute('data-i'));
+          if (!kk) break;
+          var la = LABI[kk.a];
+          if (altW) { var nW = werte(S, L); if (nW.hpMax > altW.hpMax) L.hp += nW.hpMax - altW.hpMax; }
+          ton(kk.r >= 2 ? 'sieg' : 'kauf'); banner(la.sym + ' ' + la.name + ': ' + labKarte(la, kk.u) + ' – ¡para siempre!', 2.8);
+          speichern(); baueWerft(); if (w3 && w3.feier) w3.feier('labor'); break;
+        }
       }
     }
     wurzel.addEventListener('click', klick);
@@ -1243,6 +3161,7 @@
       dpr = Math.min(2, window.devicePixelRatio || 1);
       var w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
       if (w !== cw || h !== ch) { cw = cv.width = w; ch = cv.height = h; bgHue = -1; }
+      if (w3 && (r.width !== cssW || r.height !== cssH)) { cssW = r.width; cssH = r.height; w3.groesse(cssW, cssH); if (startBild) startVersatz(); else if (werftOffen()) dockVersatz(); else mitteVersatz(); }
     }
     if (window.ResizeObserver) { rbo = new ResizeObserver(function () { groesse(); }); rbo.observe(wurzel); rbo.observe(R.feld); }
     window.addEventListener('resize', groesse);
@@ -1272,8 +3191,45 @@
       ctx.globalAlpha = alpha * 0.25; ctx.lineWidth = breite * 3.4; ctx.stroke();
       ctx.globalAlpha = alpha; ctx.lineWidth = breite; ctx.stroke();
     }
+    // 3D: das Bild malt sterne-welt.js – hier darüber nur noch Lebensbalken, fliegende Zahlen und das rote Aufblitzen bei Treffern
+    var overlayVoll = false;
+    function zeichne3D(dt) {
+      if (overlayVoll) { ctx.clearRect(0, 0, cw, ch); overlayVoll = false; }
+      var imDock = (werftOffen() && wurzel.classList.contains('st-werft3d')) || !!(startBild && startBild.mit3D);
+      if ((startBild && !startBild.mit3D) || (werftOffen() && !imDock)) return;   // ganz verdeckt: nichts malen (schont den Akku)
+      w3.zeichne(L, imDock ? grund(S) : W0(), { sektor: sektor(welleJetzt()).i, sturm: !imDock && !!(L && L.sturm && L.plan), fahrt: !!S.einst.fahrt || !!startBild, klasse: S.klasse || 0, dock: imDock }, dt);
+      if (startBild || imDock) return;   // Startbildschirm/Werft: nur die Weltraum-Szene als bewegter Hintergrund
+      var i, p;
+      ctx.globalCompositeOperation = 'source-over';
+      for (i = 0; i < w3.balken.length; i++) {
+        var b = w3.balken[i]; p = w3.projiziere(b.x, b.y, b.h);
+        if (!p.vor) continue;
+        var bw = (b.gr > 10 ? 74 : b.gr > 6 ? 40 : 32) * dpr, bx = p.x * dpr - bw / 2, by = p.y * dpr - 9 * dpr;
+        ctx.globalAlpha = 0.85; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(bx - dpr, by - dpr, bw + 2 * dpr, 6 * dpr);
+        ctx.fillStyle = b.farbe; ctx.fillRect(bx, by, bw * b.f, 4 * dpr);
+        overlayVoll = true;
+      }
+      ctx.font = '800 ' + Math.round(16 * dpr) + 'px system-ui,sans-serif'; ctx.textAlign = 'center';
+      for (i = 0; i < texte.length; i++) {
+        var tx = texte[i]; p = w3.projiziere(tx.x, tx.y, 9);
+        if (!p.vor) continue;
+        var ty = p.y * dpr - (2.2 - tx.l) * 14 * dpr;
+        ctx.globalAlpha = Math.min(1, tx.l);
+        ctx.fillStyle = '#000'; ctx.fillText(tx.t, p.x * dpr + dpr, ty + dpr);
+        ctx.fillStyle = '#fff'; ctx.fillText(tx.t, p.x * dpr, ty);
+        overlayVoll = true;
+      }
+      if (blitz > 0) {
+        var g = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.3, cw / 2, ch / 2, Math.max(cw, ch) * 0.75);
+        g.addColorStop(0, 'rgba(255,40,60,0)'); g.addColorStop(1, 'rgba(255,40,60,' + (blitz * 0.9).toFixed(2) + ')');
+        ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, cw, ch);
+        overlayVoll = true;
+      }
+      ctx.globalAlpha = 1;
+    }
     function zeichne(dt) {
       if (!cw || !ch) return;
+      if (w3) { zeichne3D(dt); return; }
       var hue = HUES[sektor(welleJetzt()).i % HUES.length];
       if (hue !== bgHue) baueBg(hue);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -1398,12 +3354,20 @@
       if (schockDa) { R.schockK.classList.toggle('st-lade', L.schockCd > 0); setT(R.schockText, L.schockCd > 0 ? Math.ceil(L.schockCd) + ' seg.' : 'Onda'); }
       var offen = S.auftr.liste.filter(function (q) { return q.fertig; }).length;
       R.qPunkt.hidden = !offen; setT(R.qPunkt, String(offen));
+      var neuE = erfPruefen(S, L);
+      if (neuE.length) {
+        var e0 = neuE[0];
+        banner(neuE.length > 1 ? '🏆 ' + neuE.length + ' logros conseguidos: +2 % 💎 cada uno, para siempre' : '🏆 Logro ' + ERF_STUFE[e0.t - 1] + ': ' + e0.e.text(e0.e.ziel[e0.t - 1]) + '. +2 % 💎 para siempre', 3.2);
+        ton('sieg'); speichernBald();
+      }
+      var blickZeig = !!(w3 && w3.veraendert() && R.funk.hidden);
+      if (R.blickK.hidden === blickZeig) R.blickK.hidden = !blickZeig;
       aktualisiereKarten();
     }
 
     // ── Hauptschleife ──
     // Akku-Schonung (12.12.2026): volle 60 Bilder pro Sekunde nur, solange eine Runde wirklich läuft; davor, danach und in der Pause reichen 30.
-    var akkuT = 0;
+    var akkuT = 0, autoT = 0;
     function akkuRuhe(t) {
       var fps = L && L.laeuft && !L.pause && !L.tot ? 60 : 30;
       if (akkuT && t - akkuT < 1000 / fps - 4) return true;
@@ -1421,6 +3385,20 @@
         var gs = dt * S.einst.tempo, n = Math.max(1, Math.ceil(gs / 0.034));
         for (var i = 0; i < n && !L.tot; i++) schritt(S, L, gs / n, ev);
         if (ev.length) verarbeiteEv();
+        // 🤖 Auto-Kauf: zweimal pro Sekunde den besten Kauf nehmen (spart auch, wenn der beste gerade zu teuer ist)
+        if (S.einst.auto && S.werft.f_auto && !L.tot) {
+          autoT -= dt;
+          if (autoT <= 0) { autoT = 0.5; var na = 0; while (na < 40 && botKauf(S, L, 'klug', ev)) na++; if (na) { if (ev.length) verarbeiteEv(); speichernBald(); } }
+        }
+        // Schuss-Ton: jede neue Kugel aus der Station (Drohnen schießen leise)
+        var nSchuss = 0, kritS = false;
+        for (i = 0; i < L.kugeln.length; i++) {
+          var kg = L.kugeln[i];
+          if (kg._t) continue;
+          kg._t = 1;
+          if (kg.x * kg.x + kg.y * kg.y < 169) { nSchuss++; if (kg.krit) kritS = true; }
+        }
+        if (nSchuss) ton(kritS ? 'krit' : 'schuss');
       }
       bewegeEffekte(dt * Math.min(2, S.einst.tempo));
       if (totT > 0) { totT -= dt; if (totT <= 0 && L && L.tot) { laufEnde(S, L); speichern(); zeigeEnde(); ui(); if (opts.onNext) try { opts.onNext(); } catch (e) {} } }
@@ -1449,35 +3427,55 @@
       '<ellipse cx="75" cy="66" rx="58" ry="15" fill="none" stroke="#ffcf4a" stroke-width="5" transform="rotate(-12 75 66)" clip-path="url(#stRingVorn)"/>' +
       '<circle cx="58" cy="79" r="2.4" fill="#ff5a6a"/><circle cx="92" cy="79" r="2.4" fill="#5aff9a"/>' +
       '</svg>';
+    /* 3D-Startbildschirm: die echte Station genau dorthin schieben, wo sonst das Maskottchen steht (über dem Schriftzug) */
+    function startVersatz() {
+      if (!w3 || !w3.versatz) return;
+      var sp = startBild && startBild.mit3D ? wurzel.querySelector('.sb-st3d') : null;
+      if (!sp) { w3.versatz(0, 0); return; }
+      var f = R.feld.getBoundingClientRect(), s = sp.getBoundingClientRect();
+      if (!f.width || !s.width) return;
+      // Station so groß, dass sie den Platz über dem Schriftzug füllt, aber nie in ihn hineinragt (großer PC-Bildschirm!)
+      if (w3.dock) w3.dock(true, Math.min(s.height * 1.3, f.width * 0.8));
+      w3.versatz((f.left + f.width / 2) - (s.left + s.width / 2), (f.top + f.height / 2) - (s.top + s.height * 0.38));
+    }
     function startKacheln() {
       if (!S.willkommen) return [];
+      var offen = S.auftr ? S.auftr.liste.filter(function (q) { return q.fertig; }).length : 0, Lb = S.labor;
       return [
-        { sym: '🛠️', text: 'Astillero', unter: '💎 ' + fmt(S.kristalle) + ' cristales', fn: function () { zeigeWerft(); }, farbe: ['#5fd0ff', '#2b7fe0', '#174a9a'], titel: 'Hazte más fuerte para siempre con cristales' },
-        { sym: '📜', text: 'Misiones', unter: 'cristales extra', fn: function () { tab = 'q'; baueKarten(); }, farbe: ['#ffd65c', '#f4a21f', '#b56c10'], titel: 'Tareas extra con premio' },
-        { sym: '❓', text: 'Cómo se juega', unter: 'en pocas palabras', fn: function () { zeigeHilfe(); }, farbe: ['#8fe08a', '#45b04a', '#2a7a2e'], titel: 'Reglas y enemigos' },
-        { sym: '⚙️', text: 'Ajustes', unter: 'Velocidad, sonido, consejos', fn: function () { zeigeMehr(); }, farbe: ['#c9a8ff', '#8a5ae0', '#5a32a8'], titel: 'Velocidad, sonido y más' }
+        { sym: '🛠️', text: 'Astillero', unter: '💎 ' + fmt(S.kristalle) + ' cristales', fn: function () { wtab = wtab === 'l' ? 'a' : wtab; zeigeWerft(); }, farbe: ['#5fd0ff', '#2b7fe0', '#174a9a'], titel: 'Hazte más fuerte para siempre con cristales' },
+        { sym: '🔬', text: 'Laboratorio', unter: S.rekord < LAB_AB ? '🔒 con récord de oleada ' + LAB_AB : Lb.angebot ? '¡Hay cartas esperándote!' : 'Nivel ' + laborStufe(Lb.n) + ' · ' + Lb.n + (Lb.n === 1 ? ' carta' : ' cartas'),
+          fn: function () { wtab = 'l'; zeigeWerft(); }, farbe: ['#7ff0e0', '#2ab8a8', '#137a70'], titel: 'Laboratorio: saca cartas que funcionan para siempre' },
+        { sym: '🎯', text: 'Elegir oleada', unter: 'empieza donde quieras', fn: function () { vomStart = true; zeigeWahl(); }, farbe: ['#8fe08a', '#45b04a', '#2a7a2e'], titel: 'Empieza en cualquier oleada – incluso más allá de tu récord' },
+        { sym: '📜', text: 'Misiones', unter: offen ? offen + ' listas – ¡recógelas!' : 'cristales extra', fn: function () { tab = 'q'; baueKarten(); }, farbe: ['#ffd65c', '#f4a21f', '#b56c10'], titel: 'Tareas extra con premio' },
+        { sym: '🏆', text: 'Logros', unter: (S._eAnz || 0) + ' de ' + (ERF.length * 5) + ' niveles', fn: function () {
+            tab = 'q'; baueKarten();
+            setTimeout(function () { var e = R.liste.querySelector('.st-erf'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'start' }); }, 60);
+          }, farbe: ['#ff9ab0', '#e0506e', '#a02a44'], titel: 'Logros en 5 niveles – cada uno da más cristales para siempre' },
+        { sym: '⚙️', text: 'Ajustes', unter: 'Sonido, imagen, ayuda', fn: function () { vomStart = true; zeigeMehr(); }, farbe: ['#c9a8ff', '#8a5ae0', '#5a32a8'], titel: 'Velocidad, sonido, disparos, 3D, reinicio y ayuda' }
       ];
     }
     function startLos() {
-      if (!S.willkommen) return;                       /* das Willkommen liegt schon darunter */
+      if (!S.willkommen) { if (ovArt !== 'willkommen') zeigeWillkommen(); return; }   /* das Willkommen liegt darunter (oder kommt neu, falls vorher ein anderes Fenster offen war) */
       if (L && !L.tot) { if (L.fortsetzen || L.pause) weiter(); }   /* „Bereit?“ bleibt stehen: erst einkaufen */
       else neueRunde(1);
     }
     function zeigeStartbild() {
       if (!window.SpielStartbild || opts.ohneStartbild || startBild) return;
-      var laeuft = L && !L.tot;
+      vomStart = false;
+      var laeuft = L && !L.tot, mit3D = !!w3;
       startBild = window.SpielStartbild.zeige(wurzel, {
-        hintergrund: 'voll', z: 30, klasse: 'sb-sterne', css: START_CSS,
+        hintergrund: mit3D ? 'demo' : 'voll', z: 30, klasse: 'sb-sterne', css: START_CSS,
         welt: { a: '#2a3fa8', b: '#070b1d', c: '#4ad6ff', h: '#a9dcff', g: ['#9ff3ff', '#4aa8ff'], l: ['#6ef09a', '#22a35a', '#11683a'] },
         titel: 'Guardia|Estelar'.split('|').filter(Boolean), titelGroesse: [56],
-        figurHtml: STATION_SVG, deko: ['🪐', '☄️', '✨', '🛰️'], dekoZahl: 6,
-        unter: 'Defiende tu estación espacial – oleada tras oleada, ¡todo lo que puedas!',
+        figurHtml: mit3D ? '<span class="sb-st3d"></span>' : STATION_SVG, deko: ['🪐', '☄️', '✨', '🛰️'], dekoZahl: mit3D ? 4 : 6,
+        unter: S.klasse ? 'Tu estación ' + klasseName(S.klasse) + ' – ¡defiéndela oleada tras oleada!' : 'Defiende tu estación espacial – oleada tras oleada, ¡todo lo que puedas!',
         pillen: [{ sym: '💎', wert: fmt(S.kristalle), titel: 'Cristales para el Astillero' }, { sym: '🏆', wert: S.rekord ? 'Oleada ' + S.rekord : '–', titel: 'Tu récord' }],
         heim: opts.heim ? function () { speichern(); opts.heim(); } : null,
         haupt: { text: laeuft && (L.fortsetzen || L.pause) ? 'Seguir jugando' : 'Jugar', unter: laeuft ? 'Tu ronda te espera – oleada ' + L.welle : (S.rekord ? 'Tu récord: oleada ' + S.rekord : '¡Defiende la estación todo lo que puedas!'), fn: startLos },
         kacheln: startKacheln(),
-        beimZu: function () { startBild = null; groesse(); ui(); }
+        beimZu: function () { startBild = null; wurzel.classList.remove('st-start3d'); if (w3 && w3.versatz) { w3.versatz(0, 0); if (w3.dock) w3.dock(false); else w3.blickZurueck(); } groesse(); ui(); setTimeout(mitteVersatz, 30); }
       });
+      if (startBild) { startBild.mit3D = mit3D; wurzel.classList.toggle('st-start3d', mit3D); if (mit3D) { if (w3.dock) w3.dock(true); else if (w3.blickMerken) w3.blickMerken(); } groesse(); startVersatz(); setTimeout(startVersatz, 450); }
     }
     /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
     function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
@@ -1489,10 +3487,17 @@
     }
     var START_CSS = '' +
       /* Weltraum: Sternenfeld in drei Ebenen + leuchtender Planet am Horizont */
-      '.sb-sterne .sb-grund{background:radial-gradient(120% 70% at 50% 28%,#1f2f78 0%,#0b1033 55%,#03050f 100%)}' +
-      '.sb-sterne .sb-grund::after{background:radial-gradient(1.6px 1.6px at 23px 41px,#fff,rgba(255,255,255,0)),radial-gradient(1.2px 1.2px at 97px 13px,#cfe8ff,rgba(255,255,255,0)),radial-gradient(1px 1px at 151px 88px,#fff,rgba(255,255,255,0)),radial-gradient(1.4px 1.4px at 61px 127px,#ffe9b0,rgba(255,255,255,0)),radial-gradient(1px 1px at 129px 152px,#fff,rgba(255,255,255,0)) 0 0/170px 170px,' +
+      '.sb-voll.sb-sterne .sb-grund{background:radial-gradient(120% 70% at 50% 28%,#1f2f78 0%,#0b1033 55%,#03050f 100%)}' +
+      '.sb-voll.sb-sterne .sb-grund::after{background:radial-gradient(1.6px 1.6px at 23px 41px,#fff,rgba(255,255,255,0)),radial-gradient(1.2px 1.2px at 97px 13px,#cfe8ff,rgba(255,255,255,0)),radial-gradient(1px 1px at 151px 88px,#fff,rgba(255,255,255,0)),radial-gradient(1.4px 1.4px at 61px 127px,#ffe9b0,rgba(255,255,255,0)),radial-gradient(1px 1px at 129px 152px,#fff,rgba(255,255,255,0)) 0 0/170px 170px,' +
         'radial-gradient(2px 2px at 40px 70px,#fff,rgba(255,255,255,0)),radial-gradient(1.6px 1.6px at 190px 30px,#bfe4ff,rgba(255,255,255,0)),radial-gradient(1.8px 1.8px at 120px 200px,#fff,rgba(255,255,255,0)) 0 0/260px 260px;animation:sbFunkel 3.2s ease-in-out 8 alternate}' +
       '@keyframes sbFunkel{to{opacity:.55}}' +
+      /* 3D: die echte Station dreht sich hinter dem Titel, oben und unten sanft abgedunkelt */
+      '.sb-demo.sb-sterne .sb-grund{background:linear-gradient(rgba(3,5,15,.8) 0%,rgba(3,5,15,.2) 20%,rgba(3,5,15,0) 34%,rgba(3,5,15,.12) 50%,rgba(3,5,15,.82) 66%,rgba(3,5,15,.95) 100%)}' +
+      '.sb-demo.sb-sterne .sb-grund::after{display:none}' +
+      '.sb-demo.sb-sterne .sb-strahl{display:none}' +
+      '.sb-sterne .sb-st3d{display:block;width:172px;height:142px}' +
+      '.sb-kurz.sb-sterne .sb-st3d{width:112px;height:92px}' +
+      '.sb-quer.sb-sterne .sb-st3d{width:90px;height:74px}' +
       '.sb-sterne .sb-deko::before{content:"";position:absolute;left:-35%;width:170%;aspect-ratio:1;top:71%;border-radius:50%;background:radial-gradient(circle at 50% 0%,#7b6cff 0%,#3a2a9a 18%,#170f4a 40%,#090620 70%);box-shadow:0 -8px 50px rgba(130,140,255,.55),inset 0 6px 14px rgba(200,190,255,.6)}' +
       '.sb-quer.sb-sterne .sb-deko::before{top:70%;left:-10%;width:120%}' +
       /* Hologramm-Knöpfe: Glas, leuchtender Rand, abgeschrägte Ecken, feine Zeilen */
@@ -1510,9 +3515,12 @@
       '.sb-sterne .sb-figur svg{width:172px;height:142px}' +
       '.sb-sterne .sb-maskott{width:160px;height:150px}' +
       '.sb-kurz.sb-sterne .sb-figur svg{width:112px;height:92px}' +
-      '.sb-quer.sb-sterne .sb-figur svg{width:90px;height:74px}';
+      '.sb-quer.sb-sterne .sb-figur svg{width:90px;height:74px}' +
+      /* Großer PC-Bildschirm: mehr Platz für die 3D-Station über dem Schriftzug */
+      '@media (min-width:700px) and (min-height:640px){.sb-demo.sb-sterne:not(.sb-kurz):not(.sb-quer) .sb-st3d{width:clamp(172px,38vh,420px);height:clamp(142px,28vh,310px)}.sb-demo.sb-sterne:not(.sb-kurz):not(.sb-quer) .sb-maskott{width:auto;height:auto}}';
 
     // ── Los geht's ──
+    starte3D();
     groesse();
     if (S.lauf) { L = ausDaten(S, S.lauf); L.fortsetzen = true; L.laeuft = false; L.wBonus = wochenende() ? 1.5 : 1; }
     baueKarten(); ui(); zeigeMitte();
@@ -1531,6 +3539,7 @@
         document.removeEventListener('visibilitychange', sichtbar);
         window.removeEventListener('resize', groesse);
         if (rbo) rbo.disconnect();
+        if (w3) { try { w3.weg(); } catch (e) {} w3 = null; }
         try { if (ac) ac.close(); } catch (e) {}
         if (wurzel.parentNode) wurzel.parentNode.removeChild(wurzel);
       },
@@ -1550,18 +3559,19 @@
         kaufe: function (id, n) { return kaufen(S, L, id, n || 1, ev); },
         werft: function (id) { return werftKaufen(S, id, L); },
         kristalle: function (n) { S.kristalle += n; ui(); },
-        neu: function (w) { neueRunde(w || 1); },
+        neu: function (w, wunsch) { neueRunde(w || 1, !!wunsch); },
         weiter: weiter, werftZeigen: zeigeWerft, mehr: zeigeMehr, hilfe: zeigeHilfe,
         tab: function (t) { tab = t; baueKarten(); },
         komet: function () { L.kometT = 0; L.welle = Math.max(3, L.welle); },
         fang: function () { var r = fangeKomet(S, L, ev); verarbeiteEv(); return r; },
         zeichnen: function () { var t0 = performance.now(); zeichne(0.016); return performance.now() - t0; },
+        w3: function () { return w3; },
         ui: ui
       }
     };
   }
 
-  window.Sternenwache = { start: start, _sim: simKarriere, _BAL: BAL, _fmt: fmt, _rechne: rechne, _UP: UP, _WERFT: WERFT,
+  window.Sternenwache = { start: start, _sim: simKarriere, _BAL: BAL, _fmt: fmt, _rechne: rechne, _UP: UP, _WERFT: WERFT, _LAB: LAB,
     _intern: { neuS: neuS, neuerLauf: neuerLauf, schritt: schritt, botKauf: botKauf, botWerft: botWerft, werte: werte, laufEnde: laufEnde,
       sichereAuftraege: sichereAuftraege, gHp: gHp, gDmg: gDmg, gLohn: gLohn, kristFuer: kristFuer, anzahl: anzahl, TYP: TYP } };
 })();
