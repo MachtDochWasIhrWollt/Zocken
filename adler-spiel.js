@@ -72,13 +72,13 @@ A.hpLevel = hpLevel; A.lohnLevel = lohnLevel; A.waffeErwartet = waffeErwartet;
    art: gewehr | bogen | armbrust · typ = Art zum Anzeigen · mal = Schaden · ruhe = Wackeln (1 = normal) · mag = Schuss bis Nachladen
    takt = Sekunden bis zum nächsten Schuss · lade = Nachladen · tempo = m/s · fall = Schwerkraft-Anteil · leise = schreckt keinen auf
    durch = durchschlägt so viele Ziele · rueck = Rückstoß · mech = Verschluss (für Bewegung + Klang) · optik = Zielfernrohre passen
-   visier = feste Vergrößerung (Bögen, alte Büchsen) · ab = ab Level · preis = in Level-Löhnen */
+   visier = feste Vergrößerung (Bögen, alte Büchsen) · lupe = Bögen zoomen bis dahin (17.12.) · ab = ab Level · preis = in Level-Löhnen */
 A.WAFFEN = [
   { id: 'luft', name: 'Spatz', typ: 'Pressluftgewehr', art: 'gewehr', sym: '🌬️', mal: 1, ruhe: 1, mag: 8, takt: 0.42, lade: 1.4, tempo: 290, fall: 1, leise: true, rueck: 0.25, mech: 'pcp', optik: true, ab: 1, preis: 0,
     text: 'Pressluft statt Pulver: flüsterleise, die Roboter merken kaum etwas. Ideal zum Üben.' },
   { id: 'kk', name: 'Rotkehlchen', typ: 'Kleinkaliber-Selbstlader', art: 'gewehr', sym: '🐦', mal: 1.3, ruhe: 1, mag: 10, takt: 0.3, lade: 1.5, tempo: 380, fall: 1, rueck: 0.4, mech: 'semi', optik: true, ab: 3, preis: 16,
     text: 'Flinkes Kleinkaliber mit zehn Schuss im Magazin. Knallt hell und schießt schnell.' },
-  { id: 'lang', name: 'Eibe', typ: 'Langbogen', art: 'bogen', sym: '🏹', mal: 1.6, ruhe: 0.85, mag: 1, takt: 0.8, lade: 0, tempo: 78, fall: 0.55, leise: true, rueck: 0.2, mech: 'bogen', visier: 2.2, ab: 5, preis: 18,
+  { id: 'lang', name: 'Eibe', typ: 'Langbogen', art: 'bogen', sym: '🏹', mal: 1.6, ruhe: 0.85, mag: 1, takt: 0.8, lade: 0, tempo: 78, fall: 0.55, leise: true, rueck: 0.2, mech: 'bogen', visier: 2.2, lupe: 6, ab: 5, preis: 18,
     text: 'Ein Stück Eibenholz und eine Sehne – ganz leise. Der Pfeil fliegt im Bogen.' },
   { id: 'jagd', name: 'Habicht', typ: 'Jagdbüchse', art: 'gewehr', sym: '🦅', mal: 2.1, ruhe: 0.92, mag: 4, takt: 1.05, lade: 2.1, tempo: 820, fall: 1, rueck: 1, mech: 'kammer', optik: true, ab: 8, preis: 20,
     text: 'Nussbaumschaft, Kammerverschluss, satter Knall mit Echo von den Bergen.' },
@@ -86,7 +86,7 @@ A.WAFFEN = [
     text: 'Der Western-Klassiker: Hebel runter, Hebel hoch – und schon ist die nächste Patrone drin.' },
   { id: 'armbrust', name: 'Burgwächter', typ: 'Armbrust', art: 'armbrust', sym: '🏰', mal: 3.4, ruhe: 0.8, mag: 1, takt: 1.45, lade: 0, tempo: 115, fall: 0.6, leise: true, durch: 1, rueck: 0.5, mech: 'armbrust', optik: true, ab: 15, preis: 24,
     text: 'Eichenholz und Stahlbogen. Leise und kräftig – der Bolzen geht durch ein Ziel hindurch.' },
-  { id: 'recurve', name: 'Libelle', typ: 'Recurvebogen', art: 'bogen', sym: '🎯', mal: 4.2, ruhe: 0.7, mag: 1, takt: 0.7, lade: 0, tempo: 92, fall: 0.5, leise: true, rueck: 0.2, mech: 'bogen', visier: 2.8, ab: 19, preis: 26,
+  { id: 'recurve', name: 'Libelle', typ: 'Recurvebogen', art: 'bogen', sym: '🎯', mal: 4.2, ruhe: 0.7, mag: 1, takt: 0.7, lade: 0, tempo: 92, fall: 0.5, leise: true, rueck: 0.2, mech: 'bogen', visier: 2.8, lupe: 8, ab: 19, preis: 26,
     text: 'Wie bei den großen Wettkämpfen: Visier, Stabilisatoren, Mittelteil aus Aluminium.' },
   { id: 'biathlon', name: 'Eisvogel', typ: 'Biathlon-Gewehr', art: 'gewehr', sym: '⛷️', mal: 5.3, ruhe: 0.8, mag: 5, takt: 0.48, lade: 1.3, tempo: 420, fall: 1, rueck: 0.4, mech: 'gerade', optik: true, ab: 23, preis: 28,
     text: 'Geradezug-Verschluss: Mit einem Zucken ist die nächste Patrone im Lauf. Superflink.' },
@@ -100,7 +100,7 @@ A.WAFFEN = [
     text: 'Lochschaft, Hakenkappe, Handstütze – das ruhigste Gewehr im Schrank.' },
   { id: 'sportarm', name: 'Hornisse', typ: 'Sportarmbrust', art: 'armbrust', sym: '🐝', mal: 15.5, ruhe: 0.65, mag: 1, takt: 1.1, lade: 0, tempo: 140, fall: 0.5, leise: true, durch: 1, rueck: 0.5, mech: 'armbrust', optik: true, ab: 43, preis: 38,
     text: 'Moderne Armbrust mit Rollen und Zielfernrohr. Flüsterleise und durchschlagend.' },
-  { id: 'compound', name: 'Rollenfalke', typ: 'Compoundbogen', art: 'bogen', sym: '⚙️', mal: 19, ruhe: 0.6, mag: 1, takt: 0.6, lade: 0, tempo: 110, fall: 0.45, leise: true, rueck: 0.2, mech: 'bogen', visier: 3.4, ab: 47, preis: 40,
+  { id: 'compound', name: 'Rollenfalke', typ: 'Compoundbogen', art: 'bogen', sym: '⚙️', mal: 19, ruhe: 0.6, mag: 1, takt: 0.6, lade: 0, tempo: 110, fall: 0.45, leise: true, rueck: 0.2, mech: 'bogen', visier: 3.4, lupe: 10, ab: 47, preis: 40,
     text: 'Rollen und Seile machen den Pfeil blitzschnell – mit Lupen-Visier.' },
   { id: 'drilling', name: 'Försterstolz', typ: 'Drilling', art: 'gewehr', sym: '🌲', mal: 23, ruhe: 0.8, mag: 3, takt: 0.55, lade: 2.2, tempo: 780, fall: 1, rueck: 1.1, mech: 'kipp', optik: true, ab: 51, preis: 42,
     text: 'Drei Läufe in einer Waffe, Gravur auf dem Stahl – ein echtes Försterstück.' },
@@ -437,7 +437,7 @@ A.werte = function (S, wid) {
   return {
     w: w, cfg: c, dmg: dmg, meister: meister, optik: opt, magazin: mag, mun: mun, sd: sd, zb: zb,
     voll: BAL.voll + 0.25 * A.stufe(S, 'blick'),
-    zoom: opt ? opt.zoom.slice() : [w.visier || 2, w.visier || 2],
+    zoom: opt ? opt.zoom.slice() : [w.visier || 2, w.lupe || w.visier || 2],   /* lupe: Bögen zoomen seit 17.12. wie ein Jagdglas */
     absehen: opt ? opt.absehen : (w.art === 'bogen' ? 'pins' : 'diopter'),
     filter: opt && opt.filter || '',
     wackel: w.ruhe * Math.pow(0.9, A.stufe(S, 'hand')) * (zb ? 0.6 : 1),
@@ -12100,6 +12100,10 @@ A.Seiten = function (S) {
   function kaufWaffe(w) {
     if (D.hat[w.id]) { D.w = w.id; S.speichere(); return true; }
     if (D.max < w.ab || !bezahlen(A.waffenPreis(w))) return false;
+    /* 17.12.: neue Waffe bekommt gleich das Zielfernrohr der bisherigen mit (vorher stand auf jeder neuen Armbrust/Büchse
+       wieder das einfache Jagdglas – wer nicht in die Werkstatt schaute, sah auf 150 m kaum etwas) */
+    var vorher = A.waffe(D.w);
+    if (w.optik && vorher && vorher.optik && !(D.cfg[w.id] && D.cfg[w.id].o)) { D.cfg[w.id] = D.cfg[w.id] || {}; D.cfg[w.id].o = A.cfg(D, vorher.id).o; }
     D.hat[w.id] = 1; D.w = w.id; S.speichere(); S.toast('🎉 ' + w.sym + ' ' + w.name + ' gehört jetzt dir – und ist schon in der Hand!');
     return true;
   }
@@ -12510,7 +12514,7 @@ var OBEN = new V3(0, 1, 0);
    dadurch fällt sie mit der Entfernung immer steiler). Das Visier liegt 4,5 cm über dem Lauf. */
 A.ballistik = function (w) {
   var g = w.art === 'gewehr' ? 9.81 * 1.5 * w.fall : 9.81 * w.fall;
-  var k = w.mech === 'rail' ? 0.00018 : w.art === 'gewehr' ? 0.00055 : 0.0032;
+  var k = (w.mech === 'rail' ? 0.00018 : w.art === 'gewehr' ? 0.00055 : 0.0032) * (w.luft || 1);   /* luft: Gemütlich-Pfeile (17.12.) */
   return { g: g, k: k, hoehe: w.art === 'gewehr' ? 0.045 : 0 };
 };
 /* Flugbahn in der Ebene (x = Entfernung, y = Höhe zur Visierlinie) – für Einschießen und Absehen-Leiter */
@@ -12543,6 +12547,9 @@ A.Runde = function (S, n, opt) {
   /* 16.12. (sein Wunsch: „in Ruhe rumsnipern … klar mal mit bissi Kniffel, aber kein Stress“): Spielweise Gemütlich (Standard)
      = anderthalbmal so viel Zeit, die Bande reagiert langsamer; Flott (in den Einstellungen) = knappere Zeit, schnellere Bande */
   var flott = einst.gang === 1, GANG = flott ? 1.3 : 1;
+  /* 17.12. (sein „Ja, Bögen angleichen“): Pfeile flogen auf 150–200 m 2½–3½ Sekunden (Gewehrkugel 0,2 s) – bis dahin
+     war der Roboter längst woanders. Gemütlich: Pfeile und Bolzen schneller und mit weniger Luftbremse (~1–2 s) */
+  if (!flott && w.art !== 'gewehr') { wert.w = w = Object.assign({}, w, { luft: 0.5 }); wert.tempo *= 1.45; bal = A.ballistik(w); }
   // Gemütlich (16.12., sein „zu weit weg … da sieht man nix“): Ziele höchstens 200 m weit (Fernschuss 220 m),
   // Wetter-Nebel/Sand lichter (am Ende der Zielweite höchstens ~40 % statt ~60 %)
   if (!flott) {
