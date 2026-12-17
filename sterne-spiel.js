@@ -966,6 +966,11 @@
     /* Kamera-Abstand, bei dem die Station (gut 21 Einheiten breit, mit Außenring) zielPx Pixel breit ist */
     function zoomFuer(zielPx) {
       // gemessen statt geschätzt: wie viele Pixel ist 1 Einheit an der Station gerade breit? (klappt bei Hoch- und Querformat)
+      // Kamera vorher genau auf den jetzigen Blick stellen – gleich nach dem Start (z. B. eingebettet in eine App) hat sie evtl. noch kein Bild gezeichnet
+      var dist = grundDist * blick.z, sp = Math.sin(blick.ph);
+      kam.position.set(Math.sin(blick.th) * sp * dist, Math.cos(blick.ph) * dist, Math.cos(blick.th) * sp * dist);
+      kam.up.set(0, blick.ph > PI / 2 ? -1 : 1, 0);
+      kam.lookAt(0, 0, 0);
       kam.updateMatrixWorld();
       var a = new T.Vector3(0, 0, 0).project(kam), b = new T.Vector3().setFromMatrixColumn(kam.matrixWorld, 0).multiplyScalar(10).project(kam);
       var px = Math.sqrt(Math.pow((b.x - a.x) * breite / 2, 2) + Math.pow((b.y - a.y) * hoehe / 2, 2)) / 10;
@@ -2885,10 +2890,10 @@
     function dockVersatz() {
       var sp = w3 && werftOffen() ? R.werft.querySelector('.st-dock') : null;
       if (!sp || !wurzel.classList.contains('st-werft3d')) return;
-      var f = R.feld.getBoundingClientRect(), s = sp.getBoundingClientRect();
-      if (!f.width || !s.width || !s.height) return;
+      var f = R.feld.getBoundingClientRect(), s = sp.getBoundingClientRect(), sw = sp.offsetWidth, sh = sp.offsetHeight;   /* Größe ohne Animation */
+      if (!f.width || !sw || !sh) return;
       // Station füllt den Schaufenster-Bereich – egal ob Handy hochkant oder breiter PC-Bildschirm
-      if (w3.dock) w3.dock(true, wurzel.classList.contains('st-quer') ? Math.min(s.height * 0.5, s.width * 0.5) : Math.min(s.height * 0.92, s.width * 0.66));
+      if (w3.dock) w3.dock(true, wurzel.classList.contains('st-quer') ? Math.min(sh * 0.5, sw * 0.5) : Math.min(sh * 0.92, sw * 0.66));
       w3.versatz((f.left + f.width / 2) - (s.left + s.width / 2), (f.top + f.height / 2) - (s.top + s.height / 2 - 12));
     }
     function dockZu() {
@@ -3432,11 +3437,13 @@
       if (!w3 || !w3.versatz) return;
       var sp = startBild && startBild.mit3D ? wurzel.querySelector('.sb-st3d') : null;
       if (!sp) { w3.versatz(0, 0); return; }
-      var f = R.feld.getBoundingClientRect(), s = sp.getBoundingClientRect();
-      if (!f.width || !s.width) return;
+      // Größe ohne die Hereinplopp-Animation messen (offsetWidth/-Height kennen kein scale), die Mitte am Rahmen drumherum
+      // (er wächst um seine eigene Mitte) – sonst gerät die Station zu klein, wenn früh gemessen wird (langsames Handy, eingebettet in eine App)
+      var f = R.feld.getBoundingClientRect(), mk = sp.closest('.sb-maskott') || sp, m = mk.getBoundingClientRect(), sw = sp.offsetWidth, sh = sp.offsetHeight;
+      if (!f.width || !sw || !sh) return;
       // Station so groß, dass sie den Platz über dem Schriftzug füllt, aber nie in ihn hineinragt (großer PC-Bildschirm!)
-      if (w3.dock) w3.dock(true, Math.min(s.height * 1.3, f.width * 0.8));
-      w3.versatz((f.left + f.width / 2) - (s.left + s.width / 2), (f.top + f.height / 2) - (s.top + s.height * 0.38));
+      if (w3.dock) w3.dock(true, Math.min(sh * 1.24, f.width * 0.8));
+      w3.versatz((f.left + f.width / 2) - (m.left + m.width / 2), (f.top + f.height / 2) - (m.top + m.height / 2 - sh * 0.2));
     }
     function startKacheln() {
       if (!S.willkommen) return [];
