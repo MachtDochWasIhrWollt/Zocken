@@ -26,7 +26,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=72">
+<link rel="stylesheet" href="schale.css?v=73">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -59,121 +59,122 @@
 
   <!-- Jede Kachel: data-ziel = Spiel-Seite, data-seit = Tag, an dem das Spiel auf die Seite kam (JJJJ-MM-TT; 14 Tage lang
        „✨ Neu für dich“, bis man es einmal geöffnet hat), data-sorten = Sorten mit Leerzeichen getrennt
-       (knobeln, basteln, aufbauen, action, gemuetlich, karten, quiz – siehe SORTEN im Skript unten). -->
+       (knobeln, basteln, aufbauen, action, gemuetlich, karten, quiz – siehe SORTEN im Skript unten),
+       data-kat = Kategorie-Kachel auf der Startseite (knobeln, action, aufbauen, karten, basteln – siehe KATS im Skript unten). -->
   <div class="se-kacheln">
-    <button type="button" class="se-kachel" data-ziel="muenzen.es.html" data-seit="2026-12-09" data-sorten="knobeln gemuetlich" aria-label="Jugar a Torres de Monedas">
+    <button type="button" class="se-kachel" data-ziel="muenzen.es.html" data-seit="2026-12-09" data-sorten="knobeln gemuetlich" data-kat="knobeln" aria-label="Jugar a Torres de Monedas">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 64 64" aria-hidden="true"> <defs><linearGradient id="mtHolz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d89a5a"></stop><stop offset="1" stop-color="#8a5226"></stop></linearGradient> <linearGradient id="mtRand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6e4a0e"></stop><stop offset=".25" stop-color="#fff6c8"></stop><stop offset=".6" stop-color="#c2902c"></stop><stop offset="1" stop-color="#6e4a0e"></stop></linearGradient> <linearGradient id="mtMulde" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2408"></stop><stop offset="1" stop-color="#c2902c"></stop></linearGradient> <radialGradient id="mtGold" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#fff2a0"></stop><stop offset=".55" stop-color="#f0b930"></stop><stop offset="1" stop-color="#a86f08"></stop></radialGradient> <radialGradient id="mtSilber" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".55" stop-color="#c9d1da"></stop><stop offset="1" stop-color="#7c8794"></stop></radialGradient></defs> <rect width="64" height="64" fill="url(#mtHolz)"></rect> <rect x="15" y="6" width="34" height="54" rx="17" fill="url(#mtRand)"></rect> <rect x="18.5" y="9" width="27" height="48" rx="13.5" fill="url(#mtMulde)"></rect> <g stroke="#4a3a20" stroke-width="1"> <ellipse cx="32" cy="27" rx="12" ry="9.5" fill="url(#mtSilber)"></ellipse> <ellipse cx="32" cy="34" rx="12" ry="9.5" fill="url(#mtSilber)"></ellipse> <ellipse cx="32" cy="42" rx="13" ry="10.5" fill="url(#mtGold)"></ellipse></g> <text x="32" y="47" text-anchor="middle" font-size="13" font-weight="800" font-family="system-ui,sans-serif" fill="#4a2c04">3</text> <text x="32" y="31" text-anchor="middle" font-size="6.5" font-weight="800" font-family="system-ui,sans-serif" fill="#2b2f36">2</text> <path d="M17 53q15 7 30 0v4H17z" fill="#f0cf70"></path></svg>
       </span>
       <span class="se-text"><b>Torres de Monedas</b><span>Ordena monedas: 10 iguales se convierten en una mayor.</span><i>▶ Jugar</i><small class="se-stand" data-stand="muenzen"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="ameisen.es.html" data-seit="2026-12-09" data-sorten="knobeln gemuetlich" aria-label="Jugar a Festín de Hormigas">
+    <button type="button" class="se-kachel" data-ziel="ameisen.es.html" data-seit="2026-12-09" data-sorten="knobeln gemuetlich" data-kat="knobeln" aria-label="Jugar a Festín de Hormigas">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 64 64" aria-hidden="true"> <defs><pattern id="agDecke" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#fff4e2"></rect> <rect width="8" height="8" fill="#e8705c"></rect><rect x="8" y="8" width="8" height="8" fill="#e8705c"></rect></pattern></defs> <rect width="64" height="64" fill="url(#agDecke)"></rect> <rect x="11" y="9" width="42" height="33" rx="5" fill="#fffaf0" stroke="#7a4a2a" stroke-width="2.4"></rect><rect x="14.6" y="12.4" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="19.8" y="12.4" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="25" y="12.4" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="30.200000000000003" y="12.4" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="35.4" y="12.4" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="40.6" y="12.4" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="45.800000000000004" y="12.4" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="14.6" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="19.8" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="25" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="30.200000000000003" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="35.4" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="40.6" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="45.800000000000004" y="17.6" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="14.6" y="22.8" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="19.8" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="25" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="30.200000000000003" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="35.4" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="40.6" y="22.8" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="45.800000000000004" y="22.8" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="14.6" y="28" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="19.8" y="28" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="25" y="28" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="30.200000000000003" y="28" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="35.4" y="28" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="40.6" y="28" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="45.800000000000004" y="28" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="14.6" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="19.8" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="25" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="30.200000000000003" y="33.2" width="4.6" height="4.6" rx=".8" fill="#e2483d"></rect><rect x="35.4" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="40.6" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect><rect x="45.800000000000004" y="33.2" width="4.6" height="4.6" rx=".8" fill="#7cc4ea"></rect> <g fill="#3b2415" stroke="#3b2415" stroke-linecap="round" stroke-width="1.6"> <path d="M27 50l-4-4M27 52l-5 1M27 54l-4 4M34 50l-2-5M35 54l1 5M40 50l3-4M41 54l4 3" fill="none"></path> <ellipse cx="22" cy="52" rx="3.6" ry="3.2"></ellipse><ellipse cx="30.5" cy="52" rx="3.4" ry="2.7"></ellipse><ellipse cx="41" cy="52" rx="6" ry="4.4"></ellipse> <path d="M20 49.5l-3-4.5M22 49l-1-5" fill="none" stroke-width="1.3"></path></g></svg>
       </span>
       <span class="se-text"><b>Festín de Hormigas</b><span>Las hormigas devoran una imagen de píxeles de colores, color a color.</span><i>▶ Jugar</i><small class="se-stand" data-stand="ameisen"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="pixel.es.html" data-seit="2026-12-09" data-sorten="basteln gemuetlich" aria-label="Jugar a Mosaico de Píxeles">
+    <button type="button" class="se-kachel" data-ziel="pixel.es.html" data-seit="2026-12-09" data-sorten="basteln gemuetlich" data-kat="basteln" aria-label="Jugar a Mosaico de Píxeles">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 64 64" aria-hidden="true"> <rect width="64" height="64" fill="#f4dcc0"></rect><rect x="6" y="6" width="52" height="52" rx="4" fill="#5a3a22"></rect> <rect x="8" y="8" width="11" height="11" rx="2.5" fill="#e8574a"></rect><rect x="9.5" y="9.5" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="20.2" y="8" width="11" height="11" rx="2.5" fill="#e8574a"></rect><rect x="21.7" y="9.5" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="32.4" y="8" width="11" height="11" rx="2.5" fill="#f2b53a"></rect><rect x="33.9" y="9.5" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="44.599999999999994" y="8" width="11" height="11" rx="2.5" fill="#f2b53a"></rect><rect x="46.099999999999994" y="9.5" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="8" y="20.2" width="11" height="11" rx="2.5" fill="#e8574a"></rect><rect x="9.5" y="21.7" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="20.2" y="20.2" width="11" height="11" rx="2.5" fill="#4e9ee0"></rect><rect x="21.7" y="21.7" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="32.4" y="20.2" width="11" height="11" rx="2.5" fill="#4e9ee0"></rect><rect x="33.9" y="21.7" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="44.599999999999994" y="20.2" width="11" height="11" rx="2.5" fill="#f2b53a"></rect><rect x="46.099999999999994" y="21.7" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="8" y="32.4" width="11" height="11" rx="2.5" fill="#5aa04a"></rect><rect x="9.5" y="33.9" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="20.2" y="32.4" width="11" height="11" rx="2.5" fill="#4e9ee0"></rect><rect x="21.7" y="33.9" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect><rect x="8" y="44.599999999999994" width="11" height="11" rx="2.5" fill="#5aa04a"></rect><rect x="9.5" y="46.099999999999994" width="4" height="4" rx="1" fill="#fff" opacity=".45"></rect> <rect x="32.4" y="32.4" width="11" height="11" fill="#f7e2cc"></rect><text x="37.9" y="41.2" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">3</text><rect x="44.599999999999994" y="32.4" width="11" height="11" fill="#f7e2cc"></rect><text x="50.099999999999994" y="41.2" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">2</text><rect x="20.2" y="44.599999999999994" width="11" height="11" fill="#f7e2cc"></rect><text x="25.7" y="53.39999999999999" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">4</text><rect x="32.4" y="44.599999999999994" width="11" height="11" fill="#f7e2cc"></rect><text x="37.9" y="53.39999999999999" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">3</text><rect x="44.599999999999994" y="44.599999999999994" width="11" height="11" fill="#f7e2cc"></rect><text x="50.099999999999994" y="53.39999999999999" text-anchor="middle" font-size="8" font-weight="800" font-family="system-ui,sans-serif" fill="#8a6440">3</text> </svg>
       </span>
       <span class="se-text"><b>Mosaico de Píxeles</b><span>Coloca piezas de colores por números, también con tus propias fotos.</span><i>▶ Jugar</i><small class="se-stand" data-stand="pixel"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="malen.es.html" data-seit="2026-12-09" data-sorten="basteln gemuetlich" aria-label="Jugar a Pintar por Números">
+    <button type="button" class="se-kachel" data-ziel="malen.es.html" data-seit="2026-12-09" data-sorten="basteln gemuetlich" data-kat="basteln" aria-label="Jugar a Pintar por Números">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><clipPath id="mzlC"><rect x="15" y="17" width="66" height="58" rx="2"></rect></clipPath></defs> <rect width="100" height="100" fill="#f4dcc0"></rect> <g transform="rotate(-4 48 46)"> <rect x="15" y="18" width="70" height="62" rx="3" fill="#5a3a22" opacity=".18"></rect> <rect x="13" y="15" width="70" height="62" rx="3" fill="#fffdf8" stroke="#b78d5e" stroke-width="1.5"></rect> <g clip-path="url(#mzlC)" stroke="#6b5a48" stroke-width=".9" stroke-linejoin="round"> <path d="M15 17H52V50L15 54Z" fill="#9fd0f0"></path><path d="M52 17H81V46L52 50Z" fill="#fffdf8"></path> <circle cx="31" cy="32" r="8" fill="#ffd23f"></circle><path d="M15 56Q35 41 60 57V75H15Z" fill="#7cbf4a"></path> <path d="M46 61Q64 39 81 51V75H46Z" fill="#fffdf8"></path><path d="M15 67Q48 59 81 69V75H15Z" fill="#fffdf8"></path></g> <g font-family="system-ui,sans-serif" font-weight="800" font-size="9" text-anchor="middle" fill="#8a6440"> <text x="68" y="33">3</text><text x="68" y="62">2</text><text x="36" y="73.5">4</text></g></g> <g transform="translate(76 78) rotate(-40)"> <rect x="-3.5" y="0" width="7" height="30" rx="3" fill="#c8553d"></rect><rect x="-4" y="-6" width="8" height="7" rx="1" fill="#c9ced6"></rect> <path d="M-4 -6Q-4 -15 0 -21Q4 -15 4 -6Z" fill="#4a90d9"></path></g></svg>
       </span>
       <span class="se-text"><b>Pintar por Números</b><span>Colorea grandes imágenes casilla a casilla, también con tus propias fotos.</span><i>▶ Jugar</i><small class="se-stand" data-stand="malen"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="sterne.es.html" data-seit="2026-12-09" data-sorten="action aufbauen" aria-label="Jugar a Guardia Estelar">
+    <button type="button" class="se-kachel" data-ziel="sterne.es.html" data-seit="2026-12-09" data-sorten="action aufbauen" data-kat="aufbauen" aria-label="Jugar a Guardia Estelar">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><radialGradient id="swlH" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#1b2a6b"></stop><stop offset="1" stop-color="#070b1d"></stop></radialGradient> <radialGradient id="swlG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#5ff2ff" stop-opacity=".45"></stop><stop offset="1" stop-color="#5ff2ff" stop-opacity="0"></stop></radialGradient></defs> <rect width="100" height="100" fill="url(#swlH)"></rect> <g fill="#fff"><circle cx="12" cy="14" r="1"></circle><circle cx="84" cy="10" r="1.2"></circle><circle cx="90" cy="46" r=".9"></circle><circle cx="8" cy="62" r="1.1"></circle><circle cx="30" cy="90" r=".9"></circle><circle cx="74" cy="88" r="1"></circle></g> <circle cx="50" cy="52" r="30" fill="none" stroke="#3a4a9a" stroke-width=".8" stroke-dasharray="3 3"></circle> <circle cx="50" cy="52" r="20" fill="url(#swlG)"></circle><circle cx="50" cy="52" r="13" fill="none" stroke="#5ff2ff" stroke-width="2.2"></circle> <path d="M50 41 L60 59 L40 59 Z" fill="none" stroke="#5ff2ff" stroke-width="3" stroke-linejoin="round"></path> <path d="M50 39 L50 22" stroke="#ffe27a" stroke-width="2.4" stroke-linecap="round"></path><circle cx="50" cy="18" r="2.6" fill="#ffe27a"></circle> <rect x="44" y="6" width="12" height="12" rx="1.5" fill="none" stroke="#ff5c8a" stroke-width="2.4" transform="rotate(20 50 12)"></rect> <rect x="78" y="62" width="10" height="10" rx="1.5" fill="none" stroke="#ff5c8a" stroke-width="2.2" transform="rotate(-15 83 67)"></rect> <path d="M14 76 L24 80 L14 84 Z" fill="none" stroke="#ffd34d" stroke-width="2.2" stroke-linejoin="round"></path> <path d="M18 30 l6.5 -3.5 6.5 3.5 -2.5 7 h-8 z" fill="none" stroke="#ff8c42" stroke-width="2.2" stroke-linejoin="round"></path></svg>
       </span>
       <span class="se-text"><b>Guardia Estelar</b><span>Tu estación espacial repele invasores: mejórala con astucia y hazte cada vez más fuerte.</span><i>▶ Jugar</i><small class="se-stand" data-stand="sterne"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="imbiss.es.html" data-seit="2026-12-09" data-sorten="aufbauen gemuetlich" aria-label="Jugar a Calle del Antojo">
+    <button type="button" class="se-kachel" data-ziel="imbiss.es.html" data-seit="2026-12-09" data-sorten="aufbauen gemuetlich" data-kat="aufbauen" aria-label="Jugar a Calle del Antojo">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="imlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc98a"></stop><stop offset="1" stop-color="#ffecc9"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#imlH)"></rect><rect y="86" width="100" height="14" fill="#d8d1c5"></rect> <rect x="14" y="38" width="72" height="50" fill="#fbe7c2"></rect> <rect x="10" y="28" width="6" height="60" fill="#7a4426"></rect><rect x="84" y="28" width="6" height="60" fill="#7a4426"></rect> <rect x="7" y="23" width="86" height="7" rx="2" fill="#3b2a1e"></rect> <g fill="#d9372b"><rect x="8" y="29" width="12" height="11"></rect><circle cx="14" cy="40" r="6"></circle><rect x="32" y="29" width="12" height="11"></rect><circle cx="38" cy="40" r="6"></circle><rect x="56" y="29" width="12" height="11"></rect><circle cx="62" cy="40" r="6"></circle><rect x="80" y="29" width="12" height="11"></rect><circle cx="86" cy="40" r="6"></circle></g> <g fill="#fff4e6"><rect x="20" y="29" width="12" height="11"></rect><circle cx="26" cy="40" r="6"></circle><rect x="44" y="29" width="12" height="11"></rect><circle cx="50" cy="40" r="6"></circle><rect x="68" y="29" width="12" height="11"></rect><circle cx="74" cy="40" r="6"></circle></g> <rect x="29" y="7" width="42" height="15" rx="3.5" fill="#7a4426" stroke="#f6c445" stroke-width="1.6"></rect> <path d="M36 14.5h28" stroke="#ffe9b0" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 3"></path> <g><circle cx="20" cy="49" r="1.8" fill="#ff5a5a"></circle><circle cx="32" cy="50" r="1.8" fill="#ffd84a"></circle><circle cx="44" cy="49" r="1.8" fill="#5ad1ff"></circle><circle cx="56" cy="50" r="1.8" fill="#7dff7a"></circle><circle cx="68" cy="49" r="1.8" fill="#ff8ef0"></circle><circle cx="80" cy="50" r="1.8" fill="#ff5a5a"></circle></g> <g fill="#ffcf3d" stroke="#d9a21c" stroke-width=".6"><rect x="42.5" y="49" width="3.2" height="16" rx="1" transform="rotate(-10 44 57)"></rect><rect x="46.5" y="47" width="3.2" height="17" rx="1"></rect><rect x="50.5" y="48" width="3.2" height="17" rx="1" transform="rotate(6 52 56)"></rect><rect x="54.5" y="50" width="3.2" height="15" rx="1" transform="rotate(14 56 57)"></rect></g> <path d="M41 58 h18 l-2.5 12 h-13 z" fill="#e0453a"></path> <rect x="12" y="70" width="76" height="18" fill="#c0392b"></rect> <rect x="18" y="74" width="28" height="10" rx="2" fill="#dc5446"></rect><rect x="54" y="74" width="28" height="10" rx="2" fill="#dc5446"></rect> <rect x="9" y="67" width="82" height="4.5" rx="2" fill="#efe6d8"></rect> <circle cx="83" cy="12" r="6.5" fill="#f6c445" stroke="#c98a12" stroke-width="1.4"></circle> <path d="M85.2 9.6a3.3 3.3 0 1 0 0 4.8M79.6 11.3h4.2M79.6 13h4.2" fill="none" stroke="#8a5a08" stroke-width="1.2" stroke-linecap="round"></path></svg>
       </span>
       <span class="se-text"><b>Calle del Antojo</b><span>Tu propio puesto de comida: los clientes llegan solos y tú amplías, puesto a puesto.</span><i>▶ Jugar</i><small class="se-stand" data-stand="imbiss"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="fenster.es.html" data-seit="2026-12-09" data-sorten="aufbauen gemuetlich" aria-label="Jugar a Jardín de Ventana">
+    <button type="button" class="se-kachel" data-ziel="fenster.es.html" data-seit="2026-12-09" data-sorten="aufbauen gemuetlich" data-kat="aufbauen" aria-label="Jugar a Jardín de Ventana">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="fblH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fbdf0"></stop><stop offset="1" stop-color="#ffe6bf"></stop></linearGradient></defs> <rect width="100" height="100" fill="#f7efe2"></rect> <rect x="12" y="6" width="76" height="66" rx="4" fill="#fffdf8" stroke="#e8d8c0" stroke-width="1.2"></rect> <rect x="17" y="11" width="66" height="56" fill="url(#fblH)"></rect> <circle cx="70" cy="23" r="6.5" fill="#ffd75a"></circle> <path d="M24 26q4-4 8 0q4-3 7 1" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"></path> <rect x="48.5" y="11" width="3" height="56" fill="#fffdf8"></rect><rect x="17" y="33" width="66" height="3" fill="#fffdf8"></rect> <path d="M23 66v-18M23 54q-6-2-7-7q6 0 7 5" fill="none" stroke="#4f8a38" stroke-width="2"></path> <path d="M17.5 42q5.5-9 11 0l-1.2 6.5h-8.6z" fill="#e0453a"></path><path d="M23 42.5v6" stroke="#b8302a" stroke-width="1"></path> <g fill="#6fb04a"><ellipse cx="44" cy="52" rx="4.5" ry="8" transform="rotate(-28 44 52)"></ellipse><ellipse cx="56" cy="52" rx="4.5" ry="8" transform="rotate(28 56 52)"></ellipse><ellipse cx="50" cy="47" rx="4.5" ry="9.5"></ellipse></g> <path d="M77 66v-20" stroke="#4f8a38" stroke-width="2"></path> <g fill="#ffcf3d"><circle cx="77" cy="38" r="3.4"></circle><circle cx="82.5" cy="41" r="3.4"></circle><circle cx="82.5" cy="47" r="3.4"></circle><circle cx="77" cy="50" r="3.4"></circle><circle cx="71.5" cy="47" r="3.4"></circle><circle cx="71.5" cy="41" r="3.4"></circle></g> <circle cx="77" cy="44" r="3.6" fill="#8a5a1c"></circle> <path d="M14 60h18l-2.5 12h-13z" fill="#ec8fa3"></path><rect x="13" y="59" width="20" height="3" rx="1" fill="#b8516a"></rect> <path d="M41 60h18l-2.5 12h-13z" fill="#8cc06f"></path><rect x="40" y="59" width="20" height="3" rx="1" fill="#4f8a38"></rect> <path d="M68 60h18l-2.5 12h-13z" fill="#f4a64e"></path><rect x="67" y="59" width="20" height="3" rx="1" fill="#c06f1c"></rect> <rect x="5" y="71" width="90" height="7" rx="2" fill="#c08a55"></rect><rect x="5" y="76" width="90" height="3" rx="1" fill="#9a6634"></rect> <g transform="translate(14 88)"><circle r="7.5" fill="#4a3524"></circle><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">2</text></g> <path d="M24 88h7" stroke="#c08a55" stroke-width="2.4" stroke-linecap="round"></path><path d="M28 85l3.5 3-3.5 3" fill="none" stroke="#c08a55" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path> <g transform="translate(42 88)"><circle r="7.5" fill="#4a3524"></circle><text y="3.6" text-anchor="middle" font-size="10" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">3</text></g> <path d="M88 84l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z" fill="#f0a020"></path></svg>
       </span>
       <span class="se-text"><b>Jardín de Ventana</b><span>Junta dos plantas iguales… ¿qué crecerá? Más de 100 plantas por descubrir.</span><i>▶ Jugar</i><small class="se-stand" data-stand="fenster"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="flipper.es.html" data-seit="2026-12-10" data-sorten="action" aria-label="Jugar a Palacio del Pinball">
+    <button type="button" class="se-kachel" data-ziel="flipper.es.html" data-seit="2026-12-10" data-sorten="action" data-kat="action" aria-label="Jugar a Palacio del Pinball">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="fllH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1450"></stop><stop offset=".6" stop-color="#1d1a3c"></stop><stop offset="1" stop-color="#12261c"></stop></linearGradient> <radialGradient id="fllK" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#fff"></stop><stop offset=".45" stop-color="#b3bac6"></stop><stop offset="1" stop-color="#3a3f48"></stop></radialGradient></defs> <rect width="100" height="100" fill="#0c0712"></rect> <path d="M24 92 L30 22 Q50 2 70 22 L76 92 Z" fill="url(#fllH)" stroke="#5c3d75" stroke-width="3" stroke-linejoin="round"></path> <circle cx="40" cy="24" r="6" fill="#fff3c4"></circle> <path d="M36 70 Q34 40 44 32 Q52 30 52 40" fill="none" stroke="#57e389" stroke-width="4.5" stroke-linecap="round" opacity=".75"></path> <circle cx="58" cy="34" r="7" fill="#ff7b1c"></circle><path d="M55 33l1.5-2.5 1.5 2.5zM59 33l1.5-2.5 1.5 2.5zM55 36.5h6l-1 1.6h-4z" fill="#3a1500"></path> <circle cx="63" cy="46" r="5.5" fill="#ff7b1c"></circle> <path d="M45 58l5 -6 5 6" fill="#ffd23a" opacity=".9"></path> <circle cx="53" cy="66" r="4.2" fill="url(#fllK)"></circle> <path d="M35 80 L47 85" stroke="#efe9dc" stroke-width="5" stroke-linecap="round"></path><path d="M65 80 L53 85" stroke="#efe9dc" stroke-width="5" stroke-linecap="round"></path> <circle cx="35" cy="80" r="2" fill="#7a2bd6"></circle><circle cx="65" cy="80" r="2" fill="#7a2bd6"></circle></svg>
       </span>
       <span class="se-text"><b>Palacio del Pinball</b><span>Pinball de verdad con un toque: 10 mesas, de una mansión embrujada al fondo del mar, con rampas, multibola y ascensor al piso de arriba.</span><i>▶ Jugar</i><small class="se-stand" data-stand="flipper"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="boeller.es.html" data-seit="2026-12-10" data-sorten="action" aria-label="Jugar a Brigada Petardo">
+    <button type="button" class="se-kachel" data-ziel="boeller.es.html" data-seit="2026-12-10" data-sorten="action" data-kat="action" aria-label="Jugar a Brigada Petardo">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="bblH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120a2a"></stop><stop offset=".55" stop-color="#3a1f63"></stop><stop offset="1" stop-color="#a0457e"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#bblH)"></rect> <g stroke-linecap="round" stroke-width="2.4"> <g stroke="#ffd23f"><path d="M30 22v-8M30 30v8M22 26h-8M38 26h8M24 20l-5-5M36 20l5-5M24 32l-5 5M36 32l5 5"></path></g> <g stroke="#4dc3ff"><path d="M70 16v-7M70 24v7M63 20h-7M77 20h7M65 15l-4-4M75 15l4-4M65 25l-4 4M75 25l4 4"></path></g> <g stroke="#ff5fa2" stroke-width="2"><path d="M54 40v-5M54 46v5M48 43h-5M60 43h5"></path></g> </g> <circle cx="30" cy="26" r="3" fill="#fff6c4"></circle><circle cx="70" cy="20" r="2.6" fill="#e8f7ff"></circle><circle cx="54" cy="43" r="2" fill="#ffe1ef"></circle> <path d="M22 100 L42 58 H58 L78 100 Z" fill="#5d4a72"></path> <path d="M50 62v6M50 74v7M50 87v9" stroke="#efe3ff" stroke-width="2" stroke-linecap="round"></path> <path d="M44 66 L47 52" stroke="#ffd23f" stroke-width="2.2" stroke-linecap="round" opacity=".9"></path> <path d="M56 68 L54 54" stroke="#4dc3ff" stroke-width="2.2" stroke-linecap="round" opacity=".9"></path> <circle cx="47" cy="51" r="2" fill="#fff"></circle><circle cx="54" cy="53" r="2" fill="#fff"></circle> <circle cx="40" cy="82" r="5" fill="#ffc93c"></circle><rect x="36" y="85" width="8" height="8" rx="2" fill="#2e6fd6"></rect> <circle cx="50" cy="80" r="5" fill="#ffc93c"></circle><rect x="46" y="83" width="8" height="8" rx="2" fill="#2e6fd6"></rect> <circle cx="60" cy="82" r="5" fill="#ffc93c"></circle><rect x="56" y="85" width="8" height="8" rx="2" fill="#2e6fd6"></rect> <g transform="translate(70 58)"><ellipse cx="0" cy="0" rx="6.5" ry="6" fill="#7b5ea8"></ellipse><circle cx="-2.4" cy="-1" r="1.8" fill="#fff"></circle><circle cx="2.4" cy="-1" r="1.8" fill="#fff"></circle><circle cx="-2.2" cy="-.8" r=".9" fill="#1a0f2a"></circle><circle cx="2.6" cy="-.8" r=".9" fill="#1a0f2a"></circle><path d="M-4.5 -3.8l3 1.2M4.5 -3.8l-3 1.2" stroke="#1a0f2a" stroke-width="1" stroke-linecap="round"></path></g></svg>
       </span>
       <span class="se-text"><b>Brigada Petardo</b><span>Dispara sin parar: tu tropa ataca sola a hordas gruñonas y jefes, de la pistola al mortero; tú solo deslizas a izquierda y derecha. Niveles sin fin.</span><i>▶ Jugar</i><small class="se-stand" data-stand="boeller"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="sudoku.es.html" data-seit="2026-12-10" data-sorten="knobeln gemuetlich" aria-label="Jugar al Sudoku">
+    <button type="button" class="se-kachel" data-ziel="sudoku.es.html" data-seit="2026-12-10" data-sorten="knobeln gemuetlich" data-kat="knobeln" aria-label="Jugar al Sudoku">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="sdlH" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a6fc4"></stop><stop offset="1" stop-color="#1f2a55"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#sdlH)"></rect> <rect x="13" y="18" width="74" height="74" rx="9" fill="#141c40"></rect><rect x="13" y="13" width="74" height="74" rx="9" fill="#2d4373"></rect> <g fill="#c3cde0"><rect x="17" y="18" width="20" height="20" rx="3"></rect><rect x="40" y="18" width="20" height="20" rx="3"></rect><rect x="63" y="18" width="20" height="20" rx="3"></rect><rect x="17" y="41" width="20" height="20" rx="3"></rect><rect x="40" y="41" width="20" height="20" rx="3"></rect><rect x="63" y="41" width="20" height="20" rx="3"></rect><rect x="17" y="64" width="20" height="20" rx="3"></rect><rect x="40" y="64" width="20" height="20" rx="3"></rect><rect x="63" y="64" width="20" height="20" rx="3"></rect></g> <g fill="#fff"><rect x="17" y="16" width="20" height="20" rx="3"></rect><rect x="40" y="16" width="20" height="20" rx="3"></rect><rect x="63" y="16" width="20" height="20" rx="3"></rect><rect x="17" y="39" width="20" height="20" rx="3"></rect><rect x="63" y="39" width="20" height="20" rx="3"></rect><rect x="40" y="62" width="20" height="20" rx="3"></rect><rect x="63" y="62" width="20" height="20" rx="3"></rect></g> <rect x="40" y="39" width="20" height="20" rx="3" fill="#ffe48a"></rect><rect x="17" y="62" width="20" height="20" rx="3" fill="#cddfff"></rect> <g font-family="system-ui,sans-serif" font-size="15" font-weight="900" text-anchor="middle"> <text x="27" y="32" fill="#8f9bb3">5</text><text x="27" y="31" fill="#2a3f66">5</text> <text x="73" y="32" fill="#1b4a99">3</text><text x="73" y="31" fill="#2f72e0">3</text> <text x="50" y="55" fill="#8f9bb3">9</text><text x="50" y="54" fill="#2a3f66">9</text> <text x="27" y="78" fill="#1b4a99">7</text><text x="27" y="77" fill="#2f72e0">7</text> <text x="73" y="78" fill="#8f9bb3">1</text><text x="73" y="77" fill="#2a3f66">1</text></g> <g fill="#7f8fb0" font-family="system-ui,sans-serif" font-size="5.5" font-weight="700"><text x="64.5" y="44">2</text><text x="76" y="44">4</text><text x="64.5" y="56">8</text></g> <path d="M88 6l1.6 3.8 3.8 1.6-3.8 1.6-1.6 3.8-1.6-3.8-3.8-1.6 3.8-1.6z" fill="#ffd34d"></path></svg>
       </span>
       <span class="se-text"><b>Sudoku</b><span>Clásico 9×9 o gigante hasta 25×25: un sudoku nuevo cada día, pistas con explicación y colores bonitos, incluso con tu propia foto.</span><i>▶ Jugar</i><small class="se-stand" data-stand="sudoku"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="stapel.es.html" data-seit="2026-12-10" data-sorten="knobeln gemuetlich" aria-label="Jugar a Fiebre del Montón">
+    <button type="button" class="se-kachel" data-ziel="stapel.es.html" data-seit="2026-12-10" data-sorten="knobeln gemuetlich" data-kat="karten" aria-label="Jugar a Fiebre del Montón">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><radialGradient id="sflH" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#2f8a63"></stop><stop offset="1" stop-color="#0c3326"></stop></radialGradient> <linearGradient id="sflS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f7a"></stop><stop offset="1" stop-color="#151848"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#sflH)"></rect> <g font-family="system-ui,sans-serif" font-weight="900" text-anchor="middle"> <g transform="rotate(-34 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"></rect><text x="43" y="43" font-size="11" fill="#7c4ddf">3</text></g> <g transform="rotate(-17 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"></rect><text x="43" y="43" font-size="11" fill="#13968a">6</text></g> <g transform="rotate(34 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"></rect><text x="56" y="43" font-size="11" fill="#df3f66">12</text></g> <g transform="rotate(17 50 98)"><rect x="37" y="30" width="26" height="38" rx="4" fill="#fff8e8" stroke="#d9cba8"></rect><text x="57" y="43" font-size="11" fill="#d9861c">9</text></g> <rect x="36" y="28" width="28" height="40" rx="4" fill="url(#sflS)" stroke="#f5c542" stroke-width="1.6"></rect> <path d="M50 37l3.2 6.6 7.2 1-5.2 5 1.3 7.2-6.5-3.4-6.5 3.4 1.3-7.2-5.2-5 7.2-1z" fill="#ffd34d"></path></g> <path d="M14 14l1.6 3.8 3.8 1.6-3.8 1.6-1.6 3.8-1.6-3.8-3.8-1.6 3.8-1.6z" fill="#ffd34d"></path> <path d="M84 10l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#ff8fb1"></path></svg>
       </span>
       <span class="se-text"><b>Fiebre del Montón</b><span>Juego de cartas contra rivales muy divertidos: construye montones del 1 al 12; gana quien vacíe primero su mazo. Con un viaje arcade sin fin y jefes.</span><i>▶ Jugar</i><small class="se-stand" data-stand="stapel"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="flughafen.es.html" data-seit="2026-12-11" data-sorten="aufbauen gemuetlich" aria-label="Jugar a Fiebre del Aeropuerto">
+    <button type="button" class="se-kachel" data-ziel="flughafen.es.html" data-seit="2026-12-11" data-sorten="aufbauen gemuetlich" data-kat="aufbauen" aria-label="Jugar a Fiebre del Aeropuerto">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="fhlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe6a3"></stop><stop offset="1" stop-color="#97d17b"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#fhlH)"></rect> <rect y="7" width="100" height="26" fill="#5d6577"></rect><path d="M3 20h94" stroke="#fff" stroke-width="1.6" stroke-dasharray="6 5"></path> <rect y="33" width="100" height="15" fill="#d3d9e2"></rect> <g stroke="#a9b5c8" stroke-width=".7"> <path d="M54 18 L44 3.5 L38.5 3.5 L42.5 18 Z" fill="#f4f7fb"></path><path d="M54 23 L44 37.5 L38.5 37.5 L42.5 23 Z" fill="#f4f7fb"></path> <path d="M33 18.5 L27 11 L23.5 11 L27 18.5 Z" fill="#f4f7fb"></path><path d="M33 22.5 L27 30 L23.5 30 L27 22.5 Z" fill="#f4f7fb"></path> <rect x="24" y="17.3" width="54" height="6.4" rx="3.2" fill="#ffffff"></rect></g> <rect x="24" y="17.3" width="9" height="6.4" rx="3.2" fill="#ff7a59"></rect><rect x="71.5" y="18.6" width="3.4" height="3.8" rx="1.6" fill="#4c6fa8"></rect> <rect x="4" y="48" width="92" height="48" rx="2" fill="#f7f3ec" stroke="#7d8aa0" stroke-width="1.6"></rect><path d="M5 48.6h90" stroke="#9fd9f6" stroke-width="1.4"></path> <g fill="#58637a"><rect x="10" y="53" width="9" height="3.2" rx="1"></rect><rect x="24" y="53" width="9" height="3.2" rx="1"></rect><rect x="38" y="53" width="9" height="3.2" rx="1"></rect></g> <path d="M9 67h44M9 77h44M9 87h44" stroke="#3462ce" stroke-width="1.1" fill="none"></path> <g fill="#3a4456"><circle cx="9" cy="67" r="1.2"></circle><circle cx="31" cy="67" r="1.2"></circle><circle cx="53" cy="67" r="1.2"></circle><circle cx="9" cy="77" r="1.2"></circle><circle cx="31" cy="77" r="1.2"></circle><circle cx="53" cy="77" r="1.2"></circle><circle cx="9" cy="87" r="1.2"></circle><circle cx="31" cy="87" r="1.2"></circle><circle cx="53" cy="87" r="1.2"></circle></g> <path d="M58 82 C66 82 70 72 74 66 S80 54 84 50" stroke="#3c5280" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="2 2" fill="none"></path> <g stroke-width=".8"> <circle cx="15" cy="72" r="3.2" fill="#ff6b6b" stroke="#a33c3c"></circle><circle cx="24" cy="72" r="3.2" fill="#4dabf7" stroke="#285f8c"></circle> <circle cx="33" cy="72" r="3.2" fill="#ffd43b" stroke="#9c7f12"></circle><circle cx="42" cy="72" r="3.2" fill="#69db7c" stroke="#2f7a3b"></circle> <circle cx="15" cy="82" r="3.2" fill="#da77f2" stroke="#7d3a8e"></circle><circle cx="24" cy="82" r="3.2" fill="#ff922b" stroke="#a3540f"></circle> <circle cx="33" cy="82" r="3.2" fill="#38d9a9" stroke="#1a7a5c"></circle><circle cx="47" cy="82" r="3.2" fill="#4dabf7" stroke="#285f8c"></circle> <circle cx="77" cy="61" r="2.7" fill="#ff6b6b" stroke="#a33c3c"></circle><circle cx="83" cy="52.5" r="2.7" fill="#ffd43b" stroke="#9c7f12"></circle></g> <circle cx="24" cy="59.5" r="3.4" fill="#69db7c" stroke="#2f7a3b" stroke-width=".8"></circle> <circle cx="24" cy="59.5" r="5.6" fill="none" stroke="#fff" stroke-width="3"></circle> <circle cx="24" cy="59.5" r="5.6" fill="none" stroke="#3fb950" stroke-width="2.1" stroke-dasharray="24 35.2" transform="rotate(-90 24 59.5)" stroke-linecap="round"></circle> <path d="M88 9l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#ffe27a"></path></svg>
       </span>
       <span class="se-text"><b>Fiebre del Aeropuerto</b><span>Tu propio aeropuerto visto desde arriba: los viajeros hacen el check-in, pasan el control y suben al avión; tú amplías estación a estación. 8 aeropuertos, de una pista de hierba a un gran aeropuerto internacional.</span><i>▶ Jugar</i><small class="se-stand" data-stand="flughafen"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="loch.es.html" data-seit="2026-12-12" data-sorten="action" aria-label="Jugar a Agujero Glotón">
+    <button type="button" class="se-kachel" data-ziel="loch.es.html" data-seit="2026-12-12" data-sorten="action" data-kat="action" aria-label="Jugar a Agujero Glotón">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="lnlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6e07e"></stop><stop offset="1" stop-color="#5daf48"></stop></linearGradient> <clipPath id="lnlC"><rect width="100" height="73"></rect></clipPath></defs> <rect width="100" height="100" fill="url(#lnlH)"></rect> <rect y="14" width="100" height="14" fill="#878d9b"></rect><path d="M3 21h94" stroke="#fff" stroke-width="1.6" stroke-dasharray="6 5"></path> <rect x="12.5" y="43" width="4" height="11" rx="1" fill="#7a4a26"></rect><circle cx="14.5" cy="39" r="9" fill="#2f8a3a"></circle><circle cx="11" cy="36" r="3" fill="#4fae55"></circle> <rect x="70" y="38" width="22" height="17" fill="#f6e4c6" stroke="#8a5a3a" stroke-width="1.2"></rect><path d="M67 39.5 81 29l14 10.5z" fill="#d9483b" stroke="#8a2f26" stroke-width="1.2" stroke-linejoin="round"></path><rect x="78" y="45" width="6" height="10" fill="#8a5a3a"></rect><rect x="72.5" y="42" width="4" height="4" fill="#9fd4f5"></rect><rect x="85.5" y="42" width="4" height="4" fill="#9fd4f5"></rect> <ellipse cx="50" cy="73" rx="33" ry="17" fill="#7c4dff" opacity=".35"></ellipse> <ellipse cx="50" cy="73" rx="29" ry="14" fill="#9b7bff"></ellipse> <ellipse cx="50" cy="73.5" rx="26.5" ry="12" fill="#000"></ellipse> <g clip-path="url(#lnlC)"><g transform="rotate(32 47 68)"><rect x="35" y="61" width="24" height="11" rx="3.5" fill="#ffcf3d" stroke="#8a6a10" stroke-width="1.2"></rect><rect x="40" y="56.5" width="13" height="6.5" rx="2.4" fill="#bfe3ff" stroke="#8a6a10" stroke-width="1.2"></rect><circle cx="41" cy="72" r="3" fill="#333"></circle><circle cx="54" cy="72" r="3" fill="#333"></circle></g></g> <circle cx="68" cy="66" r="3.6" fill="#ff5252" stroke="#a82828" stroke-width=".8"></circle><path d="M68 62.5q1-2 3-2" stroke="#3b7a2a" stroke-width="1.2" fill="none"></path> <circle cx="31" cy="66.5" r="3" fill="#ffffff" stroke="#c9c9c9" stroke-width=".8"></circle><path d="M29 65.5h4M31 64v5" stroke="#e04848" stroke-width=".9"></path> <path d="M24 50l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#fff6b0"></path><path d="M77 61l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff6b0"></path></svg>
       </span>
       <span class="se-text"><b>Agujero Glotón</b><span>Eres un agujero y te lo tragas todo: primero manzanas, luego autos y al final ¡casas enteras! 14 mundos, del pueblo al espacio, con gigantes, duelos y álbum de stickers.</span><i>▶ Jugar</i><small class="se-stand" data-stand="loch"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="kugel.es.html" data-seit="2026-12-12" data-sorten="action aufbauen" aria-label="Jugar a Tormenta de Bolas">
+    <button type="button" class="se-kachel" data-ziel="kugel.es.html" data-seit="2026-12-12" data-sorten="action aufbauen" data-kat="action" aria-label="Jugar a Tormenta de Bolas">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="ksbH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2470"></stop><stop offset="1" stop-color="#170b30"></stop></linearGradient><linearGradient id="ksbG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe680"></stop><stop offset="1" stop-color="#e08a12"></stop></linearGradient><radialGradient id="ksbK" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".35" stop-color="#bfe8ff"></stop><stop offset="1" stop-color="#4a7bd8"></stop></radialGradient></defs> <rect width="100" height="100" fill="url(#ksbH)"></rect> <g stroke="#0e0620" stroke-opacity=".35" stroke-width="1"> <rect x="9" y="10" width="18" height="16" rx="3.5" fill="#ff4f7b"></rect><rect x="29" y="10" width="18" height="16" rx="3.5" fill="#ff9a3d"></rect><rect x="53" y="10" width="18" height="16" rx="3.5" fill="#8a5cff"></rect><rect x="73" y="10" width="18" height="16" rx="3.5" fill="#ff4f7b"></rect> <rect x="19" y="28" width="18" height="16" rx="3.5" fill="#8a5cff"></rect><rect x="63" y="28" width="18" height="16" rx="3.5" fill="#ffc83d"></rect></g> <g fill="#ffffff" font-family="Arial Rounded MT Bold,Arial,sans-serif" font-weight="700" font-size="8.5" text-anchor="middle"><text x="18" y="21">12</text><text x="38" y="21">7</text><text x="62" y="21">25</text><text x="82" y="21">9</text><text x="28" y="39">18</text><text x="72" y="39">4</text></g> <path d="M50 80 L44 47 M50 80 L58 52 M50 80 L35 58" stroke="#ffe9a8" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="2 3" fill="none"></path> <circle cx="44" cy="47" r="3.4" fill="url(#ksbK)"></circle><circle cx="58" cy="52" r="3.4" fill="url(#ksbK)"></circle><circle cx="35" cy="58" r="3.4" fill="url(#ksbK)"></circle> <ellipse cx="50" cy="88" rx="22" ry="7" fill="#000" opacity=".35"></ellipse> <circle cx="50" cy="84" r="14" fill="#2b1a55" stroke="url(#ksbG)" stroke-width="3"></circle> <g transform="rotate(-14 50 84)"><rect x="45.5" y="62" width="9" height="20" rx="3" fill="url(#ksbG)" stroke="#8a5a10" stroke-width="1"></rect><rect x="44" y="61" width="12" height="4.5" rx="2" fill="#fff0b8" stroke="#8a5a10" stroke-width="1"></rect></g> <circle cx="50" cy="84" r="6.5" fill="#5a3ad0"></circle><circle cx="48" cy="82" r="2" fill="#c9b8ff"></circle> <path d="M86 50l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#fff6b0"></path><path d="M12 62l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" fill="#fff6b0"></path></svg>
       </span>
       <span class="se-text"><b>Tormenta de Bolas</b><span>Apunta, dispara y haz rebotar las bolas: ¡los bloques se desmoronan y las monedas tintinean! Excava pozo a pozo, vence a los jefes y amplía tu aldea.</span><i>▶ Jugar</i><small class="se-stand" data-stand="kugel"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="bingo.es.html" data-seit="2026-12-12" data-sorten="gemuetlich karten" aria-label="Jugar a Gala del Bingo">
+    <button type="button" class="se-kachel" data-ziel="bingo.es.html" data-seit="2026-12-12" data-sorten="gemuetlich karten" data-kat="karten" aria-label="Jugar a Gala del Bingo">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><radialGradient id="bgkH" cx=".5" cy=".28" r=".9"><stop offset="0" stop-color="#8e2050"></stop><stop offset=".6" stop-color="#4a0c28"></stop><stop offset="1" stop-color="#1c0510"></stop></radialGradient><linearGradient id="bgkG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b0"></stop><stop offset=".5" stop-color="#e2a83a"></stop><stop offset="1" stop-color="#8a5a10"></stop></linearGradient><radialGradient id="bgkK" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ffb8c8"></stop><stop offset=".45" stop-color="#e8264e"></stop><stop offset="1" stop-color="#6a0820"></stop></radialGradient></defs> <rect width="100" height="100" fill="url(#bgkH)"></rect> <g fill="none" stroke="#ffd36a" stroke-opacity=".28" stroke-width="1"><path d="M0 12 Q50 2 100 12"></path><path d="M0 18 Q50 8 100 18"></path></g> <g transform="rotate(-8 38 66)"> <rect x="9" y="38" width="58" height="58" rx="6" fill="#000" opacity=".35" transform="translate(2 4)"></rect> <rect x="9" y="38" width="58" height="58" rx="6" fill="url(#bgkG)"></rect> <rect x="12" y="41" width="52" height="52" rx="4" fill="#fff8e8"></rect> <rect x="15" y="44" width="14" height="7" rx="3" fill="#3d8ef0"></rect><rect x="31" y="44" width="14" height="7" rx="3" fill="#ef3355"></rect><rect x="47" y="44" width="14" height="7" rx="3" fill="#8a4ad6"></rect> <g fill="#fffdf6" stroke="#e8d6ae" stroke-width=".8"><rect x="15" y="53" width="14" height="11" rx="2.5"></rect><rect x="31" y="53" width="14" height="11" rx="2.5"></rect><rect x="47" y="53" width="14" height="11" rx="2.5"></rect><rect x="15" y="66" width="14" height="11" rx="2.5"></rect><rect x="47" y="66" width="14" height="11" rx="2.5"></rect><rect x="15" y="79" width="14" height="11" rx="2.5"></rect><rect x="31" y="79" width="14" height="11" rx="2.5"></rect><rect x="47" y="79" width="14" height="11" rx="2.5"></rect></g> <rect x="31" y="66" width="14" height="11" rx="2.5" fill="#7a1838"></rect><path d="M38 67.6l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#ffd36a"></path> <g font-family="system-ui,sans-serif" font-weight="900" font-size="7.6" text-anchor="middle" fill="#2a1838"><text x="22" y="61.4">4</text><text x="38" y="61.4">21</text><text x="54" y="61.4">38</text><text x="22" y="74.4">9</text><text x="54" y="74.4">45</text><text x="22" y="87.4">12</text><text x="38" y="87.4">27</text><text x="54" y="87.4">52</text></g> <g fill="#e8264e" opacity=".82"><circle cx="38" cy="58.5" r="6.4"></circle><circle cx="54" cy="71.5" r="6.4"></circle><circle cx="22" cy="84.5" r="6.4"></circle></g> <g fill="#fff" opacity=".9" font-family="system-ui,sans-serif" font-weight="900" font-size="7.6" text-anchor="middle"><text x="38" y="61.4">21</text><text x="54" y="74.4">45</text><text x="22" y="87.4">12</text></g></g> <ellipse cx="73" cy="52" rx="14" ry="3.5" fill="#000" opacity=".35"></ellipse> <circle cx="73" cy="31" r="19" fill="url(#bgkK)" stroke="#5a0618" stroke-width="1.2"></circle> <circle cx="73" cy="32" r="10.5" fill="#fffaf0"></circle> <text x="73" y="29.4" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="5.6" fill="#c0123e">B</text> <text x="73" y="37.6" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="9.5" fill="#2a1838">7</text> <ellipse cx="65" cy="20" rx="6" ry="3.4" fill="#fff" opacity=".6" transform="rotate(-32 65 20)"></ellipse> <path d="M20 14l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z" fill="#ffe27a"></path><path d="M92 66l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="#ffe27a"></path><path d="M40 24l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#fff6c4"></path></svg>
       </span>
       <span class="se-text"><b>Gala del Bingo</b><span>Saca bolas, marca números y ¡canta BINGO! Diez salones de gala, un cantor con voz real, sellos preciosos para coleccionar… o simplemente juega sin fin, con toda calma.</span><i>▶ Jugar</i><small class="se-stand" data-stand="bingo"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="naschwerk.es.html" data-seit="2026-12-12" data-sorten="knobeln gemuetlich" aria-label="Jugar a La Dulcería">
+    <button type="button" class="se-kachel" data-ziel="naschwerk.es.html" data-seit="2026-12-12" data-sorten="knobeln gemuetlich" data-kat="knobeln" aria-label="Jugar a La Dulcería">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"> <defs><radialGradient id="nwkH" cx=".5" cy=".32" r=".85"><stop offset="0" stop-color="#8a3a9e"></stop><stop offset=".55" stop-color="#4a1668"></stop><stop offset="1" stop-color="#14041f"></stop></radialGradient><radialGradient id="nwkL" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6d0" stop-opacity=".95"></stop><stop offset=".45" stop-color="#ffc85a" stop-opacity=".45"></stop><stop offset="1" stop-color="#ff9a3a" stop-opacity="0"></stop></radialGradient><radialGradient id="nwkO" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff0c0"></stop><stop offset=".45" stop-color="#ff8a3a"></stop><stop offset="1" stop-color="#b0300e"></stop></radialGradient><radialGradient id="nwkR" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffd0dc"></stop><stop offset=".45" stop-color="#ff3b6b"></stop><stop offset="1" stop-color="#8a0828"></stop></radialGradient><radialGradient id="nwkB" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#e0f4ff"></stop><stop offset=".45" stop-color="#3aa0ff"></stop><stop offset="1" stop-color="#0b3f8a"></stop></radialGradient><radialGradient id="nwkG" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#dcffd4"></stop><stop offset=".45" stop-color="#3ed05a"></stop><stop offset="1" stop-color="#0d6a24"></stop></radialGradient><radialGradient id="nwkY" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fffbe0"></stop><stop offset=".45" stop-color="#ffd23a"></stop><stop offset="1" stop-color="#b07a00"></stop></radialGradient></defs> <rect width="100" height="100" fill="url(#nwkH)"></rect> <g fill="#ffe9a8" opacity=".32"><path d="M50 29L47 0h6z"></path><path d="M50 29L47 0h6z" transform="rotate(40 50 29)"></path><path d="M50 29L47 0h6z" transform="rotate(80 50 29)"></path><path d="M50 29L47 0h6z" transform="rotate(120 50 29)"></path><path d="M50 29L47 0h6z" transform="rotate(160 50 29)"></path><path d="M50 29L47 0h6z" transform="rotate(200 50 29)"></path><path d="M50 29L47 0h6z" transform="rotate(240 50 29)"></path><path d="M50 29L47 0h6z" transform="rotate(280 50 29)"></path><path d="M50 29L47 0h6z" transform="rotate(320 50 29)"></path></g> <circle cx="50" cy="29" r="27" fill="url(#nwkL)"></circle> <circle cx="50" cy="29" r="19" fill="none" stroke="#fff3c4" stroke-width="1.2" opacity=".55"></circle> <g fill="#ffffff" fill-opacity=".1" stroke="#ffd9a0" stroke-opacity=".38" stroke-width=".9"><rect x="13" y="52" width="22" height="20" rx="4.5"></rect><rect x="39" y="52" width="22" height="20" rx="4.5"></rect><rect x="65" y="52" width="22" height="20" rx="4.5"></rect><rect x="13" y="75" width="22" height="20" rx="4.5"></rect><rect x="39" y="75" width="22" height="20" rx="4.5"></rect><rect x="65" y="75" width="22" height="20" rx="4.5"></rect></g> <path d="M24 68.5C15.5 62 17 55.5 21 55.5c1.6 0 2.6.9 3 2 .4-1.1 1.4-2 3-2 4 0 5.5 6.5-3 13z" fill="url(#nwkR)"></path><ellipse cx="20.6" cy="58.6" rx="2" ry="1.2" fill="#fff" opacity=".6" transform="rotate(-30 20.6 58.6)"></ellipse> <polygon points="50,54 52.12,59.09 57.61,59.53 53.42,63.11 54.7,68.47 50,65.6 45.3,68.47 46.58,63.11 42.39,59.53 47.88,59.09" fill="url(#nwkY)" stroke="#a06a00" stroke-width=".5"></polygon> <rect x="70" y="56" width="12" height="12" rx="3" fill="url(#nwkG)"></rect><rect x="72" y="57.4" width="8" height="2.8" rx="1.4" fill="#fff" opacity=".45"></rect> <path d="M24 76.5c-3.5 5-6 8-6 11a6 6 0 0 0 12 0c0-3-2.5-6-6-11z" fill="url(#nwkB)"></path><ellipse cx="21.8" cy="87" rx="1.3" ry="2.2" fill="#fff" opacity=".55"></ellipse> <path d="M50 91.5C41.5 85 43 78.5 47 78.5c1.6 0 2.6.9 3 2 .4-1.1 1.4-2 3-2 4 0 5.5 6.5-3 13z" fill="url(#nwkR)"></path><ellipse cx="46.6" cy="81.6" rx="2" ry="1.2" fill="#fff" opacity=".6" transform="rotate(-30 46.6 81.6)"></ellipse> <polygon points="76,77 78.12,82.09 83.61,82.53 79.42,86.11 80.7,91.47 76,88.6 71.3,91.47 72.58,86.11 68.39,82.53 73.88,82.09" fill="url(#nwkY)" stroke="#a06a00" stroke-width=".5"></polygon> <path d="M39.5 29L28 20.5l2.4 8.5-2.4 8.5z" fill="#ff9cc4" stroke="#a02a5e" stroke-width=".9" stroke-linejoin="round"></path><path d="M60.5 29L72 20.5l-2.4 8.5 2.4 8.5z" fill="#ff9cc4" stroke="#a02a5e" stroke-width=".9" stroke-linejoin="round"></path> <ellipse cx="50" cy="29" rx="12.5" ry="10" fill="url(#nwkO)" stroke="#7a2a08" stroke-width=".9"></ellipse> <g fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="2.2" stroke-linecap="round"><path d="M45 20.4C42.6 25 42.6 33 45 37.6"></path><path d="M51 19.2C48.8 24.6 48.8 33.4 51 38.8"></path><path d="M57 20.6C55 25 55 33 57 37.4"></path></g> <ellipse cx="45" cy="23.6" rx="4.2" ry="2" fill="#fff" opacity=".6" transform="rotate(-22 45 23.6)"></ellipse> <path d="M17 12l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z" fill="#fff6b0"></path><path d="M84 15l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#fff6b0"></path><path d="M87 40l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#ffd0ea"></path><path d="M12 38l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#ffd0ea"></path> <g opacity=".9"><circle cx="30" cy="10" r="1.3" fill="#ff8fc0"></circle><circle cx="70" cy="8" r="1.2" fill="#8fd8ff"></circle><circle cx="76" cy="44" r="1.3" fill="#ffe08a"></circle><circle cx="24" cy="44" r="1.2" fill="#9be8a0"></circle></g></svg>
       </span>
       <span class="se-text"><b>La Dulcería</b><span>Intercambia golosinas, haz filas y ¡que estalle todo!: caramelos explosivos, láseres y combos arcoíris. Cientos de niveles, un jefe y la pastelería de Zumbita para ampliar.</span><i>▶ Jugar</i><small class="se-stand" data-stand="naschwerk"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="turm.es.html" data-seit="2026-12-13" data-sorten="action aufbauen knobeln" aria-label="Jugar a Torre Vigía">
+    <button type="button" class="se-kachel" data-ziel="turm.es.html" data-seit="2026-12-13" data-sorten="action aufbauen knobeln" data-kat="aufbauen" aria-label="Jugar a Torre Vigía">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="twbH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a2a66"></stop><stop offset=".65" stop-color="#3a6ab8"></stop><stop offset="1" stop-color="#86c8f0"></stop></linearGradient><linearGradient id="twbB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ade64"></stop><stop offset="1" stop-color="#3a8a2c"></stop></linearGradient><linearGradient id="twbS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff6e6"></stop><stop offset=".55" stop-color="#e0d2b8"></stop><stop offset="1" stop-color="#a08c70"></stop></linearGradient><radialGradient id="twbK" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".4" stop-color="#ff7a9a"></stop><stop offset="1" stop-color="#c81a4a"></stop></radialGradient><radialGradient id="twbO" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".35" stop-color="#ffe680"></stop><stop offset="1" stop-color="#e08a12"></stop></radialGradient><radialGradient id="twbL" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff7b0" stop-opacity=".95"></stop><stop offset="1" stop-color="#fff7b0" stop-opacity="0"></stop></radialGradient></defs> <rect width="100" height="100" fill="url(#twbH)"></rect> <g fill="#ffffff"><circle cx="10" cy="12" r="1"></circle><circle cx="28" cy="7" r=".8"></circle><circle cx="44" cy="17" r=".7"></circle><circle cx="93" cy="12" r=".9"></circle><circle cx="6" cy="34" r=".6"></circle></g> <path d="M0 58 Q24 49 48 55 T100 52 V100 H0Z" fill="#2c6a3c"></path> <path d="M0 66 Q50 59 100 64 V100 H0 Z" fill="url(#twbB)"></path> <path d="M-2 91 H20 V77 H44 V93 H72" fill="none" stroke="#e9cf8a" stroke-width="8.5" stroke-linejoin="round"></path> <path d="M-2 91 H20 V77 H44 V93 H72" fill="none" stroke="#fff3c4" stroke-width="1.3" stroke-dasharray="3 4"></path> <g fill="#cdbda3" stroke="#5a4a3a" stroke-width="1"><rect x="27" y="84" width="10" height="8" rx="1.8"></rect><rect x="50" y="73" width="10" height="8" rx="1.8"></rect><rect x="3" y="74" width="10" height="8" rx="1.8"></rect></g> <g stroke="#2a1a3a" stroke-width="1.6" stroke-linejoin="round"><path d="M56 94 L58 50 L90 50 L92 94 Z" fill="url(#twbS)"></path><path d="M54 53 V42 H60 V46 H66 V42 H72 V46 H78 V42 H84 V46 H90 V42 H94 V53 Z" fill="url(#twbS)"></path><path d="M68 94 V82 Q74 74 80 82 V94 Z" fill="#5a3a22"></path><path d="M74 42 V22" fill="none"></path><path d="M74 23 L87 27.5 L74 32 Z" fill="#ff4a5a"></path></g> <g fill="#7a5a3a" opacity=".3"><rect x="60" y="58" width="7" height="3" rx="1.5"></rect><rect x="82" y="70" width="7" height="3" rx="1.5"></rect><rect x="61" y="76" width="6" height="3" rx="1.5"></rect></g> <circle cx="74" cy="62" r="9" fill="#ff5a8a" opacity=".28"></circle> <path d="M68.5 62 L74 54 L79.5 62 L74 68 Z" fill="url(#twbK)" stroke="#2a1a3a" stroke-width="1.3"></path> <g stroke="#2a1a3a" stroke-width="1.5" stroke-linejoin="round"><rect x="13" y="55" width="13" height="19" rx="2.2" fill="url(#twbS)"></rect><rect x="11" y="50.5" width="17" height="6" rx="1.8" fill="url(#twbS)"></rect><circle cx="19.5" cy="44" r="5.6" fill="url(#twbO)"></circle></g> <circle cx="33" cy="76" r="11" fill="url(#twbL)"></circle> <path d="M22 47 L31 58 L26.5 60 L33 72" fill="none" stroke="#fff27a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"></path> <path d="M22 47 L31 58 L26.5 60 L33 72" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"></path> <g stroke="#2a1a3a" stroke-width="1.3"><ellipse cx="33" cy="77" rx="6" ry="5" fill="#ff6a5a"></ellipse><ellipse cx="44" cy="88" rx="5" ry="4.3" fill="#9a6aff"></ellipse><ellipse cx="8" cy="91" rx="4.4" ry="3.8" fill="#ffb03a"></ellipse></g> <g fill="#ffffff"><circle cx="31.2" cy="76" r="1.6"></circle><circle cx="35" cy="76" r="1.6"></circle><circle cx="42.4" cy="87" r="1.4"></circle><circle cx="45.6" cy="87" r="1.4"></circle><circle cx="6.7" cy="90.2" r="1.2"></circle><circle cx="9.4" cy="90.2" r="1.2"></circle></g> <g fill="#1a1a2a"><circle cx="31.7" cy="76.4" r=".8"></circle><circle cx="35.5" cy="76.4" r=".8"></circle><circle cx="42.8" cy="87.3" r=".7"></circle><circle cx="46" cy="87.3" r=".7"></circle><circle cx="7" cy="90.4" r=".6"></circle><circle cx="9.7" cy="90.4" r=".6"></circle></g> <g fill="#fff6b0"><path d="M39 66l1.1 2.4 2.4 1.1-2.4 1.1-1.1 2.4-1.1-2.4-2.4-1.1 2.4-1.1z"></path><path d="M26 66l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z"></path></g></svg>
       </span>
@@ -181,7 +182,7 @@
     </button>
 
     <!-- RINGE-KACHEL -->
-    <button type="button" class="se-kachel" data-ziel="ringe.es.html" data-seit="2026-12-13" data-sorten="knobeln gemuetlich" aria-label="Jugar a Magia de Anillos">
+    <button type="button" class="se-kachel" data-ziel="ringe.es.html" data-seit="2026-12-13" data-sorten="knobeln gemuetlich" data-kat="knobeln" aria-label="Jugar a Magia de Anillos">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="rzkH" cx=".5" cy=".35" r=".85"><stop offset="0" stop-color="#9a2a52"></stop><stop offset=".6" stop-color="#5a1230"></stop><stop offset="1" stop-color="#220610"></stop></radialGradient><linearGradient id="rzkG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b8"></stop><stop offset=".45" stop-color="#e8b23a"></stop><stop offset="1" stop-color="#8a5a0e"></stop></linearGradient><linearGradient id="rzkS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".5" stop-color="#b8c4d4"></stop><stop offset="1" stop-color="#5a6678"></stop></linearGradient><linearGradient id="rzkR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd8e0"></stop><stop offset=".5" stop-color="#e86a8a"></stop><stop offset="1" stop-color="#8a1e3e"></stop></linearGradient><radialGradient id="rzkD" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#ffffff"></stop><stop offset=".5" stop-color="#bfe8ff"></stop><stop offset="1" stop-color="#5a8ad8"></stop></radialGradient><pattern id="rzkP" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="#ffffff" stroke-opacity=".025" stroke-width="1"></path></pattern><clipPath id="rzkC1"><circle cx="33.6" cy="39.5" r="5.5"></circle></clipPath><clipPath id="rzkC2"><circle cx="47.9" cy="54.4" r="4.6"></circle></clipPath></defs> <rect width="100" height="100" fill="url(#rzkH)"></rect><rect width="100" height="100" fill="url(#rzkP)"></rect> <rect x="8" y="14" width="84" height="76" rx="10" fill="none" stroke="#e2a83a" stroke-width="2.4" opacity=".75"></rect> <g fill="none" stroke-linecap="round"> <ellipse cx="34" cy="58" rx="19" ry="18" stroke="#000" stroke-opacity=".3" stroke-width="7" transform="translate(1.5 3)"></ellipse><ellipse cx="66" cy="58" rx="19" ry="18" stroke="#000" stroke-opacity=".3" stroke-width="7" transform="translate(1.5 3)"></ellipse><ellipse cx="50" cy="38" rx="17" ry="16" stroke="#000" stroke-opacity=".3" stroke-width="7" transform="translate(1.5 3)"></ellipse> <path d="M43 75 A19 18 0 1 1 52.5 55" stroke="url(#rzkS)" stroke-width="6.5"></path> <path d="M58.2 41.8 A17 16 0 1 1 39 27" stroke="url(#rzkG)" stroke-width="6.5"></path> <path d="M47.5 60 A19 18 0 1 1 57 75" stroke="url(#rzkR)" stroke-width="6.5"></path> <path d="M43 75 A19 18 0 1 1 52.5 55" stroke="url(#rzkS)" stroke-width="6.5" clip-path="url(#rzkC1)"></path> <path d="M58.2 41.8 A17 16 0 1 1 39 27" stroke="url(#rzkG)" stroke-width="6.5" clip-path="url(#rzkC2)"></path> </g> <g fill="#fff6e0" stroke="#8a5a0e" stroke-width=".6"><circle cx="43" cy="75" r="2.6"></circle><circle cx="52.5" cy="55" r="2.6"></circle><circle cx="58.2" cy="41.8" r="2.6"></circle><circle cx="39" cy="27" r="2.6"></circle><circle cx="47.5" cy="60" r="2.6"></circle><circle cx="57" cy="75" r="2.6"></circle></g> <path d="M50 14.5l4 4.5-4 6-4-6z" fill="url(#rzkD)" stroke="#2a4a8a" stroke-width=".8" stroke-linejoin="round"></path><path d="M46 19h8" stroke="#2a4a8a" stroke-width=".6"></path> <g fill="#fff6b0"><path d="M84 22l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z"></path><path d="M16 30l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1z"></path><path d="M86 82l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"></path></g> <ellipse cx="27" cy="46" rx="4" ry="1.6" fill="#fff" opacity=".55" transform="rotate(-40 27 46)"></ellipse><ellipse cx="72" cy="46" rx="4" ry="1.6" fill="#fff" opacity=".5" transform="rotate(40 72 46)"></ellipse></svg>
       </span>
@@ -189,28 +190,28 @@
     </button>
     <!-- /RINGE-KACHEL -->
 
-    <button type="button" class="se-kachel" data-ziel="kette.es.html" data-seit="2026-12-13" data-sorten="action aufbauen" aria-label="Jugar a Cadenazo">
+    <button type="button" class="se-kachel" data-ziel="kette.es.html" data-seit="2026-12-13" data-sorten="action aufbauen" data-kat="action" aria-label="Jugar a Cadenazo">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="kkkH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0f2"></stop><stop offset="1" stop-color="#d9f0ff"></stop></linearGradient><linearGradient id="kkkW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ed85a"></stop><stop offset="1" stop-color="#4f9e34"></stop></linearGradient><radialGradient id="kkkK" cx=".38" cy=".34" r=".7"><stop offset="0" stop-color="#e6e8ec"></stop><stop offset=".45" stop-color="#8a8f98"></stop><stop offset="1" stop-color="#3a3d44"></stop></radialGradient><radialGradient id="kkkF" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#f0a060"></stop><stop offset=".55" stop-color="#b85a24"></stop><stop offset="1" stop-color="#6a2e10"></stop></radialGradient></defs> <rect width="100" height="100" fill="url(#kkkH)"></rect> <path d="M0 52 Q28 36 58 46 T100 42 V100 H0z" fill="#79c24c"></path> <path d="M0 64 Q40 54 100 60 V100 H0z" fill="url(#kkkW)"></path> <g transform="translate(22 22)"><path d="M-5 26 L-3.4 4 H3.4 L5 26z" fill="#c9bca4" stroke="#6a5a48" stroke-width=".8"></path><path d="M-4.6 4.4 L0 -2 L4.6 4.4z" fill="#a8432c" stroke="#5a2214" stroke-width=".8"></path><rect x="-1.4" y="18" width="2.8" height="8" rx="1.4" fill="#5a3a1e"></rect><g transform="translate(0 4) rotate(20)" stroke="#4a3018" stroke-width="1.1"><path d="M0 0V-14M0 0H14M0 0V14M0 0H-14"></path><rect x="1" y="-13" width="4.2" height="11" fill="#f4e8c8" stroke-width=".6"></rect><rect x="2" y="1" width="11" height="4.2" fill="#f4e8c8" stroke-width=".6"></rect><rect x="-5.2" y="2" width="4.2" height="11" fill="#f4e8c8" stroke-width=".6"></rect><rect x="-13" y="-5.2" width="11" height="4.2" fill="#f4e8c8" stroke-width=".6"></rect></g></g> <g stroke="#7a5a3a" stroke-width="1.6" stroke-linecap="round"><path d="M52 58v-9M64 57v-9M76 56v-9M88 55v-9M50 51.5 90 49M50 55 90 52.5"></path></g> <ellipse cx="34" cy="86" rx="15" ry="4" fill="#2f6a22" opacity=".35"></ellipse> <g transform="rotate(-18 34 79)"><path d="M20 80 Q22 70 32 70 Q44 70 46 79 Q44 88 32 88 Q22 88 20 80z" fill="url(#kkkF)" stroke="#4a1e08" stroke-width="1"></path><path d="M26 75 Q31 73 37 75" stroke="#ffd0a0" stroke-width="1.4" fill="none" opacity=".7"></path><path d="M45.5 78.5 h8" stroke="#f3ead6" stroke-width="3.2" stroke-linecap="round"></path><circle cx="54.5" cy="76.6" r="2.4" fill="#f3ead6"></circle><circle cx="54.5" cy="80.4" r="2.4" fill="#f3ead6"></circle></g> <g fill="none" stroke="#5c606a" stroke-width="2.2"><ellipse cx="96" cy="10" rx="3.2" ry="2" transform="rotate(35 96 10)"></ellipse><ellipse cx="91.5" cy="16" rx="3.2" ry="2" transform="rotate(-55 91.5 16)"></ellipse><ellipse cx="87" cy="22.5" rx="3.2" ry="2" transform="rotate(35 87 22.5)"></ellipse><ellipse cx="82.5" cy="29" rx="3.2" ry="2" transform="rotate(-55 82.5 29)"></ellipse><ellipse cx="78" cy="35.5" rx="3.2" ry="2" transform="rotate(35 78 35.5)"></ellipse></g> <g transform="translate(70 50)"><g fill="#4a4e56" stroke="#2a2c32" stroke-width=".7"><path d="M0-17 L2.6-9 H-2.6z"></path><path d="M0 17 L2.6 9 H-2.6z"></path><path d="M-17 0 L-9 2.6 V-2.6z"></path><path d="M17 0 L9 2.6 V-2.6z"></path><path d="M-12-12 L-5.4-8.2 L-8.2-5.4z"></path><path d="M12 12 L5.4 8.2 L8.2 5.4z"></path><path d="M12-12 L8.2-5.4 L5.4-8.2z"></path><path d="M-12 12 L-8.2 5.4 L-5.4 8.2z"></path></g><circle r="11" fill="url(#kkkK)" stroke="#2a2c32" stroke-width=".9"></circle><circle cx="-3.8" cy="-4" r="2.6" fill="#fff" opacity=".55"></circle></g> <path d="M44 44 q4 -5 9 -3 M40 50 q2 -7 8 -8" stroke="#fff" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".75"></path> <path d="M84 70l1.3 3.1 3.1 1.3-3.1 1.3-1.3 3.1-1.3-3.1-3.1-1.3 3.1-1.3z" fill="#fff6b0"></path></svg>
       </span>
       <span class="se-text"><b>Cadenazo</b><span>Grollo, el carnicero ogro, blande sus cadenas él solito: tú solo lo guías. Devora botín, hazte más fuerte y tumba a los jefes, isla tras isla en auténtico 3D, con taller, tareas diarias y mapa del tesoro.</span><i>▶ Jugar</i><small class="se-stand" data-stand="kette"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="wort.es.html" data-seit="2026-12-15" data-sorten="knobeln gemuetlich quiz" aria-label="Jugar a Tesoro de Palabras">
+    <button type="button" class="se-kachel" data-ziel="wort.es.html" data-seit="2026-12-15" data-sorten="knobeln gemuetlich quiz" data-kat="knobeln" aria-label="Jugar a Tesoro de Palabras">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="wskG" cx="50%" cy="28%" r="85%"><stop offset="0" stop-color="#8a5524"></stop><stop offset=".55" stop-color="#3b2415"></stop><stop offset="1" stop-color="#120904"></stop></radialGradient><linearGradient id="wskR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2b8"></stop><stop offset=".45" stop-color="#f1c35a"></stop><stop offset="1" stop-color="#8a4f06"></stop></linearGradient><linearGradient id="wskV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a1a34"></stop><stop offset="1" stop-color="#3a0a18"></stop></linearGradient><linearGradient id="wskS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbf0"></stop><stop offset="1" stop-color="#e6d2a2"></stop></linearGradient><linearGradient id="wskE" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9f6ff"></stop><stop offset=".5" stop-color="#3aa6e8"></stop><stop offset="1" stop-color="#1a4f9a"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#wskG)"></rect> <ellipse cx="50" cy="91" rx="38" ry="5" fill="#000" opacity=".35"></ellipse> <path d="M38 22 Q50 7 62 22 Z" fill="url(#wskR)"></path><circle cx="50" cy="15.5" r="2.8" fill="#e0304a" stroke="#fff2b8" stroke-width=".8"></circle> <rect x="13" y="21" width="74" height="67" rx="8" fill="url(#wskR)"></rect> <rect x="18" y="26" width="64" height="57" rx="5" fill="url(#wskV)"></rect> <g font-family="Georgia,'Book Antiqua',serif" font-weight="700" font-size="19" text-anchor="middle" fill="#4a2a08"><rect x="22.5" y="32" width="26" height="22" rx="4.5" fill="#000" opacity=".35"></rect><rect x="22" y="30" width="26" height="22" rx="4.5" fill="url(#wskS)"></rect><text x="35" y="47.5">W</text><rect x="52.5" y="32" width="26" height="22" rx="4.5" fill="#000" opacity=".35"></rect><rect x="52" y="30" width="26" height="22" rx="4.5" fill="url(#wskS)"></rect><text x="65" y="47.5">O</text><rect x="22.5" y="58" width="26" height="22" rx="4.5" fill="#000" opacity=".35"></rect><rect x="22" y="56" width="26" height="22" rx="4.5" fill="url(#wskS)"></rect><text x="35" y="73.5">R</text><rect x="52.5" y="58" width="26" height="22" rx="4.5" fill="#000" opacity=".35"></rect><rect x="52" y="56" width="26" height="22" rx="4.5" fill="url(#wskS)"></rect><text x="65" y="73.5">T</text></g> <g font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="6.5" text-anchor="middle" fill="#6a4214"><text x="44" y="49.5">2</text><text x="74" y="49.5">1</text><text x="44" y="75.5">3</text><text x="74" y="75.5">2</text></g> <ellipse cx="30" cy="33.5" rx="5" ry="1.3" fill="#fff" opacity=".7"></ellipse><ellipse cx="60" cy="33.5" rx="5" ry="1.3" fill="#fff" opacity=".7"></ellipse> <path d="M80 9 L86 14 L80 23 L74 14 Z" fill="url(#wskE)" stroke="#e8fbff" stroke-width=".7"></path><path d="M74 14 H86 M80 9 L78 14 L80 23 L82 14 Z" fill="none" stroke="#e8fbff" stroke-width=".5" opacity=".8"></path> <path d="M17 12 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2 z" fill="#fff2b8" opacity=".9"></path></svg>
       </span>
       <span class="se-text"><b>Tesoro de Palabras</b><span>Desliza palabras de un tema con elegantes fichas de letras: el numerito indica cuántas veces se necesita todavía cada ficha. Sin prisas: 200 temas, niveles sin fin, preciosas vitrinas en 3D y un refrán nuevo cada día.</span><i>▶ Jugar</i><small class="se-stand" data-stand="wort"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="adler.es.html" data-seit="2026-12-16" data-sorten="action" aria-label="Jugar a Ojo de Águila">
+    <button type="button" class="se-kachel" data-ziel="adler.es.html" data-seit="2026-12-16" data-sorten="action" data-kat="action" aria-label="Jugar a Ojo de Águila">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="adlG" cx="50%" cy="30%" r="85%"><stop offset="0" stop-color="#2e4a5a"/><stop offset=".6" stop-color="#15232c"/><stop offset="1" stop-color="#070c10"/></radialGradient><linearGradient id="adlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f74b8"/><stop offset=".55" stop-color="#9cc4e8"/><stop offset="1" stop-color="#ffd59a"/></linearGradient><linearGradient id="adlR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".45" stop-color="#f1c35a"/><stop offset="1" stop-color="#8a4f06"/></linearGradient><linearGradient id="adlB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6edf2"/><stop offset=".5" stop-color="#9aa8b4"/><stop offset="1" stop-color="#5a6670"/></linearGradient><radialGradient id="adlV" cx="50%" cy="50%" r="50%"><stop offset=".72" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient><clipPath id="adlK"><circle cx="50" cy="50" r="34"/></clipPath></defs><rect width="100" height="100" fill="url(#adlG)"/><g clip-path="url(#adlK)"><rect x="10" y="10" width="80" height="80" fill="url(#adlH)"/><path d="M10 62 L28 40 L38 50 L52 33 L68 52 L78 44 L90 56 V90 H10 Z" fill="#6f8aa6"/><path d="M52 33 L57 39 L54 38 L51 41 L48 38 Z" fill="#f4f8ff"/><path d="M10 70 Q30 60 50 66 T90 64 V90 H10 Z" fill="#4d7a3e"/><path d="M14 74 l4 -12 l4 12 Z M20 76 l3.5 -10 l3.5 10 Z M78 74 l4 -13 l4 13 Z M84 77 l3 -9 l3 9 Z" fill="#24452a"/><path d="M10 78 Q50 70 90 78 V90 H10 Z" fill="#3a6230"/><g transform="translate(50 60)"><rect x="-4.5" y="-5" width="9" height="11" rx="2" fill="url(#adlB)"/><rect x="-3.4" y="-11.5" width="6.8" height="6" rx="1.8" fill="url(#adlB)"/><rect x="-2.2" y="-9.6" width="4.4" height="1.6" rx=".8" fill="#ff5a3a"/><line x1="0" y1="-11.5" x2="0" y2="-14.5" stroke="#5a6670" stroke-width=".8"/><circle cx="0" cy="-15" r="1.1" fill="#ffb14a"/><rect x="-7" y="-4" width="2.4" height="8" rx="1.2" fill="#7d8a96"/><rect x="4.6" y="-4" width="2.4" height="8" rx="1.2" fill="#7d8a96"/><rect x="-3.6" y="6" width="2.6" height="5" rx="1" fill="#6a7682"/><rect x="1" y="6" width="2.6" height="5" rx="1" fill="#6a7682"/></g><rect x="10" y="10" width="80" height="80" fill="url(#adlV)"/><g stroke="#101418" stroke-width="1.1"><line x1="16" y1="50" x2="44" y2="50"/><line x1="56" y1="50" x2="84" y2="50"/><line x1="50" y1="16" x2="50" y2="44"/><line x1="50" y1="56" x2="50" y2="84"/></g><g stroke="#101418" stroke-width=".5"><line x1="44" y1="50" x2="56" y2="50"/><line x1="50" y1="44" x2="50" y2="56"/></g><circle cx="50" cy="50" r="1.1" fill="#ff3a2a"/></g><circle cx="50" cy="50" r="35.5" fill="none" stroke="#05080a" stroke-width="3"/><circle cx="50" cy="50" r="38.5" fill="none" stroke="url(#adlR)" stroke-width="3.6"/><path d="M79 14 l1.3 3.2 3.2 1.3 -3.2 1.3 -1.3 3.2 -1.3 -3.2 -3.2 -1.3 3.2 -1.3 z" fill="#fff2b8" opacity=".9"/></svg>
       </span>
       <span class="se-text"><b>Ojo de Águila</b><span>Una aventura de francotirador: acierta a descarados robots de hojalata desde lejos, con armas de verdad, 15 mundos con clima y momentos del día, jefes y sin una gota de sangre.</span><i>▶ Jugar</i><small class="se-stand" data-stand="adler"></small></span>
     </button>
 
-    <button type="button" class="se-kachel" data-ziel="wuerfel.es.html" data-seit="2026-12-16" data-sorten="karten gemuetlich" aria-label="Jugar a Taberna de Dados">
+    <button type="button" class="se-kachel" data-ziel="wuerfel.es.html" data-seit="2026-12-16" data-sorten="karten gemuetlich" data-kat="karten" aria-label="Jugar a Taberna de Dados">
       <span class="se-bild" aria-hidden="true">
         <svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="wwkG" cx="50%" cy="22%" r="90%"><stop offset="0" stop-color="#9a5520"/><stop offset=".5" stop-color="#3b2012"/><stop offset="1" stop-color="#120904"/></radialGradient><linearGradient id="wwkH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c47c3c"/><stop offset="1" stop-color="#6a3612"/></linearGradient><linearGradient id="wwkW" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf6"/><stop offset=".6" stop-color="#f3e8cf"/><stop offset="1" stop-color="#d9c79f"/></linearGradient><linearGradient id="wwkB" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4a2410"/><stop offset=".45" stop-color="#8a4a22"/><stop offset="1" stop-color="#3a1a08"/></linearGradient><linearGradient id="wwkR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a5a10"/><stop offset=".5" stop-color="#ffe08a"/><stop offset="1" stop-color="#8a5a10"/></linearGradient></defs><rect width="100" height="100" fill="url(#wwkG)"/><ellipse cx="50" cy="76" rx="54" ry="28" fill="url(#wwkH)"/><path d="M2 68 Q50 58 98 68 M0 78 Q50 68 100 78 M4 88 Q50 79 96 88" fill="none" stroke="#3a1a08" stroke-width=".7" opacity=".35"/><ellipse cx="50" cy="78" rx="42" ry="17" fill="#000" opacity=".25"/><ellipse cx="50" cy="76" rx="42" ry="17" fill="#f6ead0" stroke="#c0392b" stroke-width="2.6"/><ellipse cx="50" cy="76" rx="35" ry="13" fill="none" stroke="#c0392b" stroke-width="1" opacity=".7"/><ellipse cx="32" cy="81" rx="16" ry="4.5" fill="#000" opacity=".38"/><ellipse cx="68" cy="80" rx="16" ry="4.5" fill="#000" opacity=".38"/><g transform="rotate(-10 32 62)"><rect x="16" y="46" width="32" height="32" rx="7" fill="url(#wwkW)" stroke="#a8925f" stroke-width=".8"/><path d="M21 49 H43" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/><circle cx="24.5" cy="54.5" r="3.7" fill="#2a1a10"/><circle cx="39.5" cy="69.5" r="3.7" fill="#2a1a10"/></g><g transform="rotate(12 68 60)"><rect x="52" y="44" width="32" height="32" rx="7" fill="url(#wwkW)" stroke="#a8925f" stroke-width=".8"/><path d="M57 47 H79" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/><circle cx="68" cy="60" r="5" fill="#c0392b"/><circle cx="66.6" cy="58.6" r="1.4" fill="#fff" opacity=".45"/></g><g transform="rotate(16 82 20)"><path d="M73 7 L91 7 L88.5 33 L75.5 33 Z" fill="url(#wwkB)"/><rect x="72" y="4.8" width="20" height="3.8" rx="1.5" fill="url(#wwkR)"/><rect x="74.8" y="30.8" width="14.4" height="2.8" rx="1.1" fill="url(#wwkR)"/><path d="M77 12 L78.3 28" stroke="#fff" stroke-width="1.2" opacity=".18"/></g><path d="M14 12 l1.4 3.4 3.4 1.4 -3.4 1.4 -1.4 3.4 -1.4 -3.4 -3.4 -1.4 3.4 -1.4 z" fill="#ffe2b0" opacity=".9"/><path d="M44 24 l.9 2.2 2.2 .9 -2.2 .9 -.9 2.2 -.9 -2.2 -2.2 -.9 2.2 -.9 z" fill="#ffe2b0" opacity=".7"/></svg>
       </span>
@@ -231,7 +232,7 @@
   <p class="se-fuss">Sin anuncios · sin compras · todo se queda en tu dispositivo<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.es.js?v=72"></script>
+<script src="schale.es.js?v=73"></script>
 <script>
 (function () {
   'use strict';
@@ -419,6 +420,11 @@
       ['oft', '🔥 Más jugados', 'Tus juegos más jugados aparecen arriba', 'Más jugados'],
       ['az', '🔤 De la A a la Z', 'Por orden alfabético', 'De la A a la Z'],
       ['neu', '🆕 Más nuevos primero', 'Los juegos más nuevos aparecen arriba', 'Más nuevos primero']];
+    /* Kategorien der Startseite (Wunsch 17.12.2026): Kennung, Zeichen, Name, Farbe (als „R,G,B“). Jedes Spiel bringt seine im HTML mit (data-kat). */
+    var KATS = [['knobeln', '🧩', 'Ingenio', '255,181,71'], ['action', '💥', 'Acción', '255,107,91'], ['aufbauen', '🏗️', 'Construir', '88,207,138'],
+      ['karten', '🎲', 'Cartas y dados', '90,169,255'], ['basteln', '🎨', 'Pintar y crear', '229,140,255']];
+    var KAT = {};
+    KATS.forEach(function (k) { KAT[k[0]] = k; });
     var SORTE = {}, ORD = {};
     SORTEN.forEach(function (s) { SORTE[s[0]] = s; });
     ORDNUNGEN.forEach(function (o) { ORD[o[0]] = o; });
@@ -439,7 +445,8 @@
       var nameEl = k.querySelector('.se-text b'), karte = el('div', 'se-karte');
       var sp = { id: id, i: i, name: nameEl ? nameEl.textContent : id, kachel: k, karte: karte,
         stand: k.querySelector('.se-stand') || el('small', 'se-stand'),
-        seit: k.getAttribute('data-seit') || '', sorten: (k.getAttribute('data-sorten') || '').split(/\s+/).filter(Boolean) };
+        seit: k.getAttribute('data-seit') || '', sorten: (k.getAttribute('data-sorten') || '').split(/\s+/).filter(Boolean), kat: k.getAttribute('data-kat') || '' };
+      if (!KAT[sp.kat]) sp.kat = sp.sorten.filter(function (s) { return KAT[s]; })[0] || KATS[0][0];   /* ohne data-kat: die erste passende Sorte */
       karte.setAttribute('data-id', id);
       var leiste = el('div', 'se-leiste se-leiste-normal'), kn = el('span', 'se-leiste-knoepfe');
       sp.herz = knopf('se-mini se-herz', '', function () { herz(id); });
@@ -479,6 +486,10 @@
     S.lieb = bekannt(S.lieb); S.weg = bekannt(S.weg); S.reihe = bekannt(S.reihe); S.kennt = feld(S.kennt);
     if (!S.z || typeof S.z !== 'object') S.z = {};
     if (!ORD[S.sort]) S.sort = 'empfohlen';
+    /* Eigene Einsortierung (Spiel → Kategorie) und welche Startseite: Kategorien (Vorgabe) oder die Liste von vorher */
+    if (!S.kat || typeof S.kat !== 'object' || Array.isArray(S.kat)) S.kat = {};
+    Object.keys(S.kat).forEach(function (id) { if (!SP.hasOwnProperty(id) || !KAT[S.kat[id]] || S.kat[id] === SP[id].kat) delete S.kat[id]; });
+    if (S.ansicht !== 'liste') S.ansicht = 'kategorien';
     if (erstesMal) {
       /* Ganz neu hier: alles ist neu, also nichts besonders markieren. Wer schon gespielt hat, sieht die jüngsten Spiele,
          die er noch nie geöffnet hat, unter „✨ Neu für dich“. */
@@ -500,6 +511,7 @@
     function istNeu(id) { return S.kennt.indexOf(id) < 0 && tageSeit(SP[id].seit) <= NEU_TAGE; }
     function zt(id) { return (S.z[id] && S.z[id].t) || 0; }
     function zn(id) { return (S.z[id] && S.z[id].n) || 0; }
+    function katVon(id) { return S.kat[id] || SP[id].kat; }
     function reihenfolge(ids) {
       var a = ids.slice(), s = S.sort;
       function ix(id) { return SP[id].i; }
@@ -539,7 +551,8 @@
       kopfKn.appendChild(b); return b;
     }
     var filterKnopf = kopfKnopf('🔍', 'Filtrar', filterBlatt);
-    kopfKnopf('⚙', 'Personalizar', ordnenAn).setAttribute('aria-label', 'Personalizar: mover juegos, ocultarlos, colores');
+    filterKnopf.classList.add('se-nur-liste');   /* Filter nur in der Liste – auf der Kategorien-Startseite ordnen die Kacheln */
+    kopfKnopf('⚙️', 'Ajustes', einstBlatt).setAttribute('aria-label', 'Ajustes: categorías, lista, colores, idioma');
     var kopfEl = document.querySelector('.se-gruss'), halloEl = document.getElementById('se-hallo');
     var zeileEl = document.querySelector('.se-gruss .se-zeile');
     if (kopfEl) kopfEl.insertBefore(kopfKn, zeileEl && zeileEl.parentNode === kopfEl ? zeileEl : halloEl && halloEl.parentNode === kopfEl ? halloEl : null);
@@ -565,7 +578,10 @@
     var ablage = el('div'); ablage.hidden = true;
     var fertig = el('div', 'se-fertigbar');
     fertig.appendChild(knopf('se-knopf se-gruen', '✔ Listo', function () { zu(); }));
-    [weiter, regalEl, info, blase, B.neu.el, B.lieb.el, B.alle.el, blase2, anfang, ablage].forEach(function (e) { inhalt.insertBefore(e, alteListe); });
+    /* Kategorien-Startseite (.sk) und die Liste von vorher (.se-liste-teil) – body.se-als-liste schaltet um. Darunter der Kasten „Geht ohne Internet?“ */
+    var sk = el('div', 'sk'), listeEl = el('div', 'se-liste-teil'), lagePlatz = el('div', 'se-lageplatz'), blase3 = knopf('se-blase sk-blase', '', wegBlatt);
+    [weiter, regalEl, info, blase, B.neu.el, B.lieb.el, B.alle.el, blase2, anfang, ablage].forEach(function (e) { listeEl.appendChild(e); });
+    [sk, listeEl, lagePlatz].forEach(function (e) { inhalt.insertBefore(e, alteListe); });
     document.body.appendChild(fertig);
 
     function fuelle(b, ids) { ids.forEach(function (id) { b.liste.appendChild(SP[id].karte); }); b.el.hidden = !ids.length; }
@@ -623,8 +639,8 @@
       farbInfo.textContent = farbFuss.textContent = '🎨 Colores: ' + farbName(farbeJetzt());
       sprInfo.textContent = sprFuss.textContent = '🌐 Idioma: ' + (window.SpieleEcke && window.SpieleEcke.spracheName ? window.SpieleEcke.spracheName() : 'Deutsch');
       var t = weg.length + (weg.length === 1 ? ' juego' : ' juegos') + ' sin mostrar – 👁 ver';
-      blase.textContent = blase2.textContent = '🙈 ' + t;
-      blase.hidden = blase2.hidden = !weg.length;
+      blase.textContent = blase2.textContent = blase3.textContent = '🙈 ' + t;
+      blase.hidden = blase2.hidden = blase3.hidden = !weg.length;
       anfang.hidden = !ord || (S.sort === 'empfohlen' && !S.weg.length);
       /* ▶ Weiterspielen: das zuletzt geöffnete Spiel */
       var vorher = weiterId, tmax = 0; weiterId = null;
@@ -639,6 +655,9 @@
         }
         var em = weiter.querySelector('em'); em.textContent = SP[weiterId].stand.textContent; em.hidden = !em.textContent;
       }
+      ansichtZeigen();
+      startseite();
+      stapel.forEach(function (e) { if (e.el && e.el._bau) e.el._bau(); });   /* offene Fenster (Ordner, Einsortieren) gleich mit auffrischen */
     }
 
     /* ---------- Was man tun kann ---------- */
@@ -647,7 +666,25 @@
       z.n = (z.n || 0) + 1; z.t = Date.now(); S.z[id] = z;
       if (S.kennt.indexOf(id) < 0) S.kennt.push(id);
       speichere();
-      location.href = SP[id].kachel.getAttribute('data-ziel');
+      geheZu(SP[id].kachel.getAttribute('data-ziel'));
+    }
+    /* Zu einer anderen Seite: sind noch Fenster offen (Ordner, Blatt, Liste), erst deren Zurück-Schritte wegnehmen – sonst müsste man
+       nach dem Spiel mehrmals „Zurück“ drücken, ohne dass sich etwas tut */
+    var unterwegs = false;
+    window.addEventListener('pageshow', function () { unterwegs = false; });
+    function geheZu(ziel) {
+      if (unterwegs) return;
+      var n = stapel.filter(function (e) { return e.hist; }).length;
+      if (!n) { location.href = ziel; return; }
+      unterwegs = true;
+      var los = function () {
+        if (los.fertig) return; los.fertig = true;
+        while (stapel.length) schliesseOben();
+        location.href = ziel;
+      };
+      danach = los;
+      try { history.go(-n); } catch (e) { los(); return; }
+      setTimeout(los, 700);
     }
     function herz(id) {
       var v = schnapp(), i = S.lieb.indexOf(id), n = SP[id].name;
@@ -683,6 +720,7 @@
     }
     function ordnenAn() {
       if (ordnet()) return;
+      if (!alsListe()) listeAn();   /* Einrichten geht in der Liste */
       document.body.classList.add('se-ordnen'); sorte = 'alle'; render(); schiebe('ordnen');
       var kopf = document.querySelector('.se-gruss'), kh = kopf && getComputedStyle(kopf).position === 'sticky' ? kopf.offsetHeight : 0;   /* nicht unter den festen Kopf */
       window.scrollTo(0, Math.max(0, info.getBoundingClientRect().top + window.pageYOffset - 12 - kh));
@@ -703,10 +741,12 @@
 
     /* ---------- Blätter (unten aufklappende Auswahl) – die Zurück-Taste schließt sie ---------- */
     var stapel = [], danach = null, blattEl = null;
-    function schiebe(art) { var h = true; try { history.pushState({ seStart: stapel.length + 1 }, ''); } catch (e) { h = false; } stapel.push({ art: art, hist: h }); }
+    /* Jedes Fenster merkt sich sein eigenes Element – so darf ein Blatt auch über einem anderen liegen (z. B. „Mehr“ über dem Ordner) */
+    function schiebe(art, fenster) { var h = true; try { history.pushState({ seStart: stapel.length + 1 }, ''); } catch (e) { h = false; } stapel.push({ art: art, hist: h, el: fenster || null }); }
     function schliesseOben() {
       var e = stapel.pop(); if (!e) return;
-      if (e.art === 'blatt') { if (blattEl && blattEl.parentNode) blattEl.parentNode.removeChild(blattEl); blattEl = null; }
+      if (e.art === 'blatt') { var x = e.el || blattEl; if (x && x.parentNode) x.parentNode.removeChild(x); if (x === blattEl) blattEl = null; }
+      else if (e.art === 'liste') { listeOffen = false; render(); window.scrollTo(0, 0); }
       else ordnenAus();
     }
     function zu(dann) {
@@ -728,7 +768,8 @@
       b.appendChild(knopf('se-knopf se-blatt-zu', '✕ Cerrar', function () { zu(); }));
       hg.appendChild(b);
       hg.addEventListener('click', function (e) { if (e.target === hg) zu(); });
-      document.body.appendChild(hg); blattEl = hg; schiebe('blatt');
+      document.body.appendChild(hg); blattEl = hg; schiebe('blatt', hg);
+      return hg;
     }
     function wahl(b, titel, klein, fn, klasse) {
       var w = knopf('se-wahl' + (klasse ? ' ' + klasse : ''), titel, fn);
@@ -768,14 +809,28 @@
       });
     }
     function mehrBlatt(id) {
-      var sp = SP[id], l = istLieb(id);
+      var sp = SP[id], l = istLieb(id), be = sp.kachel.querySelector('.se-text > span');
       oeffneBlatt(sp.name, function (b) {
+        if (be && be.textContent) b.appendChild(el('p', 'se-beschreibung', be.textContent));   /* worum es in dem Spiel geht */
         if (sp.stand.textContent) b.appendChild(el('p', '', sp.stand.textContent));
         wahl(b, '▶ Jugar', '', function () { starte(id); }, 'gruen');
         wahl(b, l ? '💔 Quitar de mis favoritos' : '❤️ Añadir a mis favoritos', l ? 'Vuelve con los demás juegos.' : 'Así quedará arriba del todo.', function () { zu(function () { herz(id); }); });
-        wahl(b, '⬆ Subir al principio', 'Al primer puesto', function () { zu(function () { nachOben(id); }); });
-        wahl(b, '↕ Cambiar el orden …', 'Mueve todos los juegos con ⬆ y ⬇', function () { zu(ordnenAn); });
-        wahl(b, '🙈 Ocultar', 'Puedes recuperarlo cuando quieras; tu progreso se mantiene.', function () { zu(function () { ausblenden(id); }); });
+        /* 📂 Kategorie selbst wählen (Wunsch 17.12.2026) – gilt nur auf diesem Gerät */
+        b.appendChild(el('h4', 'se-blatt-zwischen', '📂 ¿En qué categoría?'));
+        var g = el('div', 'se-wahlraster'), jetzt = katVon(id);
+        KATS.forEach(function (k) {
+          var an = k[0] === jetzt, w = knopf('se-wahl' + (an ? ' an' : ''), k[1] + ' ' + k[2] + (an ? '  ✔' : ''), function () { zu(function () { setzeKat(id, k[0]); }); });
+          w.setAttribute('aria-pressed', an ? 'true' : 'false');
+          g.appendChild(w);
+        });
+        b.appendChild(g);
+        b.appendChild(el('h4', 'se-blatt-zwischen', '⋯ Más'));
+        if (alsListe()) {
+          wahl(b, '⬆ Subir al principio', 'Al primer puesto', function () { zu(function () { nachOben(id); }); });
+          wahl(b, '↕ Cambiar el orden …', 'Mueve todos los juegos con ⬆ y ⬇', function () { zu(ordnenAn); });
+        }
+        if (istWeg(id)) wahl(b, '👁 Mostrar de nuevo', 'Vuelve a la página de inicio.', function () { zu(function () { zeigen(id); }); });
+        else wahl(b, '🙈 Ocultar', 'Puedes recuperarlo cuando quieras; tu progreso se mantiene.', function () { zu(function () { ausblenden(id); }); });
       });
     }
     function wegBlatt() {
@@ -842,14 +897,310 @@
       oeffneBlatt('↺ ¿Restablecer todo?', function (b) {
         if (S.sort !== 'empfohlen') b.appendChild(el('p', '', '• El orden vuelve a «⭐ Recomendados».'));
         if (S.weg.length) b.appendChild(el('p', '', '• ' + S.weg.length + (S.weg.length === 1 ? ' juego oculto vuelve' : ' juegos ocultos vuelven') + ' a mostrarse.'));
+        if (Object.keys(S.kat).length) b.appendChild(el('p', '', '• Cada juego vuelve a su categoría original.'));
         b.appendChild(el('p', '', 'Tus favoritos, récords y progreso se mantienen.'));
         wahl(b, '↺ Sí, restablecer todo', '', function () {
           zu(function () {
-            var v = schnapp(); S.sort = 'empfohlen'; S.reihe = []; S.weg = []; speichere(); render();
+            var v = schnapp(); S.sort = 'empfohlen'; S.reihe = []; S.weg = []; S.kat = {}; speichere(); render();
             toast('↺ Todo como al principio.', 'Deshacer', function () { zurueck(v); });
           });
         }, 'gruen');
       });
+    }
+
+    /* ═══════════ 🗂️ Startseite mit Kategorien (Wunsch 17.12.2026: „Mach das Menü auch in der Spiele-Ecke so, das sieht echt cool aus –
+       da kannste ja die Spiele kategorisieren und das Nützliche ganz unten machen“) ═══════════
+       Wie die Startseite der App: oben die Spielhalle (▶ Weiterspielen + Lieblinge und zuletzt Gespieltes), darunter je Kategorie eine
+       Kachel mit normal großen Spiel-Symbolen (Lieblinge und zuletzt Gespieltes vorn; „Alle N“ öffnet ein Fenster mit allen), als letzte
+       Kachel 🧰 Nützliches. Gedrückt halten = Spiel einstellen (Liebling, Kategorie, Ausblenden). Die Liste von vorher (mit Beschreibung,
+       Filter, Einrichten) gibt es weiter: „📋 Als Liste zeigen“ bzw. ⚙️ Einstellungen → Startseite. */
+    var listeOffen = false, glanz = true;
+    function alsListe() { return S.ansicht === 'liste' || listeOffen; }
+    function ansichtZeigen() { document.body.classList.toggle('se-als-liste', alsListe()); }
+    function listeAn() {
+      if (alsListe()) { window.scrollTo(0, 0); return; }
+      listeOffen = true; render(); schiebe('liste'); window.scrollTo(0, 0);
+    }
+    /* Die Helfer unter „🧰 Nützliches“ stehen im HTML (section.se-nuetzlich) – neue einfach dort dazuschreiben, die Kachel baut sich selbst */
+    var nuetzEl = document.querySelector('.se-nuetzlich'), nuetzH = nuetzEl && nuetzEl.querySelector('h2');
+    var NUETZ = /^(\S+)\s+(.+)$/.exec(nuetzH ? nuetzH.textContent : '') || [null, '🧰', 'Herramientas útiles'];
+    var WERKZEUGE = nuetzEl ? [].map.call(nuetzEl.querySelectorAll('.se-werkzeug'), function (a) {
+      var b = a.querySelector('b'), s = a.querySelector('small'), img = a.querySelector('img');
+      return { ziel: a.getAttribute('href'), name: b ? b.textContent : '', text: s ? s.textContent : '', bild: img ? img.getAttribute('src') : '' };
+    }) : [];
+
+    /* Gedrückt halten (gut ½ s, ohne zu wischen) → fn; der Klick danach zählt dann nicht */
+    function halten(b, fn) {
+      var t = 0, x = 0, y = 0;
+      b.addEventListener('pointerdown', function (e) {
+        b._gehalten = false;
+        if (e.button > 0) return;
+        x = e.clientX; y = e.clientY; clearTimeout(t);
+        t = setTimeout(function () { b._gehalten = true; try { if (navigator.vibrate) navigator.vibrate(14); } catch (er) {} fn(); }, 560);
+      });
+      function weg() { clearTimeout(t); }
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { b.addEventListener(n, weg); });
+      b.addEventListener('pointermove', function (e) { if (Math.abs(e.clientX - x) > 10 || Math.abs(e.clientY - y) > 10) clearTimeout(t); });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    }
+    function symbol(id) { var s = el('span', 'sk-ic'); s.innerHTML = bildKopie(id); s.setAttribute('aria-hidden', 'true'); return s; }
+    /* Ein Spiel-Symbol: Bild + Name darunter (o.stand: Spielstand darunter, o.n: Platz in der Spielhalle – breitere Bildschirme zeigen mehr) */
+    function spielKnopf(id, o) {
+      o = o || {};
+      var b = knopf('sk-app', '', null), w = el('span', 'sk-icw');
+      b.setAttribute('aria-label', SP[id].kachel.getAttribute('aria-label') || SP[id].name);
+      if (o.n) b.setAttribute('data-n', o.n);
+      w.appendChild(symbol(id));
+      if (istNeu(id)) w.appendChild(el('span', 'sk-neu', 'NUEVO'));
+      if (istLieb(id)) { var hz = el('span', 'sk-herzchen', '❤️'); hz.setAttribute('aria-hidden', 'true'); w.appendChild(hz); }
+      b.appendChild(w);
+      b.appendChild(el('span', 'sk-name', SP[id].name));
+      if (o.stand && SP[id].stand.textContent) b.appendChild(el('span', 'sk-stand', SP[id].stand.textContent));
+      halten(b, function () { mehrBlatt(id); });
+      b.addEventListener('click', function () { if (b._gehalten) { b._gehalten = false; return; } starte(id); });
+      return b;
+    }
+    /* Feld „Alle N“: bis zu vier kleine Symbole – öffnet das Fenster mit allen */
+    function alleKnopf(kid, minis, n) {
+      var b = knopf('sk-app sk-mehr', '', function () { ordnerAuf(kid); }), w = el('span', 'sk-icw'), hf = el('span', 'sk-ic sk-haufen'), g = el('span', 'sk-hgitter');
+      hf.setAttribute('aria-hidden', 'true');
+      minis.slice(0, 4).forEach(function (id) { var m = el('span', 'sk-mini'); m.appendChild(symbol(id)); g.appendChild(m); });
+      hf.appendChild(g); w.appendChild(hf); b.appendChild(w);
+      b.appendChild(el('span', 'sk-name', 'Todos ' + n));
+      return b;
+    }
+    /* Reihenfolge in Spielhalle und Kacheln: Lieblinge, dann zuletzt Gespieltes, dann Neues, dann der Rest wie unter „Sortieren“ eingestellt */
+    function kachelReihe(ids) {
+      var rest = ids.filter(function (id) { return !istLieb(id); });
+      var gesp = rest.filter(function (id) { return zt(id) > 0; }).sort(function (x, y) { return zt(y) - zt(x); });
+      var neu = rest.filter(function (id) { return !zt(id) && istNeu(id); })
+        .sort(function (x, y) { return SP[x].seit > SP[y].seit ? -1 : SP[x].seit < SP[y].seit ? 1 : SP[y].i - SP[x].i; });
+      var sonst = reihenfolge(rest.filter(function (id) { return !zt(id) && !istNeu(id); }));
+      return reihenfolge(ids.filter(istLieb)).concat(gesp, neu, sonst);
+    }
+    function startseite() {
+      sk.textContent = '';
+      var alle = IDS.filter(function (id) { return !istWeg(id); }), reihe = kachelReihe(alle);
+      if (alle.length) sk.appendChild(halle(alle, reihe));
+      var gitter = el('div', 'sk-gitter');
+      KATS.forEach(function (k) {
+        var ids = reihe.filter(function (id) { return katVon(id) === k[0]; });
+        if (ids.length) gitter.appendChild(kachel(k, ids));
+      });
+      if (WERKZEUGE.length) gitter.appendChild(nuetzKachel());
+      sk.appendChild(gitter);
+      if (!alle.length) {
+        var leer = el('p', 'sk-leer'); leer.appendChild(el('b', '', '🙈 Todos los juegos están ocultos'));
+        leer.appendChild(el('span', '', 'Toca la burbuja para recuperarlos.'));
+        sk.insertBefore(leer, gitter);
+      }
+      sk.appendChild(blase3);
+      passeNamen(sk);
+    }
+    /* Lange Namen (z. B. „Sternenwache“) nie mitten im Wort umbrechen: passt ein Wort nicht in die Breite, wird die Schrift etwas kleiner */
+    function passeNamen(root) {
+      [].forEach.call(root.querySelectorAll('.sk-name'), function (n) {
+        n.classList.remove('sk-eng'); n.classList.remove('sk-enger');
+        if (!n.clientWidth) return;
+        if (n.scrollWidth > n.clientWidth + 1) n.classList.add('sk-eng');
+        if (n.scrollWidth > n.clientWidth + 1) n.classList.add('sk-enger');
+      });
+    }
+    var passeT = 0;
+    window.addEventListener('resize', function () { clearTimeout(passeT); passeT = setTimeout(function () { passeNamen(document.body); }, 200); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { passeNamen(document.body); });
+    /* Die Spielhalle: der große Spiele-Knopf ganz oben – Weiterspielen + Lieblinge/zuletzt gespielt */
+    function halle(alle, reihe) {
+      var wsp = null, t = 0;
+      alle.forEach(function (id) { if (zt(id) > t) { t = zt(id); wsp = id; } });
+      var zuletzt = !!wsp;
+      if (!wsp) wsp = alle.filter(istNeu)[0] || reihe[0];
+      var weitere = reihe.filter(function (id) { return id !== wsp; });
+      var h = el('section', 'sk-halle' + (glanz ? ' sk-glanz-an' : ''));
+      glanz = false;
+      ['sk-h-boden', 'sk-h-sterne', 'sk-h-glanz'].forEach(function (c) { var s = el('span', c); s.setAttribute('aria-hidden', 'true'); h.appendChild(s); });
+      var kopf = el('div', 'sk-h-kopf'), titel = knopf('sk-h-titel', '', function () { ordnerAuf('alle'); });
+      var pad = el('span', 'sk-h-pad', '🎮'), wort = el('span', 'sk-h-wort');
+      pad.setAttribute('aria-hidden', 'true');
+      wort.appendChild(el('b', '', 'Juegos'));   /* groß geschrieben per CSS – so passt auch die Übersetzung */
+      wort.appendChild(el('small', '', alle.length + (alle.length === 1 ? ' juego' : ' juegos') + ' · sin anuncios'));
+      titel.appendChild(pad); titel.appendChild(wort);
+      kopf.appendChild(titel);
+      kopf.appendChild(knopf('sk-h-alle', 'Todos ›', function () { ordnerAuf('alle'); }));
+      h.appendChild(kopf);
+      if (wsp) {
+        var w = knopf('sk-weiter', '', null), icw = el('span', 'sk-icw'), tx = el('span', 'sk-w-text'), pl = el('span', 'sk-w-play', '▶');
+        w.setAttribute('aria-label', (zuletzt ? '▶ Seguir jugando' : '✨ A jugar') + ': ' + SP[wsp].name);
+        icw.appendChild(symbol(wsp)); w.appendChild(icw);
+        tx.appendChild(el('small', '', zuletzt ? '▶ Seguir jugando' : '✨ A jugar'));
+        tx.appendChild(el('b', '', SP[wsp].name));
+        if (SP[wsp].stand.textContent) tx.appendChild(el('span', '', SP[wsp].stand.textContent));
+        w.appendChild(tx); pl.setAttribute('aria-hidden', 'true'); w.appendChild(pl);
+        halten(w, function () { mehrBlatt(wsp); });
+        w.addEventListener('click', function () { if (w._gehalten) { w._gehalten = false; return; } starte(wsp); });
+        h.appendChild(w);
+      }
+      if (weitere.length) {
+        var r = el('div', 'sk-h-raster');
+        weitere.slice(0, 7).forEach(function (id, i) { r.appendChild(spielKnopf(id, { n: i + 1 })); });
+        r.appendChild(alleKnopf('alle', weitere.length > 7 ? weitere.slice(7) : weitere.slice(3), alle.length));
+        h.appendChild(r);
+      }
+      return h;
+    }
+    /* Kategorie-Kachel: bis zu 4 Spiele groß; sind es mehr, 3 groß + „Alle N“ */
+    function kachel(k, ids) {
+      var s = el('section', 'sk-kat'), kopf = knopf('sk-kat-kopf', '', function () { ordnerAuf(k[0]); }), sy = el('span', 'sk-kat-sym', k[1]), pf = el('i', '', '›');
+      s.style.setProperty('--kat', k[3]);
+      kopf.setAttribute('aria-label', k[2] + ' – ' + ids.length + (ids.length === 1 ? ' juego' : ' juegos'));
+      sy.setAttribute('aria-hidden', 'true'); pf.setAttribute('aria-hidden', 'true');
+      kopf.appendChild(sy); kopf.appendChild(el('b', '', k[2])); kopf.appendChild(pf);
+      s.appendChild(kopf);
+      var r = el('div', 'sk-kat-raster');
+      (ids.length <= 4 ? ids : ids.slice(0, 3)).forEach(function (id) { r.appendChild(spielKnopf(id)); });
+      if (ids.length > 4) r.appendChild(alleKnopf(k[0], ids.slice(3), ids.length));
+      s.appendChild(r);
+      return s;
+    }
+    /* 🧰 Nützliches: immer die letzte Kachel – kleine Helfer, keine Spiele (kein „Neu“, kein Zählen) */
+    function nuetzKachel() {
+      var s = el('section', 'sk-kat sk-nuetz'), kopf = el('div', 'sk-kat-kopf'), sy = el('span', 'sk-kat-sym', NUETZ[1]), r = el('div', 'sk-kat-raster');
+      s.style.setProperty('--kat', '159,179,200');
+      sy.setAttribute('aria-hidden', 'true');
+      kopf.appendChild(sy); kopf.appendChild(el('b', '', NUETZ[2]));
+      s.appendChild(kopf);
+      WERKZEUGE.forEach(function (w) {
+        var a = el('a', 'sk-app'), icw = el('span', 'sk-icw'), ic = el('span', 'sk-ic sk-werk'), img = el('img');
+        a.href = w.ziel; a.setAttribute('aria-label', w.name + ' – ' + w.text);
+        img.src = w.bild; img.alt = ''; img.setAttribute('draggable', 'false');
+        ic.appendChild(img); icw.appendChild(ic); a.appendChild(icw); a.appendChild(el('span', 'sk-name', w.name));
+        halten(a, function () { werkzeugBlatt(w); });
+        a.addEventListener('click', function (e) { if (a._gehalten) { a._gehalten = false; e.preventDefault(); } });
+        r.appendChild(a);
+      });
+      s.appendChild(r);
+      return s;
+    }
+    function werkzeugBlatt(w) {
+      oeffneBlatt(w.name, function (b) {
+        if (w.text) b.appendChild(el('p', '', w.text));
+        wahl(b, '▶ Abrir', '', function () { geheZu(w.ziel); }, 'gruen');
+      });
+    }
+
+    /* Fenster mit allen Spielen einer Kategorie (oder allen): Lieblinge zuerst, sonst nach dem Alphabet. Die Zurück-Taste schließt es. */
+    function ordnerIds(kid) {
+      var spr = document.documentElement.lang || 'de';
+      function az(x, y) { return SP[x].name.localeCompare(SP[y].name, spr); }
+      var ids = IDS.filter(function (id) { return !istWeg(id) && (kid === 'alle' || katVon(id) === kid); });
+      return ids.filter(istLieb).sort(az).concat(ids.filter(function (id) { return !istLieb(id); }).sort(az));
+    }
+    function ordnerAuf(kid) {
+      var hg = el('div', 'sk-ordner-hg'), box = el('div', 'sk-ordner');
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+      hg.appendChild(box);
+      hg.addEventListener('click', function (e) { if (e.target === hg) zu(); });
+      hg._bau = function () { fuelleOrdner(box, kid); };
+      hg._bau();
+      document.body.appendChild(hg); schiebe('blatt', hg);
+      passeNamen(box);
+    }
+    function fuelleOrdner(box, kid) {
+      var k = KAT[kid], ids = ordnerIds(kid), oben = box.scrollTop;
+      box.textContent = '';
+      box.style.setProperty('--kat', k ? k[3] : '200,107,255');
+      box.setAttribute('aria-label', k ? k[2] : 'Todos los juegos');
+      var kopf = el('div', 'sk-o-kopf'), sy = el('span', 'sk-o-sym', k ? k[1] : '🎮'), t = el('span', 'sk-o-titel'), x = knopf('sk-o-zu', '✕', function () { zu(); });
+      sy.setAttribute('aria-hidden', 'true'); x.setAttribute('aria-label', '✕ Cerrar');
+      t.appendChild(el('b', '', k ? k[2] : 'Todos los juegos'));
+      t.appendChild(el('small', '', ids.length + (ids.length === 1 ? ' juego' : ' juegos')));
+      kopf.appendChild(sy); kopf.appendChild(t); kopf.appendChild(x);
+      box.appendChild(kopf);
+      var r = el('div', 'sk-o-raster');
+      ids.forEach(function (id) { r.appendChild(spielKnopf(id, { stand: true })); });
+      box.appendChild(r);
+      if (!ids.length) box.appendChild(el('p', 'sk-o-tipp', 'Ahora no hay ningún juego aquí – en ⚙️ Ajustes → «Clasificar juegos» puedes traer juegos aquí.'));
+      box.appendChild(el('p', 'sk-o-tipp', 'Consejo: mantén pulsado un juego para hacerlo favorito, moverlo a otra categoría u ocultarlo.'));
+      var li = knopf('sk-o-extra', '', function () { zu(listeAn); });
+      li.appendChild(el('span', '', '📋 Ver como lista'));
+      li.appendChild(el('small', '', 'Con descripción, filtro y orden'));
+      box.appendChild(li);
+      box.scrollTop = oben;
+      if (document.body.contains(box)) passeNamen(box);
+    }
+
+    /* ⚙️ Einstellungen – alles an einem Ort (gilt nur auf diesem Gerät) */
+    function einstBlatt() {
+      var weg = IDS.filter(istWeg).length;
+      oeffneBlatt('⚙️ Ajustes', function (b) {
+        b.appendChild(el('p', '', 'Todo esto solo vale en este dispositivo.'));
+        wahl(b, '📂 Clasificar juegos', 'Qué juego va en qué categoría – también favoritos y ocultar', function () { zu(sortierBlatt); });
+        wahl(b, '🏠 Página de inicio: ' + (S.ansicht === 'liste' ? '📋 Lista' : '🗂️ Categorías'), 'Categorías como en una app – o la lista con descripciones', function () { zu(ansichtBlatt); });
+        if (!alsListe()) wahl(b, '📋 Todos los juegos en lista', 'Con descripción, filtro y orden', function () { zu(listeAn); });
+        wahl(b, '↕ Orden y ocultar', 'Organizar en la lista con ⬆ ⬇ 🙈', function () { zu(ordnenAn); });
+        if (weg) wahl(b, '🙈 Juegos ocultos: ' + weg, 'Recupéralos aquí.', function () { zu(wegBlatt); });
+        wahl(b, '🎨 Colores: ' + farbName(farbeJetzt()), '', function () { zu(farbBlatt); });
+        wahl(b, '🌐 Idioma: ' + (window.SpieleEcke && window.SpieleEcke.spracheName ? window.SpieleEcke.spracheName() : 'Deutsch'), '', function () { zu(spracheWaehlen); });
+        wahl(b, '↺ Restablecer todo …', 'Categorías, orden y juegos ocultos como al principio', function () { zu(anfangBlatt); });
+      });
+    }
+    function ansichtBlatt() {
+      oeffneBlatt('🏠 ¿Cómo quieres la página de inicio?', function (b) {
+        [['kategorien', '🗂️ Categorías', 'Arriba la sala de juegos, debajo los juegos por tipo – como en una app'],
+         ['liste', '📋 Lista', 'Todos los juegos uno debajo de otro, con descripción – como antes']].forEach(function (a) {
+          var an = S.ansicht === a[0];
+          var w = wahl(b, a[1] + (an ? '  ✔' : ''), a[2], function () {
+            zu(function () {
+              if (S.ansicht === a[0]) return;
+              var v = schnapp();
+              S.ansicht = a[0]; speichere(); render(); window.scrollTo(0, 0);
+              if (a[0] === 'kategorien' && listeOffen) zu();   /* eine offene Liste gleich mit schließen */
+              toast(a[0] === 'liste' ? '📋 La página de inicio ahora muestra la lista.' : '🗂️ La página de inicio ahora muestra las categorías.', 'Deshacer', function () { zurueck(v); });
+            });
+          });
+          if (an) w.classList.add('an');
+        });
+      });
+    }
+    function sortierBlatt() {
+      var hg = oeffneBlatt('📂 Clasificar juegos', function (b) {
+        b.appendChild(el('p', '', 'Toca un juego y elige en qué categoría va. Solo vale en este dispositivo.'));
+        b.appendChild(el('div', 'sk-sortliste'));
+      });
+      var liste = hg.querySelector('.sk-sortliste');
+      hg._bau = function () {
+        var spr = document.documentElement.lang || 'de';
+        liste.textContent = '';
+        KATS.forEach(function (k) {
+          var ids = IDS.filter(function (id) { return katVon(id) === k[0]; }).sort(function (x, y) { return SP[x].name.localeCompare(SP[y].name, spr); });
+          liste.appendChild(el('h4', 'se-blatt-zwischen', k[1] + ' ' + k[2] + ' · ' + ids.length));
+          ids.forEach(function (id) {
+            var z = knopf('se-weg-zeile sk-sortzeile', '', function () { mehrBlatt(id); }), m = el('span', 'se-mbild'), tx = el('span', 'sk-sz-text'), pf = el('i', '', '›');
+            m.innerHTML = bildKopie(id); m.setAttribute('aria-hidden', 'true'); pf.setAttribute('aria-hidden', 'true');
+            tx.appendChild(el('b', '', SP[id].name));
+            var info = [];
+            if (istLieb(id)) info.push('❤️ Favorito');
+            if (istWeg(id)) info.push('🙈 oculto');
+            if (info.length) tx.appendChild(el('small', '', info.join(' · ')));
+            z.appendChild(m); z.appendChild(tx); z.appendChild(pf);
+            liste.appendChild(z);
+          });
+        });
+      };
+      hg._bau();
+    }
+    function setzeKat(id, kid) {
+      if (!KAT[kid] || katVon(id) === kid) return;
+      var v = schnapp();
+      if (kid === SP[id].kat) delete S.kat[id]; else S.kat[id] = kid;
+      speichere(); render();
+      toast('📂 «' + SP[id].name + '» ahora está en ' + KAT[kid][1] + ' ' + KAT[kid][2] + '.', 'Deshacer', function () { zurueck(v); });
+    }
+    function zeigen(id) {
+      var i = S.weg.indexOf(id);
+      if (i < 0) return;
+      S.weg.splice(i, 1); speichere(); render();
+      toast('👁 «' + SP[id].name + '» ha vuelto.');
     }
 
     render();
@@ -865,7 +1216,7 @@
 (function () {
   'use strict';
   if (!('serviceWorker' in navigator) || !window.caches || !/^https?:$/.test(location.protocol)) return;
-  var NR = parseInt('72 (17.12.2026)', 10), BEDARF = {"fenster": [{"n": "loch-three.js", "g": 2153074}], "loch": [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}], "kugel": [{"n": "loch-three.js", "g": 2153074}], "turm": [{"n": "loch-three.js", "g": 2153074}], "ringe": [{"n": "loch-three.js", "g": 2153074}], "kette": [{"n": "loch-three.js", "g": 2153074}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 3244888}], "wort": [{"n": "loch-three.js", "g": 2153074}], "adler": [{"n": "loch-three.js", "g": 2153074}], "wuerfel": [{"n": "loch-three.js", "g": 2153074}]}, SPD = {"en": ["adler-spiel.en.js", "ameisen-spiel.en.js", "bingo-spiel.en.js", "boeller-spiel.en.js", "boxen-app.en.js", "fenster-spiel.en.js", "flipper-spiel.en.js", "flughafen-spiel.en.js", "imbiss-spiel.en.js", "kette-spiel.en.js", "kugel-spiel.en.js", "loch-spiel.en.js", "malen-spiel.en.js", "muenzen-spiel.en.js", "naschwerk-spiel.en.js", "pixel-gemaelde.en.js", "pixel-spiel.en.js", "ringe-spiel.en.js", "stapel-spiel.en.js", "sterne-spiel.en.js", "sudoku-spiel.en.js", "turm-spiel.en.js", "wort-daten.en.js", "wort-spiel.en.js", "wuerfel-spiel.en.js"], "es": ["adler-spiel.es.js", "ameisen-spiel.es.js", "bingo-spiel.es.js", "boeller-spiel.es.js", "boxen-app.es.js", "fenster-spiel.es.js", "flipper-spiel.es.js", "flughafen-spiel.es.js", "imbiss-spiel.es.js", "kette-spiel.es.js", "kugel-spiel.es.js", "loch-spiel.es.js", "malen-spiel.es.js", "muenzen-spiel.es.js", "naschwerk-spiel.es.js", "pixel-gemaelde.es.js", "pixel-spiel.es.js", "ringe-spiel.es.js", "stapel-spiel.es.js", "sterne-spiel.es.js", "sudoku-spiel.es.js", "turm-spiel.es.js", "wort-daten.es.js", "wort-spiel.es.js", "wuerfel-spiel.es.js"]}, SPG = {"adler-spiel.en.js": 1140123, "ameisen-spiel.en.js": 707679, "bingo-spiel.en.js": 327893, "boeller-spiel.en.js": 476327, "boxen-app.en.js": 62533, "fenster-spiel.en.js": 1168271, "flipper-spiel.en.js": 406859, "flughafen-spiel.en.js": 235465, "imbiss-spiel.en.js": 109698, "kette-spiel.en.js": 1828087, "kugel-spiel.en.js": 221794, "loch-spiel.en.js": 621024, "malen-spiel.en.js": 143856, "muenzen-spiel.en.js": 935477, "naschwerk-spiel.en.js": 713519, "pixel-gemaelde.en.js": 511700, "pixel-spiel.en.js": 118871, "ringe-spiel.en.js": 191861, "stapel-spiel.en.js": 132887, "sterne-spiel.en.js": 103744, "sudoku-spiel.en.js": 134376, "turm-spiel.en.js": 335186, "wort-daten.en.js": 108863, "wort-spiel.en.js": 213978, "wuerfel-spiel.en.js": 272021, "adler-spiel.es.js": 1143717, "ameisen-spiel.es.js": 709226, "bingo-spiel.es.js": 329246, "boeller-spiel.es.js": 477177, "boxen-app.es.js": 63349, "fenster-spiel.es.js": 1171360, "flipper-spiel.es.js": 410898, "flughafen-spiel.es.js": 236308, "imbiss-spiel.es.js": 110239, "kette-spiel.es.js": 1829617, "kugel-spiel.es.js": 222854, "loch-spiel.es.js": 622957, "malen-spiel.es.js": 143907, "muenzen-spiel.es.js": 939205, "naschwerk-spiel.es.js": 714942, "pixel-gemaelde.es.js": 511745, "pixel-spiel.es.js": 119235, "ringe-spiel.es.js": 192275, "stapel-spiel.es.js": 133700, "sterne-spiel.es.js": 104729, "sudoku-spiel.es.js": 134826, "turm-spiel.es.js": 336373, "wort-daten.es.js": 115435, "wort-spiel.es.js": 214428, "wuerfel-spiel.es.js": 272944};
+  var NR = parseInt('73 (17.12.2026)', 10), BEDARF = {"fenster": [{"n": "loch-three.js", "g": 2153074}], "loch": [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}], "kugel": [{"n": "loch-three.js", "g": 2153074}], "turm": [{"n": "loch-three.js", "g": 2153074}], "ringe": [{"n": "loch-three.js", "g": 2153074}], "kette": [{"n": "loch-three.js", "g": 2153074}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 3244888}], "wort": [{"n": "loch-three.js", "g": 2153074}], "adler": [{"n": "loch-three.js", "g": 2153074}], "wuerfel": [{"n": "loch-three.js", "g": 2153074}]}, SPD = {"en": ["adler-spiel.en.js", "ameisen-spiel.en.js", "bingo-spiel.en.js", "boeller-spiel.en.js", "boxen-app.en.js", "fenster-spiel.en.js", "flipper-spiel.en.js", "flughafen-spiel.en.js", "imbiss-spiel.en.js", "kette-spiel.en.js", "kugel-spiel.en.js", "loch-spiel.en.js", "malen-spiel.en.js", "muenzen-spiel.en.js", "naschwerk-spiel.en.js", "pixel-gemaelde.en.js", "pixel-spiel.en.js", "ringe-spiel.en.js", "stapel-spiel.en.js", "sterne-spiel.en.js", "sudoku-spiel.en.js", "turm-spiel.en.js", "wort-daten.en.js", "wort-spiel.en.js", "wuerfel-spiel.en.js"], "es": ["adler-spiel.es.js", "ameisen-spiel.es.js", "bingo-spiel.es.js", "boeller-spiel.es.js", "boxen-app.es.js", "fenster-spiel.es.js", "flipper-spiel.es.js", "flughafen-spiel.es.js", "imbiss-spiel.es.js", "kette-spiel.es.js", "kugel-spiel.es.js", "loch-spiel.es.js", "malen-spiel.es.js", "muenzen-spiel.es.js", "naschwerk-spiel.es.js", "pixel-gemaelde.es.js", "pixel-spiel.es.js", "ringe-spiel.es.js", "stapel-spiel.es.js", "sterne-spiel.es.js", "sudoku-spiel.es.js", "turm-spiel.es.js", "wort-daten.es.js", "wort-spiel.es.js", "wuerfel-spiel.es.js"]}, SPG = {"adler-spiel.en.js": 1140123, "ameisen-spiel.en.js": 707679, "bingo-spiel.en.js": 327893, "boeller-spiel.en.js": 476327, "boxen-app.en.js": 62533, "fenster-spiel.en.js": 1168271, "flipper-spiel.en.js": 406859, "flughafen-spiel.en.js": 235465, "imbiss-spiel.en.js": 109698, "kette-spiel.en.js": 1828087, "kugel-spiel.en.js": 221794, "loch-spiel.en.js": 621024, "malen-spiel.en.js": 143856, "muenzen-spiel.en.js": 935477, "naschwerk-spiel.en.js": 713519, "pixel-gemaelde.en.js": 511700, "pixel-spiel.en.js": 118871, "ringe-spiel.en.js": 191861, "stapel-spiel.en.js": 132887, "sterne-spiel.en.js": 103744, "sudoku-spiel.en.js": 134376, "turm-spiel.en.js": 335186, "wort-daten.en.js": 108863, "wort-spiel.en.js": 213978, "wuerfel-spiel.en.js": 272021, "adler-spiel.es.js": 1143717, "ameisen-spiel.es.js": 709226, "bingo-spiel.es.js": 329246, "boeller-spiel.es.js": 477177, "boxen-app.es.js": 63349, "fenster-spiel.es.js": 1171360, "flipper-spiel.es.js": 410898, "flughafen-spiel.es.js": 236308, "imbiss-spiel.es.js": 110239, "kette-spiel.es.js": 1829617, "kugel-spiel.es.js": 222854, "loch-spiel.es.js": 622957, "malen-spiel.es.js": 143907, "muenzen-spiel.es.js": 939205, "naschwerk-spiel.es.js": 714942, "pixel-gemaelde.es.js": 511745, "pixel-spiel.es.js": 119235, "ringe-spiel.es.js": 192275, "stapel-spiel.es.js": 133700, "sterne-spiel.es.js": 104729, "sudoku-spiel.es.js": 134826, "turm-spiel.es.js": 336373, "wort-daten.es.js": 115435, "wort-spiel.es.js": 214428, "wuerfel-spiel.es.js": 272944};
   var ABLAGE = { bib: 'spiele-ecke-bib-0ac317f532', nb: 'spiele-ecke-nb-fc6d903058' };
   var SPR = String(document.documentElement.getAttribute('lang') || 'de').slice(0, 2);
   var lage = {}, holt = null, laeuft = false, kasten = null;
@@ -932,9 +1283,10 @@
     });
     if (!kasten) {
       kasten = el('div', 'se-lagekasten');
-      var vor = document.querySelector('.se-abschnitt');
-      if (!vor) return;
-      vor.parentNode.insertBefore(kasten, vor);
+      var platz = document.querySelector('.se-lageplatz'), vor = document.querySelector('.se-abschnitt');   /* seit 17.12.2026 unter den Kacheln */
+      if (platz) platz.appendChild(kasten);
+      else if (vor) vor.parentNode.insertBefore(kasten, vor);
+      else return;
     }
     kasten.textContent = '';
     kasten.hidden = !ks.length;
