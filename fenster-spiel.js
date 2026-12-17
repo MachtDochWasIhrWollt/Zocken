@@ -7961,7 +7961,7 @@
     var S = { v: 1, muenzen: 25, xp: 0, lvl: 1, feld: [], offen: 24, gen: { blume: 0, gemuese: 0 }, genWarte: [], lager: [], lagerMax: 4,
       kaeufe: { spr: 0, lag: 0, son: 0, hund: 0, tip: 0, klee: 0, xp: 0, band: 0, uhr: 0, spi: 0 }, album: {}, gold: {}, best: [], tag: null, gartentage: 0, trophaeen: {},
       stat: { merges: 0, liefer: 0, geschenke: 0, spawns: 0, wunder: 0, licht: 0, regenbogen: 0 }, einst: { ton: true, hilfe: true }, tut: 0, zuletzt: Date.now(),
-      hundT: 150, sprT: 0, eventDa: {}, willkommen: false,
+      hundT: 150, sprT: 0, eventDa: {}, willkommen: false, rekord: 0,
       licht: { i: -1, n: 0, k: 0 }, tipps: {}, bew: { t: 0, n: 0 }, gaeste: {} };
     for (var i = 0; i < N; i++) S.feld.push(null);
     S.feld[7 * SP + 0] = { k: 'gen', f: 'blume' };
@@ -7983,8 +7983,41 @@
   /** Neue Sorten für Spielstände, die schon weiter sind (Nachtschicht 14.12.): jede Sorte bis zur eigenen Stufe bekommt ihre Samentüte */
   function nachruesten(S) {
     var neu = [];
-    FAM.forEach(function (F) { if (!F.event && !F.wunder && F.ab <= S.lvl && S.gen[F.id] == null) { S.gen[F.id] = 0; setzeGen(S, F.id); neu.push(F.id); } });
+    FAM.forEach(function (F) { if (!F.event && !F.wunder && F.ab <= S.lvl && S.gen[F.id] == null) { S.gen[F.id] = genStart(S, F.id); setzeGen(S, F.id); neu.push(F.id); } });
     return neu;
+  }
+  function genStart(S, f) { var m = S.genMerk && S.genMerk[f]; return typeof m === 'number' && m > 0 ? Math.min(GEN_MAX, m) : 0; }   // 🔄 nach „Neu loslegen“: gekaufte Tüten-Stufe kommt mit
+
+  /* 🔄 Neu anfangen (17.12.2026, sein Wunsch: „Reset-Möglichkeit bzw. Level-Auswahl“):
+     ganz = alles wie am ersten Tag · sonst = leere Fensterbank mit der Gärtner-Stufe L, als wäre man gerade dort angekommen –
+     Album, Gästebuch, Abzeichen, Welt-Sterne, Kronen, Statistik, Einstellungen und alle Gärtnerei-Verbesserungen bleiben.
+     Der alte Garten wird vorher aufgehoben (siehe „Frühere Gärten“ im Spiel). */
+  function rekordVon(S) { return Math.max(+S.rekord || 0, +S.lvl || 1); }
+  var BEHALTEN = ['kaeufe', 'album', 'gold', 'trophaeen', 'gaeste', 'abz', 'sterne', 'weltL', 'ehren', 'stat', 'gartentage', 'einst', 'tipps', 'eventDa'];
+  function neuAb(A, L, ganz) {
+    var S = neuS(), i;
+    L = Math.max(1, Math.min(+L || 1, 999));
+    if (!ganz && A) {
+      S.genMerk = {}; for (var f in (A.gen || {})) if (A.gen[f] > 0) S.genMerk[f] = A.gen[f];
+      for (var m in (A.genMerk || {})) if (!(S.genMerk[m] > 0) && A.genMerk[m] > 0) S.genMerk[m] = A.genMerk[m];
+      S.einst = JSON.parse(JSON.stringify(A.einst || S.einst));
+    }
+    S.einst.welt = '';
+    while (S.lvl < L) { S.lvl++; levelUp(S, null); }
+    for (i = 0; i < N; i++) if (S.feld[i] && S.feld[i].k === 'geschenk') S.feld[i] = null;   // keine Flut aus den übersprungenen Stufen
+    S.lager = S.lager.filter(function (x) { return x.k !== 'geschenk'; });
+    for (var g in S.gen) S.gen[g] = Math.max(S.gen[g] || 0, genStart(S, g));
+    S.xp = 0; S.tag = null; S.zuletzt = Date.now();
+    if (L > 1) S.best = [];   // die Start-Bestellungen gehören zur Küche – das Spiel legt gleich passende neue hin
+    if (!ganz && A) {
+      BEHALTEN.forEach(function (k) { if (A[k] !== undefined) S[k] = JSON.parse(JSON.stringify(A[k])); });
+      S.einst.welt = '';
+      S.lagerMax = Math.max(S.lagerMax, +A.lagerMax || 0);
+      S.willkommen = true; S.tut = Math.max(3, +A.tut || 0);
+      S.rekord = rekordVon(A);
+    }
+    if (L > 1 && ganz) { S.willkommen = true; S.tut = 3; }
+    return S;
   }
 
   // ═════════════════════ Regeln ═════════════════════
@@ -8074,7 +8107,7 @@
     var L = S.lvl, r = { lvl: L, zellen: 0, fam: null, muenzen: 15 * L, geschenk: L % 3 === 0 };
     if (S.offen < N) { r.zellen = Math.min(2, N - S.offen); S.offen += r.zellen; }
     if (ortFuer(L)[0] === L && S.einst) S.einst.welt = '';   // neue Welt freigespielt: dorthin umziehen (auch wer gerade woanders zu Besuch ist)
-    FAM.forEach(function (F) { if (!F.event && F.ab === L && S.gen[F.id] == null) { S.gen[F.id] = 0; setzeGen(S, F.id); r.fam = F.id; } });
+    FAM.forEach(function (F) { if (!F.event && F.ab === L && S.gen[F.id] == null) { S.gen[F.id] = genStart(S, F.id); setzeGen(S, F.id); r.fam = F.id; } });
     S.muenzen += r.muenzen;
     if (r.geschenk) setzeGeschenk(S);
     sichereBestellungen(S, Math.random);
@@ -8085,7 +8118,7 @@
       if (!F.event) return;
       var an = eventAktiv(F.event, d), i;
       if (an && S.lvl >= (istWoche(F) ? BAL.wocheAb : 2)) {
-        if (S.gen[F.id] == null) S.gen[F.id] = 0;
+        if (S.gen[F.id] == null) S.gen[F.id] = genStart(S, F.id);
         if (!genDa(S, F.id) && S.genWarte.indexOf(F.id) < 0) setzeGen(S, F.id);
         var jahr = istWoche(F) ? 'w' + wocheNr(d) : d.getFullYear() + (F.event === 'advent' && d.getMonth() === 0 ? -1 : 0);   // Gast-Sorten werden bei jedem Besuch neu angekündigt
         if (S.eventDa[F.id] !== jahr) { S.eventDa[F.id] = jahr; if (ev) ev.push({ art: 'fest', f: F.id }); }
@@ -8549,7 +8582,7 @@
   /** Viele Stunden Spielzeit durchrechnen: wann kommen Stufen und neue Pflanzen? (1 Handgriff ≈ 1,3 Sekunden) */
   function simuliere(o) {
     o = o || {};
-    var S = neuS(), R = mulberry(o.seed || 7), t = 0, dt = o.zug || 1.3, ende = (o.stunden || 5) * 3600, ev = [];
+    var S = o.S ? ergaenze(JSON.parse(JSON.stringify(o.S))) : neuS(), R = mulberry(o.seed || 7), t = 0, dt = o.zug || 1.3, ende = (o.stunden || 5) * 3600, ev = [];   // o.S: ab einem Spielstand weiter (Prüfung „Neu loslegen“)
     var basis = new Date(2026, 5, 10, 9, 0).getTime(), log = { lvl: [], neu: [], luecke: 0, letzt: 0, zuege: {} };
     var d = new Date(basis); sichereBestellungen(S, R, d); sichereTag(S, d);
     while (t < ende) {
@@ -8689,6 +8722,14 @@
     '.fb-zweit{display:block;width:100%;min-height:50px;margin-top:8px;border-radius:14px;border:1px solid #dcc6a8;background:#fff;font-weight:700;font-size:16px}',
     '.fb-reiseknopf{background:linear-gradient(180deg,#fff8e4,#ffe9b8);border-color:#e8c46a;box-shadow:0 2px 0 #d8aa48}',
     '.fb-reiseknopf small{display:block;font-weight:600;font-size:13px;color:#8a6420}',
+    '.fb-neuknopf small{display:block;font-weight:600;font-size:13px;color:#7a6a58}',
+    '.fb-neuwahl{display:block;width:100%;margin:8px 0 0;padding:12px 14px;border-radius:14px;border:2px solid #e2cba8;background:linear-gradient(180deg,#fff,#fbf3e6);box-shadow:0 3px 0 #dcc4a2;text-align:left;font:inherit;color:#4a2e14;cursor:pointer}',
+    '.fb-neuwahl b{display:block;font-size:17px}',
+    '.fb-neuwahl span{display:block;margin-top:3px;font-size:13.5px;color:#7a5a36;line-height:1.35}',
+    '.fb-neuwahl:active{transform:translateY(2px);box-shadow:0 1px 0 #dcc4a2}',
+    '.fb-neuvorn{border-color:#8fcf8f;background:linear-gradient(180deg,#f6fff2,#e4f6dc);box-shadow:0 3px 0 #9ccf94}',
+    '.fb-neuh{text-align:center;margin:16px 0 4px;font-size:16px}',
+    '.fb-neuruhig{margin:0 0 6px;padding:9px 12px;border-radius:12px;background:#eef8ff;border:1px solid #bcdcf2;color:#2a4a66;font-size:13.5px;line-height:1.35;text-align:left}',
     '.fb-reise{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 4px}',
     '.fb-rw{position:relative;display:flex;flex-direction:column;align-items:stretch;padding:0 0 7px;border-radius:14px;border:2px solid #e2cba8;background:#fff;overflow:hidden;font:inherit;color:#4a2e14;box-shadow:0 2px 0 #dcc4a2;cursor:pointer}',
     '.fb-rbild{display:block;aspect-ratio:1;background-size:cover;background-position:center;position:relative}',
@@ -9816,6 +9857,104 @@
       S.einst.welt = id === ortFuer(S.lvl)[5] ? '' : id;   // die neueste Welt = „automatisch“, dann geht es bei der nächsten neuen Welt von selbst weiter
       ton('tipp'); ui(); speichernBald();
     }
+    /* 🔄 Neu anfangen + ↩ Frühere Gärten (17.12.2026): erst zeigen, was passiert, dann auf Knopfdruck.
+       Nichts geht verloren – der jetzige Garten wird vorher aufgehoben (bis zu 3, fällt einer raus, dann der kleinste). */
+    var FKEY = SKEY + '-frueher', FRUEHER_MAX = 3;
+    function frueher() {
+      try { var a = JSON.parse(localStorage.getItem(FKEY) || '[]'); return Array.isArray(a) ? a.filter(function (x) { return x && x.v === 1 && x.feld; }) : []; } catch (e) { return []; }
+    }
+    function frueherSchreiben(a) {
+      while (a.length) { try { localStorage.setItem(FKEY, JSON.stringify(a)); return true; } catch (e) { if (a.length <= 1) return false; a.pop(); } }   // Speicher knapp: der älteste fällt weg
+      try { localStorage.removeItem(FKEY); } catch (e) {} return true;
+    }
+    function aufheben(A, raus) {   // A vorne in die Liste; raus = Platz, der gerade zurückgeholt wird
+      var a = frueher(); if (raus != null) a.splice(raus, 1);
+      A = JSON.parse(JSON.stringify(A)); A.aufgehoben = Date.now(); a.unshift(A);
+      while (a.length > FRUEHER_MAX) { var k = 1; for (var j = 1; j < a.length; j++) if ((a[j].lvl || 1) < (a[k].lvl || 1)) k = j; a.splice(k, 1); }
+      return frueherSchreiben(a);
+    }
+    function rekordAlle() { return frueher().reduce(function (m, x) { return Math.max(m, rekordVon(x)); }, rekordVon(S)); }
+    function gartenText(A) {
+      var o = ortFuer(A.lvl || 1), w = A.einst && A.einst.welt ? ortVon(A.einst.welt) || o : o;
+      return { kopf: 'Gärtner-Stufe' + ' ' + (A.lvl || 1) + ' · ' + w[1] + ' ' + esc(w[2]), fuss: '☀ ' + fmt(A.muenzen || 0) + ' · 📖 ' + albumZahl(A, true) + ' ' + 'Pflanzen' };
+    }
+    function wechsleZu(neu, meldung) {
+      if (aussicht) aussichtAus();
+      ovWarte.length = 0; schliesseOv(); if (panelArt) schliessePanel();
+      besuchWeg(); stopHinweis(); wahl = -1; ev = []; letzteRueck = null;
+      S = ergaenze(neu); nachruesten(S); delete S.aufgehoben;
+      S.zuletzt = Date.now();
+      sichereBestellungen(S, R, jetzt()); sichereTag(S, jetzt()); ordneTueten(S); letzteRuhe.length = 0;
+      pruefeFeste(S, jetzt(), ev);
+      var fe = ev.filter(function (e) { return e.art === 'fest'; }); ev = ev.filter(function (e) { return e.art !== 'fest'; });
+      if (fe.length) S.eventDa[fe[0].f] = null;   // das Fest wird gleich ganz normal angekündigt
+      passe(); renderHimmel(); ui(); speichern();
+      if (!S.willkommen) zeigeWillkommen();
+      else { ton('level'); banner(meldung, 5); zeigeTipp(); }
+    }
+    function zeigeNeuMenue() {
+      var bis = rekordAlle(), h = '<h2>🔄 ' + 'Neu anfangen' + '</h2>' +
+        '<p class="fb-neuruhig">🛟 ' + 'Keine Sorge: Dein jetziger Garten wird aufgehoben. Unter ☰ Mehr → ↩ Frühere Gärten holst du ihn jederzeit zurück.' + '</p>' +
+        '<button type="button" class="fb-neuwahl fb-neuvorn" data-a="neuFrage" data-v="0"><b>🌱 ' + 'Ganz von vorn' + '</b><span>' + 'Wie am ersten Tag: Gärtner-Stufe 1 in der Küche, alles ist wieder neu zu entdecken.' + '</span></button>' +
+        '<h3 class="fb-neuh">🗺️ ' + 'Oder: Welt wählen und dort neu loslegen' + '</h3>' +
+        '<p class="fb-klein" style="text-align:center;margin:0 0 8px">' + 'Die Fensterbank wird leer geräumt, du startest mit der Gärtner-Stufe der Welt. Album, Gästebuch, Abzeichen und deine Verbesserungen aus der Gärtnerei bleiben.' + '</p><div class="fb-reise">';
+      ORTE.forEach(function (o, i) {
+        if (o[0] > bis) return;
+        h += '<button type="button" class="fb-rw" data-a="neuFrage" data-v="' + o[0] + '" data-i="' + i + '">' +
+          '<span class="fb-rbild" data-welt="' + o[5] + '" style="background-color:' + o[3] + '"><i>' + o[1] + '</i></span>' +
+          '<b>' + o[1] + ' ' + esc(o[2]) + '</b><small>' + 'ab Stufe' + ' ' + o[0] + '</small></button>';
+      });
+      h += '</div>';
+      if (bis < ORTE[ORTE.length - 1][0]) h += '<p class="fb-klein" style="text-align:center;margin:6px 0 0">🔒 ' + 'Weitere Welten kannst du wählen, sobald du sie einmal erreicht hast.' + '</p>';
+      h += '<button type="button" class="fb-zweit" data-a="ovzu">✕ ' + 'Doch nicht' + '</button>';
+      oeffneOv('neu', h);
+      if (welt && welt.vorschau) {
+        var els = [].slice.call(R_.box.querySelectorAll('.fb-rbild[data-welt]')), k = 0;
+        (function naechstes() {
+          if (zerstoert || ovArt !== 'neu' || k >= els.length) return;
+          var el = els[k++];
+          try { el.style.backgroundImage = 'url(' + welt.vorschau(el.getAttribute('data-welt'), 220) + ')'; el.classList.add('fb-da'); } catch (e) { }
+          setTimeout(naechstes, 20);
+        })();
+      }
+    }
+    function zeigeNeuFrage(L) {
+      var ganz = !L, o = ortFuer(L || 1), g = gartenText(S);
+      oeffneOv('neu', '<h2>' + 'Wirklich neu anfangen?' + '</h2><div class="fb-riesig">' + (ganz ? '🌱' : o[1]) + '</div>' +
+        '<p><b>' + (ganz ? 'Ganz von vorn' : o[1] + ' ' + esc(o[2]) + ' · ' + 'ab Gärtner-Stufe' + ' ' + o[0]) + '</b></p>' +
+        '<ul class="fb-lohnliste">' +
+          '<li>🛟 ' + 'Dein jetziger Garten wird aufgehoben:' + ' <b>' + g.kopf + '</b> · ' + g.fuss + '</li>' +
+          (ganz ? '<li>🌱 ' + 'Alles fängt neu an – auch Album, Gästebuch und Abzeichen.' + '</li>'
+                : '<li>📖 ' + 'Album, Gästebuch, Abzeichen und Gärtnerei-Verbesserungen bleiben.' + '</li><li>🪴 ' + 'Die Fensterbank wird leer geräumt – frische Samentüten stehen bereit.' + '</li>') +
+          '<li>↩ ' + 'Zurückholen geht jederzeit: ☰ Mehr → ↩ Frühere Gärten.' + '</li>' +
+        '</ul>' +
+        '<button type="button" class="fb-gross" data-a="neuLos" data-v="' + (L || 0) + '">✓ ' + 'Ja, neu anfangen' + '</button>' +
+        '<button type="button" class="fb-zweit" data-a="neuMenue">← ' + 'Zurück' + '</button>');
+    }
+    function neuLos(L) {
+      if (!aufheben(S)) { ton('nein'); banner('😕 ' + 'Auf diesem Gerät ist kein Platz mehr, um deinen Garten aufzuheben – darum bleibt alles, wie es ist.', 4); schliesseOv(); return; }
+      var ganz = !L, o = ortFuer(L || 1);
+      wechsleZu(neuAb(S, L || 1, ganz), ganz ? '🌱 ' + 'Neu angefangen! Viel Freude in der Küche.' : '🌱 ' + 'Neu losgelegt:' + ' ' + o[1] + ' ' + esc(o[2]) + '!' + ' ' + 'Dein alter Garten liegt unter ☰ Mehr → ↩ Frühere Gärten.');
+    }
+    function zeigeFrueher() {
+      var a = frueher(), h = '<h2>↩ ' + 'Frühere Gärten' + '</h2>';
+      if (!a.length) h += '<p>' + 'Noch kein Garten aufgehoben.' + '</p>';
+      else {
+        h += '<p class="fb-klein" style="text-align:center;margin:0 0 8px">' + 'Tippe auf einen Garten, um dorthin zurückzukehren. Dein jetziger Garten wird dabei auch aufgehoben.' + '</p>';
+        a.forEach(function (A, k) {
+          var g = gartenText(A), d = new Date(A.aufgehoben || A.zuletzt || Date.now()), tag = '';
+          try { tag = d.toLocaleDateString(undefined, { day: 'numeric', month: 'numeric' }) + ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); } catch (e) { tag = ''; }
+          h += '<button type="button" class="fb-neuwahl" data-a="frueherHol" data-i="' + k + '"><b>🪴 ' + g.kopf + '</b><span>' + g.fuss + (tag ? ' · 🕒 ' + tag : '') + '</span></button>';
+        });
+      }
+      h += '<button type="button" class="fb-gross" data-a="ovzu">✓ ' + 'Fertig' + '</button>';
+      oeffneOv('neu', h);
+    }
+    function frueherHol(k) {
+      var a = frueher(), A = a[k]; if (!A) { schliesseOv(); return; }
+      if (!aufheben(S, k)) { ton('nein'); banner('😕 ' + 'Auf diesem Gerät ist kein Platz mehr, um deinen Garten aufzuheben – darum bleibt alles, wie es ist.', 4); schliesseOv(); return; }
+      wechsleZu(A, '↩ ' + 'Willkommen zurück in deinem Garten!' + ' ' + 'Der andere liegt jetzt unter ↩ Frühere Gärten.');
+    }
     function zeigeMehr() {
       var c = albumZahl(S);
       oeffneOv('mehr', '<h2>☰ Mehr</h2>' +
@@ -9825,6 +9964,8 @@
         (welt ? '<button type="button" class="fb-zweit fb-reiseknopf" data-a="aussicht">🌄 ' + 'Aussicht genießen' + ' <small>' + 'alles kurz beiseite' + '</small></button>' : '') +
         (S.lvl >= BAL.besuchAb ? '<button type="button" class="fb-zweit fb-reiseknopf fb-gbuch" data-a="gaeste">📔 Gästebuch <small>' + gaesteZahl() + ' von ' + GAESTE.length + ' Gästen</small></button>' : '') +
         (S.tut >= 3 || S.lvl >= 3 ? '<button type="button" class="fb-zweit fb-reiseknopf fb-abzk" data-a="abz">🏅 ' + 'Abzeichen' + ' <small>' + abzZahl() + ' ' + 'von' + ' ' + (ABZ.length * 3) + ' ' + 'Medaillen' + '</small></button>' : '') +
+        '<button type="button" class="fb-zweit fb-neuknopf" data-a="neuMenue">🔄 ' + 'Neu anfangen' + ' <small>' + 'ganz von vorn oder in einer Welt deiner Wahl' + '</small></button>' +
+        (function () { var n = frueher().length; return n ? '<button type="button" class="fb-zweit fb-neuknopf" data-a="frueher">↩ ' + 'Frühere Gärten' + ' <small>' + n + ' ' + (n === 1 ? 'Garten aufgehoben' : 'Gärten aufgehoben') + '</small></button>' : ''; })() +
         '<button type="button" class="fb-zweit" data-a="hilfe">❓ So geht das Spiel</button>' +
         (startDa() ? '<button type="button" class="fb-zweit" data-a="heim">🏠 Startbildschirm</button>' : opts.heim ? '<button type="button" class="fb-zweit" data-a="heim">🏠 Alle Spiele</button>' : '') +
         '<p class="fb-klein" style="margin-top:12px">' + (function () { var o = ortAkt(S), nx = ORTE.filter(function (x) { return x[0] > S.lvl; })[0]; return 'Du gärtnerst hier: ' + o[1] + ' ' + esc(o[2]) + ' · ⭐ ' + sternZahl(sterneVon(S, o[5])) + '/3' + (nx ? ' · nächster Ort ab Stufe ' + nx[0] + ': ' + nx[1] + ' ???' : '') + '<br>'; })() + 'Album: ' + c.n + ' entdeckt · ✨ ' + c.g + ' golden · 🏆 ' + trophaeen(S) + ' Prachtstücke<br>Zusammengezogen: ' + fmt(S.stat.merges) + ' · Bestellungen: ' + fmt(S.stat.liefer) + ' · Gartentage: ' + S.gartentage + '</p>' +
@@ -9940,6 +10081,11 @@
         case 'abz': ton('tipp'); zeigeAbzeichen(); break;
         case 'drehen': drehen(); break;
         case 'reiseNach': reiseNach(vv); break;
+        case 'neuMenue': ton('tipp'); zeigeNeuMenue(); break;
+        case 'neuFrage': ton('tipp'); zeigeNeuFrage(+vv || 0); break;
+        case 'neuLos': neuLos(+vv || 0); break;
+        case 'frueher': ton('tipp'); zeigeFrueher(); break;
+        case 'frueherHol': frueherHol(i); break;
         case 'gaeste': ton('tipp'); zeigeGaeste(); break;
         case 'gast': gastTipp(i); break;
         case 'reiseZu': ton('nein'); banner('🔒 ' + ORTE[i][1] + ' – diese Welt öffnet sich ab Gärtner-Stufe ' + ORTE[i][0], 2.2); break;
@@ -10408,6 +10554,7 @@
         bot: function (n) { for (var k = 0; k < n; k++) { botZug(S, R, ev, jetzt()); tick(S, 1.3, R, ev, jetzt()); botKauf(S); } verarbeite(); },
         rad: function (n) { var z = {}; for (var k = 0; k < (n || 1); k++) { if (S.tag) S.tag.rad = 0; var e = dreheRad(S, R, jetzt(), ev); if (e) z[e.a + (e.gesch || '') + (e.wunder ? 'W' : '')] = (z[e.a + (e.gesch || '') + (e.wunder ? 'W' : '')] || 0) + 1; } verarbeite(); ui(); return z; },
         ehrengast: function (oi) { oi = oi || 0; var o = vipBestellung(S, R, jetzt()); if (o) { S.best[oi] = o; ev.push({ art: 'ehrenDa', oi: oi, ort: o.vip }); verarbeite(); ui(); } return o; },
+        neu: function (L) { neuLos(L || 0); }, frueher: frueher, frueherHol: frueherHol, neuMenue: zeigeNeuMenue,
         welt: function () { return welt; }, verarbeite: verarbeite, ev: function () { return ev; }, passe: passe,
         licht: function (i) { S.licht.i = i; ui(); }, wunder: function (i, t) { S.feld[i] = plant('wunder', t || 1, 0); ui(); },
         besuch: function (art) {   // Prüfhilfe: alten Besuch wegschicken, dann genau diese Art kommen lassen
@@ -10421,5 +10568,5 @@
     };
   }
 
-  window.Fensterbank = { start: start, _sim: simuliere, _BAL: BAL, _FAM: FAM, _intern: { neuS: neuS, merge: merge, spawn: spawn, liefern: liefern, brauchtXP: brauchtXP, maxT: maxT, einkommen: einkommen } };
+  window.Fensterbank = { start: start, _sim: simuliere, _BAL: BAL, _FAM: FAM, _intern: { neuS: neuS, neuAb: neuAb, rekordVon: rekordVon, merge: merge, spawn: spawn, liefern: liefern, brauchtXP: brauchtXP, maxT: maxT, einkommen: einkommen } };
 })();
