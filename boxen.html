@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<script>(function(){try{var h='de',l=localStorage.getItem('spiele-ecke-sprache');if(!l&&h==='de'){var a=false,i,k;for(i=0;i<localStorage.length;i++)if((localStorage.key(i)||'').indexOf('spiele-ecke-')===0){a=true;break}if(!a){var g=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'de'];for(i=0;i<g.length;i++){k=String(g[i]).slice(0,2).toLowerCase();if(k==='de'||k==='en'||k==='es'){l=k;break}}if(!l)l='en'}}if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15100c">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Boxen-Regler – Spiele-Ecke</title>
+<link rel="manifest" href="boxen.webmanifest" id="bx-manifest">
+<script>
+  /* App-Name auf dem Startbildschirm in der Sprache der Seite */
+  (function () { var l = document.documentElement.lang, m = document.getElementById('bx-manifest'); if (m && (l === 'en' || l === 'es')) m.href = 'boxen-' + l + '.webmanifest'; })();
+</script>
+<link rel="icon" type="image/png" href="boxen-192.png">
+<link rel="apple-touch-icon" href="boxen-180.png">
+<link rel="stylesheet" href="schale.css?v=71">
+<style>
+  :root { --bg:#15100c; --card:#221912; --card2:#2f2319; --line:#3b2d21; --text:#f3e7cd; --dim:#b8a083;
+          --accent:#e0b45e; --accentText:#1b130c; --warn:#e0861a; --toastBg:#f3e7cd; --toastText:#2b1e14; }
+  html, body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 17px; }
+  button { font: inherit; color: inherit; border: 0; background: var(--card2); border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+  button:active { transform: scale(.97); }
+  button.accent { background: var(--accent); color: var(--accentText); font-weight: 600; }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 32px; }
+  .bx-kopf { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; background: var(--bg);
+             padding: calc(10px + env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--line); }
+  .bx-kopf a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: 12px;
+               background: var(--card2); color: var(--text); text-decoration: none; font-size: 15px; }
+  .bx-kopf b { flex: 1; min-width: 0; font-size: 20px; line-height: 1.2; }
+  .bx-kopf img { flex: none; width: 34px; height: 34px; border-radius: 9px; }
+  main { padding: 14px 16px calc(40px + env(safe-area-inset-bottom)); max-width: 640px; margin: 0 auto; }
+  #toast { position: fixed; left: 16px; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); background: var(--toastBg); color: var(--toastText);
+           border-radius: 12px; padding: 12px 14px; font-size: 16px; display: none; z-index: 11; text-align: center; font-weight: 600; }
+</style>
+</head>
+<body>
+<header class="bx-kopf">
+  <a href="./">🏠 Alle Spiele</a>
+  <img src="boxen-192.png" alt="">
+  <b>Boxen-Regler</b>
+</header>
+<main id="view"></main>
+<div id="toast" role="status"></div>
+<script src="schale.js?v=71"></script>
+<script src="boxen-app.js?v=71"></script>
+</body>
+</html>
