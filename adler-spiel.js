@@ -248,6 +248,12 @@ A.ZIELE = {
   gold: { name: 'Goldscheibe', hp: 0, lohn: 2.2 },
   fass: { name: 'Knallfass', hp: 0, lohn: 0.3, knall: 7 },
   zwerg: { name: 'Gartenzwerg', hp: 0, lohn: 0, freund: true },
+  // 17.12. Extras in jedem Level (sein „mehr Abwechslung … ich mag es eher gediegen“): versteckte Goldmutter + Spaß-Ziele
+  mutter: { name: 'Goldmutter', hp: 0, lohn: 2.5 },
+  glocke: { name: 'Glocke', hp: 0, lohn: 0.5 },
+  wetterhahn: { name: 'Wetterhahn', hp: 0, lohn: 0.5 },
+  laterne: { name: 'Laterne', hp: 0, lohn: 0.4 },
+  kran: { name: 'Kiste am Kran', hp: 0, lohn: 0.5 },
   unterboss: { name: 'Unterboss', hp: 1, lohn: 9, robo: true, unterboss: true },   // Panzerung: × Kniff (hpMal)
   boss: { name: 'Endgegner', hp: BAL.bossHp, lohn: BAL.bossLohn, robo: true, boss: true }
 };
@@ -412,13 +418,65 @@ A.levelName = function (L) {
   return a.sym + ' ' + a.name;
 };
 
+/* ---------- 17.12. Extras je Level (sein Wunsch: „mehr Abwechslung und Spielzeit in die Level … für mich zu schnell vorbei,
+   drei Gegner in Ruhe weggemacht und es war rum … ich mag es eher gediegen“) – immer gleich für dieselbe Nummer:
+   nach    = Nachschub-Wellen: sind alle weg, bringt eine Lastendrohne neue Blechkerle (in Häusern: neue an den Fenstern)
+   nachAnz = so viele pro Welle · spass = Spaß-Ziele (Flasche, Glocke, Wetterhahn …) · kran = Kiste am Kran über der Bande
+   fass    = Knallfass neben der Bande · muttern = versteckte Goldmuttern (3 je Level, jede zählt nur einmal) ---------- */
+A.SPASS = ['flasche', 'dose', 'melone', 'glocke', 'wetterhahn', 'laterne'];
+A.MUTTERN = 3;
+A.extras = function (n) {
+  var L = A.level(n), r = zufall(n * 6007 + 29), art = L.art;
+  var e = { nach: 0, nachAnz: 0, spass: [], kran: false, fass: false, muttern: A.MUTTERN };
+  var robos = L.ziele.filter(function (z) { var t = A.ZIELE[z.typ]; return t && t.robo && !t.boss && !t.unterboss && !z.helfer; }).length;
+  if (art === 'bande' || art === 'zwerge' || art === 'fern' || art === 'haeuser') {
+    e.nach = art === 'bande' && L.i >= 2 && r() < 0.4 ? 2 : 1;
+    e.nachAnz = art === 'fern' ? 2 : Math.max(2, Math.min(5, Math.round(robos * 0.7)));
+  }
+  var anz = art === 'stand' || art === 'gold' || art === 'tauben' ? 0 : art === 'boss' || art === 'unterboss' || art === 'ballons' ? 2 : 3 + (r() < 0.5 ? 1 : 0);
+  var topf = A.SPASS.slice();
+  for (var i = 0; i < anz; i++) { var j = Math.floor(r() * topf.length); e.spass.push(topf[j]); if (topf.length > 2) topf.splice(j, 1); }
+  e.kran = (art === 'bande' || art === 'zwerge' || art === 'unterboss') && r() < 0.6;
+  e.fass = (art === 'bande' || art === 'zwerge') && r() < 0.5;
+  return e;
+};
+/* Extra-Auftrag: eine freiwillige Aufgabe je Level – gibt einmal einen Extra-Stern 🌟 und Münzen */
+A.AUFTRAG = {
+  kopf: '2 Blechkerle mit Kopftreffer erledigen',
+  serie: '4 Treffer hintereinander',
+  fund: 'Eine versteckte Goldmutter finden',
+  spass: '2 Spaß-Ziele treffen (Flasche, Glocke, Wetterhahn …)',
+  fehlerfrei: 'Das ganze Level ohne Fehlschuss',
+  kiste: 'Die Kiste vom Kran auf einen Blechkerl fallen lassen',
+  fass: 'Einen Blechkerl mit dem Knallfass erwischen',
+  seil: 'Einen Blechkerl erwischen, solange er am Seil hängt'
+};
+A.auftragFuer = function (n, S) {
+  var L = A.level(n), e = A.extras(n), r = zufall(n * 3301 + 5), art = L.art, k = [];
+  var alleDa = S && A.fundZahl(S, n) >= A.MUTTERN;   // alle drei Muttern schon gefunden → kein „Mutter finden“ mehr
+  var robos = L.ziele.filter(function (z) { var t = A.ZIELE[z.typ]; return t && t.robo && !t.boss && !t.unterboss; }).length;
+  if (robos >= 3 && art !== 'gesucht' && art !== 'drohnen') k.push('kopf', 'kopf');
+  k.push('serie', 'fund', 'fund');
+  if (e.spass.length >= 2) k.push('spass', 'spass');
+  if (art !== 'ballons' && art !== 'boss') k.push('fehlerfrei');
+  if (e.kran) k.push('kiste', 'kiste');
+  if (e.fass) k.push('fass', 'fass');
+  if (e.nach && art !== 'haeuser') k.push('seil', 'seil');
+  var id = k[Math.floor(r() * k.length)];
+  if (id === 'fund' && alleDa) id = 'serie';
+  if (S && S.aufErsatz && S.aufErsatz[n] === id) id = 'serie';   // war in diesem Level nicht machbar (z. B. kein Platz für den Kran) → Ersatz
+  return { id: id, text: A.AUFTRAG[id] };
+};
+A.fundZahl = function (S, n) { var b = (S.fund && S.fund[n]) || 0, z = 0; for (var i = 0; i < A.MUTTERN; i++) if (b & (1 << i)) z++; return z; };
+
 /* ---------- Spielstand ---------- */
 A.neuerStand = function () {
   return {
     v: 1, lv: 1, max: 1, m: 0, w: 'luft', hat: { luft: 1 }, up: {}, st: {}, tr: {},
     inv: { o: { std: 1 }, m: { std: 1 }, mu: { std: 1 }, p: { std: 1 }, x: {}, l: { natur: 1 } }, cfg: {},
     einst: { ton: 1, musik: 1, zl: 1, mark: 1, empf: 1, wack: 1, schoen: 1, kk: 1, gang: 0 },   // gang 0 = Gemütlich (16.12., sein Wunsch: „in Ruhe rumsnipern“), 1 = Flott
-    stat: { s: 0, t: 0, v: 0, z: 0, b: 0, l: 0 }, kennt: {}, gespielt: 0
+    stat: { s: 0, t: 0, v: 0, z: 0, b: 0, l: 0 }, kennt: {}, gespielt: 0,
+    fund: {}, auf: {}   // 17.12.: gefundene Goldmuttern je Level (Bits) · geschaffte Extra-Aufträge je Level
   };
 };
 A.stufe = function (S, id) { return (S.up && S.up[id]) || 0; };
@@ -8789,6 +8847,158 @@ Z.taube = function () {
   return z;
 };
 
+/* ------------------------------------------------------------ 17.12. Extras in den Leveln ------------------------------------------------------------
+   (sein Wunsch: „mehr Abwechslung und Spielzeit … ich mag es eher gediegen“): versteckte Goldmutter, Glocke, Wetterhahn,
+   Laterne, Kiste am Kran – und die Lastendrohne, die Nachschub bringt (kein Ziel, nur zum Anschauen) */
+Z.mutter = function () {
+  var z = new Ziel('mutter'); z.hoehe = 0.3; z.fest = true;
+  var m = new T.Group(); z.gruppe.add(m); z.teile.rumpf = m;
+  var R0 = 0.17, mitte = R0 * Math.cos(PI / 6);
+  teil('mutter', function (b) {
+    var g = new T.CylinderGeometry(R0, R0, 0.12, 6, 1); g.rotateX(PI / 2); g.rotateZ(PI / 6); tf(g, [0, mitte, 0]); b.add('gold', g);
+    [-1, 1].forEach(function (s) {   // Loch mit Gewinde (dunkel) auf beiden Seiten, Fase als goldener Ring
+      var l = new T.CylinderGeometry(0.075, 0.075, 0.125, 18); l.rotateX(PI / 2); tf(l, [0, mitte, 0]); b.add('metall', l, lin(0x2a2214));
+      b.add('gold', tf(new T.TorusGeometry(0.085, 0.012, 6, 20), [0, mitte, s * 0.06]));
+    });
+  }, m);
+  z.kugel('rumpf', [0, mitte, 0], 0.21, 'koerper');
+  z.schrot = 1;   // klein: Treffer über die (etwas größere) Trefferkugel statt der echten Form – knapp daneben zählt
+  z.splitter = 'gold';
+  return z;
+};
+Z.glocke = function () {
+  var z = new Ziel('glocke'); z.hoehe = 2.3; z.fest = true;
+  teil('gestell', function (b) {
+    [-0.55, 0.55].forEach(function (x) { b.add('holz', tf(new T.BoxGeometry(0.12, 2.05, 0.12), [x, 1.02, 0]), lin(0x6a4a2c), 0.1, 2); });
+    b.add('holz', tf(new T.BoxGeometry(1.3, 0.12, 0.14), [0, 2.0, 0]), lin(0x7a5434));
+    [-1, 1].forEach(function (s) { b.add('holz', tf(new T.BoxGeometry(0.84, 0.04, 0.36), [s * 0.34, 2.23, 0], [0, 0, -s * 0.5]), lin(0x5a3a22)); });   // kleines Dach
+    [-1, 1].forEach(function (s) { b.add('holz', tf(new T.BoxGeometry(0.09, 0.5, 0.09), [s * 0.7, 0.2, 0], [0, 0, s * 0.5]), lin(0x5a3a22)); });   // Stützen
+  }, z.gruppe);
+  var gl = new T.Group(); gl.position.set(0, 1.94, 0); z.gruppe.add(gl); z.teile.rumpf = gl;
+  teil('glocke', function (b) {
+    var p = [[0, 0], [0.07, 0], [0.12, -0.04], [0.15, -0.14], [0.17, -0.28], [0.22, -0.4], [0.27, -0.46], [0.27, -0.49], [0.2, -0.47]];
+    b.add('metall', new T.LatheGeometry(p.map(function (q) { return new T.Vector2(q[0], q[1]); }), 26), lin(0xc08a34));
+    b.add('metall', tf(new T.TorusGeometry(0.255, 0.018, 6, 26), [0, -0.44, 0], [PI / 2, 0, 0]), lin(0x9a6a22));
+    b.add('metall', tf(new T.CylinderGeometry(0.012, 0.012, 0.36, 5), [0, -0.2, 0]), lin(0x3a3a3a));
+    b.add('metall', tf(new T.SphereGeometry(0.05, 10, 8), [0, -0.4, 0]), lin(0x3a3a3a));   // Klöppel
+    b.add('metall', tf(new T.TorusGeometry(0.05, 0.014, 6, 12), [0, 0.04, 0]), lin(0x3a3a3a));
+  }, gl);
+  z.kugel('rumpf', [0, -0.27, 0], 0.27, 'koerper');
+  return z;
+};
+Z.wetterhahn = function () {
+  var z = new Ziel('wetterhahn'); z.hoehe = 3.2; z.fest = true;
+  var EISEN = lin(0x2c2a28), KUPFER = lin(0xc88a2c);
+  teil('mast', function (b) {
+    b.add('metall', tf(new T.CylinderGeometry(0.035, 0.05, 2.75, 8), [0, 1.37, 0]), EISEN);
+    b.add('metall', tf(new T.CylinderGeometry(0.16, 0.2, 0.12, 12), [0, 0.06, 0]), EISEN);
+    b.add('metall', tf(new T.SphereGeometry(0.07, 12, 8), [0, 2.45, 0]), KUPFER);
+    [0, PI / 2].forEach(function (w) {   // Himmelsrichtungs-Kreuz
+      b.add('metall', tf(new T.CylinderGeometry(0.012, 0.012, 0.8, 5), [0, 2.3, 0], [PI / 2, w, 0]), EISEN);
+      [-0.4, 0.4].forEach(function (s) { b.add('metall', tf(new T.SphereGeometry(0.03, 8, 6), [Math.sin(w) * s, 2.3, Math.cos(w) * s]), KUPFER); });
+    });
+  }, z.gruppe);
+  var top = new T.Group(); top.position.set(0, 2.75, 0); z.gruppe.add(top); z.teile.rumpf = top;
+  teil('hahn', function (b) {
+    b.add('metall', tf(new T.BoxGeometry(0.95, 0.025, 0.025), [0, 0, 0]), EISEN);   // Pfeil
+    b.add('metall', tf(new T.ConeGeometry(0.06, 0.16, 4), [0.52, 0, 0], [0, 0, -PI / 2]), EISEN);
+    b.add('metall', tf(new T.BoxGeometry(0.16, 0.14, 0.012), [-0.46, 0, 0]), EISEN);
+    // Hahn im Profil (von der Seite gut zu erkennen)
+    b.add('metall', tf(new T.SphereGeometry(0.16, 16, 10), [0, 0.26, 0], null, [1.25, 0.85, 0.22]), KUPFER);
+    b.add('metall', tf(new T.SphereGeometry(0.075, 12, 8), [0.17, 0.43, 0], null, [1, 1.1, 0.4]), KUPFER);
+    b.add('lack', tf(new T.SphereGeometry(0.045, 8, 6), [0.17, 0.52, 0], null, [1.4, 0.8, 0.3]), lin(0xc0281c));   // Kamm
+    b.add('lack', tf(new T.ConeGeometry(0.025, 0.07, 6), [0.26, 0.43, 0], [0, 0, -PI / 2]), lin(0xe8b020));   // Schnabel
+    [0.5, 0.9, 1.3].forEach(function (w, i) {   // Schwanzfedern
+      b.add('metall', tf(new T.SphereGeometry(0.13, 10, 8), [-0.2 - Math.cos(w) * 0.06, 0.34 + Math.sin(w) * 0.1, 0], [0, 0, w], [1.5, 0.35, 0.18]), i === 1 ? lin(0x9a6a22) : KUPFER);
+    });
+    b.add('metall', tf(new T.CylinderGeometry(0.012, 0.012, 0.16, 5), [0.02, 0.1, 0]), EISEN);   // Beine
+  }, top);
+  z.kugel('rumpf', [0, 0.28, 0], 0.32, 'koerper');
+  return z;
+};
+Z.laterne = function () {
+  var z = new Ziel('laterne'); z.hoehe = 2.4; z.fest = true;
+  var EISEN = lin(0x23262a);
+  teil('pfahl', function (b) {
+    b.add('metall', tf(new T.CylinderGeometry(0.05, 0.07, 1.95, 8), [0, 0.97, 0]), EISEN);
+    b.add('metall', tf(new T.CylinderGeometry(0.14, 0.18, 0.1, 10), [0, 0.05, 0]), EISEN);
+    b.add('metall', tf(new T.CylinderGeometry(0.09, 0.06, 0.08, 8), [0, 1.98, 0]), EISEN);
+  }, z.gruppe);
+  var lt = new T.Group(); lt.position.set(0, 2.02, 0); z.gruppe.add(lt); z.teile.rumpf = lt;
+  teil('gehaeuse', function (b) {
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) { b.add('metall', tf(new T.BoxGeometry(0.025, 0.34, 0.025), [q[0] * 0.12, 0.19, q[1] * 0.12]), EISEN); });
+    b.add('metall', tf(new T.BoxGeometry(0.28, 0.03, 0.28), [0, 0.02, 0]), EISEN);
+    b.add('metall', tf(new T.ConeGeometry(0.22, 0.16, 4), [0, 0.44, 0], [0, PI / 4, 0]), EISEN);
+    b.add('metall', tf(new T.TorusGeometry(0.05, 0.01, 6, 12), [0, 0.56, 0]), EISEN);
+  }, lt);
+  var licht = teil('licht', function (b) {
+    b.add('glas', tf(new T.BoxGeometry(0.23, 0.32, 0.23), [0, 0.19, 0]), lin(0xffd890));
+    b.add('leucht', tf(new T.CylinderGeometry(0.04, 0.05, 0.16, 8), [0, 0.15, 0]), lin(0xffc860));
+  }, lt);
+  z.teile.licht = licht;
+  z.kugel('rumpf', [0, 0.2, 0], 0.2, 'koerper');
+  z.splitter = 'glas';
+  return z;
+};
+/* Kiste am Kran: der Arm reicht 2 m zur Seite – darunter steht ein Blechkerl. Seil (oder Kiste) treffen → die Kiste fällt */
+Z.kran = function () {
+  var z = new Ziel('kran'); z.hoehe = 3.9; z.fest = true;
+  var HOLZ = lin(0x6a4a2c);
+  teil('gestell', function (b) {
+    b.add('holz', tf(new T.BoxGeometry(0.2, 3.85, 0.2), [0, 1.92, 0]), HOLZ, 0.1, 3);
+    b.add('holz', tf(new T.BoxGeometry(2.35, 0.16, 0.16), [1.05, 3.72, 0]), lin(0x7a5434), 0.1, 4);
+    b.add('holz', tf(new T.BoxGeometry(0.1, 1.5, 0.1), [0.5, 3.18, 0], [0, 0, -0.78]), HOLZ);   // Strebe
+    b.add('holz', tf(new T.BoxGeometry(0.8, 0.12, 0.8), [0, 0.06, 0]), lin(0x5a3a22));
+    b.add('metall', tf(new T.CylinderGeometry(0.06, 0.06, 0.12, 10), [2.0, 3.62, 0], [PI / 2, 0, 0]), lin(0x3a3a3a));   // Rolle
+    b.add('metall', tf(new T.CylinderGeometry(0.09, 0.09, 0.24, 10), [0.16, 1.2, 0], [PI / 2, 0, 0]), lin(0x3a3a3a));   // Kurbel-Trommel
+  }, z.gruppe);
+  var seil = teil('seil', function (b) {
+    b.add('farbe', tf(new T.CylinderGeometry(0.018, 0.018, 0.7, 6), [2.0, 3.22, 0]), lin(0xc8b48a));
+    b.add('metall', tf(new T.TorusGeometry(0.06, 0.014, 6, 12), [2.0, 2.92, 0], [0, PI / 2, 0]), lin(0x4a4a4a));
+  }, z.gruppe);
+  z.teile.seil = seil;
+  var kiste = new T.Group(); kiste.position.set(2.0, 2.52, 0); z.gruppe.add(kiste); z.teile.kiste = kiste;
+  teil('kiste', function (b) {
+    b.add('holz', rk(0.72, 0.68, 0.72, 0.03), lin(0x9a6a3a), 0.12, 5);
+    [-0.25, 0, 0.25].forEach(function (y) { [-1, 1].forEach(function (s) { b.add('holz', tf(new T.BoxGeometry(0.74, 0.09, 0.02), [0, y, s * 0.365]), lin(0x7a4e28)); }); });
+    [-1, 1].forEach(function (s) { b.add('holz', tf(new T.BoxGeometry(0.02, 0.62, 0.62), [s * 0.365, 0, 0], [PI / 4, 0, 0]), lin(0x6a4220)); });
+    b.add('metall', tf(new T.BoxGeometry(0.5, 0.012, 0.012), [0, 0.345, 0]), lin(0x4a4a4a));
+  }, kiste);
+  z.kugel('seil', [2.0, 3.25, 0], 0.16, 'koerper', { seil: true });
+  z.kugel('kiste', [0, 0, 0], 0.45, 'koerper', { kiste: true });
+  z.schrot = 1;   // das Seil ist dünn – Treffer über die Trefferkugeln, knapp daneben reißt es trotzdem
+  return z;
+};
+/* Lastendrohne (Nachschub): kein Ziel, fliegt nur heran, lässt Blechkerle am Seil herunter und fliegt weg */
+Z.lastdrohne = function () {
+  var g = new T.Group(), rotoren = [];
+  var rumpf = teil('rumpf', function (b) {
+    var k = rk(1.7, 0.55, 1.25, 0.16); b.add('lack', k, lackRost(0xe8a21a, 0x6b3a1e, 0.35));
+    b.add('lack', tf(new T.BoxGeometry(1.72, 0.12, 1.27), [0, -0.05, 0]), lin(0x222222));   // Warnstreifen
+    for (var i = 0; i < 6; i++) b.add('lack', tf(new T.BoxGeometry(0.12, 0.125, 1.28), [-0.75 + i * 0.3, -0.05, 0], [0, 0, 0.6]), lin(0xf2c418));
+    b.add('metall', tf(new T.CylinderGeometry(0.22, 0.22, 0.5, 14), [0, -0.38, 0], [0, 0, PI / 2]), lin(0x3a3d42));   // Seilwinde
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) {
+      b.add('metall', tf(new T.BoxGeometry(1.15, 0.08, 0.12), [q[0] * 0.95, 0.12, q[1] * 0.72], [0, -q[0] * q[1] * 0.64, 0]), lin(0x2e3136));
+      b.add('metall', tf(new T.CylinderGeometry(0.1, 0.12, 0.22, 10), [q[0] * 1.45, 0.2, q[1] * 1.1]), lin(0x2e3136));
+      b.add('leucht', tf(new T.SphereGeometry(0.06, 8, 6), [q[0] * 1.45, 0.05, q[1] * 1.1]), q[0] < 0 ? lin(0xff3020) : lin(0x30ff50));
+    });
+    [-1, 1].forEach(function (s) { b.add('metall', tf(new T.BoxGeometry(0.06, 0.06, 1.4), [s * 0.55, -0.6, 0]), lin(0x2e3136)); b.add('metall', tf(new T.BoxGeometry(0.05, 0.36, 0.05), [s * 0.55, -0.42, 0.4]), lin(0x2e3136)); b.add('metall', tf(new T.BoxGeometry(0.05, 0.36, 0.05), [s * 0.55, -0.42, -0.4]), lin(0x2e3136)); });
+    auge(b, [0, 0.05, 0.64], 0.09, lin(0xff5a3a));
+  }, g);
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) {
+    var rr = teil('rotor', function (b) {
+      b.add('glas', tf(new T.CylinderGeometry(0.62, 0.62, 0.015, 24), [0, 0, 0]), lin(0x9aa4ac));
+      [0, PI / 2].forEach(function (w) { b.add('metall', tf(new T.BoxGeometry(1.2, 0.025, 0.1), [0, 0.01, 0], [0, w, 0]), lin(0x1e2024)); });
+    }, g, [q[0] * 1.45, 0.33, q[1] * 1.1]);
+    rotoren.push(rr);
+  });
+  var seil = new T.Mesh(new T.CylinderGeometry(0.055, 0.055, 1, 6), new T.MeshStandardMaterial({ color: 0x23211f, roughness: 0.55, metalness: 0.55 }));   // dick genug, dass man es auf 100 m noch sieht
+  seil.geometry.translate(0, -0.5, 0); seil.position.set(0, -0.42, 0); seil.visible = false; g.add(seil);
+  g.traverse(function (m) { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } });
+  g.scale.setScalar(1.25);
+  return { gruppe: g, rotoren: rotoren, seil: seil, rumpf: rumpf };
+};
+
 /* Gartenzwerg: ein Freund – NICHT treffen! (Arme unten, Laterne in Hüfthöhe) */
 Z.zwerg = function (o) {
   var z = new Ziel('zwerg'); z.hoehe = 0.75; z.freund = true; z.fest = true;
@@ -11247,6 +11457,14 @@ TON.treffer = function (art, entf, staerke) {
     case 'wasser':
       rauschen(t, 0.35, 'bandpass', 1200, 0.8, 0.3 * s, 1, null, { sweep: 500, rosa: true });
       break;
+    case 'glocke':   // 17.12.: Bronzeglocke – Schlagton, Unterton, Terz, lang nachklingend (glockentypische Teiltöne)
+      [[0.5, 2.6, 0.12], [1, 2.2, 0.2], [1.19, 1.8, 0.1], [1.5, 1.6, 0.08], [2, 1.3, 0.09], [2.51, 0.9, 0.05], [3.01, 0.7, 0.04]].forEach(function (q) { ton(t, 523 * q[0], q[1], q[2] * s, 'sine', null, { hall: 0.8 }); });
+      rauschen(t, 0.04, 'bandpass', 3000, 2, 0.2 * s, 1);
+      break;
+    case 'hahn':   // Wetterhahn: Blechklong + quietschendes Drehen
+      [1, 1.62, 2.4].forEach(function (m, i) { ton(t, 980 * m, 0.35 - i * 0.08, 0.1 * s / (1 + i), 'sine', null, { hall: 0.3 }); });
+      ton(t + 0.08, 1900, 0.9, 0.035 * s, 'sawtooth', null, { bis: 1500, anstieg: 0.1 });
+      break;
     case 'zwerg':
       ton(t, 1100, 0.25, 0.2 * s, 'triangle'); ton(t, 1480, 0.2, 0.12 * s, 'sine');
       rauschen(t, 0.12, 'bandpass', 2600, 1.4, 0.35 * s, 1);
@@ -11283,6 +11501,13 @@ TON.muenzen = function (n) {
   if (!ctx || !an) return;
   var t = jetzt(); n = Math.min(6, n || 3);
   for (var i = 0; i < n; i++) { ton(t + i * 0.06, 1568 + i * 140, 0.18, 0.09, 'triangle'); ton(t + i * 0.06 + 0.02, 2349 + i * 200, 0.12, 0.05, 'sine'); }
+};
+/* 17.12.: Lastendrohne bringt Nachschub – tiefes Brummen der vier Rotoren, schwillt an und ab (dauer in s) */
+TON.lastdrohne = function (entf, dauer) {
+  if (!ctx || !an) return;
+  var t = jetzt(), s = Math.max(0.25, 1 - (entf || 0) / 700), d = dauer || 6;
+  [92, 96.5, 184].forEach(function (f, i) { ton(t, f, d, (i === 2 ? 0.025 : 0.05) * s, 'sawtooth', null, { anstieg: d * 0.35, bis: f * 1.04, bisZeit: d }); });
+  rauschen(t, d, 'bandpass', 420, 1.1, 0.07 * s, 1, null, { anstieg: d * 0.35, rosa: true });
 };
 TON.klick = function () { if (!ctx || !an) return; ton(jetzt(), 880, 0.06, 0.12, 'triangle'); };
 TON.fehler = function () { if (!ctx || !an) return; ton(jetzt(), 220, 0.18, 0.2, 'square', null, { bis: 160 }); };
@@ -11685,7 +11910,7 @@ HUD.zeichnen = function (cv, I) {
   /* --- Markierungen über den Zielen --- */
   if (!I.kk && I.markieren) {
     I.ziele.forEach(function (zi) {
-      if (!zi.z.gruppe.visible) return;
+      if (!zi.z.gruppe.visible || zi.bonus) return;   // 17.12.: Spaß-Ziele und versteckte Goldmuttern bekommen keine Markierung – die entdeckt man selbst
       if (!zi.lebt && !(zi.freund && !zi.requisit)) return;
       if (zi.requisit && !zi.lebt) return;
       zi.z.mitte(V2); V2.y += zi.z.hoehe * (zi.z.skala || 1) * 0.55 + (zi.boss ? 1.2 : 0.35);
@@ -12048,7 +12273,9 @@ A.MENUE_STIL = [
 '.ad-m-fertig{flex:0 0 auto;font-size:13px;color:#9fb3bd;font-weight:800;padding:0 6px}',
 '.ad-m-wahl{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto;max-width:60%}',
 /* Ergebnis */
-'.ad-m-ende{align-items:stretch;text-align:center;min-width:min(430px,100%);gap:9px}',
+'.ad-m-ende{align-items:stretch;text-align:center;min-width:min(430px,100%);gap:7px}',
+'.ad-m-ende .ad-m-aufg{gap:3px}.ad-m-ende .ad-m-aufg div{padding:4px 10px;font-size:13.5px;text-align:left}.ad-m-ende .ad-m-aufg i{font-size:17px}',
+'.ad-m-ende .ad-m-aufg b.neu{margin-left:auto;white-space:nowrap;color:#ffe08a}',
 '.ad-m-sterne{display:flex;justify-content:center;gap:4px;font-size:52px;line-height:1}',
 '.ad-m-stern{color:rgba(255,255,255,.16);text-shadow:0 3px 0 rgba(0,0,0,.35)}',
 '.ad-m-stern.an{color:#ffd54a;text-shadow:0 0 22px rgba(255,200,60,.7),0 3px 0 #a8740f;animation:ad-m-plopp .55s cubic-bezier(.3,1.7,.5,1) both}',
@@ -12058,6 +12285,23 @@ A.MENUE_STIL = [
 '.ad-m-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}',
 '.ad-m-chips span{background:rgba(255,255,255,.08);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700}',
 '.ad-m-knoepfe{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}',
+/* 17.12. Alle Welten (Levelauswahl) + Sammelalbum */
+'.ad-m-welten{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}',
+'.ad-m-welt{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;border-radius:20px;padding:12px 8px 10px;color:#fff;cursor:pointer;font:800 14px system-ui;text-align:center;box-shadow:0 4px 0 rgba(0,0,0,.35),0 10px 22px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(255,255,255,.12);text-shadow:0 1px 2px rgba(0,0,0,.6);transition:transform .1s}',
+'.ad-m-welt:active{transform:translateY(2px) scale(.97)}',
+'.ad-m-welt .s{font-size:38px;line-height:1.1;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45))}',
+'.ad-m-welt b{font:400 18px ' + TITEL + ';letter-spacing:.3px}',
+'.ad-m-welt small{font-size:11.5px;font-weight:700;color:#e8eef0;opacity:.9}',
+'.ad-m-welt .z{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;width:100%;box-sizing:border-box;font-size:11.5px;margin-top:4px;background:rgba(0,0,0,.28);border-radius:12px;padding:4px 3px}',
+'.ad-m-welt .z span{display:flex;flex-direction:column;align-items:center;line-height:1.2;white-space:nowrap}',
+'.ad-m-welt .z i{font-style:normal;font-size:15px;line-height:1.1}',
+'.ad-m-welt.zu{filter:grayscale(.85) brightness(.55);cursor:default}',
+'.ad-m-welt.jetzt{outline:3px solid #ffe08a;outline-offset:3px}',
+'.ad-m-album{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}',
+'.ad-m-album span{background:rgba(255,255,255,.08);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:800;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}',
+'.ad-m-punkt .ex{position:absolute;top:-6px;left:-4px;font-size:15px;line-height:1;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(10,18,30,.78);box-shadow:0 2px 6px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,214,90,.5)}',
+'.ad-m-extra{background:linear-gradient(90deg,rgba(255,213,74,.2),rgba(255,213,74,.05));box-shadow:inset 0 0 0 2px rgba(255,213,74,.55);border-radius:14px;padding:7px 12px;font-weight:800;color:#ffe9a8}',
+'.ad-m-frage{align-items:stretch;text-align:center;min-width:min(400px,100%)}',
 /* eigene Startseite (falls das gemeinsame Startbild fehlt) */
 '.ad-m-start{align-items:center;justify-content:center;gap:14px;padding:16px;background:radial-gradient(ellipse at 50% 40%,rgba(0,0,0,0),rgba(4,8,10,.65))}',
 '.ad-m-logo{font:400 clamp(44px,10vw,92px)/1 ' + TITEL + ';color:#ffd54a;text-shadow:0 4px 0 #7a4a08,0 12px 26px rgba(0,0,0,.6)}',
@@ -12075,6 +12319,11 @@ A.Seiten = function (S) {
   function anhaengen(el, liste) { liste.forEach(function (c) { if (c) el.appendChild(c); }); return el; }
   function funk(text, wer) { return h('div', { class: 'ad-m-funk' }, h('span', { class: 'ad-m-fs' }, '📻'), h('div', {}, h('b', {}, wer || 'Oberst Falk funkt:'.toUpperCase()), text)); }
   function sterneText(n) { return '★★★'.slice(0, n) + '☆☆☆'.slice(0, 3 - n); }
+  /* 17.12. Sammelalbum: gefundene Goldmuttern und geschaffte Extra-Aufträge */
+  function fundSumme(von, bis) { var s = 0; for (var k in D.fund || {}) { var n = +k; if ((!von || n >= von) && (!bis || n <= bis)) s += A.fundZahl(D, n); } return s; }
+  function aufSumme(von, bis) { var s = 0; for (var k in D.auf || {}) { var n = +k; if (D.auf[k] && (!von || n >= von) && (!bis || n <= bis)) s++; } return s; }
+  /* Levelauswahl (17.12., sein Wunsch „wir machen alles erreichbar“): bis zum höchsten erreichten Level – oder alles, wenn in ⚙️ „Alle Level offen“ an ist */
+  function offenBis() { return D.einst.alleOffen ? Math.max(D.max, A.WELTEN.length * 10) : D.max; }
 
   /* Grundgerüst einer Seite: Leiste mit Zurück, Titel, Münzen – darunter der Inhalt */
   function seite(titel, zurueck, klasse) {
@@ -12151,7 +12400,7 @@ A.Seiten = function (S) {
     var neuW = A.WAFFEN.some(function (w) { return !D.hat[w.id] && D.max >= w.ab && D.m >= A.waffenPreis(w); });
     var kap = Math.floor((D.lv - 1) / 10);
     var kacheln = [
-      { sym: '🗺️', text: 'Karte', unter: 'Kapitel ' + (kap + 1), fn: function () { karte(kap); }, farbe: ['#9bf06a', '#3fae2c', '#257218'], titel: 'Alle Kapitel und Level' },
+      { sym: '🗺️', text: 'Karte', unter: 'Alle Welten', fn: function () { welten(); }, farbe: ['#9bf06a', '#3fae2c', '#257218'], titel: 'Alle Welten und Level – such dir aus, was du spielen willst' },
       { sym: '🎯', text: 'Waffen', unter: nW + ' von ' + A.WAFFEN.length, punkt: neuW, fn: function () { kammer(); }, farbe: ['#ffd65c', '#e8a020', '#a86a10'], titel: 'Waffen kaufen, Zielfernrohr, Munition und Lack' },
       { sym: '🎒', text: 'Ausrüstung', unter: kannKauf ? '💡 ' + bki.name : 'stärker werden', punkt: kannKauf, fn: function () { ausruestung(); }, farbe: ['#ff9a6a', '#e0522a', '#9a2a10'], titel: 'Mehr Schaden, ruhige Hand, mehr Münzen' },
       { sym: '⚙️', text: 'Einstellen', unter: 'Töne, Zielhilfe', fn: function () { einstellungen(); }, farbe: ['#9ad8ff', '#3a8ad0', '#1a4a88'], titel: 'Töne, Zielhilfe, Grafik' },
@@ -12160,6 +12409,8 @@ A.Seiten = function (S) {
     var haupt = { text: D.gespielt ? 'Weiterspielen' : 'Spielen', unter: 'Level ' + D.lv + ' · ' + A.levelName(L), fn: function () { einsatz(D.lv); } };
     var pillen = [{ sym: '🪙', wert: kurz(D.m), titel: 'Münzen' }, { sym: '⭐', wert: String(sterneSumme()), titel: 'Gesammelte Sterne' }];
     if (D.stat.u) pillen.push({ sym: '🎖️', wert: String(D.stat.u), titel: 'Besiegte Unterbosse' });
+    if (fundSumme()) pillen.push({ sym: '🔩', wert: String(fundSumme()), titel: 'Gefundene Goldmuttern' });
+    if (aufSumme()) pillen.push({ sym: '🌟', wert: String(aufSumme()), titel: 'Extra-Sterne' });
     if (window.SpielStartbild && !S.opts.ohneStartbild) {
       if (sb && sb.offen()) { sb.setze({ pillen: pillen, haupt: haupt, kacheln: kacheln }); return; }
       var mein = window.SpielStartbild.zeige(S.wurzel, {
@@ -12179,7 +12430,7 @@ A.Seiten = function (S) {
     S.zeige(h('div', { class: 'ad-seite ad-m-start' },
       h('div', { class: 'ad-m-logo' }, '🦅 Adlerauge'),
       h('div', { class: 'ad-text' }, 'Scharfschützen-Abenteuer gegen die Blechbande – ganz ohne Blut'),
-      h('div', { class: 'ad-m-chips' }, h('span', {}, '🪙 ' + kurz(D.m)), h('span', {}, '⭐ ' + sterneSumme())),
+      anhaengen(h('div', { class: 'ad-m-chips' }), pillen.map(function (p) { return h('span', { title: p.titel }, p.sym + ' ' + p.wert); })),
       knopf('▶', haupt.text + ' · Level ' + D.lv, haupt.fn, 'ad-gross ad-gruen'),
       gitter), 'start');
   }
@@ -12191,11 +12442,47 @@ A.Seiten = function (S) {
     p.setAttribute('d', 'M10 25 H90 C101 25 101 75 90 75 H10'); p.setAttribute('vector-effect', 'non-scaling-stroke');
     s.appendChild(p); return s;
   }
+  /* ---------------- 17.12. Alle Welten: Levelauswahl + Sammelalbum ----------------
+     Sein Wunsch: „eine Levelauswahl müssen wir einbauen, wir haben ja gesagt wir machen alles erreichbar“.
+     Jede Welt als Kachel mit Sternen, Goldmuttern und Extra-Sternen – antippen öffnet ihre Karte mit den 10 Leveln. */
+  function welten() {
+    var anzW = A.WELTEN.length, maxK = Math.floor((offenBis() - 1) / 10), jetztK = Math.floor((D.lv - 1) / 10);
+    var bisK = Math.max(anzW - 1, maxK);
+    var P = seite('🗺️ Alle Welten', start, 'ad-m-voll'), tafel = tafelMitScroll('welten');
+    tafel.appendChild(h('div', { class: 'ad-m-satz', style: { textAlign: 'center' } }, 'Tippe auf eine Welt und such dir ein Level aus – jedes Level, das du schon erreicht hast, kannst du jederzeit nochmal spielen.'));
+    tafel.appendChild(h('div', { class: 'ad-m-album' },
+      h('span', { title: 'Gesammelte Sterne' }, '⭐ ' + sterneSumme()),
+      h('span', { title: 'Gefundene Goldmuttern – in jedem Level sind 3 versteckt' }, '🔩 ' + fundSumme() + ' / ' + (bisK + 1) * 10 * A.MUTTERN),
+      h('span', { title: 'Geschaffte Extra-Aufträge' }, '🌟 ' + aufSumme() + ' / ' + (bisK + 1) * 10)));
+    var gitter = h('div', { class: 'ad-m-welten' });
+    for (var k = 0; k <= bisK; k++) {
+      (function (k) {
+        var w = k % anzW, runde = Math.floor(k / anzW), welt = A.WELTEN[w], f = FARBE[welt.id] || FARBE.wiese, zu = k > maxK;
+        var von = k * 10 + 1, bis = k * 10 + 10, sterne = 0;
+        for (var n = von; n <= bis; n++) sterne += D.st[n] || 0;
+        var b = h('button', { type: 'button', class: 'ad-m-welt' + (zu ? ' zu' : '') + (k === jetztK ? ' jetzt' : ''), title: welt.name + ' · Level ' + von + '–' + bis, style: { background: 'radial-gradient(circle at 50% 18%,' + f[0] + ',' + f[1] + ' 92%)' } },
+          h('span', { class: 's' }, zu ? '🔒' : welt.sym),
+          h('b', {}, welt.name),
+          h('small', {}, (runde ? 'Runde ' + (runde + 1) + ' · ' : '') + 'Level ' + von + '–' + bis),
+          zu ? h('small', {}, 'noch zu') : h('span', { class: 'z' },
+            h('span', { title: 'Sterne' }, h('i', {}, '⭐'), sterne + '/30'),
+            h('span', { title: 'Goldmuttern' }, h('i', {}, '🔩'), fundSumme(von, bis) + '/30'),
+            h('span', { title: 'Extra-Sterne' }, h('i', {}, '🌟'), aufSumme(von, bis) + '/10')));
+        b.addEventListener('click', function () { if (zu) { S.toast('🔒 Diese Welt kommt später – erst den Endgegner davor besiegen!'); return; } klick(); karte(k); });
+        gitter.appendChild(b);
+      })(k);
+    }
+    tafel.appendChild(gitter);
+    tafel.appendChild(h('div', { class: 'ad-m-klein', style: { textAlign: 'center' } }, '🔩 Goldmuttern: in jedem Level sind drei gut versteckt – schau mal auf Mauern, Kisten und Pfosten! · 🌟 Extra-Stern: für den Extra-Auftrag im Einsatz-Zettel'));
+    P.body.appendChild(tafel);
+    S.zeige(P.el, 'welten');
+    scrollZurueck(tafel, 'welten');
+  }
   function karte(k) {
-    var anzW = A.WELTEN.length, maxK = Math.floor((D.max - 1) / 10);
+    var anzW = A.WELTEN.length, maxK = Math.floor((offenBis() - 1) / 10);
     k = Math.max(0, Math.min(k == null ? Math.floor((D.lv - 1) / 10) : k, maxK));
     var w = k % anzW, runde = Math.floor(k / anzW), welt = A.WELTEN[w], f = FARBE[welt.id] || FARBE.wiese;
-    var P = seite('🗺️ Karte', start, 'ad-m-voll');
+    var P = seite('🗺️ Karte', welten, 'ad-m-voll');
     var tafel = h('div', { class: 'ad-m-tafel', style: { background: 'linear-gradient(180deg,' + f[0] + 'e6,' + f[1] + 'f2)' } });
     var zurueck = knopf('◀', 'Davor', function () { karte(k - 1); }, 'ad-klein ad-flach', 'Kapitel davor');
     var vor = knopf(k < maxK ? '▶' : '🔒', 'Nächstes', function () { if (k < maxK) karte(k + 1); else S.toast('🔒 Erst den Endgegner dieses Kapitels besiegen!'); }, 'ad-klein ad-flach', 'Nächstes Kapitel');
@@ -12207,18 +12494,23 @@ A.Seiten = function (S) {
     feld.appendChild(pfadSvg());
     for (var i = 0; i < 10; i++) {
       (function (i) {
-        var n = k * 10 + i + 1, L = A.level(n), zu = n > D.max, st = D.st[n] || 0, art = A.ARTEN[L.art];
+        var n = k * 10 + i + 1, L = A.level(n), zu = n > offenBis(), st = D.st[n] || 0, art = A.ARTEN[L.art];
         var kl = 'ad-m-punkt' + (zu ? ' zu' : '') + (n === D.max ? ' jetzt' : '') + (L.art === 'unterboss' ? ' ub' : L.art === 'boss' ? ' boss' : '');
         var b = h('button', { type: 'button', class: kl, title: 'Level ' + n + ' · ' + A.levelName(L), style: { gridRow: i < 5 ? 1 : 2, gridColumn: i < 5 ? i + 1 : 10 - i } },
           h('span', { class: 's' }, zu ? '🔒' : (L.art === 'unterboss' && L.ub ? L.ub.sym : art.sym)), h('span', {}, String(n)),
           st ? h('span', { class: 'st' }, sterneText(st)) : null,
-          L.wetter && !zu ? h('span', { class: 'wt', title: L.wetter.name }, L.wetter.sym) : null);   // Wetter (16.12.): Symbol am Level-Punkt
+          L.wetter && !zu ? h('span', { class: 'wt', title: L.wetter.name }, L.wetter.sym) : null,   // Wetter (16.12.): Symbol am Level-Punkt
+          D.auf && D.auf[n] ? h('span', { class: 'ex', title: 'Extra-Auftrag geschafft' }, '🌟') : null);   // 17.12.
         b.addEventListener('click', function () { if (zu) { S.toast('🔒 Erst die Level davor schaffen!'); return; } klick(); einsatz(n); });
         feld.appendChild(b);
       })(i);
     }
     tafel.appendChild(feld);
-    tafel.appendChild(h('div', { class: 'ad-m-klein', style: { textAlign: 'center' } }, 'Orange = Unterboss · Gold = Endgegner · ★ = deine Sterne'));
+    tafel.appendChild(h('div', { class: 'ad-m-klein', style: { textAlign: 'center' } }, 'Orange = Unterboss · Gold = Endgegner · ★ = deine Sterne · 🌟 = Extra-Auftrag geschafft'));
+    tafel.appendChild(h('div', { class: 'ad-m-album' },
+      h('span', { title: 'Gefundene Goldmuttern in dieser Welt' }, '🔩 ' + fundSumme(k * 10 + 1, k * 10 + 10) + ' / ' + 10 * A.MUTTERN),
+      h('span', { title: 'Extra-Sterne in dieser Welt' }, '🌟 ' + aufSumme(k * 10 + 1, k * 10 + 10) + ' / 10'),
+      knopf('🌍', 'Alle Welten', function () { welten(); }, 'ad-klein', 'Zur Übersicht aller Welten')));
     P.body.appendChild(tafel);
     S.zeige(P.el, 'karte');
   }
@@ -12253,6 +12545,10 @@ A.Seiten = function (S) {
     // Sterne-Aufgaben
     var st = D.st[n] || 0, auf = h('div', { class: 'ad-m-aufg' });
     A.sterneAufgaben(L).forEach(function (t, i) { auf.appendChild(h('div', { class: i < st ? 'an' : '' }, h('i', {}, '★'), h('span', {}, t))); });
+    // 17.12.: Extra-Auftrag (freiwillig, gibt einen 🌟) und die versteckten Goldmuttern dieses Levels
+    var ea = A.auftragFuer(n, D), fz = A.fundZahl(D, n);
+    if (ea) auf.appendChild(h('div', { class: D.auf && D.auf[n] ? 'an' : '', title: 'Freiwillig – einmal geschafft gibt es einen Extra-Stern und Münzen' }, h('i', {}, D.auf && D.auf[n] ? '🌟' : '✦'), h('span', {}, 'Extra: ' + ea.text)));
+    auf.appendChild(h('div', { class: fz >= A.MUTTERN ? 'an' : '', title: 'In jedem Level sind drei Goldmuttern versteckt – jede bringt Münzen' }, h('i', {}, '🔩'), h('span', {}, 'Goldmuttern versteckt: ' + fz + ' / ' + A.MUTTERN + ' gefunden')));
     tafel.appendChild(h('div', { class: 'ad-m-klein' }, 'Drei Sterne holen:'.toUpperCase()));
     tafel.appendChild(auf);
     // Waffe wählen
@@ -12395,6 +12691,7 @@ A.Seiten = function (S) {
     ['🎯', 'Zielhilfe', 'zl', [[0, 'Aus'], [1, 'Normal'], [2, 'Leicht']], 'Normal: Fernrohr zieht mit bewegten Zielen mit. Leicht: auch Entfernung und Wind automatisch.'],
     ['🔺', 'Ziele markieren', 'mark', [[1, 'An'], [0, 'Aus']], 'Kleine Pfeile über den Robotern.'],
     ['☝️', 'Schießen am Handy', 'los', [[1, 'Loslassen'], [0, 'Knopf rechts'], [2, 'Knopf links']], 'Loslassen: im Zielfernrohr mit einem Finger ziehen und zielen – Finger hoch, und der Schuss ist raus. Knopf rechts oder links: dort auf „Schuss“ tippen, mit der anderen Hand zielen. Immer: zweimal aufs Bild tippen = Zielfernrohr auf oder zu.'],
+    ['🔓', 'Alle Level offen', 'alleOffen', [[0, 'Aus'], [1, 'An']], 'An: jede Welt und jedes Level ist sofort spielbar – auch ohne die davor zu schaffen.'],
     ['🖐️', 'Umschauen', 'empf', [[0.7, 'Langsam'], [1, 'Normal'], [1.4, 'Schnell']], 'Wie schnell sich das Bild beim Ziehen dreht.'],
     ['〰️', 'Wackeln beim Zielen', 'wack', [[1, 'Echt'], [0, 'Wenig']]],
     ['🎥', 'Kugel-Kamera', 'kk', [[1, 'An'], [0, 'Aus']], 'Bei besonderen Treffern fliegt die Kamera der Kugel hinterher.'],
@@ -12410,9 +12707,32 @@ A.Seiten = function (S) {
       liste.appendChild(zeile(z[0], z[1], z[4] || '', wahl));
     });
     tafel.appendChild(liste);
+    /* 17.12. (sein Wunsch: „zurücksetzen … Reseten sollte drin sein“): Neu anfangen – mit Rückfrage, der alte Stand wird gesichert */
+    var sp = h('div', { class: 'ad-m-liste' }), sich = S.sicherung ? S.sicherung() : null;
+    tafel.appendChild(h('div', { class: 'ad-m-klein', style: { marginTop: '6px' } }, 'Spielstand'.toUpperCase()));
+    if (S.neuAnfangen) sp.appendChild(zeile('🔄', 'Neu anfangen', 'Alles auf Anfang: Level 1, Startwaffe, keine Münzen. Dein jetziger Spielstand wird vorher gesichert.', knopf('🔄', 'Neu anfangen', function () { neuFragen(P.el); }, 'ad-klein')));
+    if (sich) sp.appendChild(zeile('↩', 'Alten Spielstand zurückholen', 'Gesichert: Level ' + sich.lv + ' · 🪙 ' + kurz(sich.m) + '. Dein jetziger Stand wird dafür gesichert – du kannst also jederzeit zurücktauschen.', knopf('↩', 'Zurückholen', function () {
+      if (S.zurueckholen()) { S.toast('↩ Dein alter Spielstand ist wieder da!'); start(); } else S.toast('😕 Das hat nicht geklappt – es ist keine Sicherung da.');
+    }, 'ad-klein')));
+    tafel.appendChild(sp);
     P.body.appendChild(tafel);
     S.zeige(P.el, 'einst');
     scrollZurueck(tafel, 'einst');
+  }
+  function neuFragen(platz) {
+    var dlg = h('div', { class: 'ad-schleier' }), k = h('div', { class: 'ad-karte ad-m-frage' });
+    k.appendChild(h('div', { class: 'ad-titel' }, '🔄 Wirklich neu anfangen?'));
+    k.appendChild(h('div', { class: 'ad-text' }, 'Du bist gerade bei Level ' + D.lv + ' mit 🪙 ' + kurz(D.m) + ' und ⭐ ' + sterneSumme() + '.'));
+    k.appendChild(h('div', { class: 'ad-m-extra' }, '🛟 Keine Sorge: Dein Spielstand wird gesichert. Mit „↩ Alten Spielstand zurückholen“ in den Einstellungen ist er jederzeit wieder da.'));
+    k.appendChild(knopf('🔄', 'Ja, neu anfangen', function () {
+      dlg.remove();
+      if (S.neuAnfangen()) { S.toast('🔄 Neuer Anfang! Dein alter Spielstand ist sicher aufgehoben.'); start(); }
+      else S.toast('😕 Das Sichern hat nicht geklappt – es bleibt alles, wie es war.');
+    }, 'ad-gross ad-gruen'));
+    k.appendChild(knopf('✖', 'Nein, lieber nicht', function () { dlg.remove(); }, ''));
+    dlg.appendChild(k);
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.remove(); });
+    platz.appendChild(dlg);
   }
 
   /* ---------------- So geht's ---------------- */
@@ -12428,6 +12748,10 @@ A.Seiten = function (S) {
     ['🎖️', 'Unterbosse', 'Jedes Kapitel hat zwei Anführer mit einem Kniff und einer Schwachstelle. Der Einsatz-Zettel verrät, wie man sie knackt.'],
     ['📜', 'Gesucht!', 'Nur der Roboter vom Steckbrief zählt – schau genau auf Mütze, Schal, Hut oder Brille.'],
     ['⭐', 'Drei Sterne', 'Was du dafür tun musst, steht vor jedem Level. Sterne bringen extra Münzen.'],
+    ['🌟', 'Extra-Auftrag', 'Jedes Level hat eine freiwillige Zusatzaufgabe. Einmal geschafft: ein Extra-Stern und Münzen.'],
+    ['🔩', 'Goldmuttern', 'In jedem Level sind drei Goldmuttern versteckt – auf Mauern, Kisten, Pfosten und Dächern. Jede bringt Münzen und kommt ins Sammelalbum.'],
+    ['🚁', 'Nachschub', 'Manchmal holt die Bande Verstärkung: Eine Lastendrohne lässt neue Blechkerle am Seil herunter. Keine Eile – du bekommst extra Zeit.'],
+    ['🎉', 'Spaß-Ziele', 'Flaschen, Glocken, Wetterhähne, Laternen und die Kiste am Kran – die fällt sogar auf den Blechkerl darunter!'],
     ['🪙', 'Münzen', 'Damit kaufst du Waffen, Zielfernrohre und Ausrüstung. 💡 zeigt den besten Kauf.'],
     ['⌨️', 'Tasten am PC', 'Leertaste = Schuss · F = Zielen · R = Laden · V = Visier · Mausrad = näher heran · Umschalt = Luft anhalten · Esc = Pause']
   ];
@@ -12463,10 +12787,13 @@ A.Seiten = function (S) {
     if (erg.sterne > erg.altSterne && erg.altSterne) k.appendChild(h('div', { class: 'ad-m-schwach', style: { alignSelf: 'center' } }, '✨ Mehr Sterne als beim letzten Mal!'));
     var auf = h('div', { class: 'ad-m-aufg' }), erfuellt = [erg.sieg, erg.sieg && erg.genau >= 0.6, erg.drei];
     A.sterneAufgaben(L).forEach(function (t, j) { auf.appendChild(h('div', { class: erfuellt[j] ? 'an' : '' }, h('i', {}, erfuellt[j] ? '★' : '☆'), h('span', {}, t))); });
+    if (erg.auftrag) auf.appendChild(h('div', { class: erg.aufOk || (D.auf && D.auf[n]) ? 'an' : '', style: erg.aufNeu ? { boxShadow: 'inset 0 0 0 2px rgba(255,213,74,.6)' } : null },
+      h('i', {}, erg.aufOk || (D.auf && D.auf[n]) ? '🌟' : '✦'), h('span', {}, 'Extra: ' + erg.auftrag.text),
+      erg.aufNeu ? h('b', { class: 'neu', title: 'Extra-Stern geschafft!' }, '+🪙 ' + kurz(erg.aufLohn)) : null));   // 17.12.
     k.appendChild(auf);
-    var summe = erg.muenzen + erg.bonus + erg.sternBonus, mEl = h('div', { class: 'ad-m-muenzen' }, '🪙 +0');
+    var summe = erg.muenzen + erg.bonus + erg.sternBonus + (erg.aufLohn || 0), mEl = h('div', { class: 'ad-m-muenzen' }, '🪙 +0');
     k.appendChild(mEl); zaehlen(mEl, summe);
-    if (erg.bonus || erg.sternBonus) k.appendChild(h('div', { class: 'ad-m-klein' }, 'Treffer ' + kurz(erg.muenzen) + (erg.bonus ? ' · Siegbonus ' + kurz(erg.bonus) : '') + (erg.sternBonus ? ' · Sterne-Bonus ' + kurz(erg.sternBonus) : '')));
+    if (erg.bonus || erg.sternBonus) k.appendChild(h('div', { class: 'ad-m-klein' }, 'Treffer ' + kurz(erg.muenzen) + (erg.bonus ? ' · Siegbonus ' + kurz(erg.bonus) : '') + (erg.sternBonus ? ' · Sterne-Bonus ' + kurz(erg.sternBonus) : '') + (erg.aufLohn ? ' · Extra-Auftrag ' + kurz(erg.aufLohn) : '')));
     var chips = h('div', { class: 'ad-m-chips' });
     anhaengen(chips, [
       h('span', {}, '🎯 ' + erg.treffer + ' von ' + erg.schuss + ' (' + Math.round(erg.genau * 100) + ' %)'),
@@ -12474,7 +12801,10 @@ A.Seiten = function (S) {
       erg.robos && erg.zerst ? h('span', {}, '🤖 ' + erg.zerst + ' erledigt') : null,
       erg.serie > 2 ? h('span', {}, '🔥 Serie ' + erg.serie) : null,
       erg.zwerg ? h('span', {}, '😟 ' + erg.zwerg + (erg.zwerg === 1 ? ' Zwerg' : ' Zwerge') + ' umgefallen') : null,
-      erg.klecks ? h('span', {}, '🎨 ' + erg.klecks + '× bekleckst') : null
+      erg.klecks ? h('span', {}, '🎨 ' + erg.klecks + '× bekleckst') : null,
+      erg.fund ? h('span', {}, '🔩 ' + erg.fund + (erg.fund === 1 ? ' Goldmutter' : ' Goldmuttern') + ' gefunden (' + erg.fundGesamt + ' / ' + A.MUTTERN + ')') : null,   // 17.12.
+      erg.spass ? h('span', {}, '🎉 ' + erg.spass + (erg.spass === 1 ? ' Spaß-Ziel' : ' Spaß-Ziele')) : null,
+      erg.nachschub ? h('span', {}, '🚁 ' + erg.nachschub + '× Nachschub') : null
     ]);
     k.appendChild(chips);
     if (erg.sieg && erg.art === 'boss') k.appendChild(funk(A.EPISODEN[L.w].ende, '📗 KAPITEL GESCHAFFT!'));
@@ -12494,7 +12824,7 @@ A.Seiten = function (S) {
     S.zeige(h('div', { class: 'ad-schleier' }, k), 'ende');
   }
 
-  return { zu: sbZu, start: start, ende: ende, einsatz: einsatz, karte: karte, kammer: kammer, ausruestung: ausruestung, einstellungen: einstellungen, hilfe: hilfe };
+  return { zu: sbZu, start: start, ende: ende, einsatz: einsatz, karte: karte, welten: welten, kammer: kammer, ausruestung: ausruestung, einstellungen: einstellungen, hilfe: hilfe };
 };
 })();
 /* Adlerauge – eine Runde: Umschauen, Zielfernrohr, Atem anhalten, echte Ballistik (Fall, Luftwiderstand, Wind, Einschießen),
@@ -12829,13 +13159,314 @@ A.Runde = function (S, n, opt) {
   })();
   function hauptZiele() {
     return ziele.filter(function (zi) {
-      if (zi.freund) return false;
+      if (zi.freund || zi.bonus || zi.wartet) return false;   // 17.12.: Spaß-Ziele, Goldmuttern und wartender Nachschub zählen nicht fürs Level-Ende
       if (R.art === 'boss') return zi.boss;
       if (R.art === 'unterboss') return zi.unterboss;
       if (R.art === 'gesucht') return zi.gesucht;
       return true;
     });
   }
+
+  /* ================= 17.12. Extras in jedem Level =================
+     Sein Wunsch: „mehr Abwechslung und Spielzeit in die Level … für mich waren die Level i-wie cool aber zu schnell vorbei,
+     so drei Gegner in Ruhe weggemacht und es war rum … ich mag es eher gediegen“ (dazu „Alle vier Ideen“):
+     · Nachschub: sind alle Blechkerle weg, bringt eine Lastendrohne neue und lässt sie am Seil herunter (in Häusern: neue an den Fenstern)
+     · Goldmuttern: 3 je Level gut versteckt (auf Mauern, Dächern, Pfosten, Kisten …), jede zählt nur einmal – fürs Sammelalbum
+     · Spaß-Ziele: Flasche, Dose, Melone, Glocke, Wetterhahn, Laterne, Kiste am Kran (fällt auf den Blechkerl darunter), Knallfass
+     · Extra-Auftrag: eine freiwillige Aufgabe je Level (A.auftragFuer) – gibt einmal einen Extra-Stern 🌟 und Münzen
+     Alles mit eigenem Zufall (rx) und erst NACH dem Aufbau – die geprüften Level bleiben genau so, wie sie waren. */
+  var EX = A.extras(n), auftrag = A.auftragFuer(n, D), rx = A.zufall(n * 4801 + 11);
+  var nach = { wellen: [], aktiv: null, nr: 0, wartet: false };
+  st.spass = 0; st.fund = 0; st.kopfKO = 0; st.kisteKO = 0; st.fassKO = 0; st.seilKO = 0; st.aufOk = false;
+  D.fund = D.fund || {}; D.auf = D.auf || {};
+  var EXP = new V3(), EXQ = new V3(), EXN = new V3(), EXM = new T.Matrix4(), EXR = new T.Raycaster();
+  EXR.camera = new T.PerspectiveCamera();
+  function exSicht(x, y, z) { EXP.set(x, y, z); return W.sichtFrei(auge, EXP) && !W.verdeckt(auge, EXP); }
+  function exImFeld(x, z, dmin, dmax) {
+    var dx = x - auge.x, dz = z - auge.z, d = Math.hypot(dx, dz);
+    return d >= dmin && d <= dmax && Math.abs(Math.atan2(dx, -dz)) < A.FAECHER * 0.92;
+  }
+  function exFrei(x, z, mind) {
+    for (var i = 0; i < andere.length; i++) if (Math.hypot(andere[i].x - x, andere[i].z - z) < mind) return false;
+    for (i = 0; i < ziele.length; i++) if (Math.hypot(ziele[i].pos.x - x, ziele[i].pos.z - z) < mind) return false;
+    return true;
+  }
+  /* seitlicher Abstand von (px, pz) zur Sichtlinie Auge → (qx, qz), gemessen beim näheren der beiden */
+  function querAbstand(px, pz, qx, qz) {
+    var dqx = qx - auge.x, dqz = qz - auge.z, dpx = px - auge.x, dpz = pz - auge.z;
+    var w = Math.abs(Math.atan2(dpx * dqz - dpz * dqx, dpx * dqx + dpz * dqz));
+    return w * Math.min(Math.hypot(dpx, dpz), Math.hypot(dqx, dqz));
+  }
+  /* steht etwas bei (x, z) einem Blechkerl in der Schusslinie (davor oder dahinter)? Dann woanders hin. */
+  function stehtImWeg(x, z, breite) {
+    for (var i = 0; i < ziele.length; i++) {
+      var zi = ziele[i]; if (zi.bonus || zi.freund || zi.fliegt || zi.zustand === 'konvoi' || !(zi.robo || zi.boss || zi.unterboss)) continue;
+      var q = zi.heim || zi.pos; if (Math.hypot(q.x - auge.x, q.z - auge.z) < 5) continue;   // noch nicht aufgestellt
+      if (querAbstand(x, z, q.x, q.z) < breite) return true;
+    }
+    return false;
+  }
+  /* oberste Fläche an (x, z): echte Form der Welt (Mauer, Dach, Fels, Kiste …) – flach genug zum Draufstellen? → Höhe oder null */
+  function exOben(x, z, objs) {
+    EXP.set(x, auge.y + 60, z); EXQ.set(0, -1, 0); EXR.set(EXP, EXQ); EXR.near = 0; EXR.far = 400;
+    var hh = EXR.intersectObjects(objs, true);
+    for (var i = 0; i < hh.length; i++) {
+      var h0 = hh[i], o = h0.object, m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!o.isMesh || (m && (m.visible === false || m.transparent || m.alphaTest > 0 || m.blending === T.AdditiveBlending))) continue;
+      var sichtbar = true; for (var p = o; p; p = p.parent) if (!p.visible) { sichtbar = false; break; }
+      if (!sichtbar) continue;
+      if (!h0.face) return null;
+      if (o.isInstancedMesh && h0.instanceId != null) { o.getMatrixAt(h0.instanceId, EXM); EXM.premultiply(o.matrixWorld); } else EXM.copy(o.matrixWorld);
+      EXN.copy(h0.face.normal).transformDirection(EXM);
+      if (EXN.y < 0.86) return null;   // schräges Dach, Kugelfels: da bliebe nichts liegen
+      var boden = W.hoehe(x, z);
+      if (h0.point.y - boden < 0.45 || W.imWasser(x, z, 0.5)) return null;
+      return h0.point.y;
+    }
+    return null;
+  }
+  var exFormen = null;
+  function exFormenListe() {   // Welt-Formen (ohne Boden) + die Deckungen dieser Runde, grob nach Kugel vorsortiert
+    if (exFormen) return exFormen;
+    exFormen = [];
+    (W._formen ? W._formen() : []).forEach(function (f) { exFormen.push({ o: f.o, s: f.s }); });
+    extra.forEach(function (g) { if (g.isObject3D) { var b = new T.Box3().setFromObject(g), s = new T.Sphere(); b.getBoundingSphere(s); exFormen.push({ o: g, s: s }); } });
+    return exFormen;
+  }
+  function exObjs(x, z) { return exFormenListe().filter(function (f) { return Math.hypot(f.s.center.x - x, f.s.center.z - z) < f.s.radius + 0.5; }).map(function (f) { return f.o; }); }
+  /* Plätze „oben drauf“: an Hindernissen der Welt entlang (Mauern, Kisten, Felsen, Pfosten, Häuser) */
+  function exObenPlaetze(dmin, dmax, anz, mind, breite) {
+    var hin = W.hindernisse.slice(), out = [], versuche = 0;
+    A.mischen(rx, hin);
+    for (var i = 0; i < hin.length && out.length < anz && versuche < 60; i++) {
+      var h0 = hin[i], x, z;
+      if (h0.typ === 'zyl') { if (h0.r > 2.5) continue; x = h0.x + zr0() * h0.r * 0.4; z = h0.z + zr0() * h0.r * 0.4; }
+      else { var b = h0.box, sx = b.max.x - b.min.x, sz = b.max.z - b.min.z; if (sx < 0.35 || sz < 0.35) continue; x = b.min.x + 0.15 + rx() * Math.max(0, sx - 0.3); z = b.min.z + 0.15 + rx() * Math.max(0, sz - 0.3); }
+      if (!exImFeld(x, z, dmin, dmax) || !exFrei(x, z, mind) || stehtImWeg(x, z, breite || 0.7)) continue;
+      versuche++;   // höchstens 60 Strahl-Proben je Aufruf – der Aufbau bleibt flott
+      var y = exOben(x, z, exObjs(x, z)); if (y == null) continue;
+      if (!exSicht(x, y + 0.2, z) || !exSicht(x, y + 0.08, z)) continue;
+      out.push({ x: x, y: y, z: z }); andere.push({ x: x, z: z });
+    }
+    return out;
+  }
+  function zr0() { return rx() * 2 - 1; }
+  /* Platz auf dem Boden neben einem Blechkerl (oder frei im Feld, wenn es keine gibt) – mit Blick auf die Höhe hoeheSicht */
+  function exBodenPlatz(nahe, dmin, dmax, hoeheSicht, mind, breite) {
+    for (var v = 0; v < 30; v++) {
+      var x, z;
+      if (nahe.length) { var q = nahe[Math.floor(rx() * nahe.length)], a = rx() * PI * 2, d = dmin + rx() * (dmax - dmin); x = q.x + Math.cos(a) * d; z = q.z + Math.sin(a) * d; }
+      else { var p = W.platz(rx, L.dist[0], Math.min(L.dist[1], 160), { andere: andere, mind: mind, hoehe: hoeheSicht }); if (!p) return null; x = p.x; z = p.z; }
+      if (W.imWasser(x, z, 1.5) || 1 - W.gel.normale(x, z).y > 0.25 || !exFrei(x, z, mind) || stehtImWeg(x, z, breite || 1.2)) continue;
+      var dd = Math.hypot(x - auge.x, z - auge.z); if (dd < 25) continue;
+      var y = W.hoehe(x, z);
+      if (!exSicht(x, y + hoeheSicht, z)) continue;
+      andere.push({ x: x, z: z });
+      return { x: x, y: y, z: z };
+    }
+    return null;
+  }
+  function bonusNeu(typ, p) {
+    var zi = zielNeu(typ); zi.bonus = true;
+    zi.pos.set(p.x, p.y, p.z); zi.heim = { x: p.x, z: p.z }; dreheZu(zi, auge.x, auge.z, zr0() * 0.25);
+    return zi;
+  }
+  (function extrasAufbauen() {
+    var robos = ziele.filter(function (zi) { return zi.robo && !zi.fliegt && !zi.boss && !zi.fenster && zi.heim && zi.zustand !== 'konvoi'; });
+    var nahe = robos.map(function (zi) { return { x: zi.heim.x, z: zi.heim.z }; });
+    var dmax = flott ? 230 : 175;
+    // Goldmuttern: nur die noch nicht gefundenen – jede Mutter hat ihren festen Platz
+    var bits = D.fund[n] || 0, plaetze = exObenPlaetze(24, dmax, A.MUTTERN, 14);
+    // Ersatz, falls oben drauf nicht genug Platz war: am Boden bei einem Blechkerl, sonst frei im Feld, zur Not mit weniger Abstand
+    for (var i = plaetze.length; i < A.MUTTERN; i++) {
+      var bp = (nahe.length ? exBodenPlatz(nahe, 5, 14, 0.2, 10) : null) || exBodenPlatz([], 0, 0, 0.2, 10) || exBodenPlatz([], 0, 0, 0.25, 5, 0.5);
+      if (bp) plaetze.push(bp);
+    }
+    plaetze.slice(0, A.MUTTERN).forEach(function (p, nr) {
+      if (bits & (1 << nr)) return;
+      var zi = bonusNeu('mutter', p); zi.mutterNr = nr;
+    });
+    // Kiste am Kran über einem Blechkerl (der bleibt darunter stehen, bis er erschrickt)
+    if (EX.kran && robos.length) {
+      var kr = robos[Math.floor(rx() * robos.length)], h0 = kr.heim, sx2 = h0.x - auge.x, sz2 = h0.z - auge.z, l2 = Math.hypot(sx2, sz2) || 1;
+      var px = -sz2 / l2, pz = sx2 / l2, s = rx() < 0.5 ? 1 : -1, bx = h0.x - px * s * 2.0, bz = h0.z - pz * s * 2.0;
+      if (!W.imWasser(bx, bz, 0.8) && exFrei(bx, bz, 1.2) && exSicht(h0.x, W.hoehe(h0.x, h0.z) + 2.5, h0.z)) {
+        var kz = zielNeu('kran'); kz.bonus = true; kz.pos.set(bx, W.hoehe(bx, bz) - 0.05, bz); kz.heim = { x: bx, z: bz };
+        kz.yaw = Math.atan2(-pz * s, px * s); kz.z.gruppe.rotation.y = kz.yaw;   // der Arm (+x) zeigt auf den Blechkerl
+        kz.unter = kr; kr.unterKran = kz; andere.push({ x: bx, z: bz });
+      }
+    }
+    // Knallfass neben einem Blechkerl (seitlich, verdeckt ihn nicht)
+    if (EX.fass && robos.length) {
+      var fr = robos[Math.floor(rx() * robos.length)], fp = exBodenPlatz([{ x: fr.heim.x, z: fr.heim.z }], 2.4, 3.6, 0.45, 1.6, 1.4);
+      if (fp) bonusNeu('fass', fp);
+    }
+    // Spaß-Ziele: Flasche/Dose/Melone gern oben auf Mauern und Kisten, Glocke/Wetterhahn/Laterne auf dem Boden
+    EX.spass.forEach(function (typ) {
+      var klein = typ === 'flasche' || typ === 'dose' || typ === 'melone', p = null;
+      if (klein) { var ob = exObenPlaetze(30, Math.min(dmax, 150), 1, 6, 1.2); p = ob[0] || null; }
+      if (!p) p = exBodenPlatz(nahe, klein ? 2.5 : 5, klein ? 7 : 12, klein ? 0.15 : typ === 'wetterhahn' ? 2.9 : typ === 'glocke' ? 1.6 : 2.1, klein ? 2 : 4, klein ? 1.2 : 2.6);
+      if (p) bonusNeu(typ, p);
+    });
+  })();
+  /* Nachschub planen: die Blechkerle stehen schon fest (Platz mit freier Sicht und freiem Himmel), warten aber unsichtbar */
+  function bonusImWeg(x, z) {   // ein großes Spaß-Ziel (Glocke, Wetterhahn, Kran …) vor oder hinter dem Nachschub-Platz?
+    for (var i = 0; i < ziele.length; i++) { var b = ziele[i]; if (b.bonus && b.typ !== 'mutter' && querAbstand(b.pos.x, b.pos.z, x, z) < 2.2) return true; }
+    return false;
+  }
+  function himmelFrei(x, z) { var y = W.hoehe(x, z) + 2.3; EXP.set(x, y, z); EXQ.set(x, y + 16, z); return !W.verdeckt(EXP, EXQ) && !W.trifftHindernis(EXP, EXQ); }
+  function nachAufstellen(typ) {
+    var zi = zielNeu(typ, { nach: true }), p = null;
+    for (var v = 0; v < 10; v++) {
+      p = freierPlatz(L.dist[0], L.dist[1], { mind: 7, abstand: 1.5 }); stelle(zi, p);
+      if (teilSichtbar(zi, 0.4) && himmelFrei(p.x, p.z) && !bonusImWeg(p.x, p.z)) break;
+      if (v < 9) andere.pop();
+    }
+    if (alarmLevel && r() < 0.8) zi.versteck = deckungNeu(p);
+    return zi;
+  }
+  (function nachschubPlanen() {
+    if (!EX.nach || ['bande', 'zwerge', 'fern', 'haeuser'].indexOf(R.art) < 0) return;
+    var typen = L.ziele.filter(function (z) { var t = A.ZIELE[z.typ]; return t && t.robo && !t.boss && !t.unterboss; }).map(function (z) { return z.typ; });
+    if (!typen.length) typen = ['schrott'];
+    var fen = null;
+    if (R.art === 'haeuser') {
+      fen = naheFenster(flott ? Math.max(230, L.dist[1] + 20) : 165, EX.nachAnz);
+      var belegt = ziele.map(function (zi) { return zi.fenster; }), frei = fen.filter(function (f) { return belegt.indexOf(f) < 0; });
+      if (frei.length >= EX.nachAnz) fen = frei;
+    }
+    for (var wv = 0; wv < EX.nach; wv++) {
+      var welle = [];
+      for (var k = 0; k < EX.nachAnz; k++) {
+        var typ = typen[(k + wv * 2) % typen.length], zi;
+        if (fen && fen.length) {
+          var f = fen[(k + wv * EX.nachAnz) % fen.length]; zi = zielNeu(typ, { nach: true });
+          zi.fenster = f; zi.seitK = 1; zi.schaut = false; zi.wechsel = 1 + r() * 3; zi.nachZustand = 'fenster';
+          zi.pos.set(f.x + f.sx * 1.15, f.y, f.z + f.sz * 1.15); zi.yaw = f.ri; zi.z.gruppe.rotation.y = f.ri;
+        } else { zi = nachAufstellen(typ); zi.nachZustand = 'drohne'; }
+        zi.z.gruppe.visible = false; zi.wartet = wv + 1; zi.zustand = 'wartet';
+        welle.push(zi);
+      }
+      nach.wellen.push(welle);
+    }
+  })();
+  function nachschubLos() {
+    var welle = nach.wellen.shift(); if (!welle || R.fertig) return;
+    nach.nr++;
+    welle.forEach(function (zi) { zi.wartet = 0; zi.alarm = false; zi.reagiert = false; });   // zählen jetzt mit – das Level geht weiter
+    gesamt += welle.length;
+    if (zeit > 0) { var plus = Math.round((20 + welle.length * 15) * (flott ? 1 : 1.5)); zeit += plus; zeitStart += plus; }
+    if (welle[0].nachZustand === 'fenster') {
+      melden('🏚️ Da sind noch mehr im Haus!', '#ffe0b2', 2.8);
+      welle.forEach(function (zi, i) { spaeter(1.5 + i * 1.6, function () { if (!zi.lebt) return; zi.z.gruppe.visible = true; zi.zustand = 'fenster'; zi.wechsel = uhr + 0.5; }); });
+      return;
+    }
+    melden(nach.nr === 1 ? '🚁 Nachschub im Anflug! Die Bande holt Verstärkung.' : '🚁 Noch mehr Nachschub im Anflug!', '#ffe0b2', 3);
+    var d0 = welle[0].heim, ax = d0.x - auge.x, az = d0.z - auge.z, al = Math.hypot(ax, az) || 1, seite = rx() < 0.5 ? -1 : 1;
+    var lw = Z.lastdrohne(), g = lw.gruppe;
+    g.rotation.order = 'YXZ';
+    g.position.set(d0.x + ax / al * 85 - az / al * 45 * seite, W.hoehe(d0.x, d0.z) + 40, d0.z + az / al * 85 + ax / al * 45 * seite);
+    B.szene.add(g); extra.push(g);
+    nach.aktiv = { g: g, rotoren: lw.rotoren, seil: lw.seil, ziele: welle, i: 0, phase: 'hin', t: 0, rot: 0, seilL: 0, weg: { x: ax / al, z: az / al, s: seite } };
+    TON.lastdrohne(entf(g.position), 9);
+  }
+  /* Lastendrohne: hinfliegen → Blechkerl am Seil herunterlassen → Seil einholen → zum nächsten → wegfliegen */
+  function nachTick(dt) {
+    var a = nach.aktiv; if (!a) return;
+    a.t += dt; a.rot += dt * 38;
+    a.rotoren.forEach(function (rr, i) { rr.rotation.y = a.rot * (i % 2 ? 1 : -1); });
+    var g = a.g, zi = a.ziele[a.i], tempo = flott ? 18 : 15, SK = 1.25, unten = g.position.y - 0.42 * SK;
+    if (a.phase === 'hin') {
+      if (!zi) { a.phase = 'weg'; a.t = 0; return; }
+      if (!zi.lebt) { a.i++; return; }   // schon erledigt (Knallfass in der Nähe …)
+      var bodenY = W.hoehe(zi.heim.x, zi.heim.z), dx = zi.heim.x - g.position.x, dz = zi.heim.z - g.position.z, d = Math.hypot(dx, dz);
+      var sollY = Math.max(bodenY + 13.5, W.hoehe(g.position.x, g.position.z) + 9);
+      g.position.y += (sollY - g.position.y) * Math.min(1, dt * 1.4);
+      if (d < 0.3) { g.position.x = zi.heim.x; g.position.z = zi.heim.z; g.rotation.x = 0; a.phase = 'senken'; a.s = 0; a.y0 = unten - 0.25 - zi.z.hoehe * (zi.z.skala || 1); a.y1 = bodenY; zi.zustand = 'abseilen'; zi.z.gruppe.visible = true; zi.pos.set(zi.heim.x, a.y0, zi.heim.z); dreheZu(zi, auge.x, auge.z, 0); return; }
+      var sp = Math.min(tempo, d * 1.1 + 0.4) * dt;
+      g.position.x += dx / d * sp; g.position.z += dz / d * sp;
+      var sollW = Math.atan2(dx, dz), dw = ((sollW - g.rotation.y + PI * 3) % (PI * 2)) - PI;
+      g.rotation.y += klemm(dw, -dt * 2.5, dt * 2.5); g.rotation.x = 0.14 * Math.min(1, d / 12);
+    } else if (a.phase === 'senken') {
+      var dauer = flott ? 3.4 : 4.6, yv = zi.pos.y;
+      a.s = Math.min(1, a.s + dt / dauer);
+      if (zi.lebt) {
+        var y = a.y0 + (a.y1 - a.y0) * a.s;
+        zi.pos.set(zi.heim.x, y, zi.heim.z); zi.v.set(0, (y - yv) / Math.max(dt, 1e-4), 0);
+        zi.z.gruppe.rotation.z = Math.sin(a.t * 1.7) * 0.04;
+      }
+      var top = zi.lebt ? zi.pos.y + zi.z.hoehe * (zi.z.skala || 1) + 0.1 : unten;
+      a.seilL = Math.max(0.05, unten - top); a.seil.visible = a.seilL > 0.1; a.seil.scale.set(1, a.seilL / SK, 1);
+      if (!zi.lebt) { a.phase = 'einholen'; return; }
+      if (a.s >= 1) {
+        zi.zustand = 'ruhe'; zi.v.set(0, 0, 0); zi.z.gruppe.rotation.z = 0; zi.t = 0; zi.naechst = 2 + r() * 4; zi.alarm = false; zi.reagiert = false;
+        fx.einschlag(bodenArt(zi.pos), zi.pos.clone(), OBEN, 0.5); TON.treffer('blech', entf(zi.pos), 0.35);
+        a.phase = 'einholen';
+      }
+    } else if (a.phase === 'einholen') {
+      a.seilL = Math.max(0, a.seilL - dt * 9); a.seil.scale.set(1, Math.max(0.01, a.seilL / SK), 1);
+      if (a.seilL <= 0) { a.seil.visible = false; a.i++; a.phase = a.i < a.ziele.length ? 'hin' : 'weg'; a.t = 0; if (a.phase === 'hin') TON.lastdrohne(entf(g.position), 6); else TON.lastdrohne(entf(g.position), 7); }
+    } else if (a.phase === 'weg') {
+      g.position.x += (a.weg.x * 0.7 - a.weg.z * 0.7 * a.weg.s) * tempo * 1.2 * dt;
+      g.position.z += (a.weg.z * 0.7 + a.weg.x * 0.7 * a.weg.s) * tempo * 1.2 * dt;
+      g.position.y += dt * 3.5; g.rotation.x = 0.16;
+      g.rotation.y = Math.atan2(a.weg.x * 0.7 - a.weg.z * 0.7 * a.weg.s, a.weg.z * 0.7 + a.weg.x * 0.7 * a.weg.s);
+      if (a.t > 11) { if (g.parent) g.parent.remove(g); nach.aktiv = null; }
+    }
+  }
+  /* Kiste am Kran: Seil getroffen → die Kiste fällt; steht ein Blechkerl darunter, ist er platt */
+  function kisteFaellt(zi) {
+    var k = zi.z.teile.kiste; if (!k || zi.faellt) return;
+    zi.z.teile.seil.visible = false; zi.z.gruppe.updateMatrixWorld(true);
+    B.szene.attach(k); extra.push(k);
+    zi.faellt = { o: k, v: 0, dreh: (Math.random() - 0.5) * 1.2 };
+  }
+  function kisteTick(zi, dt) {
+    var f = zi.faellt; if (!f || f.liegt) return;
+    f.v += 9.81 * dt; f.o.position.y -= f.v * dt; f.o.rotation.z += f.dreh * dt;
+    var p = f.o.position, boden = W.hoehe(p.x, p.z) + 0.34, unter = null;
+    ziele.forEach(function (z2) {
+      if (!z2.lebt || !z2.robo || z2.boss || z2.wartet || Math.hypot(z2.pos.x - p.x, z2.pos.z - p.z) > 1.25) return;
+      var oben = z2.pos.y + z2.z.hoehe * (z2.z.skala || 1) * 0.92 + 0.34;
+      if (oben > boden && p.y <= oben + 0.05) unter = z2;
+    });
+    if (unter) {
+      unter.hp -= Math.max(L.hp, ZAEH.basis * 6) + 1; unter.flash = 1;
+      fx.einschlag('holz', p.clone(), OBEN, 1.2); TON.treffer('holz', entf(p), 1.2); TON.treffer('blech', entf(p), 0.8);
+      if (unter.hp <= 0) { st.kisteKO++; melden('📦 Volltreffer mit der Kiste!', '#ffd54a', 2); zerstoeren(unter, new V3(0, -1, 0), p.clone(), false); }
+      else alarmEinzeln(unter, 0.1);
+      f.v *= 0.35;
+      return;
+    }
+    if (p.y <= boden) {
+      p.y = boden; f.liegt = true; f.o.rotation.z = Math.round(f.o.rotation.z / (PI / 2)) * (PI / 2) + 0.08;
+      fx.einschlag('holz', p.clone(), OBEN, 1.3); fx.einschlag(bodenArt(p), p.clone(), OBEN, 0.8); TON.treffer('holz', entf(p), 1.3);
+      ziele.forEach(function (z2) { if (z2.lebt && z2.robo && !z2.wartet && z2.pos.distanceTo(p) < 12) alarmEinzeln(z2, 0.3); });
+    }
+  }
+  function auftragErfuellt(ende) {
+    switch (auftrag.id) {
+      case 'kopf': return st.kopfKO >= 2;
+      case 'serie': return st.besteSerie >= 4;
+      case 'fund': return st.fund >= 1;
+      case 'spass': return st.spass >= 2;
+      case 'fehlerfrei': return !!ende && !!R.sieg && st.schuss > 0 && st.treffer >= st.schuss;
+      case 'kiste': return st.kisteKO >= 1;
+      case 'fass': return st.fassKO >= 1;
+      case 'seil': return st.seilKO >= 1;
+    }
+    return false;
+  }
+  /* Ist der Extra-Auftrag hier überhaupt machbar? (Kran/Fass/Spaß-Ziele/Drohne brauchen einen Platz) – sonst gilt für immer „4 Treffer hintereinander“ */
+  (function auftragPruefen() {
+    if (!auftrag) return;
+    function anz(f) { return ziele.filter(function (zi) { return zi.bonus && f(zi.typ); }).length; }
+    var geht = { kiste: anz(function (t) { return t === 'kran'; }) > 0, fass: anz(function (t) { return t === 'fass'; }) > 0,
+      spass: anz(function (t) { return A.SPASS.indexOf(t) >= 0 || t === 'kran'; }) >= 2, fund: anz(function (t) { return t === 'mutter'; }) > 0,
+      seil: nach.wellen.some(function (w) { return w[0] && w[0].nachZustand === 'drohne'; }) }[auftrag.id];
+    if (geht === false) { D.aufErsatz = D.aufErsatz || {}; D.aufErsatz[n] = auftrag.id; auftrag = { id: 'serie', text: A.AUFTRAG.serie }; }
+  })();
+  R.auftrag = auftrag; R._nach = nach;   // für die Prüfer
   /* ---------------- Unterbosse: Aufstellen und Kniffe ---------------- */
   function ubAufstellen() {
     var ub = L.ub, k = ub.kniff, zi, p, o = { ub: ub, hpMal: ub.hpMal };
@@ -13421,7 +14052,7 @@ A.Runde = function (S, n, opt) {
     DH_R.crossVectors(los, OBEN).normalize(); DH_U.crossVectors(DH_R, los).normalize();
     var best = null;
     ziele.forEach(function (zi) {
-      if (!zi.lebt || zi.freund || zi.requisit || !zi.z.gruppe.visible) return;
+      if (!zi.lebt || zi.freund || zi.requisit || zi.bonus || !zi.z.gruppe.visible) return;   // 17.12.: keine Hinweise auf versteckte Goldmuttern
       zi.z.mitte(DH_M);
       var s = DH_P.copy(DH_M).sub(eye).dot(los); if (s < 4) return;
       if (zi.v && zi.v.lengthSq() > 0.01) { DH_M.add(zukunft(zi, zeitBei(fl.punkte, eye, los, s), DH_Z)); s = DH_P.copy(DH_M).sub(eye).dot(los); }   // 16.12.: wer richtig vorhält, liest nicht mehr „links vorbei“
@@ -13799,7 +14430,7 @@ A.Runde = function (S, n, opt) {
     var alt = wert.meister, neu = A.meisterStufe(D.tr[w.id]);
     if (neu > alt) { wert.meister = neu; wert.dmg *= (1 + 0.05 * neu) / (1 + 0.05 * alt); melden('🏅 ' + w.name + ': Meisterstufe ' + neu + '! (+5 % Schaden)', '#ffe082', 2.4); TON.kaufen(); }
   }
-  function lohnFuer(zi, voll) { return L.lohn * zi.def.lohn * (zi.gesucht ? 3 : 1) * (voll ? A.BAL.vollLohn : 1) * wert.muenzen * serieMal(); }
+  function lohnFuer(zi, voll) { return L.lohn * zi.def.lohn * (zi.gesucht ? 3 : 1) * (zi.o && zi.o.nach ? 0.6 : 1) * (voll ? A.BAL.vollLohn : 1) * wert.muenzen * serieMal(); }   // 17.12.: Nachschub zahlt 60 % – mehr Spielzeit, aber kein Münzregen
   function bezahlen(betrag, p) {
     if (!(betrag > 0)) return;
     D.m += betrag; st.muenzen += betrag;
@@ -13812,6 +14443,8 @@ A.Runde = function (S, n, opt) {
     if (!zi.lebt) return;
     zi.lebt = false; st.zerst++; D.stat.z++;
     if (kopfschuss) { st.voll++; D.stat.v++; }
+    if (kopfschuss && zi.robo) st.kopfKO++;   // 17.12. Extra-Aufträge
+    if (zi.zustand === 'abseilen') { st.seilKO++; melden('🚁 Am Seil erwischt!', '#ffd54a', 1.6); }
     var mitte = zi.z.mitte(new V3());
     bezahlen(lohnFuer(zi, kopfschuss) * (zi.boss ? 1 : 1), p || mitte);
     if (kopfschuss) { schwebeText(mitte.clone().add(new V3(0, 0.9, 0)), '🎯 Kopftreffer!'.toUpperCase(), '#ff8a3d', 1.5); melden('🎯 Kopftreffer! ×' + A.BAL.vollLohn.toString().replace('.', ',') + ' Münzen', '#ffb74d', 1.5); }
@@ -13892,7 +14525,23 @@ A.Runde = function (S, n, opt) {
     if (voll) { st.voll++; D.stat.v++; }
     var lohn = lohnFuer(zi, voll);
     if (typ === 'ballon' || typ === 'taube') st.erwischt++;
+    if (zi.bonus && typ !== 'mutter') { st.spass++; if (st.spass === 1 && !D.kennt.spass) { D.kennt.spass = 1; melden('🎉 Spaß-Ziel! Flaschen, Glocken, Wetterhähne … bringen ein paar Münzen extra', '#fff3e0', 3); } }
     switch (typ) {
+      /* 17.12. Extras */
+      case 'mutter':
+        zi.z.gruppe.visible = false; fx.einschlag('gold', p, n, 1.4); TON.treffer('gold', d, 1.3); TON.kaufen();
+        st.fund++; D.fund[R.n] = (D.fund[R.n] || 0) | (1 << (zi.mutterNr || 0));
+        melden('🔩 Goldmutter gefunden! (' + A.fundZahl(D, R.n) + ' / ' + A.MUTTERN + ' in diesem Level)', '#ffd54a', 2.8);
+        schwebeText(p.clone().add(new V3(0, 0.6, 0)), '🔩', '#ffd54a', 1.6);
+        break;
+      case 'glocke':
+        zi.schwing = { t: 0, a: 0.75 }; zi.requisit = true; fx.einschlag('gong', p, n, 0.6); TON.treffer('glocke', d, 1); break;
+      case 'wetterhahn':
+        zi.dreh = { v: 15 + Math.random() * 6 }; zi.requisit = true; fx.einschlag('blech', p, n, 0.5); TON.treffer('hahn', d, 1); break;
+      case 'laterne':
+        if (zi.z.teile.licht) zi.z.teile.licht.visible = false; zi.requisit = true; fx.einschlag('glas', p, n, 0.9); TON.treffer('glas', d, 1); break;
+      case 'kran':
+        kisteFaellt(zi); zi.requisit = true; fx.einschlag('holz', p, n, 0.5); TON.treffer('holz', d, 0.7); break;
       case 'scheibe':
         fx.einschlag('holz', p, n, 0.7); fx.loch(p, n, 0.05, tr.k.teil); TON.treffer('holz', d, 1);
         zi.kipp = { t: 0, achse: 'x', ziel: -PI / 2 * 0.95 }; zi.requisit = true;
@@ -13926,6 +14575,9 @@ A.Runde = function (S, n, opt) {
     var n = tr.dir.clone().negate();
     if (zi.typ === 'platte' || zi.typ === 'gold') { zi.schwing = { t: 0, a: 0.6 }; fx.einschlag(zi.typ === 'gold' ? 'gold' : 'gong', tr.punkt, n, 0.6); TON.treffer(zi.typ === 'gold' ? 'gold' : 'gong', entf(tr.punkt), 0.7); }
     else if (zi.typ === 'zwerg') { fx.einschlag('ton', tr.punkt, n, 0.4); }
+    else if (zi.typ === 'glocke') { zi.schwing = { t: 0, a: 0.6 }; fx.einschlag('gong', tr.punkt, n, 0.5); TON.treffer('glocke', entf(tr.punkt), 0.9); }   // 17.12.: läutet jedes Mal wieder
+    else if (zi.typ === 'wetterhahn') { zi.dreh = { v: 12 + Math.random() * 6 }; fx.einschlag('blech', tr.punkt, n, 0.4); TON.treffer('hahn', entf(tr.punkt), 0.8); }
+    else if (zi.typ === 'laterne') { fx.einschlag('blech', tr.punkt, n, 0.4); TON.treffer('blech', entf(tr.punkt), 0.5); }
     else { fx.einschlag('holz', tr.punkt, n, 0.5); TON.treffer('holz', entf(tr.punkt), 0.6); }
   }
   function zwergGetroffen(zi, tr) {
@@ -13940,9 +14592,9 @@ A.Runde = function (S, n, opt) {
   function fassKnall(p, quelle) {
     var rad = A.ZIELE.fass.knall || 7;
     ziele.forEach(function (zi) {
-      if (zi === quelle || !zi.lebt || zi.freund) return;
+      if (zi === quelle || !zi.lebt || zi.freund || zi.typ === 'mutter' || zi.zustand === 'wartet') return;   // 17.12.: Goldmuttern muss man selbst finden; wartender Nachschub ist noch gar nicht da
       var d = zi.pos.distanceTo(p); if (d > rad) return;
-      if (zi.robo) { zi.hp -= Math.max(L.hp, zi.boss || zi.unterboss ? 0 : ZAEH.basis * 2.8) * 1.4 * (1 - d / rad) + 1;   /* Fass haut normale Roboter in der Nähe weiter um */ zi.flash = 1; if (zi.hp <= 0) zerstoeren(zi, zi.pos.clone().sub(p).normalize(), null, false); else alarmEinzeln(zi, 0.1); }
+      if (zi.robo) { zi.hp -= Math.max(L.hp, zi.boss || zi.unterboss ? 0 : ZAEH.basis * 2.8) * 1.4 * (1 - d / rad) + 1;   /* Fass haut normale Roboter in der Nähe weiter um */ zi.flash = 1; if (zi.hp <= 0) { st.fassKO++; zerstoeren(zi, zi.pos.clone().sub(p).normalize(), null, false); } else alarmEinzeln(zi, 0.1); }
       else if (zi.typ === 'fass') spaeter(0.15 + Math.random() * 0.2, function () { if (zi.lebt) klassischTreffer(zi, { punkt: zi.z.mitte(new V3()), dir: zi.pos.clone().sub(p).normalize(), k: zi.z.kugeln[0] }, false); });
       else klassischTreffer(zi, { punkt: zi.z.mitte(new V3()), dir: zi.pos.clone().sub(p).normalize(), k: zi.z.kugeln[0] }, false);
     });
@@ -13950,14 +14602,14 @@ A.Runde = function (S, n, opt) {
   function splash(p, rad, dmg, ausser) {
     fx.explosion(p, 0.5); TON.explosion(entf(p), false);
     ziele.forEach(function (zi) {
-      if (zi === ausser || !zi.lebt || zi.freund) return;
+      if (zi === ausser || !zi.lebt || zi.freund || zi.typ === 'mutter' || zi.zustand === 'wartet') return;
       var d = zi.pos.distanceTo(p); if (d > rad) return;
       if (zi.robo) { zi.hp -= dmg * (1 - d / rad * 0.6); zi.flash = 1; if (zi.hp <= 0) zerstoeren(zi, zi.pos.clone().sub(p).normalize(), null, false); else alarmEinzeln(zi, 0.1); }
       else if (zi.typ === 'fass') klassischTreffer(zi, { punkt: zi.z.mitte(new V3()), dir: zi.pos.clone().sub(p).normalize(), k: zi.z.kugeln[0] }, false);
     });
   }
   function kette(von, dmg) {
-    var p0 = von.z.mitte(new V3()), nahe = ziele.filter(function (zi) { return zi !== von && zi.lebt && zi.robo && zi.pos.distanceTo(von.pos) < 20; });
+    var p0 = von.z.mitte(new V3()), nahe = ziele.filter(function (zi) { return zi !== von && zi.lebt && zi.robo && zi.zustand !== 'wartet' && zi.pos.distanceTo(von.pos) < 20; });
     nahe.sort(function (a, b) { return a.pos.distanceTo(von.pos) - b.pos.distanceTo(von.pos); });
     nahe.slice(0, wert.kette).forEach(function (zi, i) {
       spaeter(0.08 + i * 0.1, function () {
@@ -14033,6 +14685,7 @@ A.Runde = function (S, n, opt) {
   }
   var TEMPO = { schrott: 1, blech: 0.85, spinne: 1.45, ketten: 0.55 };
   function roboterTick(zi, dt) {
+    if (zi.zustand === 'wartet' || zi.zustand === 'abseilen') return;   // 17.12. Nachschub: wartet unsichtbar bzw. hängt am Seil der Lastendrohne (nachTick bewegt ihn)
     zi.t += dt;
     if (zi.geplant > 0 && zi.zustand !== 'fenster') {   // eine Kugel ist unterwegs: weiterlaufen wie gehabt
       zi.pos.x += zi.v.x * dt; zi.pos.z += zi.v.z * dt; if (!zi.fliegt) zi.pos.y = W.hoehe(zi.pos.x, zi.pos.z); else zi.pos.y += zi.v.y * dt;
@@ -14051,6 +14704,7 @@ A.Runde = function (S, n, opt) {
     switch (zi.zustand) {
       case 'ruhe':
         zi.v.set(0, 0, 0); zi.tempo = lerp(zi.tempo, 0, Math.min(1, dt * 4)); zi.duckZiel = 0;
+        if (zi.unterKran && !zi.unterKran.faellt) break;   // 17.12.: bleibt unter der Kiste am Kran stehen, bis er erschrickt
         if (zi.t > zi.naechst) { var a = r() * PI * 2, d = 1.5 + r() * 3; zi.ziel = { x: zi.heim.x + Math.cos(a) * d, z: zi.heim.z + Math.sin(a) * d }; if (!W.imWasser(zi.ziel.x, zi.ziel.z, 1)) zi.zustand = 'gehen'; zi.naechst = zi.t + 3 + r() * 6; }
         break;
       case 'gehen':
@@ -14195,7 +14849,7 @@ A.Runde = function (S, n, opt) {
     var modus = einst.kk == null ? 1 : einst.kk;
     if (!modus || !fl.treffer.length) return;
     var tr = fl.treffer[0], zi = tr.zi;
-    if (!zi.lebt || zi.freund) return;
+    if (!zi.lebt || zi.freund || zi.bonus) return;
     var ganz = zi.robo ? (zi.hp - schadenSchaetzen(tr) <= 0) : true;
     var rest = hauptZiele().filter(function (z) { return z.lebt; }).length;
     var voll = tr.k.art === 'voll';
@@ -14278,7 +14932,7 @@ A.Runde = function (S, n, opt) {
     if (R.fertig || endeT >= 0) return;
     var haupt = hauptZiele(), rest = haupt.filter(function (zi) { return zi.lebt; }).length;
     if (R.art === 'ballons' || R.art === 'tauben') {
-      var offen = ziele.filter(function (zi) { return zi.lebt; }).length + plan.length;
+      var offen = ziele.filter(function (zi) { return zi.lebt && !zi.bonus; }).length + plan.length;
       if (gesamt - st.entkommen < L.mindest) return beenden(false, 'zuwenig');
       if (!offen) return beenden(st.erwischt >= L.mindest, st.erwischt >= L.mindest ? 'geschafft' : 'zuwenig');
       return;
@@ -14286,6 +14940,11 @@ A.Runde = function (S, n, opt) {
     if (R.art === 'konvoi') {
       if (st.durch > L.durchMax) return beenden(false, 'tor');
       if (!rest) return beenden(true, 'geschafft');
+      return;
+    }
+    // 17.12. Nachschub: erst wenn auch die letzte Welle erledigt ist, ist das Level geschafft
+    if (!rest && nach.wellen.length) {
+      if (!nach.wartet) { nach.wartet = true; spaeter(2.4, function () { nach.wartet = false; nachschubLos(); }); }
       return;
     }
     if (!rest) beenden(true, 'geschafft');
@@ -14324,7 +14983,10 @@ A.Runde = function (S, n, opt) {
       D.lv = Math.max(D.lv, n + 1);   // ein altes Level nochmal spielen wirft den Fortschritt nicht zurück
     } else if (L.bonus) { D.lv = Math.max(D.lv, n + 1); if (n >= D.max) D.max = n + 1; }
     D.stat.l++; D.gespielt = (D.gespielt || 0) + 1;
-    var erg = { sieg: R.sieg, grund: endeGrund, n: n, L: L, sterne: sterne, altSterne: alt, muenzen: st.muenzen, bonus: bonus, sternBonus: sternBonus,
+    // 17.12. Extra-Auftrag: einmal geschafft = Extra-Stern 🌟 + Münzen (nur beim ersten Mal)
+    var aufJetzt = !!R.sieg && auftragErfuellt(true), aufNeu = aufJetzt && !D.auf[n], aufLohn = 0;
+    if (aufNeu) { D.auf[n] = 1; aufLohn = Math.round(L.lohn * 3 * wert.muenzen); D.m += aufLohn; }
+    var erg = { auftrag: auftrag, aufOk: aufJetzt, aufNeu: aufNeu, aufLohn: aufLohn, fund: st.fund, fundGesamt: A.fundZahl(D, n), spass: st.spass, nachschub: nach.nr, sieg: R.sieg, grund: endeGrund, n: n, L: L, sterne: sterne, altSterne: alt, muenzen: st.muenzen, bonus: bonus, sternBonus: sternBonus,
       schuss: st.schuss, treffer: st.treffer, genau: genau, voll: st.voll, zerst: st.zerst, zwerg: st.zwerg, serie: st.besteSerie, art: R.art, robos: R.art !== 'stand' && R.art !== 'gold' && R.art !== 'ballons' && R.art !== 'tauben',
       ub: L.ub || null, schwach: st.schwach, klecks: st.klecks, falsch: st.falsch, entdeckt: R.ub ? R.ub.entdecktMal : 0, drei: !!(R.sieg && sterne === 3) };
     S.speichere();
@@ -14341,6 +15003,8 @@ A.Runde = function (S, n, opt) {
     pauseEl = h('div', { class: 'ad-schleier' }, h('div', { class: 'ad-karte ad-pausekarte' },
       h('div', { class: 'ad-titel' }, '⏸ Pause'),
       h('div', { class: 'ad-text' }, 'Level ' + n + ' · ' + A.levelName(L)),
+      auftrag ? h('div', { class: 'ad-text ad-klein ad-auftragzeile' }, (D.auf[n] ? '🌟 ' : '🎖️ ') + 'Extra-Auftrag: ' + auftrag.text + (st.aufOk ? ' ✅' : '')) : null,
+      h('div', { class: 'ad-text ad-klein' }, '🔩 Goldmuttern in diesem Level: ' + A.fundZahl(D, n) + ' / ' + A.MUTTERN),
       S.knopf('▶', 'Weiterspielen', function () { weiter(); }, 'ad-gross ad-gruen'),
       S.knopf('🔁', 'Nochmal von vorn', function () { weiter(); abbrechen(); S.spiele(n); }, ''),
       S.knopf('🏠', 'Zum Menü', function () { weiter(); abbrechen(); S.startseite(); }, ''),
@@ -14437,6 +15101,8 @@ A.Runde = function (S, n, opt) {
     }
     // Welt, Ziele, Effekte
     planTick();
+    nachTick(dt);   // 17.12. Lastendrohne mit Nachschub
+    if (!st.aufOk && endeT < 0 && auftragErfuellt(false)) { st.aufOk = true; melden(D.auf[n] ? '🎖️ Extra-Auftrag wieder geschafft!' : '🎖️ Extra-Auftrag geschafft! Gewinn das Level für den 🌟 Extra-Stern', '#ffe082', 3); TON.kaufen(); }
     for (var i = 0; i < ziele.length; i++) {
       var zi = ziele[i];
       if (zi.lebt) {
@@ -14449,6 +15115,8 @@ A.Runde = function (S, n, opt) {
         if (zi.kopfZuck > 0) { zi.kopfZuck = Math.max(0, zi.kopfZuck - dt * 4); if (zi.z.teile.kopf) zi.z.teile.kopf.rotation.x = -Math.sin(zi.kopfZuck * PI) * 0.5; }
         if (zi.kipp) { zi.kipp.t = Math.min(1, zi.kipp.t + dt * 2.2); var e = zi.kipp.t * zi.kipp.t; zi.z.gruppe.rotation.x = zi.kipp.ziel * e; }
         if (zi.schwing) { zi.schwing.t += dt; var sw = Math.sin(zi.schwing.t * 6) * zi.schwing.a * Math.exp(-zi.schwing.t * 1.3); if (zi.z.teile.rumpf) zi.z.teile.rumpf.rotation.x = -sw; }
+        if (zi.dreh) { zi.z.teile.rumpf.rotation.y += zi.dreh.v * dt; zi.dreh.v *= Math.exp(-dt * 0.75); if (zi.dreh.v < 0.08) zi.dreh = null; }   // 17.12. Wetterhahn: ein paar Runden, dann steht er wieder still
+        if (zi.faellt) kisteTick(zi, dt);
         if (zi.lebt && !zi.z.fest) A.ZIELBAU.bewegen(zi.z, dt, zi.tempo, zi.duck);
       }
     }
@@ -14478,7 +15146,7 @@ A.Runde = function (S, n, opt) {
   function bremse() {
     if (einst.zl < 1 || !zielen) return 1;
     var z = mitZiel || messung.zi;
-    return z && z.lebt && !z.freund ? 0.6 : 1;
+    return z && z.lebt && !z.freund && !z.bonus ? 0.6 : 1;
   }
   function mitfuehren(dt) {
     mitZiel = null;
@@ -14515,10 +15183,10 @@ A.Runde = function (S, n, opt) {
     // 16.12.: Liegt das Fadenkreuz schon auf einem Roboter (Kopf, Batterie …), zieht nichts mehr weg –
     // früher rutschte man so vom Kopf über der Deckung auf die verdeckte Körpermitte.
     MAG.copy(kam.position).addScaledVector(MD, 1500);
-    for (var i = 0; i < ziele.length; i++) { var z0 = ziele[i]; if (z0.lebt && !z0.freund && z0.z.gruppe.visible && z0.z.treffer(kam.position, MAG)) return; }
+    for (var i = 0; i < ziele.length; i++) { var z0 = ziele[i]; if (z0.lebt && !z0.freund && !z0.bonus && z0.z.gruppe.visible && z0.z.treffer(kam.position, MAG)) return; }
     // sonst sanft zur nächsten SICHTBAREN Zone ziehen (nicht zur Mitte hinter der Deckung)
     ziele.forEach(function (zi) {
-      if (!zi.lebt || zi.freund || !zi.z.gruppe.visible) return;
+      if (!zi.lebt || zi.freund || zi.bonus || !zi.z.gruppe.visible) return;   // 17.12.: Spaß-Ziele und Goldmuttern zieht der Magnet nicht an
       zi.z.kugeln.forEach(function (k) {
         if (k.weg) return;
         var p = k.p.clone().applyMatrix4(k.teil.matrixWorld), d = p.clone().sub(auge), l = d.length(); d.divideScalar(l);
@@ -14671,6 +15339,8 @@ A.Runde = function (S, n, opt) {
     var d = p.clone().sub(auge).normalize(); yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y);
     return p.distanceTo(auge);
   };
+  R._zielAufPunkt = function (p) { var d = p.clone().sub(auge).normalize(); yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y); };   // 17.12. für die Bildprüfung
+  R._nachLos = function () { nachschubLos(); };
   /* für den Menschen-Prüfer: Finger übers Bild ziehen (wie onMove am Handy) */
   R._fpx = function () { return (kam.fov * PI / 180) / Math.max(200, ebene.clientHeight); };   // Bildschirm: Winkel je Pixel (was das Auge sieht)
   R._finger = function (dx, dy) { var f = R._fpx() * (einst.empf || 1) * 1.15 * bremse(); yaw -= dx * f; pitch -= dy * f; pitch = klemm(pitch, -1.0, 0.7); ruhigT = 0; };
@@ -14686,6 +15356,8 @@ A.Runde = function (S, n, opt) {
     if (wet) melden(L.wetter.sym + ' ' + L.wetter.name + ' – ' + L.wetter.text + ' (+25 % Münzen)', '#b3e5fc', 4.2);
   }
   tipp('start');
+  // 17.12.: den Extra-Auftrag nach den Startmeldungen einmal nennen (auch im Pause-Fenster zu lesen)
+  if (auftrag && !D.auf[n]) spaeter(7.5, function () { melden('🎖️ Extra-Auftrag: ' + auftrag.text, '#ffe082', 4.5); });
   anzeige();
   return R;
 };
@@ -14828,6 +15500,32 @@ window.Adlerauge = {
     S.speichere = function () {
       S.D.kurz = 'Level ' + S.D.lv + ' · 🪙 ' + A.kurz(S.D.m);
       try { localStorage.setItem(key, JSON.stringify(S.D)); } catch (e) { /* voll */ }
+    };
+    /* 17.12. (sein Wunsch: „zurücksetzen … Reseten sollte drin sein“): 🔄 Neu anfangen – der alte Spielstand wird vorher
+       gesichert und lässt sich jederzeit zurückholen (Tauschen: auch das Zurückholen ist wieder rückgängig zu machen).
+       Der Spielstand wird AN ORT UND STELLE erneuert – die Menüseiten halten ihn fest. Einstellungen (Ton, Zielhilfe …) bleiben. */
+    var SICHER = key + '-sicher';
+    function ersetzen(neu) {
+      var einst = S.D.einst;
+      Object.keys(S.D).forEach(function (k) { delete S.D[k]; });
+      mische(S.D, neu);
+      S.D.einst = einst;
+    }
+    S.neuAnfangen = function () {
+      try { localStorage.setItem(SICHER, JSON.stringify(S.D)); } catch (e) { return false; }
+      ersetzen(A.neuerStand());
+      S.speichere();
+      return true;
+    };
+    S.sicherung = function () {
+      try { var s = localStorage.getItem(SICHER); if (!s) return null; var o = JSON.parse(s); return { lv: o.lv || 1, max: o.max || 1, m: o.m || 0 }; } catch (e) { return null; }
+    };
+    S.zurueckholen = function () {
+      var alt;
+      try { var s = localStorage.getItem(SICHER); if (!s) return false; alt = mische(A.neuerStand(), JSON.parse(s)); localStorage.setItem(SICHER, JSON.stringify(S.D)); } catch (e) { return false; }
+      ersetzen(alt);
+      S.speichere();
+      return true;
     };
 
     var buehne = h('div', { class: 'ad-buehne' }), hudCv = h('canvas', { class: 'ad-hudcv' }), ebene = h('div', { class: 'ad-ebene' });
