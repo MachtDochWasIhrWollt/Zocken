@@ -2489,8 +2489,10 @@ Motor.prototype.ladeWelt = function (welt) {
   this.physik = new R.World({ x: 0, y: -20, z: 0 });
   this.physik.timestep = 1 / 60;
   // fester Boden (für „ferne“ bewegte Dinge)
+  // 💥 Durchbruch: hinter dem Zaun liegt schon die nächste, größere Welt (welt.ring) – Boden + Physik reichen bis dorthin
+  var ring = welt.ring || null, aw = ring ? ring.groesse[0] : welt.groesse[0], at = ring ? ring.groesse[1] : welt.groesse[1];
   var gb = this.physik.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0, -5, 0));
-  this.physik.createCollider(R.ColliderDesc.cuboid(welt.groesse[0], 5, welt.groesse[1]).setCollisionGroups(G_BODEN).setFriction(0.8), gb);
+  this.physik.createCollider(R.ColliderDesc.cuboid(aw, 5, at).setCollisionGroups(G_BODEN).setFriction(0.8), gb);
   // Boden-Optik
   var tex = new T.CanvasTexture(welt.boden);
   tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
@@ -2498,15 +2500,17 @@ Motor.prototype.ladeWelt = function (welt) {
   this.bodenMesh = new T.Mesh(new T.PlaneGeometry(bw, bt), bodenMaterial(this.U, tex));
   this.bodenMesh.rotation.x = -PI / 2; this.bodenMesh.receiveShadow = true;
   S.add(this.bodenMesh);
-  // Umland (ohne Löcher, schlichte Farbe)
-  var um = new T.Mesh(new T.RingGeometry(Math.hypot(bw, bt) * 0.5, Math.hypot(bw, bt) * 6, 48, 1), new T.MeshStandardMaterial({ color: welt.umland || 0x7cc44a, roughness: 0.95 }));
-  um.rotation.x = -PI / 2; um.position.y = -0.05; S.add(um); this.umland = um;
-  var form = new T.Shape(); var R3 = Math.hypot(bw, bt) * 0.5 + 2;
-  form.moveTo(-R3, -R3); form.lineTo(R3, -R3); form.lineTo(R3, R3); form.lineTo(-R3, R3); form.lineTo(-R3, -R3);
-  var innen = new T.Path(); innen.moveTo(-bw / 2, -bt / 2); innen.lineTo(-bw / 2, bt / 2); innen.lineTo(bw / 2, bt / 2); innen.lineTo(bw / 2, -bt / 2); innen.lineTo(-bw / 2, -bt / 2);
-  form.holes.push(innen);
-  var rahmen = new T.Mesh(new T.ShapeGeometry(form), new T.MeshStandardMaterial({ color: welt.umland || 0x7cc44a, roughness: 0.95 }));
-  rahmen.rotation.x = -PI / 2; rahmen.position.y = -0.04; S.add(rahmen); this.rahmen = rahmen;
+  if (ring) {     // Boden der Nachbar-Welt (liegt knapp darunter; die Mitte deckt der eigene Boden ab) – zeigt das Loch genauso
+    var rtex = new T.CanvasTexture(ring.boden); rtex.colorSpace = T.SRGBColorSpace; rtex.anisotropy = tex.anisotropy;
+    if (ring.ausschnitt) { rtex.repeat.set(ring.ausschnitt[0], ring.ausschnitt[1]); rtex.offset.set((1 - ring.ausschnitt[0]) / 2, (1 - ring.ausschnitt[1]) / 2); }
+    this.ringBoden = new T.Mesh(new T.PlaneGeometry(aw, at), bodenMaterial(this.U, rtex));
+    this.ringBoden.rotation.x = -PI / 2; this.ringBoden.position.y = -0.02; this.ringBoden.receiveShadow = true;
+    S.add(this.ringBoden);
+  }
+  this._rand(aw, at, welt.umland);
+  // 🏔️ Kulisse rund um die Welt (Berge, Hügel …) – reiner Schmuck, keine Physik
+  this.kulisse = welt.kulisse ? welt.kulisse(T, this) : null;
+  if (this.kulisse) S.add(this.kulisse);
   // Himmel & Licht
   var nacht = welt.nacht || 0;
   this.U.uNacht.value = nacht;
@@ -2521,46 +2525,107 @@ Motor.prototype.ladeWelt = function (welt) {
   S.environment = this._umgebung; S.environmentIntensity = nacht > 0.5 ? 0.5 : 0.95;
   this._tag = nacht > 0.2 ? null : { himmel: hf.clone(), sonne: this.sonne.color.clone(), sonneI: this.sonne.intensity, hemi: this.himmel.color.clone(), hemiI: this.himmel.intensity, envI: S.environmentIntensity, nacht: nacht, t: 0 };
   // Dinge als Instanzen
-  var nachTyp = {};
-  welt.objekte.forEach(function (o) { (nachTyp[o.typ] = nachTyp[o.typ] || []).push(o); });
-  var q = new T.Quaternion(), col = new T.Color(), yAchse = new T.Vector3(0, 1, 0);
   this.meshes = []; this.lagen = [];
+  this.nachladen(welt.objekte);
+  this.dreher = [];
+  this.gesamtWert = this.objekte.reduce(function (a, o) { return a + o.wert; }, 0);
+  this.gesamtFlaeche = this.objekte.reduce(function (a, o) { return a + (o.zustand === 4 || o.extra || o.zusatz ? 0 : o.flaeche); }, 0);
+  this.restWert = this.gesamtWert; this.anzahlGefressen = 0;
+  this.setzeWetter(welt.wetter || null);
+  return this;
+};
+
+/* Dinge (dazu) laden: je Sorte EINE Instanz-Gruppe – kommt eine Sorte später nochmal dazu (💥 nächster Ring),
+   wird ihre Gruppe einfach größer neu angelegt (Gegessenes fliegt dabei raus). Gibt die neuen Dinge zurück. */
+Motor.prototype.nachladen = function (liste, dazu) {
+  var self = this, S = this.szene, nachTyp = {}, neu = [];
+  var q = new T.Quaternion(), col = new T.Color(), yAchse = new T.Vector3(0, 1, 0);
+  liste.forEach(function (o) { (nachTyp[o.typ] = nachTyp[o.typ] || []).push(o); });
   Object.keys(nachTyp).forEach(function (key) {
     var typ = L.TYPEN[key]; if (!typ) { console.warn('Unbekannter Typ', key); return; }
-    var liste = nachTyp[key], geo = geometrie(typ, false), geoG = geometrie(typ, true), bb = geo.boundingBox;
-    var lage = { typ: typ, liste: [], fein: null, grob: null };
+    var dazu = nachTyp[key], geo = geometrie(typ, false), geoG = geometrie(typ, true), bb = geo.boundingBox;
+    var lage = null;
+    for (var a = 0; a < self.lagen.length; a++) if (self.lagen[a].typ === typ) { lage = self.lagen[a]; break; }
+    if (lage) lage.liste = lage.liste.filter(function (o) { return o.zustand !== 4 || o.extra || o.typ.extra || o.vorrat; });   // Gegessenes muss nicht mehr mit
+    else { lage = { typ: typ, liste: [], fein: null, grob: null }; self.lagen.push(lage); }
+    var platz = lage.liste.length + dazu.length;
     [['fein', geo], ['grob', geoG]].forEach(function (z) {
-      var mesh = new T.InstancedMesh(z[1], self.material, liste.length);
+      var alt = lage[z[0]];
+      var mesh = new T.InstancedMesh(z[1], self.material, platz);
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0;
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       mesh.setColorAt(0, col.set(0xffffff)); mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+      if (alt) { S.remove(alt); var mi = self.meshes.indexOf(alt); if (mi >= 0) self.meshes.splice(mi, 1); alt.dispose(); }
       lage[z[0]] = mesh; S.add(mesh); self.meshes.push(mesh);
     });
-    self.lagen.push(lage);
-    liste.forEach(function (o, i) {
+    dazu.forEach(function (o, i) {
       var sk = o.s || 1;
       q.setFromAxisAngle(yAchse, o.ry || 0);
       var fa = o.farbe != null ? o.farbe : (typ.farben ? typ.farben[(Math.abs(Math.floor(o.x * 7.3 + o.z * 3.1)) + i) % typ.farben.length] : 0xffffff);
       col.set(fa);
       var ob = {
         id: self.objekte.length, typ: typ, s: sk, m: new Float32Array(16), farbe: [col.r, col.g, col.b],
-        x: o.x, y: 0, z: o.z, q: q.clone(), ry: o.ry || 0,
+        x: o.x, y: o.y || 0, z: o.z, q: q.clone(), ry: o.ry || 0,
         zustand: 0, body: null, loch: -1, gold: !!o.gold, boss: !!o.boss, extra: o.extra || typ.extra || null,
-        fy: 0, fvy: 0, fdreh: 0
+        fy: 0, fvy: 0, fdreh: 0,
+        skript: !!o.skript, daten: o.daten || null,     // skript: bewegt das Spiel selbst (z. B. sinkende Turm-Stockwerke) – nie Physik
+        zusatz: !!o.zusatz                              // zusatz: zählt nicht zur „% der Welt“ (z. B. die Nachbar-Welt hinter dem Zaun)
       };
       self._masse(ob, bb);
       self._zeichne(ob);
-      lage.liste.push(ob); self.objekte.push(ob);
-      if (o.ruht) { ob.zustand = 4; ob.wert = 0; } else self._indexRein(ob);
+      lage.liste.push(ob); self.objekte.push(ob); neu.push(ob);
+      if (o.ruht) { ob.zustand = 4; ob.wert = 0; ob.vorrat = true; } else if (!ob.skript) self._indexRein(ob);     // vorrat: wartet unsichtbar (Leckerli-Regen …)
       if (ob.extra) ob.wert = 0;
+      if (dazu) { self.gesamtWert += ob.wert; self.restWert += ob.wert; }
     });
   });
-  this.dreher = [];
-  this.gesamtWert = this.objekte.reduce(function (a, o) { return a + o.wert; }, 0);
-  this.gesamtFlaeche = this.objekte.reduce(function (a, o) { return a + (o.zustand === 4 || o.extra ? 0 : o.flaeche); }, 0);
-  this.restWert = this.gesamtWert; this.anzahlGefressen = 0;
-  this.setzeWetter(welt.wetter || null);
-  return this;
+  return neu;
+};
+/* Rand um die Welt: Umland-Scheibe + Rahmen bis zur Kante (wird beim Wachsen neu angelegt) + fester Physik-Boden */
+Motor.prototype._rand = function (bw, bt, farbe) {
+  var S = this.szene;
+  if (this.umland) { S.remove(this.umland); S.remove(this.rahmen); [this.umland, this.rahmen].forEach(function (m) { m.geometry.dispose(); m.material.dispose(); }); }
+  var um = new T.Mesh(new T.RingGeometry(Math.hypot(bw, bt) * 0.5, Math.hypot(bw, bt) * 6, 48, 1), new T.MeshStandardMaterial({ color: farbe || 0x7cc44a, roughness: 0.95 }));
+  um.rotation.x = -PI / 2; um.position.y = -0.05; S.add(um); this.umland = um;
+  var form = new T.Shape(); var R3 = Math.hypot(bw, bt) * 0.5 + 2;
+  form.moveTo(-R3, -R3); form.lineTo(R3, -R3); form.lineTo(R3, R3); form.lineTo(-R3, R3); form.lineTo(-R3, -R3);
+  var innen = new T.Path(); innen.moveTo(-bw / 2, -bt / 2); innen.lineTo(-bw / 2, bt / 2); innen.lineTo(bw / 2, bt / 2); innen.lineTo(bw / 2, -bt / 2); innen.lineTo(-bw / 2, -bt / 2);
+  form.holes.push(innen);
+  var rahmen = new T.Mesh(new T.ShapeGeometry(form), new T.MeshStandardMaterial({ color: farbe || 0x7cc44a, roughness: 0.95 }));
+  rahmen.rotation.x = -PI / 2; rahmen.position.y = -0.04; S.add(rahmen); this.rahmen = rahmen;
+};
+/* ♾️ Noch ein Ring (Endlos): Boden als „Bilderrahmen“ um das Bisherige, Rand + Physik-Boden + Landschaft weiter draußen */
+Motor.prototype.ringDazu = function (ring, innenB, innenT) {
+  var S = this.szene, aw = ring.groesse[0], at = ring.groesse[1];
+  var form = new T.Shape();
+  form.moveTo(-aw / 2, -at / 2); form.lineTo(aw / 2, -at / 2); form.lineTo(aw / 2, at / 2); form.lineTo(-aw / 2, at / 2); form.lineTo(-aw / 2, -at / 2);
+  var loch = new T.Path(); loch.moveTo(-innenB / 2, -innenT / 2); loch.lineTo(-innenB / 2, innenT / 2); loch.lineTo(innenB / 2, innenT / 2); loch.lineTo(innenB / 2, -innenT / 2); loch.lineTo(-innenB / 2, -innenT / 2);
+  form.holes.push(loch);
+  var g = new T.ShapeGeometry(form), pos = g.attributes.position, uv = g.attributes.uv;
+  for (var i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / aw + 0.5, pos.getY(i) / at + 0.5);   // Bild über die ganze Fläche spannen
+  var tex = new T.CanvasTexture(ring.boden); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+  if (ring.ausschnitt) { tex.repeat.set(ring.ausschnitt[0], ring.ausschnitt[1]); tex.offset.set((1 - ring.ausschnitt[0]) / 2, (1 - ring.ausschnitt[1]) / 2); }
+  var m = new T.Mesh(g, bodenMaterial(this.U, tex)); m.rotation.x = -PI / 2; m.position.y = -0.02; m.receiveShadow = true;
+  S.add(m); (this.ringBoeden = this.ringBoeden || []).push(m);
+  if (ring.umland != null) this.welt.umland = ring.umland;
+  this._rand(aw, at, this.welt.umland);
+  var gb = this.physik.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0, -5, 0));
+  this.physik.createCollider(R.ColliderDesc.cuboid(aw, 5, at).setCollisionGroups(G_BODEN).setFriction(0.8), gb);
+  this.welt.ring = ring;
+  if (this.kulisse) { S.remove(this.kulisse); this.kulisse.traverse(function (k) { if (k.geometry) k.geometry.dispose(); if (k.material) { if (k.material.map) k.material.map.dispose(); if (k.material.emissiveMap) k.material.emissiveMap.dispose(); k.material.dispose(); } }); this.kulisse = null; }
+  this.kulisse = this.welt.kulisse ? this.welt.kulisse(T, this) : null;
+  if (this.kulisse) S.add(this.kulisse);
+};
+/* Weit drinnen Liegengebliebenes still wegräumen (schont das Handy, wenn die Welt riesig wird) */
+Motor.prototype.ausraeumen = function (wer) {
+  var self = this, n = 0;
+  this.objekte.forEach(function (o) {
+    if (o.zustand !== 0 || o.extra || o.skript || !wer(o)) return;      // nur ruhig Liegendes (nichts, das gerade kippt oder fällt)
+    self._indexRaus(o);
+    self.restWert -= o.wert || 0;
+    o.zustand = 4; n++;
+  });
+  return n;
 };
 
 /* 🌅 Abendstimmung: t = 0 (Tag wie geladen) … 1 (warmes Abendrot). Nur bei Tag-Welten. */
@@ -2609,7 +2674,18 @@ Motor.prototype.leeren = function () {
   var S = this.szene, self = this;
   if (this.meshes) this.meshes.forEach(function (m) { S.remove(m); m.dispose(); });
   if (this.bodenMesh) { S.remove(this.bodenMesh); this.bodenMesh.geometry.dispose(); this.bodenMesh.material.map.dispose(); this.bodenMesh.material.dispose(); }
-  if (this.umland) { S.remove(this.umland); S.remove(this.rahmen); }
+  if (this.ringBoden) { S.remove(this.ringBoden); this.ringBoden.geometry.dispose(); this.ringBoden.material.map.dispose(); this.ringBoden.material.dispose(); this.ringBoden = null; }
+  if (this.ringBoeden) { this.ringBoeden.forEach(function (m) { S.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); }); this.ringBoeden = null; }
+  if (this.umland) {
+    S.remove(this.umland); S.remove(this.rahmen);
+    [this.umland, this.rahmen].forEach(function (m) { m.geometry.dispose(); m.material.dispose(); });
+    this.umland = this.rahmen = null;
+  }
+  if (this.kulisse) {
+    S.remove(this.kulisse);
+    this.kulisse.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.material) { if (m.material.map) m.material.map.dispose(); if (m.material.emissiveMap) m.material.emissiveMap.dispose(); m.material.dispose(); } });
+    this.kulisse = null;
+  }
   this.loecher.forEach(function (l) { if (l.optik) S.remove(l.optik.gruppe); });
   if (this.physik) this.physik.free();
   this.physik = null; this.objekte = []; this.aktiv = []; this.loecher = []; this.zellen = new Map(); this.meshes = []; this.lagen = [];
@@ -2827,7 +2903,20 @@ Motor.prototype._gefressen = function (o, loch) {
 
 /* ---------- Schluck-Funken: bunte Funken sprühen aus dem Loch, wenn etwas hineinfällt ----------
    Ein fester Vorrat Punkte (kein Neuanlegen), eigene kleine Shader-Hülle für Größe + Ausblenden je Funke. */
-var FUNKEN_N = 180, FUNKEN_FARBEN = [[1, 0.84, 0.25], [1, 0.42, 0.72], [0.35, 0.86, 1], [0.55, 1, 0.5], [1, 1, 1], [1, 0.62, 0.2]];
+var FUNKEN_N = 260, FUNKEN_FARBEN = [[1, 0.84, 0.25], [1, 0.42, 0.72], [0.35, 0.86, 1], [0.55, 1, 0.5], [1, 1, 1], [1, 0.62, 0.2]];
+/* Andere Sorten aus demselben Vorrat: Staub (grau, langsam, quillt auf) und Glassplitter (hellblau, flink) */
+var FUNKEN_ART = {
+  staub: { farben: [[0.8, 0.76, 0.7], [0.68, 0.65, 0.6], [0.9, 0.87, 0.82], [0.6, 0.58, 0.55]], weit: [0.5, 1.1], hoch: [0.6, 1.2], g: 0.9, leben: [1.2, 0.8], gr: [0.9, 0.7], wachs: 1, bremse: 1.6, alpha: 0.75 },
+  glas: { farben: [[0.72, 0.9, 1], [1, 1, 1], [0.55, 0.8, 1], [0.85, 0.95, 1]], weit: [1.8, 2.2], hoch: [2.4, 2.8], g: 9, leben: [0.55, 0.35], gr: [0.22, 0.18], wachs: 0, bremse: 0, alpha: 1 },
+  /* ✨ Spuren aus der Werkstatt: ein Schweif hinter dem fahrenden Loch */
+  spur_funken: { farben: [[1, 0.84, 0.25], [1, 0.55, 0.12], [1, 0.95, 0.66]], weit: [0.3, 0.5], hoch: [1.2, 1.2], g: 5, leben: [0.4, 0.3], gr: [0.32, 0.2], wachs: 0, bremse: 0.6, alpha: 1 },
+  spur_sterne: { farben: [[1, 0.97, 0.76], [1, 0.88, 0.29], [1, 1, 1]], weit: [0.1, 0.2], hoch: [0.4, 0.6], g: -0.6, leben: [0.7, 0.5], gr: [0.34, 0.24], wachs: 0, bremse: 1.2, alpha: 1 },
+  spur_herzen: { farben: [[1, 0.37, 0.69], [1, 0.6, 0.84], [1, 0.23, 0.42]], weit: [0.1, 0.2], hoch: [0.5, 0.6], g: -0.5, leben: [0.8, 0.5], gr: [0.4, 0.25], wachs: 0, bremse: 1.4, alpha: 0.95 },
+  spur_blasen: { farben: [[0.75, 0.94, 1], [0.9, 0.98, 1], [0.62, 0.85, 1]], weit: [0.1, 0.25], hoch: [0.3, 0.5], g: -0.8, leben: [1, 0.6], gr: [0.3, 0.3], wachs: 1, bremse: 1.5, alpha: 0.6 },
+  spur_schnee: { farben: [[1, 1, 1], [0.87, 0.95, 1], [0.78, 0.9, 1]], weit: [0.4, 0.4], hoch: [0.8, 0.8], g: 0.8, leben: [0.9, 0.5], gr: [0.26, 0.16], wachs: 0, bremse: 1.8, alpha: 0.95 },
+  spur_regenbogen: { farben: [[1, 0.3, 0.3], [1, 0.85, 0.3], [0.29, 0.87, 0.5], [0.38, 0.65, 0.98], [0.75, 0.52, 0.99]], weit: [0.05, 0.1], hoch: [0.1, 0.15], g: 0, leben: [0.9, 0.3], gr: [0.45, 0.15], wachs: 0, bremse: 2, alpha: 0.9 },
+  spur_gold: { farben: [[1, 0.95, 0.66], [1, 0.84, 0.29], [0.88, 0.66, 0]], weit: [0.2, 0.4], hoch: [1.4, 1.2], g: 3.5, leben: [0.6, 0.4], gr: [0.3, 0.2], wachs: 0, bremse: 0.4, alpha: 1 }
+};
 Motor.prototype._funkenBauen = function () {
   var n = FUNKEN_N, geo = new T.BufferGeometry(), pos = new Float32Array(n * 3), farbe = new Float32Array(n * 4), gr = new Float32Array(n);
   for (var i = 0; i < n; i++) pos[i * 3 + 1] = -9999;
@@ -2839,24 +2928,28 @@ Motor.prototype._funkenBauen = function () {
     transparent: true, depthWrite: false
   });
   var pts = new T.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 6; this.szene.add(pts);
-  this._funken = { pts: pts, v: new Float32Array(n * 3), leben: new Float32Array(n), max: new Float32Array(n), gr0: new Float32Array(n), g: new Float32Array(n), i: 0, t0: performance.now(), rest: 0 };
+  this._funken = { pts: pts, v: new Float32Array(n * 3), leben: new Float32Array(n), max: new Float32Array(n), gr0: new Float32Array(n), g: new Float32Array(n),
+    wachs: new Float32Array(n), bremse: new Float32Array(n), alpha: new Float32Array(n), i: 0, t0: performance.now(), rest: 0 };
 };
-Motor.prototype.funken = function (x, z, r, anzahl) {
+/* art: nichts = bunte Funken, 'staub' = graue Staubwolke, 'glas' = Glassplitter. hoehe = Starthöhe (für Splitter oben am Turm) */
+Motor.prototype.funken = function (x, z, r, anzahl, art, hoehe) {
   if (!this.szene || this.qualitaet === 'aus') return;
   if (this.qualitaet !== 'schoen') anzahl = Math.ceil(anzahl / 2);        // „Schnell“: halb so viele Funken
   if (!this._funken || this._funken.pts.parent !== this.szene) this._funkenBauen();
-  var F = this._funken, A = F.pts.geometry.attributes, p = A.position.array, fa = A.farbe.array, gr = A.gr.array;
+  var F = this._funken, A = F.pts.geometry.attributes, p = A.position.array, fa = A.farbe.array, gr = A.gr.array, Z = art ? FUNKEN_ART[art] : null;
   for (var j = 0; j < anzahl; j++) {
     var i = F.i; F.i = (F.i + 1) % FUNKEN_N; var k = i * 3;
-    var a = Math.random() * PI * 2, d = r * (0.3 + Math.random() * 0.6), sp = r * (1.6 + Math.random() * 1.8);
-    p[k] = x + Math.cos(a) * d; p[k + 1] = 0.05; p[k + 2] = z + Math.sin(a) * d;
-    F.v[k] = Math.cos(a) * sp; F.v[k + 1] = r * (2.6 + Math.random() * 2.6); F.v[k + 2] = Math.sin(a) * sp;
-    F.g[i] = r * 9; var m = 0.5 + Math.random() * 0.35; F.leben[i] = m; F.max[i] = m;
-    var c = FUNKEN_FARBEN[Math.floor(Math.random() * FUNKEN_FARBEN.length)];
-    fa[i * 4] = c[0]; fa[i * 4 + 1] = c[1]; fa[i * 4 + 2] = c[2]; fa[i * 4 + 3] = 1;
-    F.gr0[i] = r * (0.5 + Math.random() * 0.4); gr[i] = F.gr0[i];
+    var a = Math.random() * PI * 2, d = r * (0.3 + Math.random() * 0.6), sp = r * (Z ? Z.weit[0] + Math.random() * Z.weit[1] : 1.6 + Math.random() * 1.8);
+    if (Z === FUNKEN_ART.staub) d = r * (0.85 + Math.random() * 0.3);      // Staub quillt am Rand hoch
+    p[k] = x + Math.cos(a) * d; p[k + 1] = (hoehe || 0) + 0.05; p[k + 2] = z + Math.sin(a) * d;
+    F.v[k] = Math.cos(a) * sp; F.v[k + 1] = r * (Z ? Z.hoch[0] + Math.random() * Z.hoch[1] : 2.6 + Math.random() * 2.6); F.v[k + 2] = Math.sin(a) * sp;
+    F.g[i] = r * (Z ? Z.g : 9); var m = Z ? Z.leben[0] + Math.random() * Z.leben[1] : 0.5 + Math.random() * 0.35; F.leben[i] = m; F.max[i] = m;
+    var fl = Z ? Z.farben : FUNKEN_FARBEN, c = fl[Math.floor(Math.random() * fl.length)];
+    fa[i * 4] = c[0]; fa[i * 4 + 1] = c[1]; fa[i * 4 + 2] = c[2]; fa[i * 4 + 3] = Z ? Z.alpha : 1;
+    F.gr0[i] = r * (Z ? Z.gr[0] + Math.random() * Z.gr[1] : 0.5 + Math.random() * 0.4); gr[i] = F.gr0[i];
+    F.wachs[i] = Z ? Z.wachs : 0; F.bremse[i] = Z ? Z.bremse : 0; F.alpha[i] = Z ? Z.alpha : 1;
   }
-  F.rest = 1;
+  F.rest = 2;
 };
 Motor.prototype._funkenSchritt = function () {
   var F = this._funken, jetzt = performance.now(), dt = Math.min(0.1, (jetzt - F.t0) / 1000); F.t0 = jetzt;
@@ -2867,9 +2960,10 @@ Motor.prototype._funkenSchritt = function () {
     var k = i * 3; F.leben[i] -= dt;
     if (F.leben[i] <= 0) { p[k + 1] = -9999; fa[i * 4 + 3] = 0; continue; }
     F.v[k + 1] -= F.g[i] * dt;
+    if (F.bremse[i]) { var br = Math.max(0, 1 - F.bremse[i] * dt); F.v[k] *= br; F.v[k + 2] *= br; F.v[k + 1] *= br; }
     p[k] += F.v[k] * dt; p[k + 1] = Math.max(0.03, p[k + 1] + F.v[k + 1] * dt); p[k + 2] += F.v[k + 2] * dt;
     var f = F.leben[i] / F.max[i];
-    fa[i * 4 + 3] = Math.min(1, f * 2.2); gr[i] = F.gr0[i] * (0.55 + 0.45 * f);
+    fa[i * 4 + 3] = Math.min(F.alpha[i] || 1, f * 2.2); gr[i] = F.gr0[i] * (F.wachs[i] ? 1.7 - 0.7 * f : 0.55 + 0.45 * f);
   }
   A.position.needsUpdate = true; A.farbe.needsUpdate = true; A.gr.needsUpdate = true;
   F.pts.material.uniforms.uSkala.value = this.renderer.domElement.height / (2 * Math.tan(this.kamera.fov * PI / 360));
@@ -2891,7 +2985,19 @@ Motor.prototype.schritt = function (dt, gHaupt) {
     if (loch._weg || Math.hypot(alt.x - loch.x, alt.z - loch.z) > loch.rSicht * 1.5 + 2) { loch.ringBody.setTranslation({ x: loch.x, y: 0, z: loch.z }, true); loch._weg = false; }
     else loch.ringBody.setNextKinematicTranslation({ x: loch.x, y: 0, z: loch.z });
   }
-  w.gravity = { x: 0, y: -Math.max(18, Math.min(420, gHaupt || 20)), z: 0 };
+  // ✨ Spur aus der Werkstatt: solange ein Loch fährt, glitzert ein Schweif hinter ihm
+  for (i = 0; i < ls.length; i++) {
+    loch = ls[i]; var spur = loch.look && loch.look.spur, spA = spur && spur !== 'keine' ? FUNKEN_ART['spur_' + spur] : null;
+    var sx = loch._sx == null ? loch.x : loch._sx, sz = loch._sz == null ? loch.z : loch._sz; loch._sx = loch.x; loch._sz = loch.z;
+    if (!spA || !loch.aktiv || dt <= 0) continue;
+    var svx = (loch.x - sx) / dt, svz = (loch.z - sz) / dt, sv = Math.hypot(svx, svz), sr = loch.rSicht;
+    if (sv < sr * 0.4 || sv > sr * 40 + 60) continue;                      // steht still – oder ist gerade gesprungen
+    loch._spur = (loch._spur || 0) + dt * Math.min(1, sv / (sr * 3)) * 18;
+    while (loch._spur >= 1) { loch._spur -= 1; this.funken(loch.x - svx / sv * sr * 0.85, loch.z - svz / sv * sr * 0.85, sr * 0.5, 1, 'spur_' + spur); }
+  }
+  // schwereF: 🪶 Mond-Schwerkraft (Würze) – alles fällt und kippt wie in Zeitlupe
+  var schwer = Math.max(18, Math.min(420, gHaupt || 20)) * (this.schwereF || 1);
+  w.gravity = { x: 0, y: -schwer, z: 0 };
   // Extras drehen sich und schweben leicht
   for (i = this.dreher.length - 1; i >= 0; i--) {
     o = this.dreher[i];
@@ -2929,7 +3035,7 @@ Motor.prototype.schritt = function (dt, gHaupt) {
     o = this.aktiv[j];
     if (o.zustand === 3) { // fällt als Krümel
       loch = ls[o.loch];
-      o.fvy -= Math.max(18, gHaupt || 20) * dt; o.y += o.fvy * dt;
+      o.fvy -= schwer * dt; o.y += o.fvy * dt;
       if (loch) { o.x += (loch.x - o.x) * Math.min(1, dt * 4); o.z += (loch.z - o.z) * Math.min(1, dt * 4); }
       _e.set(o.fdreh * self.zeit * 0.5, 0, o.fdreh * self.zeit * 0.3); _q2.setFromEuler(_e);
       self._zeichne(o, _q2);
@@ -2963,7 +3069,7 @@ Motor.prototype.schritt = function (dt, gHaupt) {
       loch = ls[zielK];
       var ddx = loch.x - o.x, ddz = loch.z - o.z, dist = Math.hypot(ddx, ddz), sr = loch.rSicht * (1.15 + 0.2 * loch.sog) + o.rad * 0.5;
       if (dist < sr && o.y > -o.h) {
-        var m = o.body.mass(), staerke = m * Math.max(18, gHaupt || 20) * 0.32 * (0.6 + 0.4 * loch.sog) * (1 - dist / sr) * dt;
+        var m = o.body.mass(), staerke = m * Math.max(18, gHaupt || 20) * 0.32 * (0.6 + 0.4 * loch.sog) * (1 - dist / sr) * dt * Math.sqrt(this.schwereF || 1);
         o.body.applyImpulse({ x: ddx / (dist + 1e-6) * staerke, y: 0, z: ddz / (dist + 1e-6) * staerke }, true);
       }
       if (dist < loch.rSicht + o.rad + 0.5 && (loch.vx || loch.vz)) wach.push(o);
@@ -3005,13 +3111,15 @@ Motor.prototype.kameraFolgen = function (loch, dt, zoom) {
   var rs = loch.rSicht;
   var hoehe = (rs * 8.5 + 7) * (asp < 1 ? 1.35 / Math.max(0.55, asp) * 0.75 : 1) * (zoom || 1);
   var vz = (this.kamVersatz || 0) * hoehe;                              // Werkstatt: Loch weiter oben im Bild
-  var zielX = loch.x, zielZ = loch.z + hoehe * 0.5 + vz, zielY = hoehe;   // eher von oben: Großes verdeckt weniger
+  var ng = this.kamNeigung || 0;                                         // 0 = eher von oben (Standard), 1 = flacher Blick nach vorn (z. B. auf den Rutsch-Berg)
+  var zielX = loch.x, zielZ = loch.z + hoehe * (0.5 + 0.45 * ng) + vz, zielY = hoehe * (1 - 0.3 * ng);   // eher von oben: Großes verdeckt weniger
   var f = this._kamF ? Math.min(1, dt * 3.2) : 1; this._kamF = true;
   cam.position.x += (zielX - cam.position.x) * f; cam.position.y += (zielY - cam.position.y) * f; cam.position.z += (zielZ - cam.position.z) * f;
   if (this.ruetteln > 0) { cam.position.x += (Math.random() - 0.5) * this.ruetteln; cam.position.y += (Math.random() - 0.5) * this.ruetteln; this.ruetteln *= 0.88; if (this.ruetteln < 0.01) this.ruetteln = 0; }
   this._blick = this._blick || new T.Vector3(loch.x, 0, loch.z);
-  this._blick.x += (loch.x - this._blick.x) * f; this._blick.z += (loch.z + vz - this.blickZ(loch, hoehe) - this._blick.z) * f;
-  cam.lookAt(this._blick.x, 0, this._blick.z);
+  this._blick.x += (loch.x - this._blick.x) * f; this._blick.z += (loch.z + vz - this.blickZ(loch, hoehe) - hoehe * 0.45 * ng - this._blick.z) * f;
+  this._blickY = (this._blickY || 0) * (1 - f);                          // nach einer Film-Fahrt sanft wieder auf den Boden schauen
+  cam.lookAt(this._blick.x, this._blickY, this._blick.z);
   // Menüs: das Loch soll genau im freien Fleck (z. B. „Schaufenster“) stehen – Versatz nachregeln, bis es passt
   if (this.kamZielY != null) {
     cam.updateMatrixWorld(); this._kamP = (this._kamP || new T.Vector3()).set(loch.x, 0, loch.z).project(cam);
@@ -3019,8 +3127,8 @@ Motor.prototype.kameraFolgen = function (loch, dt, zoom) {
     this.kamVersatz = Math.max(-0.8, Math.min(1.6, (this.kamVersatz || 0) + (py - this.kamZielY) * Math.min(1, dt * 2.5)));
   }
   this.U.uKam.value.copy(cam.position); this.U.uSicht.value.set(loch.x, loch.z, rs * 1.7 + 1.5, loch.aktiv ? 1 : 0);
-  cam.far = hoehe * 12 + 400; cam.near = Math.max(0.05, hoehe * 0.02); cam.updateProjectionMatrix();
-  var fog = this.szene.fog; fog.near = hoehe * 1.6; fog.far = hoehe * 4.8;
+  cam.far = hoehe * (12 + 8 * ng) + 400; cam.near = Math.max(0.05, hoehe * 0.02); cam.updateProjectionMatrix();
+  var fog = this.szene.fog; fog.near = hoehe * (1.6 + 1.4 * ng); fog.far = hoehe * (4.8 + 5 * ng) + 120 * ng;
   // Sonne folgt
   var s = this.sonne, sh = s.shadow.camera, ausd = hoehe * 1.5;
   s.position.set(this._blick.x - hoehe * 0.6, hoehe * 1.6, this._blick.z + hoehe * 0.35);
@@ -3028,6 +3136,25 @@ Motor.prototype.kameraFolgen = function (loch, dt, zoom) {
   sh.left = -ausd; sh.right = ausd; sh.top = ausd; sh.bottom = -ausd; sh.near = 1; sh.far = hoehe * 4; sh.updateProjectionMatrix();
 };
 Motor.prototype.blickZ = function (loch, hoehe) { return hoehe * 0.08; };
+/* 🎬 Film-Kamera (Große Sause): fährt weich zu (px,py,pz) und schaut auf (bx,by,bz) – z. B. seitlich auf einen sinkenden Turm.
+   Danach übernimmt kameraFolgen() wieder und gleitet von selbst zurück. */
+var _filmV = new T.Vector3();
+Motor.prototype.kameraFilm = function (px, py, pz, bx, by, bz, dt, tempo) {
+  var cam = this.kamera, f = Math.min(1, dt * (tempo || 2.2));
+  cam.position.x += (px - cam.position.x) * f; cam.position.y += (py - cam.position.y) * f; cam.position.z += (pz - cam.position.z) * f;
+  if (this.ruetteln > 0) { cam.position.x += (Math.random() - 0.5) * this.ruetteln; cam.position.y += (Math.random() - 0.5) * this.ruetteln; this.ruetteln *= 0.9; if (this.ruetteln < 0.01) this.ruetteln = 0; }
+  this._blick = this._blick || new T.Vector3(bx, 0, bz);
+  this._blick.x += (bx - this._blick.x) * f; this._blick.z += (bz - this._blick.z) * f; this._blickY = (this._blickY || 0) + (by - (this._blickY || 0)) * f;
+  cam.lookAt(this._blick.x, this._blickY, this._blick.z);
+  var d = Math.max(5, cam.position.distanceTo(_filmV.set(this._blick.x, this._blickY, this._blick.z)));
+  this.U.uKam.value.copy(cam.position); this.U.uSicht.value.w = 0;      // nichts durchsichtig machen – der Turm soll ganz zu sehen sein
+  cam.far = d * 14 + 600; cam.near = Math.max(0.05, d * 0.01); cam.updateProjectionMatrix();
+  var fog = this.szene.fog; fog.near = d * 1.5; fog.far = d * 5;
+  var s = this.sonne, sh = s.shadow.camera, ausd = d * 1.2;
+  s.position.set(this._blick.x - d * 0.6, d * 1.6, this._blick.z + d * 0.35);
+  s.target.position.set(this._blick.x, 0, this._blick.z);
+  sh.left = -ausd; sh.right = ausd; sh.top = ausd; sh.bottom = -ausd; sh.near = 1; sh.far = d * 4; sh.updateProjectionMatrix();
+};
 
 Motor.prototype.rendern = function () {
   if (!this.renderer) return;
@@ -4343,6 +4470,9 @@ THEMEN.parade = { name: 'Giant Parade', symbol: '🎪', r0: 0.55, zeit: 120, bos
   } };
 
 L.THEMEN_REIHE = ['obst', 'strand', 'zimmer', 'dorf', 'suess', 'rummel', 'spielplatz', 'baustelle', 'supermarkt', 'hof', 'bahnhof', 'weihnacht', 'weltraum', 'stadt'];
+/* Werkzeuge für Welten aus anderen Teilen (z. B. 🎉 Große Sause in loch-sause.js) */
+L.weltWerkzeug = { Verteiler: Verteiler, leinwand: leinwand, flecken: flecken, karo: karo, stadtBoden: stadtBoden, strassenDinge: strassenDinge,
+  grasFarben: grasFarben, laubFarbe: laubFarbe, ueberall: ueberall, kreis: kreis, rechteck: rechteck, schnee: schnee };
 
 /* Manche Welten haben eigene Stimmungen (Weltall, Zimmer, immer Schnee) – passt die gewünschte nicht, nimm eine passende */
 L.stimmungFuer = function (themaKey, wunsch) {
@@ -4362,6 +4492,8 @@ L.baueWelt = function (themaKey, seed, stimmungKey, stufe) {
   if (w.wetter === undefined) w.wetter = wetterFuer(themaKey, stimmungKey, seed);
   bossAmGroessten(w);
   startFrei(w);
+  // 🏞️ rundherum Landschaft statt leerem Rand (loch-weite.js); eigene Kulissen (z. B. Rutsch-Berg) gehen vor
+  if (!w.kulisse && w.kulisse !== false) w.kulisse = function (T3, mo) { return L.kulisseAllg ? L.kulisseAllg(T3, mo) : null; };
   return w;
 };
 /* Was in der Luft liegt: Schnee, Herbstlaub, Glühwürmchen, Seifenblasen, Streusel, Pusteblumen-Samen, Sternenfunkeln */
@@ -4378,7 +4510,8 @@ function wetterFuer(th, sk, seed) {
 }
 /* Rund um den Startplatz keine großen Brocken – das Loch soll man von Anfang an gut sehen (nur kleines Futter bleibt) */
 function startFrei(w) {
-  var sx = 0, sz = w.groesse[1] * 0.14;   // der Start sucht im Umkreis von 8 um (0, Tiefe·0,14)
+  var sx = w.start ? w.start.x : 0, sz = w.start ? w.start.z : w.groesse[1] * 0.14;   // der Start sucht im Umkreis von 8 um (0, Tiefe·0,14) – oder die Welt sagt selbst, wo
+  if (w.startFrei === false) return;
   w.objekte = w.objekte.filter(function (o) {
     if (o.boss || o.bleibt) return true;
     var d = Math.hypot(o.x - sx, o.z - sz); if (d > 14) return true;
@@ -4553,7 +4686,8 @@ var CSS = [
 '.ln-modus small{display:block;font-family:system-ui,"Segoe UI",Roboto,sans-serif;font-size:12.5px;font-weight:700;opacity:.92;letter-spacing:0;text-shadow:none;line-height:1.2}',
 '.ln-m-karte{--a:#4ee6a0;--b:#0e9f6e;--kante:#06603f}',
 '.ln-m-duell{--a:#ff8a9a;--b:#e11d48;--kante:#8c0f2e}',
-'.ln-m-endlos{--a:#b49cff;--b:#7c3aed;--kante:#4a1d96}',
+'.ln-m-endlos{--a:#8fd0ff;--b:#2f6fe0;--kante:#173b8a}',
+'.ln-modus.ln-zu{--a:#8d84ad;--b:#5c557f;--kante:#26223c;filter:saturate(.7)}',
 '.ln-m-tag{--a:#5fd3ff;--b:#0284c7;--kante:#075985}',
 /* Leiste unten: Looks, Ausbau, Abzeichen, Einstellungen */
 '.ln-dock{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:10px 4px 8px;border-radius:22px;background:rgba(20,10,52,.74);box-shadow:inset 0 0 0 2px rgba(255,255,255,.08)}',
@@ -4592,6 +4726,21 @@ var CSS = [
 '.ln-album-seite.ln-voll{box-shadow:inset 0 0 0 3px #ffd23f,0 0 22px rgba(255,210,63,.35)}',
 '.ln-album-seite.ln-voll .ln-album-stand{background:#ffd23f;color:#4a2a00;opacity:1}',
 '.ln-album-seite>.ln-knopf{margin-top:12px}',
+/* 📅 Wochen-Aufgaben + 🏆 Große Ziele (oben im Album) */
+'.ln-ziel-karte h3{display:flex;align-items:center;gap:6px;margin:0 0 6px}.ln-ziel-karte .ln-album-stand{font-size:12px}',
+'.ln-woche-karte{background:linear-gradient(180deg,rgba(16,185,129,.22),rgba(20,10,52,.55));box-shadow:inset 0 0 0 2px rgba(110,231,183,.45)}',
+'.ln-ziel{display:flex;align-items:center;gap:10px;padding:8px 4px;border-top:1px solid rgba(255,255,255,.08)}',
+'.ln-ziel:first-of-type{border-top:0}',
+'.ln-ziel-sym{flex:none;width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;background:rgba(255,255,255,.1);box-shadow:inset 0 -3px 0 rgba(0,0,0,.2)}',
+'.ln-ziel .ln-wachs{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}',
+'.ln-ziel b{' + F + 'font-weight:400;font-size:16.5px;line-height:1.1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+'.ln-ziel small{font-size:12px;line-height:1.2;opacity:.85}',
+'.ln-ziel .ln-a-balken{height:8px}',
+'.ln-ziel-stufen{display:inline-flex;gap:1px;font-size:13px}.ln-ziel-stufen i{font-style:normal;filter:grayscale(1);opacity:.35}.ln-ziel-stufen i.ln-an{filter:none;opacity:1}',
+'.ln-ziel-ok{flex:none;font-weight:800;font-size:13px;padding:4px 9px;border-radius:99px;background:rgba(255,255,255,.12);white-space:nowrap}',
+'.ln-ziel .ln-knopf{flex:none;min-height:42px;padding:6px 10px;font-size:15px}',
+'.ln-ziel.ln-erledigt{opacity:.7}.ln-ziel.ln-erledigt .ln-ziel-ok{background:rgba(74,222,128,.3)}',
+'.ln-ziel-karte>.ln-knopf{margin-top:8px}.ln-ziel-karte>.ln-hinweis{margin-top:6px}',
 '.ln-sticker-raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px}',
 '.ln-sticker{position:relative;border:0;padding:4px 2px 6px;border-radius:16px;background:linear-gradient(170deg,#fffdf4,#f1e9ff);color:#2a1a5e;display:flex;flex-direction:column;align-items:center;cursor:pointer;' +
   'box-shadow:0 3px 0 rgba(0,0,0,.25),inset 0 0 0 3px #fff;transform:rotate(var(--r,0deg));transition:transform .1s;min-width:0}',
@@ -4619,6 +4768,7 @@ var CSS = [
 '.ln-knoten{position:absolute;width:96px;margin-left:-48px;display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:none;color:#fff;padding:0;' + F + '}',
 '.ln-kreis{--a:#8b7bff;--b:#4b3bc0;--kante:#2b1f80;position:relative;width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:34px;background:radial-gradient(circle at 36% 30%,var(--a),var(--b));box-shadow:0 6px 0 var(--kante),0 10px 18px rgba(0,0,0,.35),inset 0 3px 0 rgba(255,255,255,.45);transition:transform .08s}',
 '.ln-knoten:active .ln-kreis{transform:translateY(4px) scale(.96)}',
+'.ln-wz-mini{position:absolute;left:-9px;top:-7px;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#ff6f3c,#ffc23a);border:2px solid #fff;font-size:16px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 rgba(0,0,0,.3)}',
 '.ln-nr{position:absolute;right:-8px;bottom:-6px;min-width:32px;height:30px;padding:0 7px;border-radius:99px;background:#fff;color:#2b1260;font-size:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 rgba(0,0,0,.3)}',
 '.ln-knoten .ln-st{font-size:17px;letter-spacing:1px;color:#ffe04a;text-shadow:0 2px 0 rgba(0,0,0,.5);font-family:system-ui,sans-serif}',
 '.ln-knoten .ln-st i{font-style:normal;color:rgba(255,255,255,.35)}',
@@ -4651,6 +4801,21 @@ var CSS = [
 '.ln-knoten.ln-bonus.ln-neu .ln-kreis{box-shadow:0 5px 0 var(--kante),0 0 0 4px #fff,0 0 26px 8px rgba(255,214,60,.85);animation:ln-hops 1.2s ease-in-out infinite}',
 '.ln-knoten.ln-bonus .ln-st{font-size:13px;letter-spacing:0;padding:2px 8px;border-radius:99px;background:rgba(20,10,52,.75);color:#ffe04a}',
 '.ln-knoten.ln-bonus.ln-zu .ln-kreis{--a:#8d84ad;--b:#4a4470;--kante:#26223c;font-size:22px}',
+/* 🎉 Große Sause: buntes Band quer über den Weg + Endbild „So groß wie …“ */
+'.ln-w-sause{--a:#ffe08a;--b:#ff5f7e;--kante:#9a1f3a}',
+'.ln-sause-band{position:absolute;left:50%;transform:translate(-50%,-50%) rotate(-2deg);display:flex;align-items:center;gap:10px;width:min(330px,88%);padding:7px 12px 7px 10px;border:3px solid #fff;border-radius:20px;background:linear-gradient(100deg,#ff4f8b,#ff8a3c 55%,#ffc928);color:#fff;' + F + 'font-size:19px;line-height:1.05;text-align:left;box-shadow:0 5px 0 #a3204f,0 10px 22px rgba(0,0,0,.35);text-shadow:0 2px 0 rgba(0,0,0,.25);cursor:pointer;z-index:2}',
+'.ln-sause-band .ln-sb-sym{font-size:30px;line-height:1}',
+'.ln-sause-band small{display:block;font-family:system-ui,sans-serif;font-weight:800;font-size:12.5px;text-shadow:none;opacity:.95;margin-top:2px}',
+'.ln-sause-band .ln-sb-rechts{margin-left:auto;padding:4px 10px;border-radius:99px;background:rgba(60,8,40,.38);font-size:14px;white-space:nowrap;text-shadow:none}',
+'.ln-sause-band.ln-neu{animation:ln-band-hops 1.3s ease-in-out infinite}',
+'@keyframes ln-band-hops{0%,100%{transform:translate(-50%,-50%) rotate(-2deg)}50%{transform:translate(-50%,calc(-50% - 5px)) rotate(-2deg) scale(1.03)}}',
+'.ln-sause-band.ln-zu{background:linear-gradient(100deg,#8d84ad,#5c557f);box-shadow:0 5px 0 #26223c,0 10px 22px rgba(0,0,0,.3)}',
+'.ln-sause-band:active{transform:translate(-50%,calc(-50% + 3px)) rotate(-2deg)}',
+'.ln-sause-gross{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0 2px;padding:8px 14px;border-radius:18px;background:linear-gradient(100deg,rgba(255,79,139,.28),rgba(255,201,40,.28));box-shadow:inset 0 0 0 2px rgba(255,255,255,.5)}',
+'.ln-sause-gross .ln-sg-sym{font-size:52px;line-height:1;animation:ln-stick .6s .3s both}',
+'.ln-sause-gross small{display:block;font-size:13px;opacity:.85}',
+'.ln-sause-gross b{display:block;' + F + 'font-size:22px;line-height:1.1}',
+'.ln-sause-gross em{display:block;font-style:normal;font-weight:800;font-size:13px;color:#ffe04a;margin-top:3px}',
 
 /* Level-Start */
 '.ln-info-kopf{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}',
@@ -4704,6 +4869,11 @@ var CSS = [
 '.ln-kipp.ln-an::after{left:31px}',
 '.ln-wahl{display:flex;gap:10px;flex-wrap:wrap}',
 '.ln-wahl .ln-knopf.ln-an{--kante:#c2570c;background:linear-gradient(180deg,#ffe86b,#ffb21a);color:#4a1d00;text-shadow:none}',
+'.ln-rueckfrage{border:2px solid rgba(251,113,133,.7)}',
+'.ln-rueckfrage h3{margin:0 0 6px}',
+'.ln-weg-liste{margin:6px 0 10px;padding-left:4px;list-style:none;display:grid;gap:4px;font-weight:700}',
+'.ln-rueckfrage .ln-wahl{margin-top:10px}',
+'.ln-rueckfrage .ln-wahl .ln-knopf{flex:1 1 140px}',
 
 /* Spiel-Anzeige oben */
 '.ln-spielui{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden}',
@@ -4741,6 +4911,39 @@ var CSS = [
 '.ln-pfeil i{position:absolute;left:50%;top:50%;width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-bottom:16px solid rgba(255,200,40,.95);transform-origin:50% 0}',
 '.ln-lieb{position:absolute;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 72px);z-index:10;pointer-events:none;display:flex;align-items:center;gap:6px;padding:4px 10px 4px 5px;border-radius:99px;background:linear-gradient(180deg,rgba(255,154,213,.95),rgba(224,72,143,.95));box-shadow:0 3px 0 #8f1d57,0 6px 14px rgba(0,0,0,.25);color:#fff;' + F + '}',
 '.ln-lieb-karte{background:linear-gradient(180deg,rgba(255,154,213,.22),rgba(224,72,143,.18));box-shadow:inset 0 0 0 2px rgba(255,154,213,.5)}.ln-lieb-karte b{color:#ffc2df}',
+'.ln-wuerze-karte{background:linear-gradient(180deg,rgba(255,154,92,.26),rgba(214,80,40,.2));box-shadow:inset 0 0 0 2px rgba(255,170,110,.6)}.ln-wuerze-karte b{color:#ffd2b0}',
+/* 🌶️ Würze: großes Schild zum Start + kleines Schildchen rechts oben unter der Uhr */
+'.ln-wuerze-schild{position:absolute;left:50%;top:24%;transform:translate(-50%,-50%) rotate(-2deg);display:flex;align-items:center;gap:12px;width:min(370px,90%);padding:10px 16px 11px 12px;border:3px solid #fff;border-radius:22px;background:linear-gradient(100deg,#ff6f3c,#ffa62e 58%,#ffd34a);color:#fff;' + F + 'text-align:left;box-shadow:0 6px 0 #a3461f,0 12px 26px rgba(0,0,0,.35);text-shadow:0 2px 0 rgba(0,0,0,.25);pointer-events:none;z-index:12;animation:ln-ws-rein .55s cubic-bezier(.2,1.5,.4,1) both}',
+'.ln-wuerze-schild.ln-weg{animation:ln-ws-raus .4s ease-in both}',
+'@keyframes ln-ws-rein{0%{opacity:0;transform:translate(-50%,-50%) rotate(-8deg) scale(.3)}100%{opacity:1;transform:translate(-50%,-50%) rotate(-2deg) scale(1)}}',
+'@keyframes ln-ws-raus{0%{opacity:1;transform:translate(-50%,-50%) rotate(-2deg) scale(1)}100%{opacity:0;transform:translate(-50%,-110%) rotate(-2deg) scale(.85)}}',
+'.ln-wuerze-schild .ln-ws-sym{font-size:44px;line-height:1;flex:none}',
+'.ln-wuerze-schild small{display:block;font-family:system-ui,sans-serif;font-weight:800;font-size:12px;letter-spacing:.2px;text-shadow:none;opacity:.95}',
+'.ln-wuerze-schild b{display:block;font-weight:400;font-size:25px;line-height:1.05}',
+'.ln-wuerze-schild em{display:block;font-style:normal;font-family:system-ui,sans-serif;font-weight:700;font-size:13.5px;line-height:1.25;text-shadow:none;margin-top:3px}',
+'.ln-wuerze-chip{position:absolute;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 60px);z-index:10;pointer-events:none;padding:4px 11px 5px;border-radius:99px;background:linear-gradient(100deg,#ff6f3c,#ffa62e);color:#fff;' + F + 'font-size:14px;white-space:nowrap;box-shadow:0 3px 0 #a3461f,0 4px 10px rgba(0,0,0,.25);text-shadow:0 1px 0 rgba(0,0,0,.25)}',
+/* 💥 Durchbruch: rotes Schild + Prozent-Schildchen der Nachbar-Welt */
+'.ln-durch-schild{background:linear-gradient(100deg,#e8344f,#ff6a3c 55%,#ffb02e);box-shadow:0 6px 0 #8f1830,0 12px 26px rgba(0,0,0,.35)}',
+'.ln-ring-chip{position:absolute;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 60px);z-index:10;pointer-events:none;padding:4px 11px 5px;border-radius:99px;background:linear-gradient(100deg,#e8344f,#ff7a3c);color:#fff;' + F + 'font-size:14px;white-space:nowrap;box-shadow:0 3px 0 #8f1830,0 4px 10px rgba(0,0,0,.25);text-shadow:0 1px 0 rgba(0,0,0,.25)}',
+'.ln-ring-chip.ln-tiefer{top:calc(max(8px,env(safe-area-inset-top)) + 94px)}',
+'@media (max-height:460px){.ln-ring-chip{top:54px;font-size:12.5px}.ln-ring-chip.ln-tiefer{top:84px}}',
+/* 🧭 Spielarten: türkis-blaues Schild + Schildchen, Weggabelung auf der Level-Seite */
+'.ln-art-schild{background:linear-gradient(100deg,#13a3c4,#2f7cf0 55%,#7c5cff);box-shadow:0 6px 0 #1b3f8f,0 12px 26px rgba(0,0,0,.35)}',
+'.ln-art-chip{background:linear-gradient(100deg,#13a3c4,#2f7cf0);box-shadow:0 3px 0 #1b3f8f,0 4px 10px rgba(0,0,0,.25)}',
+'.ln-gabel-karte{background:linear-gradient(180deg,rgba(60,170,255,.24),rgba(90,70,230,.2));box-shadow:inset 0 0 0 2px rgba(120,190,255,.55)}.ln-gabel-karte h3{margin:0 0 6px}',
+'.ln-gabel{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+'.ln-gabel-art{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;padding:9px 10px;border:0;border-radius:16px;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 2px rgba(255,255,255,.12);min-width:0;color:inherit;font:inherit;cursor:pointer;transition:transform .08s,background .15s}',
+'.ln-gabel-art:hover{background:rgba(255,255,255,.17)}.ln-gabel-art:active{transform:scale(.97)}',
+'.ln-gabel-art .ln-ga-sym{font-size:30px;line-height:1}.ln-gabel-art b{' + F + 'font-weight:400;font-size:19px}.ln-gabel-art small{font-size:12.5px;line-height:1.25;opacity:.95}',
+'.ln-gabel-art i{font-style:normal;font-size:11.5px;opacity:.85;margin-top:2px}',
+'.ln-zwei-los{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}.ln-zwei-los .ln-knopf{min-width:0;width:100%;padding-left:8px;padding-right:8px}',
+'.ln-zwei-los .ln-knopf.ln-haupt,.ln-fuss .ln-zwei-los .ln-spielen{background:linear-gradient(180deg,var(--a),var(--b));color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.28);font-size:clamp(17px,5.2vw,25px);gap:6px}',
+'.ln-zwei-los .ln-knopf .ln-sym{font-size:1.15em}',
+'.ln-gabel-art{border-left:5px solid var(--b)}',
+'.ln-gabel-mini{left:auto;right:-9px;background:linear-gradient(135deg,#13a3c4,#7c5cff)}',
+'.ln-sa-wettlauf{--a:#ff9a6b;--b:#ef4444;--kante:#8c1d1d}.ln-sa-aufraeumer{--a:#6ee7b7;--b:#10b981;--kante:#065f46}',
+'.ln-sa-sammeln{--a:#fde68a;--b:#f59e0b;--kante:#8a5200}.ln-sa-riesenjagd{--a:#c4b5fd;--b:#7c3aed;--kante:#4a1d96}',
+'@media (max-height:460px){.ln-wuerze-chip{top:54px;font-size:12.5px}.ln-wuerze-schild{top:30%}.ln-wuerze-schild b{font-size:21px}.ln-wuerze-schild .ln-ws-sym{font-size:36px}}',
 '.ln-lieb-sym{width:34px;height:34px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:21px}',
 '.ln-lieb>span:last-child{display:flex;flex-direction:column;line-height:1}.ln-lieb small{font-size:11px;opacity:.95}.ln-lieb b{font-weight:400;font-size:19px}',
 '.ln-lieb.ln-neu{animation:ln-lieb-hops .35s ease-out}',
@@ -4751,6 +4954,8 @@ var CSS = [
 '.ln-pfeil-mini b{background:radial-gradient(circle at 35% 30%,#d8ffd9,#2fb24a);box-shadow:0 0 0 3px #fff,0 0 16px 3px rgba(80,220,110,.75)}',
 '.ln-pfeil-mini i{border-bottom-color:#7ee08a}',
 '.ln-name.ln-mini-tag{background:linear-gradient(180deg,#b9f5c0,#2fb24a);color:#08310f;text-shadow:none;animation:ln-schild-hops 1.2s ease-in-out infinite}',
+'.ln-name.ln-turm-tag{background:linear-gradient(180deg,#e2e8f0,#94a3b8);color:#1e293b;text-shadow:none}',
+'.ln-name.ln-turm-tag.ln-jetzt{background:linear-gradient(180deg,#fff3b0,#ffc928);color:#4a2c00;animation:ln-schild-hops 1.2s ease-in-out infinite}',
 '.ln-name.ln-erst-tag{background:linear-gradient(180deg,#ffffff,#d9f1ff);color:#0b3a66;text-shadow:none;font-weight:800;font-size:17px;padding:4px 12px;box-shadow:0 3px 0 rgba(0,0,0,.25);animation:ln-schild-hops .9s ease-in-out infinite}',
 '.ln-groesster{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0}',
 '.ln-groesster .ln-st-bild{width:52px;height:52px;border-radius:14px;background:linear-gradient(170deg,#fffdf4,#f1e9ff);box-shadow:inset 0 0 0 2px #fff,0 2px 0 rgba(0,0,0,.25);animation:ln-stick .5s .4s both}',
@@ -4975,6 +5180,18 @@ K.schluck = function (anteil, laut, serie) {
   var jetzt = K.ctx.currentTime; if (jetzt - K._letzt < 0.04) return; K._letzt = jetzt;
   var f = 820 - Math.min(1, anteil) * 520 + (Math.random() - 0.5) * 90, melodie = serie >= 3;
   if (melodie) { var i = (serie - 3) % 18; i = i < 10 ? i : 18 - i; f = 392 * Math.pow(2, (K.tonart + LEITER[i]) / 12); }
+  var art = K.klangArt;          // 🔊 eigener Schluck-Klang aus der Werkstatt (nur Geräusche, keine Stimme)
+  if (art && art !== 'standard') {
+    if (art === 'xylophon') { ton('triangle', f, 0, 0.32, 0.22); ton('sine', f * 4, 0, 0.1, 0.025); }
+    else if (art === 'tropfen') { ton('sine', f * 0.7, f * 1.8, 0.09, 0.22); ton('sine', f * 1.5, f * 2.1, 0.05, 0.05, 0.06); }
+    else if (art === 'mampf') { filterRausch(0, 0.07, 0.12, 'bandpass', 700 + f * 0.6, 1.4); ton('sine', f * 0.45, f * 0.3, 0.1, 0.17); }
+    else if (art === 'glocke') { ton('sine', f * 2, 0, 0.55, 0.11); ton('sine', f * 5.52, 0, 0.22, 0.025); ton('sine', f * 2.01, 0, 0.5, 0.05, 0.005); }
+    else if (art === 'laser') { ton('square', f * 1.7, f * 0.4, 0.17, 0.04); ton('sine', f * 1.7, f * 0.4, 0.17, 0.11); }
+    else if (art === 'trommel') { ton('sine', 90 + f * 0.18, 50 + f * 0.08, 0.2, 0.32); filterRausch(0, 0.05, 0.05, 'bandpass', 2600, 0.8); }
+    else ton('sine', f, f * 0.42, 0.14, 0.22);
+    if (anteil > 0.35) rausch(0.12, 0.06, 1400);
+    return;
+  }
   if (laut === 'metall') { ton('sine', f, 0, 0.2, 0.14); ton('sine', f * 2.76, 0, 0.1, 0.025); }
   else if (laut === 'glas') { ton('sine', f * 2, 0, 0.26, 0.09); ton('sine', f * 5.4, 0, 0.09, 0.015); }
   else if (laut === 'holz') { ton('triangle', f, melodie ? 0 : f * 0.7, 0.09, 0.2); filterRausch(0, 0.035, 0.05, 'bandpass', 1900, 2); }
@@ -5030,6 +5247,32 @@ K.rumms = function (staerke) {
   ton('triangle', 90, 30, 0.6, 0.2 * staerke);
   rausch(0.7, 0.18 * staerke + 0.05, 520);
 };
+/* 🏙️ Große Sause: ein Turm rutscht ins Loch – tiefes Grollen über die ganze Zeit, dazu je Stockwerk ein Knirschen mit Glas-Klirren */
+K.grollen = function (sek, staerke) {
+  if (!bereit()) return;
+  staerke = Math.min(1, staerke || 0.7); sek = Math.max(0.8, sek || 2);
+  var c = K.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), laut = 0.3 * staerke + 0.06;
+  s.buffer = K.rausch; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(320, t); f.frequency.linearRampToValueAtTime(180, t + sek); f.Q.value = 0.9;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(laut, t + 0.2); g.gain.setValueAtTime(laut, t + sek * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + sek);
+  s.connect(f); f.connect(g); g.connect(K.master); s.start(t); s.stop(t + sek + 0.05);
+  ton('sine', 62, 36, sek, 0.2 * staerke + 0.05);
+  ton('triangle', 47, 31, sek, 0.09 * staerke);
+};
+K.knirsch = function (staerke) {
+  if (!bereit()) return;
+  var jetzt = K.ctx.currentTime; if (jetzt - (K._kn || 0) < 0.075) return; K._kn = jetzt;
+  staerke = Math.min(1, staerke || 0.7);
+  filterRausch(0, 0.11, 0.05 + 0.06 * staerke, 'bandpass', 520 + Math.random() * 520, 1.4);
+  ton('sine', 2300 + Math.random() * 1800, 0, 0.14, 0.02 + 0.015 * Math.random());
+  if (Math.random() < 0.35) ton('sine', 3800 + Math.random() * 1500, 0, 0.09, 0.012, 0.03);
+};
+/* 🎳 Domino-Allee: jedes Ding der Reihe klingt einen Ton höher (Fünfton-Leiter, nach 5 Tönen eine Oktave höher) */
+K.domino = function (i) {
+  if (!bereit()) return;
+  var skala = [523.3, 587.3, 659.3, 784, 880], f = skala[i % 5] * Math.pow(2, Math.min(2, Math.floor(i / 5)));
+  ton('triangle', f, 0, 0.32, 0.13); ton('sine', f * 2, 0, 0.26, 0.05, 0.04); ton('sine', f * 1.5, 0, 0.3, 0.04, 0.09);
+};
+K.boing = function () { if (!bereit()) return; ton('sine', 260, 620, 0.16, 0.09); ton('sine', 300, 700, 0.14, 0.06, 0.2); };   // „das passt jetzt!“-Hüpfer
 K.stufe = function () {
   if (!bereit()) return;
   [523.3, 659.3, 784, 1046.5].forEach(function (f, i) { ton('triangle', f, 0, 0.22, 0.16, i * 0.075); });
@@ -5293,8 +5536,8 @@ KI.prototype.steuer = function (dt) {
   this.neuIn -= dt; this.zappel += dt;
   var r = l.rSicht, best = null, bestW = 0;
   var flucht = { x: 0, z: 0 }, jagd = null;
-  // andere Löcher: weglaufen oder jagen
-  this.loecher().forEach(function (o) {
+  // andere Löcher: weglaufen oder jagen (🏁 im Wettlauf nicht – da schluckt keiner den anderen)
+  if (!this.friedlich) this.loecher().forEach(function (o) {
     if (o === l || !o.aktiv) return;
     var dx = o.x - l.x, dz = o.z - l.z, d = Math.hypot(dx, dz) || 0.01;
     if (o.rSicht > r * 1.12 && d < o.rSicht * 3 + 8) { var k = (o.rSicht * 3 + 8 - d) / (o.rSicht * 3 + 8); flucht.x -= dx / d * k * 2; flucht.z -= dz / d * k * 2; }
@@ -5303,7 +5546,7 @@ KI.prototype.steuer = function (dt) {
   // Futter suchen (nicht jedes Bild – das wäre zu teuer); beim alten Ziel bleiben, außer es gibt deutlich Besseres
   function wert(o) {
     var d = Math.hypot(o.x - l.x, o.z - l.z);
-    return (Math.pow(o.flaeche, 0.6) + (o.extra ? r * 2 : 0)) / Math.pow(d + 1 + r, 1.2);
+    return (Math.pow(o.flaeche, 0.6) + (o.extra ? r * 2 : 0)) / Math.pow(d + 1 + r, 1.2) * (self.vorliebe ? self.vorliebe(o) : 1);   // 🎯 Sammel-Jagd: gesuchte Sorte zuerst
   }
   // passt bequem hinein? (schmal genug UND nicht zu lang – lange Zäune liegen sonst quer über dem Loch)
   function passt(o) { return o.minBreite < 2 * r * 0.75 && o.groesse < 2 * r * 1.8; }
@@ -5331,8 +5574,9 @@ KI.prototype.steuer = function (dt) {
     this.leer = !best;
     if (!altOk || (best && best !== this.ziel && bestW > wert(this.ziel) * 1.6)) { if (best !== this.ziel) this.zielSeit = 0; this.ziel = best; }
   }
-  var zx, zz;
-  if (jagd && (!this.ziel || jagd.w > 1.5)) { zx = jagd.x - l.x; zz = jagd.z - l.z; }
+  var zx, zz, sonder = this.sonderZiel ? this.sonderZiel() : null;     // z. B. 🎉 Sause: der nächste Turm passt → hin da!
+  if (sonder) { zx = sonder.x - l.x; zz = sonder.z - l.z; }
+  else if (jagd && (!this.ziel || jagd.w > 1.5)) { zx = jagd.x - l.x; zz = jagd.z - l.z; }
   else if (this.ziel) { zx = this.ziel.x - l.x; zz = this.ziel.z - l.z; }
   else {
     // nichts in Sicht: in Richtung Weltmitte / umherstreifen
@@ -5381,6 +5625,8 @@ var SORTEN = {
 var SORTE_VON = {};
 Object.keys(SORTEN).forEach(function (s) { SORTEN[s].keys.split(' ').forEach(function (k) { SORTE_VON[k] = s; }); });
 L.SORTEN = SORTEN; L.sorteVon = function (k) { return SORTE_VON[k] || 'sonst'; };
+/* weitere Sorten aus anderen Teilen (z. B. 🏙️ Turm-Stockwerke der Großen Sause) */
+L.sorteNeu = function (id, def) { SORTEN[id] = def; def.keys.split(' ').forEach(function (k) { SORTE_VON[k] = id; }); };
 var TONART = { obst: 0, strand: 2, dorf: 5, hof: -2, suess: 7, stadt: -5, zimmer: 4, baustelle: -3, weihnacht: 3, weltraum: -1, schatz: 6, spielplatz: 1, parade: -4, supermarkt: -6, bahnhof: -7, rummel: 5 };
 var HOCH = { hochhaus: 1, wolkenkratzer: 1, rundturm: 1, buero_hoch: 1, fernsehturm: 1 };
 
@@ -5406,6 +5652,44 @@ L.EREIGNISSE = {
   futter: { sym: '🍩', name: 'Treat Shower!', kurz: 'Treat Shower', klein: 'Snacks all around you!', dauer: 12, farbe: '#ffb3d9' },
   huepf: { sym: '💨', name: 'Hoppy Snacks!', kurz: 'Hoppy Snacks', klein: 'Catch the hopping snacks – each one gives 2 coins!', dauer: 14, farbe: '#9ef0c4' }
 };
+/* 🌶️ Würze: ab Level 4 hat ungefähr jedes zweite Level (ab Level 15 jedes) eine Extra-Regel für die ganze Runde – damit es nie gleich wird */
+L.WUERZEN = {
+  magnet: { sym: '🧲', name: 'Magnet Hole', text: 'Your hole pulls in small things from far away!' },
+  mond: { sym: '🪶', name: 'Moon Gravity', text: 'Everything is light as a feather and floats slowly into the hole.' },
+  regen: { sym: '🌧️', name: 'Snack Shower', text: 'Treats keep falling from the sky – right around you!' },
+  eis: { sym: '🧊', name: 'Black Ice', text: 'Your hole keeps sliding – steer ahead in time!' },
+  turbo: { sym: '⏩', name: 'Turbo', text: 'Your hole is super fast today – and so are the cars!' },
+  nacht: { sym: '🔦', name: 'Flashlight Night', text: 'Pitch dark! Only the area around your hole is lit.' }
+};
+/* Reihenfolge: Level 4, 6, 8 … 14 lernen jede Würze einmal kennen (sanft zuerst), ab Level 15 hat jedes Level eine –
+   immer im 6er-Beutel gemischt, so kommt jede gleich oft und nie zweimal hintereinander dieselbe */
+var WUERZ_REIHE = ['magnet', 'regen', 'turbo', 'mond', 'eis', 'nacht'];
+var beutelMerk = [];
+function beutel(b) {
+  if (beutelMerk[b]) return beutelMerk[b];
+  if (b === 0) return (beutelMerk[0] = WUERZ_REIHE.slice());
+  var a = WUERZ_REIHE.slice(), z = L.zufall(b * 977 + 31);
+  for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(z() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+  var vor = beutel(b - 1);
+  if (a[0] === vor[vor.length - 1]) { var t2 = a[0]; a[0] = a[1]; a[1] = t2; }
+  return (beutelMerk[b] = a);
+}
+function wuerzeNr(n) { return n < 4 ? -1 : n < 15 ? (n % 2 ? -1 : (n - 4) / 2) : 6 + (n - 15); }
+L.wuerzeFuer = function (n, thema) {
+  var k = wuerzeNr(n); if (k < 0) return null;
+  var b = beutel(Math.floor(k / 6)), w = b[k % 6];
+  thema = thema || L.THEMEN_REIHE[(n - 1) % L.THEMEN_REIHE.length];
+  if (w === 'nacht' && (thema === 'weltraum' || thema === 'schatz')) {   // dort ist es ohnehin dunkel → eine andere, die nicht neben sich selbst steht
+    var nb = [L.wuerzeFuer(n - 1, null), b[(k % 6) + 1]];
+    w = WUERZ_REIHE.filter(function (x) { return x !== 'nacht' && nb.indexOf(x) < 0; })[0];
+  }
+  return w;
+};
+/* Was beim Happen-Regen herunterfällt (je Welt zwei, drei Sorten) */
+var REGEN_TYPEN = { obst: 'apfel erdbeere birne', strand: 'muschel eimer seestern', zimmer: 'baustein bauklotz murmel', dorf: 'apfel kohl kuerbis', suess: 'donut cupcake bonbon',
+  baustelle: 'helm leitkegel ziegel', hof: 'apfel kohl milchkanne', weihnacht: 'plaetzchen paeckchen christbaumkugel', weltraum: 'kristall mondstein meteorit',
+  stadt: 'donut apfel ball', schatz: 'muenzstapel edelstein goldbarren', spielplatz: 'foermchen ball frisbee', parade: 'donut cupcake ball', supermarkt: 'apfel dose brot',
+  bahnhof: 'brezel koffer zeitung', rummel: 'popcorn liebesapfel luftballon' };
 /* Was beim Leckerli-Regen vom Himmel kommt – passend zur Welt */
 var FUTTER = { obst: 'erdbeere', strand: 'muschel', zimmer: 'baustein', dorf: 'apfel', suess: 'donut', baustelle: 'helm', hof: 'apfel', weihnacht: 'plaetzchen', weltraum: 'kristall', stadt: 'donut', schatz: 'muenzstapel', spielplatz: 'foermchen', parade: 'donut', supermarkt: 'apfel', bahnhof: 'brezel', rummel: 'popcorn' };
 /* Mini-Aufgaben: „Friss 10 Melonen“ – nur Sachen, die es in der Welt auch gibt */
@@ -5505,11 +5789,13 @@ function freiePosition(M, x0, z0, such, frei, rnd) {
    ======================================================================= */
 L.Runde = function (S, cfg) {
   var M = S.motor, W = S.wurzel, D = S.daten, K = L.Klang;
+  if (!cfg.vorschau) K.klangArt = (D.loch && D.loch.klang) || 'standard';     // 🔊 eigener Schluck-Klang aus der Werkstatt
   var th = L.THEMEN[cfg.thema], aus = D.ausbau, rnd = L.zufall((cfg.seed || 1) * 31 + 7);
   var R = { cfg: cfg, laeuft: false, pause: false, fertig: false };
 
   /* ---- Welt bauen ---- */
   var welt = L.baueWelt(cfg.thema, cfg.seed, cfg.stimmung, cfg.stufe || 0);
+  if (L.ringErlaubt && L.ringErlaubt(cfg)) L.ringBauen(welt, cfg);      // 💥 hinter dem Zaun liegt schon die nächste Welt
   var liebling = cfg.vorschau ? null : L.lieblingFuer(cfg, welt), liebN = 0;
   var extraTypen = cfg.zeit ? ['x_stern', 'x_uhr', 'x_magnet', 'x_blitz'] : ['x_stern', 'x_magnet', 'x_blitz'];
   var mitSuche = !cfg.vorschau && (cfg.modus === 'abenteuer' || cfg.modus === 'endlos');
@@ -5520,19 +5806,29 @@ L.Runde = function (S, cfg) {
   // Vorrat für den Leckerli-Regen (liegt unsichtbar bereit)
   var futterTyp = !cfg.vorschau && FUTTER[cfg.thema] && L.TYPEN[FUTTER[cfg.thema]] ? FUTTER[cfg.thema] : null;
   if (futterTyp) for (var fi = 0; fi < 16; fi++) welt.objekte.push({ typ: futterTyp, x: 0, z: 0, ry: 0, s: 1, ruht: true });
+  // 🌶️ Würze (nur im Abenteuer): eine Extra-Regel für die ganze Runde
+  var wz = !cfg.vorschau && cfg.modus === 'abenteuer' && L.WUERZEN[cfg.wuerze] ? cfg.wuerze : null;
+  if (wz === 'regen') {     // 🌧️ Happen-Regen: Vorrat, der später vom Himmel fällt
+    var rt = (REGEN_TYPEN[cfg.thema] || 'apfel donut ball').split(' ').filter(function (k) { return !!L.TYPEN[k]; });
+    if (!rt.length) rt = ['apfel'];
+    for (var ri = 0; ri < 36; ri++) welt.objekte.push({ typ: rt[ri % rt.length], x: 0, z: 0, ry: 0, s: 1, ruht: true, daten: { regen: true } });
+  }
   // 🏅 Ersatz-Zwischenriese je Welt (nur falls dort nichts Besonderes in passender Größe steht)
   var spezialTyp = !cfg.vorschau && !cfg.ohneMini && cfg.modus !== 'duell' && cfg.modus !== 'schatz' && L.MINI_SPEZIAL[cfg.thema] && L.TYPEN[L.MINI_SPEZIAL[cfg.thema]] ? L.MINI_SPEZIAL[cfg.thema] : null;
   if (spezialTyp) welt.objekte.push({ typ: spezialTyp, x: 0, z: 0, ry: 0, s: 1, ruht: true });
   M.ladeWelt(welt);
   var extras = M.objekte.filter(function (o) { return o.extra; });
-  var futterVorrat = futterTyp ? M.objekte.filter(function (o) { return o.zustand === 4 && !o.extra && o.typ.key === futterTyp; }) : [];
+  var futterVorrat = futterTyp ? M.objekte.filter(function (o) { return o.zustand === 4 && !o.extra && o.typ.key === futterTyp && !(o.daten && o.daten.regen); }) : [];
+  var regenVorrat = wz === 'regen' ? M.objekte.filter(function (o) { return o.zustand === 4 && o.daten && o.daten.regen; }) : [];
+  M.schwereF = wz === 'mond' ? 0.32 : 1;
   var spezialO = spezialTyp ? M.objekte.filter(function (o) { return o.zustand === 4 && !o.extra && o.typ.key === spezialTyp; }).pop() || null : null;
   var truheX = extras.filter(function (o) { return o.typ.key === 'x_truhe'; })[0] || null;
   var boss = M.objekte.filter(function (o) { return o.boss; })[0] || null;
 
   /* ---- Wachstum: so eingestellt, dass man das Riesen-Ding nach gut der Hälfte schlucken kann ---- */
   var r0 = th.r0 * (1 + 0.08 * (aus.start || 0));
-  var duell = cfg.modus === 'duell';
+  var wettlauf = cfg.spielart === 'wettlauf' && !cfg.vorschau;      // 🏁 Spielart Wettlauf: wie ein Duell, aber ohne Löcher-Schlucken
+  var duell = cfg.modus === 'duell' || wettlauf, sauseModus = cfg.modus === 'sause' && !!L.SauseLogik;
   var rZiel = boss ? boss.minBreite / 2 / 0.95 + 0.3 : th.r0 * 14;
   var anteil = duell ? 0.2 : (th.anteil || 0.42);
   var C = cfg.C || th.C || 0.18;
@@ -5541,12 +5837,12 @@ L.Runde = function (S, cfg) {
   var mini = null, miniPasst = false, miniWeg = false;
   if (!cfg.vorschau && !cfg.ohneMini && !duell && cfg.modus !== 'schatz') {
     var rM = r0 * Math.pow(rZiel / r0, 0.5), weite = Math.min(welt.groesse[0], welt.groesse[1]) / 2, wieOft = {};
-    M.objekte.forEach(function (o) { if (o.zustand === 0) wieOft[o.typ.key] = (wieOft[o.typ.key] || 0) + 1; });
+    M.objekte.forEach(function (o) { if (o.zustand === 0 && !o.zusatz) wieOft[o.typ.key] = (wieOft[o.typ.key] || 0) + 1; });
     var LANGWEILIG = { stein: 1, fels: 1, baum: 1, busch: 1, hecke: 1, zaun: 1, tanne: 1, laterne: 1, poller: 1 }, fahrArt = FAHRER[cfg.thema] || {};
     function miniSuche(band) {
       var best = null;
       M.objekte.forEach(function (o) {
-        if (o.zustand !== 0 || o.boss || o.extra || o.minBreite < band[0] * rM || o.minBreite > band[1] * rM) return;
+        if (o.zustand !== 0 || o.boss || o.extra || o.zusatz || o.minBreite < band[0] * rM || o.minBreite > band[1] * rM) return;
         if (fahrArt[o.typ.key] === 'zug') return;                // Züge sollen fahren, nicht als Mutprobe stehen bleiben
         if (band[4] < 1e9 && (LANGWEILIG[o.typ.key] || wieOft[o.typ.key] > band[4])) return;
         var d = Math.hypot(o.x, o.z) / weite; if (d < band[2] || d > band[3]) return;
@@ -5585,7 +5881,7 @@ L.Runde = function (S, cfg) {
   (function verkehrAufbauen() {
     var arten = FAHRER[cfg.thema]; if (!arten || cfg.ohneVerkehr) return;
     var vr = L.zufall((cfg.seed || 1) * 13 + 5), kand = [], yA = new window.THREE.Vector3(0, 1, 0);
-    M.objekte.forEach(function (o) { if (o.zustand === 0 && !o.boss && !o.extra && !o.mini && arten[o.typ.key]) kand.push(o); });
+    M.objekte.forEach(function (o) { if (o.zustand === 0 && !o.boss && !o.extra && !o.mini && !o.zusatz && !o.skript && arten[o.typ.key]) kand.push(o); });
     for (var i = kand.length - 1; i > 0; i--) { var j = Math.floor(vr() * (i + 1)), t = kand[i]; kand[i] = kand[j]; kand[j] = t; }
     // 🎠 Karussells drehen sich nur auf der Stelle – zählen nicht als Fahrzeug
     kand = kand.filter(function (o) { if (arten[o.typ.key] !== 'drehen') return true; o.dreht = true; verkehr.push({ o: o, drehen: true, ry0: o.ry, v: (0.45 + vr() * 0.2) * (vr() < 0.5 ? 1 : -1) }); return false; });
@@ -5715,7 +6011,7 @@ L.Runde = function (S, cfg) {
     if (!ersterZiel || ersterZiel.zustand >= 3 || (!sichtbar && laufzeit - ersterWahlT > 1.2)) {
       ersterWahlT = laufzeit;
       var l = du.loch, best = null, bd = 1e9;
-      M.objekte.forEach(function (o) { if (o.zustand !== 0 || o.extra || o.minBreite > l.rSicht * 1.6) return; var d = Math.hypot(o.x - l.x, o.z - l.z) + (Math.abs(o.x - l.x) < l.rSicht * 1.5 ? l.rSicht * 2 : 0); if (d > l.rSicht * 3 && d < bd) { var q0 = M.aufSchirm(o.x, 0.3, o.z); if (q0.vorne && q0.x > 90 && q0.y > 170 && q0.x < bw - 90 && q0.y < bh - 120) { bd = d; best = o; } } });   // gut sichtbar, nicht direkt über dem „Du“-Schild
+      M.objekte.forEach(function (o) { if (o.zustand !== 0 || o.skript || o.extra || o.minBreite > l.rSicht * 1.6) return; var d = Math.hypot(o.x - l.x, o.z - l.z) + (Math.abs(o.x - l.x) < l.rSicht * 1.5 ? l.rSicht * 2 : 0); if (d > l.rSicht * 3 && d < bd) { var q0 = M.aufSchirm(o.x, 0.3, o.z); if (q0.vorne && q0.x > 90 && q0.y > 170 && q0.x < bw - 90 && q0.y < bh - 120) { bd = d; best = o; } } });   // gut sichtbar, nicht direkt über dem „Du“-Schild
       ersterZiel = best; if (!best) { ersterTag.style.display = 'none'; return; }
     }
     var q = M.aufSchirm(ersterZiel.x, (ersterZiel.h || 0.5) * 1.1 + 0.2, ersterZiel.z);
@@ -5744,20 +6040,29 @@ L.Runde = function (S, cfg) {
     spieler.push(sp);
     return sp;
   }
-  var startPos = freiePosition(M, 0, duell ? 0 : T2 * 0.14, duell ? B * 0.3 : 8, r0 * 3, rnd);
+  var startPos = welt.start && !duell ? { x: welt.start.x, z: welt.start.z } : freiePosition(M, 0, duell ? 0 : T2 * 0.14, duell ? B * 0.3 : 8, r0 * 3, rnd);
   var du = neuerSpieler('You', true, startPos.x, startPos.z, null, cfg.autopilot ? (cfg.autoStaerke || 0.9) : 0);
+  var stufe = L.stufeVon ? L.stufeVon(D) : { zeitF: 1, bot: 0 };     // ⚙️ Entspannt / Normal / Profi
   if (duell) {
-    L.NAMEN_KI.slice(0, cfg.bots || 5).forEach(function (n, i) {
-      var a = i / (cfg.bots || 5) * PI * 2 + 0.6, p = freiePosition(M, Math.cos(a) * B * 0.3, Math.sin(a) * T2 * 0.3, 14, r0 * 3, rnd);
+    var botN = wettlauf ? 3 : (cfg.bots || 5);
+    L.NAMEN_KI.slice(0, botN).forEach(function (n, i) {
+      var a = i / botN * PI * 2 + 0.6, p = freiePosition(M, Math.cos(a) * B * 0.3, Math.sin(a) * T2 * 0.3, 14, r0 * 3, rnd);
       // Gegner werden mit jedem gewonnenen Duell etwas schlauer
-      var basis = cfg.botStaerke != null ? cfg.botStaerke : 0.25;
-      neuerSpieler(n.name, false, p.x, p.z, n.farbe, Math.min(0.85, basis + 0.06 * ((i * 3) % 5)));
+      var basis = (cfg.botStaerke != null ? cfg.botStaerke : 0.25) + (cfg.autopilot ? 0 : stufe.bot);
+      neuerSpieler(n.name, false, p.x, p.z, n.farbe, Math.max(0.1, Math.min(0.85, basis + 0.06 * ((i * 3) % 5))));
     });
   }
   function rVon(sp) { return Math.sqrt(sp.basis * sp.basis + C * sp.xpF); }
+  /* 🧭 Spielart (Loch-Abenteuer): eigene Sterne-Regeln, eigener Balken (loch-spielarten.js) */
+  var art = cfg.spielart && L.SpielartLogik && !cfg.vorschau ? L.SpielartLogik({ cfg: cfg, M: M, welt: welt, du: du, K: K, W: W, rnd: rnd, boss: boss,
+    meldung: function (a, b, c) { meldung(a, b, c); }, plus: function (x, y, z, t, g) { plus(x, y, z, t, g); },
+    gegessen: function () { return gegessenF; }, bossWeg: function () { return bossWeg; }, platz: function () { return rangfolge().indexOf(du) + 1; } }) : null;
+  if (art && art.vorliebe && du.ki) du.ki.vorliebe = art.vorliebe;
+  if (wettlauf) spieler.forEach(function (sp) { if (sp.ki) sp.ki.friedlich = true; });
 
   /* ---- Zähler ---- */
   var zeit = cfg.zeit ? cfg.zeit + 10 * (aus.zeit || 0) : 0, gesamtZeit = zeit, laufzeit = 0;
+  if (zeit && (cfg.modus === 'abenteuer' || cfg.modus === 'endlos') && !cfg.autopilot) { zeit = Math.round(zeit * stufe.zeitF); gesamtZeit = zeit; }
   var abendAn = !!(cfg.zeit && !cfg.vorschau && !cfg.sim && (cfg.modus !== 'schatz' || cfg.parade) && welt.stimmung !== 'zimmer' && M.abendrot);
   var gegessenF = 0, beute = {}, sorte = {}, bossWeg = false, sternExtras = 0, serieN = 0, serieT = -9, besteSerie = 0;
   var stufeAlt = 1, sterneAlt = 0, buffs = { magnet: 0, blitz: 0 }, naechstesExtra = 6, tippZuGross = -99, hochhaeuser = 0;
@@ -5781,8 +6086,9 @@ L.Runde = function (S, cfg) {
   /* ---- Anzeige ---- */
   var ui = h('div', { class: 'ln-spielui' });
   var balkenFuell = h('div', { class: 'ln-balken-fuell' });
-  var marken = L.STERNE.map(function (s) { return h('span', { class: 'ln-marke', text: '⭐', style: { left: (s * 100) + '%' } }); });
-  marken.push(h('span', { class: 'ln-marke ln-krone', text: '👑', style: { left: 'calc(100% - 6px)' } }));
+  var markPos = art && art.marken ? art.marken : L.STERNE;
+  var marken = cfg.endlosRinge ? [] : markPos.map(function (s) { return h('span', { class: 'ln-marke', text: '⭐', style: { left: (s * 100) + '%' } }); });
+  marken.push(h('span', { class: 'ln-marke ln-krone', text: cfg.endlosRinge ? '💥' : art && art.marken ? '⭐' : '👑', style: { left: 'calc(100% - 6px)' } }));
   var fMax = 0, bossPasstGesagt = false;
   /* Wie weit bis zum Riesen-Ding? 0 = Start, 1 = es passt hinein */
   function fortschritt() { return Math.max(0, Math.min(1, Math.log(Math.min(du.loch.rSicht, rVon(du) * 1.02) / r0) / Math.log(rZiel / r0))); }
@@ -5792,7 +6098,7 @@ L.Runde = function (S, cfg) {
   var hud = h('div', { class: 'ln-hud' },
     L.knopf('⏸', 'Pause', function () { pausieren(); }),
     h('div', { class: 'ln-hud-mitte' },
-      duell ? null : h('div', { class: 'ln-balken' }, balkenFuell, marken),
+      duell || sauseModus ? null : h('div', { class: 'ln-balken' }, balkenFuell, marken),
       h('div', { class: 'ln-info' }, infoL, infoR),
       h('div', { class: 'ln-groesse-balken' }, groesseI)),
     zeitEl);
@@ -5813,7 +6119,7 @@ L.Runde = function (S, cfg) {
   var helferTag = h('div', { class: 'ln-name ln-helfer', text: '🐣 Little Helper', style: { display: 'none' } });
   var kroneEl = h('div', { class: 'ln-name', text: '👑', style: { display: 'none', background: 'rgba(255,200,40,.9)' } });
   var weiterWelt = null;
-  if (cfg.modus === 'endlos') {
+  if (cfg.modus === 'endlos' && cfg.endeBei) {
     weiterWelt = L.knopf('🌍', 'Next world', function () { ende('weiter'); }, 'ln-gruen ln-mehr-welt');
     weiterWelt.style.display = 'none';
   }
@@ -5862,6 +6168,19 @@ L.Runde = function (S, cfg) {
     ui.appendChild(el); plusZaehler++;
     setTimeout(function () { el.remove(); plusZaehler--; }, 1000);
   }
+  /* 🎉 Große Sause: eigene Regeln (sinkende Türme, Domino-Allee, Rutsch-Berg) stecken in loch-sause.js */
+  var sause = sauseModus ? L.SauseLogik({ S: S, M: M, cfg: cfg, welt: welt, du: du, K: K, W: W, ui: ui, rnd: rnd, vorschau: !!cfg.vorschau,
+    meldung: meldung, plus: plus, laufzeit: function () { return laufzeit; }, zeit: function () { return zeit; }, mehrZeit: function (s) { zeit += s; }, taler: function (n) { goldTaler += n; }, B: B, T2: T2 }) : null;
+  R.sause = sause;
+  if (sause && du.ki && sause.ziel) du.ki.sonderZiel = sause.ziel;     // Autopilot (Probe/Hintergrund) fährt auch zu den Türmen
+  /* 💥 Durchbruch: Zaun am Rand, dahinter die nächste Welt (loch-weite.js) */
+  var ring = welt.ring && L.RingKette && !vorschau ? L.RingKette({ S: S, M: M, cfg: cfg, welt: welt, du: du, K: K, W: W, ui: ui, rnd: rnd,
+    meldung: meldung, laufzeit: function () { return laufzeit; }, mehrZeit: function (s) { zeit += s; gesamtZeit += s; }, taler: function (n) { goldTaler += n; },
+    bossWeg: function () { return bossWeg; }, pz: function () { return gegessenF / M.gesamtFlaeche; }, fort: function () { return Math.max(fMax, fortschritt()); },
+    grenze: function (b, t) { B = b; T2 = t; M.welt.groesse = [b, t]; } }) : null;
+  var stadtModus = !!(ring && cfg.endlosRinge);     // 🏙️ Endlos-Stadt: der Balken zeigt den Weg zum nächsten Durchbruch
+  R.ring = ring;
+  if (ring && du.ki && !du.ki.sonderZiel) du.ki.sonderZiel = ring.ziel;
 
   /* ---- Steuerung ---- */
   var tasten = {}, zieh = null, bewegt = false;
@@ -5915,8 +6234,10 @@ L.Runde = function (S, cfg) {
     sp.xpF += o.flaeche * gummi(sp) * (sp.istDu && ist('regen') ? 2 : 1) * (o.regen ? 0.3 : 1); sp.gefressen++;   // Leckerli-Regen: lecker, aber kein Riesensprung
     if (vorschau) { gegessenF += o.flaeche; return; }   // Hintergrund: still, ohne Zahlen und Geräusche
     if (!sp.istDu) { sp.punkte += o.wert * 10; if (o.boss) { meldung('😮 ' + sp.name + ' swallowed ' + (o.typ.boss || 'the boss') + ' whole!'); } return; }
-    var echt = !o.regen && !o.zusatz;          // Leckerli-Regen wächst mit dem Loch mit – zählt nicht als „größter Happen“
+    var echt = !o.regen && (!o.zusatz || !!(o.daten && o.daten.ring));   // Leckerli-Regen wächst mit dem Loch mit – zählt nicht als „größter Happen“ (die Nachbar-Welt schon)
+    var warRegen = !!o.regen;
     if (o.regen) o.regen = false; else if (!o.zusatz) gegessenF += o.flaeche;   // Leckerli-Regen + Ersatz-Riese zählen nicht zur Welt-Prozentzahl
+    if (art) art.gefressen(o, warRegen);               // 🧭 Spielart zählt mit (Sammel-Jagd, Aufräumer)
     var k = o.typ.key; beute[k] = (beute[k] || 0) + 1; var so = L.sorteVon(k); sorte[so] = (sorte[so] || 0) + 1;
     if (HOCH[k]) hochhaeuser++;
     if (liebling && liebling.keys[k]) {          // 💛 Lieblingsessen: doppelt wachsen, jedes 5. bringt einen Taler
@@ -5951,6 +6272,8 @@ L.Runde = function (S, cfg) {
       M.ruetteln = Math.max(M.ruetteln || 0, du.loch.rSicht * 0.05);
     }
     if (echt && (!groesstO || o.groesse > groesstO.groesse)) groesstO = { key: k, groesse: o.groesse };
+    if (ring) ring.gefressen(o);                       // 💥 Nachbar-Welt: Prozent + Mega-Riese
+    if (sause && sause.gefressen(o, loch)) return;      // 🎉 Turm-Stockwerke & Co.: Klang + Jubel macht die Sause selbst
     var r = loch.rSicht, anteilG = o.groesse / (2 * r);
     if (o.mini && !miniWeg) {                 // 🏅 Zwischenriese geschluckt: Taler + eine Überraschung obendrauf
       miniWeg = true; goldTaler += 10; K.trara(true); K.vibriere([40, 30, 80]);
@@ -6124,7 +6447,7 @@ L.Runde = function (S, cfg) {
   function neueAufgabe() {
     var r = du.loch.rSicht, sicht = r * 8.5 + 7, grenze = 2 * r * 0.95 * 1.3, zahl = {}, nah = {};
     for (var i = 0; i < M.objekte.length; i++) {
-      var o = M.objekte[i]; if (o.zustand !== 0 || o.boss || o.extra || o.minBreite > grenze) continue;
+      var o = M.objekte[i]; if (o.zustand !== 0 || o.skript || o.boss || o.extra || o.minBreite > grenze) continue;     // skript: noch hinter dem Zaun
       var k = o.typ.key; zahl[k] = (zahl[k] || 0) + 1;
       if (Math.hypot(o.x - du.loch.x, o.z - du.loch.z) < sicht * 2.2) nah[k] = (nah[k] || 0) + 1;
     }
@@ -6201,6 +6524,51 @@ L.Runde = function (S, cfg) {
     if (helfer) helferSchritt(dt);
     if (huepfer.length) huepfSchritt(dt);
     megaF += (megaZiel - megaF) * Math.min(1, dt * 3);
+  }
+
+  /* ---- 🌶️ Würze: was die Extra-Regel während der Runde tut ---- */
+  var regenT = 3, regenFall = [], lampe = null, lampeZiel = null;
+  if (wz === 'nacht' && !cfg.sim) {
+    // 🔦 Taschenlampe: ein warmer Lichtkegel von oben folgt dem Loch, sonst ist alles viel dunkler als in einer normalen Nacht
+    var T3 = window.THREE;
+    lampe = new T3.SpotLight(0xffeccc, 3.4, 0, 0.5, 0.7, 0); lampeZiel = new T3.Object3D();
+    lampe.target = lampeZiel; lampe.castShadow = false;
+    M.szene.add(lampe); M.szene.add(lampeZiel);
+    M.himmel.intensity *= 0.4; M.sonne.intensity *= 0.3; M.szene.environmentIntensity *= 0.35;
+  }
+  function regenLos() {
+    var r = du.loch.rSicht, n = 5 + Math.floor(rnd() * 4), frei = regenVorrat.filter(function (o) { return o.zustand === 4; });
+    for (var i = 0; i < n && i < frei.length; i++) {
+      var o = frei[i], a = rnd() * PI * 2, d = r * (1.6 + rnd() * 3.4);
+      var x = Math.max(-B / 2 + 2, Math.min(B / 2 - 2, du.loch.x + Math.cos(a) * d)), z = Math.max(-T2 / 2 + 2, Math.min(T2 / 2 - 2, du.loch.z + Math.sin(a) * d));
+      var bb = L.geometrie(o.typ).boundingBox, gr = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) || 1;
+      if (!M.belebe(o, x, z, r * (0.45 + rnd() * 0.5) * 2 * 0.9 / gr)) continue;
+      var di = M.dreher.indexOf(o); if (di >= 0) M.dreher.splice(di, 1);     // nicht schweben/drehen wie ein Extra – es soll fallen
+      o.weg = laufzeit + 20; o.regen = true;
+      regenFall.push({ o: o, vy: -2 - rnd() * 3, h: 14 + r * 5 + rnd() * 6, dreh: (rnd() - 0.5) * 6, ph: rnd() * 6 });
+    }
+    if (!cfg.sim && n) K.extra();
+  }
+  var _wq = new window.THREE.Quaternion(), _we = new window.THREE.Euler();
+  function wuerzeSchritt(dt) {
+    if (wz === 'regen') {
+      regenT -= dt;
+      if (regenT <= 0) { regenT = 4.2 + rnd() * 1.6; regenLos(); }
+      for (var i = regenFall.length - 1; i >= 0; i--) {
+        var f = regenFall[i], o = f.o;
+        if (o.zustand !== 0) { regenFall.splice(i, 1); continue; }       // schon im Loch (oder von der Physik übernommen)
+        f.vy -= 26 * (M.schwereF || 1) * dt; f.h = Math.max(0, f.h + f.vy * dt);
+        o.y = f.h; _we.set(f.ph + laufzeit * f.dreh * 0.3, f.ph, f.ph * 0.5 + laufzeit * f.dreh * 0.2); _wq.setFromEuler(_we);
+        if (f.h <= 0) { o.y = 0; o.q.identity(); M._zeichne(o); regenFall.splice(i, 1); if (!cfg.sim) M.funken(o.x, o.z, Math.max(0.4, o.minBreite * 0.5), 3, 'staub'); continue; }
+        M._zeichne(o, _wq);
+      }
+      regenVorrat.forEach(function (o) { if (o.zustand === 0 && o.weg && laufzeit > o.weg && regenFall.every(function (f) { return f.o !== o; })) M.ruhe(o); });
+    }
+    if (lampe) {
+      var l = du.loch, hell = l.rSicht * 2.5 + 3.5, hoch = hell * 2.6;
+      lampe.position.set(l.x - hell * 0.12, hoch, l.z + hell * 0.3); lampeZiel.position.set(l.x, 0, l.z - l.rSicht * 0.4);
+      lampe.angle = Math.atan(hell / hoch) * 1.15; lampe.intensity = 3.4;
+    }
   }
 
   /* ---- Duell: Löcher fressen Löcher ---- */
@@ -6295,7 +6663,7 @@ L.Runde = function (S, cfg) {
       if (zeit <= 0) { zeit = 0; if (zeichnen) { anzeige(); meldung('⏱ Time\'s up!', null, '#ffd54a'); } ende('zeit'); return; }
     }
     // Eingabe → Bewegung
-    var tempoF = (1 + 0.06 * (aus.tempo || 0)) * (buffs.blitz > 0 ? 1.6 : 1) * (ist('feuer') ? 1.15 : 1);
+    var tempoF = (1 + 0.06 * (aus.tempo || 0)) * (buffs.blitz > 0 ? 1.6 : 1) * (ist('feuer') ? 1.15 : 1) * (wz === 'turbo' ? 1.55 : wz === 'eis' ? 1.12 : 1);
     spieler.forEach(function (sp) {
       var lo = sp.loch;
       if (sp.schutz > 0) sp.schutz -= dt;
@@ -6303,7 +6671,8 @@ L.Runde = function (S, cfg) {
       var st = sp.ki && (!sp.istDu || cfg.autopilot) ? sp.ki.steuer(dt) : sp.istDu ? eingabe() : { x: 0, z: 0 };
       if (sp.istDu && !bewegt && (st.x || st.z)) { bewegt = true; tipp.style.opacity = '0'; setTimeout(function () { tipp.remove(); }, 600); }
       var v = (4 + 2.2 * lo.rSicht) * (sp.istDu ? tempoF : 0.97);
-      sp.vx += (st.x * v - sp.vx) * Math.min(1, dt * 9); sp.vz += (st.z * v - sp.vz) * Math.min(1, dt * 9);
+      var griff = sp.istDu && wz === 'eis' ? 1.5 : 9;          // 🧊 Glatteis: das Loch kommt nur langsam in Fahrt und rutscht nach
+      sp.vx += (st.x * v - sp.vx) * Math.min(1, dt * griff); sp.vz += (st.z * v - sp.vz) * Math.min(1, dt * griff);
       lo.vx = sp.vx; lo.vz = sp.vz;
       var rand = lo.rSicht * 0.3;
       lo.x = Math.max(-B / 2 + rand, Math.min(B / 2 - rand, lo.x + sp.vx * dt));
@@ -6311,16 +6680,20 @@ L.Runde = function (S, cfg) {
       // wachsen (weich)
       var soll = rVon(sp) * (sp.istDu ? megaF : 1);
       lo.rSicht += (soll - lo.rSicht) * Math.min(1, dt * 3.5); lo.r = lo.rSicht;
-      lo.sog = sp.istDu ? (1 + 0.15 * (aus.sog || 0)) * (buffs.magnet > 0 ? 2.4 : 1) * (ist('feuer') ? 2 : 1) : 1;
+      lo.sog = sp.istDu ? (1 + 0.15 * (aus.sog || 0)) * (buffs.magnet > 0 ? 2.4 : wz === 'magnet' ? 2.1 : 1) * (ist('feuer') ? 2 : 1) : 1;
     });
+    if (sause) sause.schritt(dt);
+    if (ring) ring.schritt(dt);
+    if (art) art.schritt(dt);
     if (ueberraschung) ueberraschungSchritt(dt);
-    if (verkehr.length) verkehrSchritt(dt);
+    if (wz) wuerzeSchritt(dt);
+    if (verkehr.length) verkehrSchritt(dt * (wz === 'turbo' ? 1.6 : 1));
     if (!cfg.sim && !vorschau) { zittern(boss, bossPasstGesagt && !bossWeg); zittern(mini, miniPasst && !miniWeg); neinSchritt(); }
     if (abendAn) M.abendrot((1 - zeit / gesamtZeit - 0.5) / 0.45);   // 🌅 ab der Hälfte der Zeit wird der Himmel langsam golden-rosa
-    if (duell) lochGegenLoch();
+    if (duell && !wettlauf) lochGegenLoch();        // 🏁 im Wettlauf frisst jeder nur für sich
     buffs.magnet = Math.max(0, buffs.magnet - dt); buffs.blitz = Math.max(0, buffs.blitz - dt);
     // Extras
-    if (!vorschau) naechstesExtra -= dt;
+    if (!vorschau && !cfg.ohneExtras) naechstesExtra -= dt;
     if (naechstesExtra <= 0) { naechstesExtra = Math.max(7, 16 - 1.5 * (aus.glueck || 0)) * (0.75 + rnd() * 0.5); extraSetzen(); }
     extras.forEach(function (o) { if (o.zustand === 0 && o.weg && laufzeit > o.weg) M.ruhe(o); });
     futterVorrat.forEach(function (o) { if (o.zustand === 0 && o.weg && laufzeit > o.weg) M.ruhe(o); });
@@ -6335,7 +6708,7 @@ L.Runde = function (S, cfg) {
     if (boss && R.marken.bossPasst == null && du.loch.rSicht * 2 * 0.97 > boss.minBreite) R.marken.bossPasst = Math.round(laufzeit);
     if (bossWeg && R.marken.boss == null) R.marken.boss = Math.round(laufzeit);
     if (cfg.modus === 'endlos' && cfg.endeBei && pz >= cfg.endeBei) { meldung('🌍 World gobbled up!', 'On we go …', '#ffd54a'); ende('voll'); return; }
-    if (cfg.zeit && !duell && pz >= 0.97) { meldung('🎉 Everything eaten!', 'Time left gives bonus coins', '#ffd54a'); K.fanfare(); ende('leer'); return; }
+    if (cfg.zeit && !duell && pz >= 0.97 && !(ring && ring.haeltOffen())) { meldung('🎉 Everything eaten!', ring ? welt.ring.symbol + ' ' + welt.ring.name + ' eaten too – time left gives bonus coins' : 'Time left gives bonus coins', '#ffd54a'); K.fanfare(); ende('leer'); return; }
     if (!zeichnen) { if (!R.ganzLeer && M.restWert < 0.02 * M.gesamtWert) R.ganzLeer = laufzeit; return; }
     if (vorschau) {
       // Hintergrund: etwas weiter weg, und nach einer Weile kommt eine neue Welt.
@@ -6350,7 +6723,7 @@ L.Runde = function (S, cfg) {
       if ((pz > 0.8 || laufzeit > 95) && R.onFertig && !R.fertig) { R.fertig = true; R.onFertig(); }
       return;
     }
-    M.kameraFolgen(du.loch, dt);
+    if (!(sause && sause.kamera(dt)) && !(ring && ring.kamera(dt))) M.kameraFolgen(du.loch, dt);
     M.rendern();
     // Anzeige (nicht jedes Bild)
     hudT -= dt; if (hudT <= 0) { hudT = 0.1; anzeige(); }
@@ -6383,12 +6756,20 @@ L.Runde = function (S, cfg) {
     if (stufe > stufeAlt) { stufeAlt = stufe; K.stufe(); K.vibriere(20); meldung('Bigger! 🎉', 'Size ' + stufe); }
     groesseI.style.width = Math.round(frac * 100) + '%';
     infoL.textContent = '🕳️ Size ' + stufe + ' · ' + L.meter(r);
-    if (!duell) {
-      var f = Math.max(fMax, fortschritt());
-      balkenFuell.style.width = 'calc(' + (f * 100).toFixed(1) + '% - 4px)';
-      L.STERNE.forEach(function (s, i) { marken[i].classList.toggle('ln-an', f >= s); });
-      marken[2].classList.toggle('ln-an', bossWeg);
-      var n = sterneJetzt();
+    if (sause) {
+      infoR.textContent = sause.info();
+    } else if (stadtModus) {
+      var fs = ring.balken();
+      balkenFuell.style.width = 'calc(' + (fs * 100).toFixed(1) + '% - 4px)';
+      marken[0].classList.toggle('ln-an', fs >= 1);
+      infoR.textContent = '💥 ' + ring.durchbrueche() + ' · 🍽️ ' + L.zahl(du.gefressen);
+    } else if (!duell) {
+      var eigen = !!(art && art.balken);      // 🧭 Spielart mit eigenem Balken (Aufräumer, Sammel-Jagd) – meldet ihre Sterne selbst
+      var fa = eigen ? art.balken() : 0, f = Math.max(fMax, fortschritt());
+      balkenFuell.style.width = 'calc(' + ((eigen ? fa : f) * 100).toFixed(1) + '% - 4px)';
+      if (eigen) { art.marken.forEach(function (s, i) { marken[i].classList.toggle('ln-an', fa >= s); }); marken[2].classList.toggle('ln-an', fa >= 1); }
+      else { L.STERNE.forEach(function (s, i) { marken[i].classList.toggle('ln-an', f >= s); }); marken[2].classList.toggle('ln-an', bossWeg); }
+      var n = eigen ? 0 : sterneJetzt();
       if (n > sterneAlt) {
         sterneAlt = n; K.sternPling(n - 1); if (n === 2) K.trara(false);
         if (!bossWeg || n < 3) { meldung('⭐'.repeat(n), n === 3 ? 'All stars!' : 'Star earned!', '#ffd54a'); L.feuerwerk(W, { raketen: n + 1, dauer: 0.9 }); }
@@ -6399,7 +6780,7 @@ L.Runde = function (S, cfg) {
         else if (riesenN === 0) meldung('🎪 The first giant fits!', 'Follow the green arrow!', '#7ee08a');
       }
       if (f >= 1 && !bossPasstGesagt && boss && !bossWeg) { bossPasstGesagt = true; K.stufe(); meldung('👑 Big enough for ' + (boss.typ.boss || 'the giant thing') + '!', 'Follow the yellow arrow!', '#ffd54a'); }
-      infoR.textContent = schatz ? '🪙 ' + L.zahl(goldTaler) : '🍽️ ' + L.zahl(du.gefressen);
+      infoR.textContent = art && art.info ? art.info() : schatz ? '🪙 ' + L.zahl(goldTaler) : '🍽️ ' + L.zahl(du.gefressen);
     } else {
       var reihe = rangfolge();
       var platz = reihe.indexOf(du) + 1;
@@ -6442,7 +6823,8 @@ L.Runde = function (S, cfg) {
     } else if (helferTag.style.display !== 'none') helferTag.style.display = 'none';
     // Pfeil zum Riesen-Ding
     if (boss && boss.zustand !== 4 && !duell && !(parade && mini && !miniWeg && !bossPasstGesagt)) richtung(boss, pfeil, kroneEl);
-    else { pfeil.style.display = 'none'; kroneEl.style.display = 'none'; }
+    else if (pfeil.style.display !== 'none' || kroneEl.style.display !== 'none') { pfeil.style.display = 'none'; kroneEl.style.display = 'none'; }
+    if (sause) sause.neben(bw, bh, richtung);           // 🎉 Pfeil zum nächsten Turm / Riesen
     // Pfeil zur Schatztruhe (Schatzsuche)
     if (schatzSuche) richtung(schatzSuche.o, pfeilS, truheTag);
     else if (pfeilS.style.display !== 'none' || truheTag.style.display !== 'none') { pfeilS.style.display = 'none'; truheTag.style.display = 'none'; }
@@ -6484,13 +6866,15 @@ L.Runde = function (S, cfg) {
     var proz = Math.min(1, gegessenF / M.gesamtFlaeche), sterne = sterneJetzt();
     var reihe = rangfolge();
     var erg = {
-      modus: cfg.modus, cfg: cfg, grund: grund, prozent: proz, sterne: duell ? 0 : sterne, punkte: Math.round(du.punkte), restZeit: grund === 'leer' ? Math.ceil(zeit) : 0,
+      modus: cfg.modus, cfg: cfg, grund: grund, prozent: proz, sterne: art && art.sterne ? art.sterne() : duell ? 0 : sterne, spielart: art ? art.ergebnis() : null, punkte: Math.round(du.punkte), restZeit: grund === 'leer' ? Math.ceil(zeit) : 0,
       gefressen: du.gefressen, beute: beute, sorte: sorte, boss: bossWeg, bossName: boss ? boss.typ.boss : null,
       groesse: du.loch.rSicht, sternExtras: sternExtras, serie: besteSerie, hochhaeuser: hochhaeuser, laufzeit: laufzeit,
       platz: duell ? reihe.indexOf(du) + 1 : 0, rangliste: duell ? reihe.map(function (s) { return { name: s.istDu ? S.lochName() : s.name, groesse: groesseVon(s), du: s.istDu }; }) : null,
       goldTaler: goldTaler, aufgaben: aufgabenN, geschenke: geschenkeN, schatzFund: sucheGefunden, mutprobe: miniWeg && !parade, riesen: riesenN + (parade && bossWeg ? 1 : 0),
       liebling: liebling ? { sym: liebling.sym, name: liebling.name, n: liebN } : null,
-      groesstes: groesstO ? groesstO.key : null, hicks: hicksN
+      groesstes: groesstO ? groesstO.key : null, hicks: hicksN,
+      sause: sause ? sause.ergebnis() : null,
+      ring: ring ? ring.ergebnis() : null
     };
     R.ergebnis = erg;
     if (cfg.sim) { aufraeumen(); return; }
@@ -6504,6 +6888,10 @@ L.Runde = function (S, cfg) {
     window.removeEventListener('keydown', tasteRunter); window.removeEventListener('keyup', tasteHoch);
     document.removeEventListener('visibilitychange', sichtWeg);
     ui.remove(); if (pauseSeite) pauseSeite.remove();
+    if (sause) sause.weg();
+    if (ring) ring.weg();
+    if (lampe) { M.szene.remove(lampe); M.szene.remove(lampeZiel); lampe.dispose(); lampe = null; }
+    M.schwereF = 1;
     M.onGefressen = null;
   }
   function stopp() {
@@ -6534,7 +6922,22 @@ L.Runde = function (S, cfg) {
   K.musik(true, (TONART[cfg.thema] || 0));
   anzeige();
   if (cfg.ansage) meldung(cfg.ansage[0], cfg.ansage[1]);
-  if (liebling) setTimeout(function () { if (!R.fertig && R.laeuft) meldung('💛 ' + liebling.sym + ' ' + liebling.name, 'Favorite food – counts double!', '#ff9ad5'); }, cfg.ansage ? 2600 : 900);
+  if (art) {    // 🧭 großes Schild für die Spielart (statt Würze), danach ein kleines Schildchen unter der Uhr
+    var ad = art.def, at = art.start ? art.start() : [ad.name, ad.text];
+    var aSchild = h('div', { class: 'ln-wuerze-schild ln-art-schild' }, h('span', { class: 'ln-ws-sym', text: ad.sym }),
+      h('span', {}, h('small', { text: '🧭 Game mode' }), h('b', { text: at[0] }), h('em', { text: at[1] })));
+    ui.appendChild(aSchild); K.zauber && K.zauber();
+    setTimeout(function () { aSchild.classList.add('ln-weg'); setTimeout(function () { aSchild.remove(); }, 420); }, 3600);
+    if (!wettlauf) ui.appendChild(h('div', { class: 'ln-wuerze-chip ln-art-chip', text: art.chip ? art.chip() : ad.sym + ' ' + ad.name }));   // im Wettlauf steht dort die Rangliste
+  } else if (wz) {     // 🌶️ großes Schild für die Würze, danach ein kleines Schildchen unter der Uhr
+    var wd = L.WUERZEN[wz];
+    var schild = h('div', { class: 'ln-wuerze-schild' }, h('span', { class: 'ln-ws-sym', text: wd.sym }),
+      h('span', {}, h('small', { text: '🌶️ Spice in this level' }), h('b', { text: wd.name }), h('em', { text: wd.text })));
+    ui.appendChild(schild); K.zauber && K.zauber();
+    setTimeout(function () { schild.classList.add('ln-weg'); setTimeout(function () { schild.remove(); }, 420); }, 3600);
+    ui.appendChild(h('div', { class: 'ln-wuerze-chip', text: wd.sym + ' ' + wd.name }));
+  }
+  if (liebling) setTimeout(function () { if (!R.fertig && R.laeuft) meldung('💛 ' + liebling.sym + ' ' + liebling.name, 'Favorite food – counts double!', '#ff9ad5'); }, wz || art ? 4200 : cfg.ansage ? 2600 : 900);
   return R;
 };
 })();
@@ -6552,7 +6955,18 @@ L.levelCfg = function (n) {
   var thema = reihe[idx], th = L.THEMEN[thema];
   var stimmung = th.stimmungen ? th.stimmungen[(n + runde) % th.stimmungen.length] : (runde === 0 ? 'sommer' : STIMM[(n + runde) % 4]);
   if (th.stimmungen && runde === 0) stimmung = th.stimmungen[0];
-  return { modus: 'abenteuer', level: n, thema: thema, seed: n * 7919 + 13, stimmung: stimmung, stufe: Math.min(3, runde), zeit: th.zeit };
+  var gabel = L.spielartenFuer ? L.spielartenFuer(n) : null;              // 🧭 Weggabelung: hier sucht man sich eine Spielart aus (dann ohne Würze)
+  var wz = !gabel && L.wuerzeFuer ? L.wuerzeFuer(n, thema) : null;
+  if (wz === 'nacht') stimmung = 'nacht';                                 // 🔦 Taschenlampen-Nacht: die Welt ist nachts
+  return { modus: 'abenteuer', level: n, thema: thema, seed: n * 7919 + 13, stimmung: stimmung, stufe: Math.min(3, runde), zeit: th.zeit, wuerze: wz, gabel: gabel };
+};
+/* dieselbe Level-Einstellung, aber als Spielart gespielt */
+L.levelArtCfg = function (n, art) {
+  var c = L.levelCfg(n); c.spielart = art;
+  if (art === 'wettlauf') c.botStaerke = 0.15;
+  if (art === 'aufraeumer') c.wuerze = 'regen';
+  if (art === 'sammeln') c.zeit = Math.round(c.zeit * 0.65 / 5) * 5;      // 🎯 kürzer: man schafft nicht alles – also gezielt sammeln
+  return c;
 };
 L.STIMM_NAME = STIMM_NAME;
 
@@ -6571,6 +6985,7 @@ function platzText(n) {
   if (l === 'es') return n + '.º puesto';
   return n + '. Platz';
 }
+L.platzText = platzText;
 L.ABZEICHEN = [
   { id: 'erst', sym: '🍒', name: 'First Bite', text: 'Beat Level 1', ok: function (D) { return D.level > 1; } },
   { id: 'drei', sym: '⭐', name: 'Three Stars', text: 'A level with 3 stars', ok: function (D) { return Object.keys(D.sterne).some(function (k) { return D.sterne[k] >= 3; }); } },
@@ -6596,7 +7011,12 @@ L.ABZEICHEN = [
   { id: 'serie', sym: '😋', name: 'Munch Master', text: 'Munch streak ×50', ok: function (D) { return st(D).besteSerie >= 50; } },
   { id: 'duell', sym: '⚔️', name: 'Hole King', text: 'Won a duel', ok: function (D) { return st(D).duellSiege >= 1; } },
   { id: 'duell5', sym: '🛡️', name: 'Unbeatable', text: 'Won 5 duels', ok: function (D) { return st(D).duellSiege >= 5; } },
-  { id: 'endlos', sym: '♾️', name: 'Never Full', text: 'Endless: 3 worlds in a row', ok: function (D) { return st(D).endlosWelten >= 3; } },
+  { id: 'endlos', sym: '♾️', name: 'Never Full', text: 'Endless City: 2 breakthroughs in one round', ok: function (D) { return st(D).endlosWelten >= 3; } },
+  { id: 'durch', sym: '💥', name: 'Fence Breaker', text: 'Made your first breakthrough', ok: function (D) { return (st(D).durchbrueche || 0) >= 1; } },
+  { id: 'mega', sym: '👑', name: 'Mega Gulper', text: 'Gobbled up a Mega Giant', ok: function (D) { return (st(D).megaRiesen || 0) >= 1; } },
+  { id: 'stadt5', sym: '🏙️', name: 'City Muncher', text: 'Endless City: 5 breakthroughs in one round', ok: function (D) { return ((D.stadtRekord || {}).ringe || 0) >= 5; } },
+  { id: 'abenteurer', sym: '🧭', name: 'Adventurer', text: 'Earned a star in all 4 game modes', ok: function (D) { var a = st(D).arten || {}; return ['wettlauf', 'aufraeumer', 'sammeln', 'riesenjagd'].every(function (k) { return a[k] && a[k].sterne >= 1; }); } },
+  { id: 'wettlauf', sym: '🏁', name: 'Fastest Hole', text: 'Won a race', ok: function (D) { var a = (st(D).arten || {}).wettlauf; return !!a && a.sterne >= 3; } },
   { id: 'tausend', sym: '🔢', name: '1,000 Things', text: 'Ate 1,000 things in total', ok: function (D) { return st(D).gefressen >= 1000; } },
   { id: 'zehntausend', sym: '💯', name: '10,000 Things', text: 'Ate 10,000 things in total', ok: function (D) { return st(D).gefressen >= 10000; } },
   { id: 'tag', sym: '📅', name: 'A Bite a Day', text: '3 Daily Feasts', ok: function (D) { return Object.keys(D.tage).length >= 3; } },
@@ -6628,6 +7048,8 @@ L.Seiten = function (S) {
   P.seite = seite; P.talerPille = talerPille;
   /* Bausteine der Info-Seiten vor einer Runde: kompakt, damit alles auf einen Bildschirm passt */
   function minuten(zs) { return Math.floor(zs / 60) + ':' + ('0' + zs % 60).slice(-2) + ' min'; }
+  function uhr(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  function sauseGanz(art) { var g = ((S.SAUSE_ARTEN[art] || {}).ganz || '🎉|alles').split('|'); return { sym: g[0], name: g[1] }; }
   function regel(sym, inhalt) { return h('div', { class: 'ln-regel' }, h('span', { class: 'ln-sym', text: sym }), h('span', null, inhalt)); }
   function sternRegel(sym, nr, text) { return regel(sym, [h('b', { text: nr + '​ ⭐: ' }), text]); }
   function infoKopf(symbol, weltKlasse, name, chips, extra) {
@@ -6673,9 +7095,10 @@ L.Seiten = function (S) {
       h('span', { class: 'ln-sym', text: '▶' }), h('span', { class: 'ln-wort' }, 'Play', h('small', { text: 'Level ' + D.level + ' · ' + th.name })), h('span', { class: 'ln-welt', text: th.symbol }));
     spielen.addEventListener('click', function () { L.Klang.klick(); P.levelInfo(D.level); });
     var modi = h('div', { class: 'ln-modi' },
-      modus('ln-m-karte', '🗺️', 'Level map', S.schatzNeu() ? (S.istParade(S.schatzNeu()) ? '🎪 Giant Parade awaits!' : '💎 Treasure Vault awaits!') : Object.keys(D.sterne).length ? sternSumme() + ' ⭐ collected' : 'all worlds', P.levels),
+      modus('ln-m-karte', '🗺️', 'Level map', S.sauseNeu() ? '🎉 Big Bash is waiting!' : S.schatzNeu() ? (S.istParade(S.schatzNeu()) ? '🎪 Giant Parade awaits!' : '💎 Treasure Vault awaits!') : Object.keys(D.sterne).length ? sternSumme() + ' ⭐ collected' : 'all worlds', P.levels),
       modus('ln-m-duell', '⚔️', 'Hole Duel', 'vs. 5 cheeky holes', function () { S.spiele(S.duellCfg()); }),
-      modus('ln-m-endlos', '♾️', 'Endless Feast', 'no timer, world after world', function () { S.spiele(S.endlosCfg(0)); }),
+      modus('ln-m-endlos' + (S.stadtOffen() ? '' : ' ln-zu'), '🏙️', 'Endless City', !S.stadtOffen() ? '🔒 from level ' + (S.STADT_AB + 1) : D.stadtRekord && D.stadtRekord.groesse ? '🏆 Best ' + L.meter(D.stadtRekord.groesse) : 'How big will it get?',
+        function () { if (S.stadtOffen()) P.stadtInfo(); else S.toast('🔒 Beat level ' + S.STADT_AB + ' first – then Endless City opens up!'); }),
       modus('ln-m-tag', '📅', 'Daily Feast', tagDa ? '✓ today: ' + L.zahl(D.tage[heute]) : 'new every day', function () { S.spiele(S.tagesCfg()); }));
     var dock = h('div', { class: 'ln-dock' },
       dockK('ln-d-looks', '🎨', 'My Hole', P.werkstatt, L.werkstattNeu && L.werkstattNeu(D) ? '!' : null),
@@ -6692,7 +7115,7 @@ L.Seiten = function (S) {
   /* ===== Level-Start ===== */
   P.levelInfo = function (n) {
     var cfg = L.levelCfg(n), th = L.THEMEN[cfg.thema], bossT = L.TYPEN[th.boss];
-    var beste = D.sterne[n] || 0, zs = cfg.zeit + 10 * (D.ausbau.zeit || 0);
+    var beste = D.sterne[n] || 0, zs = Math.round((cfg.zeit + 10 * (D.ausbau.zeit || 0)) * (L.stufeVon ? L.stufeVon(D).zeitF : 1));   // so viel Zeit, wie man wirklich hat (Spielstufe mit drin)
     var kopf = infoKopf(th.symbol, 'ln-w-' + cfg.thema, th.name,
       [h('span', { text: STIMM_NAME[cfg.stimmung] }), h('span', { text: '⏱ ' + minuten(zs) }), cfg.stufe ? h('span', { text: '📐 bigger world' }) : null],
       h('div', { class: 'ln-rekord' },
@@ -6702,16 +7125,38 @@ L.Seiten = function (S) {
     var boss = h('div', { class: 'ln-karte ln-boss ln-sternleiter ln-eng' },
       sternRegel('⭐', 1, 'Grow to the first mark on the bar.'),
       sternRegel('⭐', 2, 'Grow to the second mark.'),
-      bossT && bossT.boss ? sternRegel('👑', 3, 'Gobble up ' + bossT.boss + '!') : null);
+      bossT && bossT.boss ? sternRegel('👑', 3, 'Gobble up ' + bossT.boss + '!') : null,
+      L.ringErlaubt && L.ringErlaubt(cfg) ? regel('💥', [h('b', { text: 'Then: breakthrough!' }), ' Behind the fence: ' + L.THEMEN[L.NACHBAR[cfg.thema]].symbol + ' ' + L.THEMEN[L.NACHBAR[cfg.thema]].name + ' – everything is much bigger.']) : null);
     var lieb = L.lieblingFuer ? L.lieblingFuer(cfg) : null;
     var liebK = lieb ? h('div', { class: 'ln-karte ln-eng ln-lieb-karte' }, regel(lieb.sym, [h('b', { text: '💛 Favorite food: ' + lieb.name }), h('br'), h('small', { text: 'They make you grow twice as fast – every 5th one gives a coin!' })])) : null;
+    // 🌶️ Würze: die Extra-Regel dieses Levels
+    var wzD = cfg.wuerze && L.WUERZEN[cfg.wuerze];
+    var wzK = wzD ? h('div', { class: 'ln-karte ln-eng ln-wuerze-karte' }, regel(wzD.sym, [h('b', { text: '🌶️ Spice: ' + wzD.name }), h('br'), h('small', { text: wzD.text })])) : null;
     var regeln = soGehts('🎯 How to play', [
       ['🕳️', 'Move under things – small ones drop right in.'],
       ['📈', 'The more you eat, the bigger you get.'],
       ['💪', 'Things that are too big wobble – save them for later.'],
       ['🎁', 'Tasks and gifts bring surprises!']]);
+    if (cfg.gabel && L.SPIELARTEN) {      // 🧭 Weggabelung: zwei Spielarten zur Wahl – beide zählen für das Level
+      var zuletzt = (D.gabelWahl || {})[n];
+      var gabelK = h('div', { class: 'ln-karte ln-eng ln-gabel-karte' }, h('h3', { text: '🧭 Crossroads – pick your path!' }),
+        h('div', { class: 'ln-gabel' }, cfg.gabel.map(function (a) {
+          var A = L.SPIELARTEN[a];
+          var k = h('button', { class: 'ln-gabel-art ' + A.farbe, type: 'button' }, h('span', { class: 'ln-ga-sym', text: A.sym }), h('b', { text: A.name }), h('small', { text: A.text }),
+            h('i', { text: '⭐ ' + A.regeln[0] + ' · ⭐⭐ ' + A.regeln[1] + ' · ⭐⭐⭐ ' + A.regeln[2] + (zuletzt === a ? ' · ✓ last time' : '') }));
+          k.addEventListener('click', function () { L.Klang.klick(); S.spiele(L.levelArtCfg(n, a)); });
+          return k;
+        })));
+      var zwei = h('div', { class: 'ln-atmen ln-zwei-los' }, cfg.gabel.map(function (a) {
+        var A = L.SPIELARTEN[a];
+        return L.knopf(A.sym, A.name, function () { S.spiele(L.levelArtCfg(n, a)); }, 'ln-haupt ln-glanz ln-spielen ' + A.farbe);
+      }));
+      S.zeige(seite('Level ' + n, P.start, raster([kopf, gabelK, liebK]), 'ln-info-seite', zwei), 'info');
+      S.hintergrund(cfg);
+      return;
+    }
     var los = losKnopf('▶', 'Let\'s go!', function () { S.spiele(cfg); });
-    S.zeige(seite('Level ' + n, P.start, raster([kopf, boss, liebK, regeln]), 'ln-info-seite', los), 'info');
+    S.zeige(seite('Level ' + n, P.start, raster([kopf, wzK, boss, liebK, regeln]), 'ln-info-seite', los), 'info');
     S.hintergrund(cfg);     // hinten läuft schon die Welt von diesem Level
   };
 
@@ -6745,10 +7190,47 @@ L.Seiten = function (S) {
     S.hintergrund(cfg);
   };
 
+  /* ===== 🎉 Große Sause (nach jedem 5. Level, man kann nicht verlieren) ===== */
+  P.sauseInfo = function (k) {
+    var cfg = S.sauseCfg(k), A = S.SAUSE_ARTEN[cfg.sorte], warSchon = S.sauseWar(k), rek = (D.sauseRekord || {})[cfg.sorte] || 0, bz = (D.sauseZeit || {})[cfg.sorte] || 0;
+    var chips = [h('span', { text: '🎉 Eating frenzy' }), h('span', { text: '⏱ ' + minuten(cfg.zeit) }), h('span', { text: '😊 no losing' })];
+    var vg = rek ? L.sauseVergleich(rek) : null;
+    var kopf = infoKopf(A.sym, 'ln-w-sause', A.name, chips,
+      h('p', { class: 'ln-hinweis', text: bz ? '🏆 Best time: ' + uhr(bz) + ' for ' + sauseGanz(cfg.sorte).name + ' – can you go even faster?' : rek ? '🏆 Your best: ' + Math.round(rek) + ' m – as big as ' + vg.name + ' ' + vg.sym : 'Big Bash! You can\'t lose here – just eat away!' }));
+    var schritte = {
+      turm: [['🍒', 'Eat small things until the first tower fits in.'], ['🏙️', 'Move under the tower – it slides into the hole floor by floor!'],
+        ['📈', 'Every tower makes you huge – the next one is even taller.'], ['🌆', 'Finally: the whole city!']],
+      domino: [['🎳', '16 things stand in a row – each one a size bigger than the last.'], ['✨', 'If one hops, it fits in your hole now – grab it!'],
+        ['🍬', 'Along the way, you can munch everything beside the avenue.'], ['🏟️', 'The stadium waits at the very end!']],
+      berg: [['🏔️', 'Avalanche after avalanche slides down the mountain – straight at you.'], ['📈', 'First berries, then tractors, then whole houses – each avalanche is bigger.'],
+        ['🪨', 'Finally, the Giant Boulder thunders down from the peak!']] }[cfg.sorte] || [];
+    var regeln = soGehts('🎉 How it works', schritte.concat([['🏆', 'What counts at the end: how big did your hole get?'], warSchon ? null : ['🪙', 'First time: at least 25 bonus coins!']]));
+    S.zeige(seite('Big Bash', P.levels, raster([kopf, regeln]), 'ln-info-seite',
+      losKnopf('🎉', 'Let\'s party!', function () { S.spiele(cfg); })), 'info');
+    S.hintergrund(cfg);
+  };
+
+  /* ===== 🏙️ Endlos-Stadt „Wie groß wird deine Stadt?“ ===== */
+  P.stadtInfo = function () {
+    var cfg = S.endlosCfg(), rk = D.stadtRekord || { ringe: 0, groesse: 0 }, vg = rk.groesse ? L.sauseVergleich(rk.groesse * 2) : null;
+    var chips = [h('span', { text: '♾️ no end' }), h('span', { text: '⏱ ' + minuten(Math.round((cfg.zeit + 10 * (D.ausbau.zeit || 0)) * (L.stufeVon ? L.stufeVon(D).zeitF : 1))) + ' to start' }), h('span', { text: '😊 no losing' })];
+    var kopf = infoKopf('🏙️', 'ln-w-stadt', 'Endless City', chips,
+      h('p', { class: 'ln-hinweis', text: rk.groesse ? '🏆 Your best: ' + L.meter(rk.groesse) + ' – as big as ' + vg.name + ' ' + vg.sym + (rk.ringe ? ' · ' + rk.ringe + ' 💥' : '') : 'How big will your city get? Keep eating your way outward!' }));
+    var regeln = soGehts('🏙️ How it works', [
+      ['🍒', 'You start small – in a random world.'],
+      ['💥', 'Once you\'re big enough, the fence falls – everything behind it is bigger!'],
+      ['⏱', 'Each breakthrough: +45 seconds. 👑 Mega Giants: +15 seconds.'],
+      ['🏆', 'When time\'s up, what counts is: how big is your hole?']]);
+    S.zeige(seite('Endless City', P.start, raster([kopf, regeln]), 'ln-info-seite',
+      losKnopf('🏙️', 'Let\'s go!', function () { S.spiele(cfg); })), 'info');
+    S.hintergrund(cfg);
+  };
+
   /* ===== Level-Karte: ein Weg nach oben ===== */
   P.levels = function () {
     var max = Math.max(D.level + 6, 18), reihe = L.THEMEN_REIHE.length, ABST = 120, SCHILD = 78;
-    function yUnten(n) { return 80 + (n - 1) * ABST + Math.floor((n - 1) / reihe) * SCHILD; }
+    var SA = S.SAUSE_ALLE, SP = S.sauseDa() ? 76 : 0;      // nach jedem 5. Level etwas Platz für das 🎉-Band
+    function yUnten(n) { return 80 + (n - 1) * ABST + Math.floor((n - 1) / reihe) * SCHILD + Math.floor((n - 1) / SA) * SP; }
     var H = yUnten(max) + 130;
     function xP(n) { return 50 + 27 * Math.sin((n - 1) * 0.95); }
     function yO(n) { return H - yUnten(n); }
@@ -6773,7 +7255,9 @@ L.Seiten = function (S) {
     for (var n = 1; n <= max; n++) (function (n) {
       var cfg = L.levelCfg(n), th = L.THEMEN[cfg.thema], s = D.sterne[n] || 0, zu = n > D.level, jetzt = n === D.level;
       var b = h('button', { class: 'ln-knoten' + (zu ? ' ln-zu' : '') + (jetzt ? ' ln-jetzt' : ''), type: 'button', style: { left: xP(n) + '%', top: (yO(n) - (jetzt ? 42 : 36)) + 'px' } },
-        h('span', { class: 'ln-kreis ln-w-' + cfg.thema }, zu ? '🔒' : th.symbol, h('b', { class: 'ln-nr', text: n }), jetzt ? h('span', { class: 'ln-hier', text: 'Continue here!' }) : null),
+        h('span', { class: 'ln-kreis ln-w-' + cfg.thema }, zu ? '🔒' : th.symbol, h('b', { class: 'ln-nr', text: n }), jetzt ? h('span', { class: 'ln-hier', text: 'Continue here!' }) : null,
+          cfg.wuerze && L.WUERZEN[cfg.wuerze] ? h('span', { class: 'ln-wz-mini', title: '🌶️ ' + L.WUERZEN[cfg.wuerze].name, text: L.WUERZEN[cfg.wuerze].sym }) : null,
+          cfg.gabel ? h('span', { class: 'ln-wz-mini ln-gabel-mini', title: '🧭 Crossroads: ' + cfg.gabel.map(function (a) { return L.SPIELARTEN[a].name; }).join(' or '), text: '🧭' }) : null),
         zu ? null : h('span', { class: 'ln-st' }, '★'.repeat(s), h('i', { text: '★'.repeat(3 - s) })));
       b.addEventListener('click', function () { L.Klang.klick(); if (zu) S.toast('🔒 Beat Level ' + (n - 1) + ' first!'); else P.levelInfo(n); });
       weg.appendChild(b);
@@ -6787,6 +7271,17 @@ L.Seiten = function (S) {
           h('span', { class: 'ln-st', text: offen ? (war ? '✓ Bonus' : 'Bonus!') : 'Bonus' }));
         bb.addEventListener('click', function () { L.Klang.klick(); if (!offen) S.toast('🔒 Beat Level ' + n + ' to unlock ' + (pa ? 'the Giant Parade!' : 'the Treasure Vault!')); else P.schatzInfo(k); });
         weg.appendChild(bb);
+      }
+      // 🎉 nach jedem 5. Level: die Große Sause als buntes Band quer über den Weg
+      if (SP && n % SA === 0 && n < max) {
+        var sk = n / SA, sOffen = S.sauseOffen(sk), sWar = S.sauseWar(sk), sArt = S.SAUSE_ARTEN[S.sauseArt(sk)];
+        var sy = (yO(n) + yO(n + 1)) / 2 + 14 + (n % reihe === 0 ? -(SCHILD / 2 + 10) : 0);    // etwas tiefer: die Sterne vom Level darüber bleiben frei
+        var band = h('button', { class: 'ln-sause-band' + (sOffen ? '' : ' ln-zu') + (sOffen && !sWar ? ' ln-neu' : ''), type: 'button', style: { top: sy + 'px' } },
+          h('span', { class: 'ln-sb-sym', text: sOffen ? '🎉' : '🔒' }),
+          h('span', { class: 'ln-sb-wort' }, 'Big Bash', h('small', { text: sArt.sym + ' ' + sArt.name })),
+          h('span', { class: 'ln-sb-rechts', text: !sOffen ? 'after level ' + n : sWar ? (S.sauseWerte(sk).t ? '⏱ ' + uhr(S.sauseWerte(sk).t) : '🏆 ' + Math.round(S.sauseWerte(sk).d) + ' m') : 'New!' }));
+        band.addEventListener('click', function () { L.Klang.klick(); if (!sOffen) S.toast('🔒 Beat Level ' + n + ' – then the Big Bash begins!'); else P.sauseInfo(sk); });
+        weg.appendChild(band);
       }
       if (n % reihe === 0 && n < max) {
         var runde = n / reihe + 1;
@@ -6849,16 +7344,40 @@ L.Seiten = function (S) {
       h('div', { class: 'ln-wahl', style: { 'margin-top': '10px' } }, [['schoen', '✨ Pretty'], ['schnell', '⚡ Fast']].map(function (g) {
         return L.knopf(null, g[1], function () { if (D.set.grafik !== g[0]) { D.set.grafik = g[0]; S.speichere(); S.motorNeu(); } P.einstellungen(); }, 'ln-klein' + (D.set.grafik === g[0] ? ' ln-an' : ''));
       })));
-    var reset = null;
-    var resetKnopf = L.knopf('🗑️', 'Delete progress …', function () {
-      if (!reset) { reset = true; resetKnopf.lastChild.textContent = 'Sure? Tap again'; resetKnopf.classList.add('ln-rot'); return; }
-      S.sicherung = JSON.stringify(D); S.zuruecksetzen(); S.toast('🗑️ Deleted.', '↩ Undo', function () { S.wiederherstellen(); });
+    /* ⚙️ Spielstufe: Entspannt / Normal / Profi (mehr oder weniger Zeit, gemütliche oder flinke Computer-Löcher) */
+    var stufeJetzt = D.set.stufe || 'normal';
+    var stufeK = L.STUFEN ? h('div', { class: 'ln-karte' }, h('h3', { text: '🎚️ Difficulty' }),
+      h('p', { class: 'ln-hinweis', text: (L.STUFEN[stufeJetzt] || L.STUFEN.normal).sym + ' ' + (L.STUFEN[stufeJetzt] || L.STUFEN.normal).text + ' – applies to all levels and duels.' }),
+      h('div', { class: 'ln-wahl', style: { 'margin-top': '10px' } }, Object.keys(L.STUFEN).map(function (k) {
+        var A = L.STUFEN[k];
+        return L.knopf(null, A.sym + ' ' + A.name, function () { if (stufeJetzt !== k) { D.set.stufe = k; S.speichere(); } P.einstellungen(); }, 'ln-klein' + (stufeJetzt === k ? ' ln-an' : ''));
+      }))) : null;
+    /* ↺ Spielstand zurücksetzen: erst eine klare Rückfrage (was ist alles weg?), danach „↩ Rückgängig“ */
+    var resetPlatz = h('div');
+    var resetKnopf = L.knopf('↺', 'Reset progress …', function () {
+      resetKnopf.style.display = 'none';
+      var weg = h('ul', { class: 'ln-weg-liste' },
+        h('li', { text: '🗺️ Level ' + D.level + ' and all ' + sternSumme() + ' ⭐' }),
+        h('li', { text: '🪙 ' + L.zahl(D.taler) + ' coins and all upgrades' }),
+        h('li', { text: '📒 Stickers, 🏅 badges and records' }),
+        h('li', { text: '🎨 your hole decorations' }));
+      var frage = h('div', { class: 'ln-karte ln-rueckfrage' },
+        h('h3', { text: '↺ Really start over?' }),
+        h('p', { class: 'ln-hinweis', text: 'This will be gone:' }), weg,
+        h('p', { class: 'ln-hinweis', text: 'Don\'t worry: right after, you can bring it back with “↩ Undo”.' }),
+        h('div', { class: 'ln-wahl' },
+          L.knopf('↩', 'No, keep it', function () { frage.remove(); resetKnopf.style.display = ''; }, 'ln-gruen'),
+          L.knopf('↺', 'Yes, reset', function () {
+            S.sicherung = JSON.stringify(D); S.zuruecksetzen(); S.toast('↺ Everything reset.', '↩ Undo', function () { S.wiederherstellen(); });
+          }, 'ln-rot')));
+      resetPlatz.appendChild(frage);
     }, 'ln-breit');
+    resetPlatz.appendChild(resetKnopf);
     S.zeige(seite('Settings', P.start, [
       schalter('🔊', 'Sounds', D.set.ton, function () { D.set.ton = !D.set.ton; S.tonSetzen(); }),
       schalter('🎵', 'Music', D.set.musik, function () { D.set.musik = !D.set.musik; S.tonSetzen(); }),
       schalter('📳', 'Vibration', D.set.vib, function () { D.set.vib = !D.set.vib; S.tonSetzen(); }),
-      grafik, resetKnopf]), 'einst');
+      stufeK, grafik, resetPlatz]), 'einst');
   };
 
   /* ===== Ende einer Runde: mit Trommelwirbel, Sternen, Trara + Feuerwerk ===== */
@@ -6869,13 +7388,22 @@ L.Seiten = function (S) {
       unter = erg.platz === 1 ? 'You\'re the biggest hole!' : 'So close! Next time you\'ll swallow them all.';
       gut = erg.platz <= 3; gross = erg.platz === 1;
       knoepfe.push(L.knopf('⚔️', 'Duel again', function () { S.spiele(S.duellCfg()); }, 'ln-haupt ln-breit ln-glanz'));
-    } else if (erg.modus === 'endlos') {
-      gut = erg.grund === 'weiter' || erg.grund === 'voll';
-      titel = gut ? '🌍 World cleared!' : '♾️ Pause';
-      unter = 'Already ' + (cfg.welten + 1) + (cfg.welten ? ' worlds' : ' world') + ' nonstop';
-      knoepfe.push(L.knopf('🌍', 'Next world', function () { S.spiele(S.endlosCfg(cfg.welten + 1, cfg.summe + erg.punkte)); }, 'ln-haupt ln-breit ln-glanz'));
+    } else if (erg.modus === 'endlos') {      // 🏙️ Endlos-Stadt
+      var rgE = erg.ring || { ringe: 0, riesen: 0 };
+      vg = L.sauseVergleich(erg.groesse * 2);
+      gut = true; gross = !!erg.rekordNeu || rgE.ringe >= 3;
+      titel = erg.rekordNeu ? '🏆 New record!' : rgE.ringe ? '🏙️ What a city!' : '⏱ Time\'s up!';
+      unter = rgE.ringe ? rgE.ringe + (rgE.ringe === 1 ? ' breakthrough' : ' breakthroughs') + ' – your hole is as big as ' + vg.name + '!' : 'Your hole is as big as ' + vg.name + '. Next time you\'ll break through!';
+      knoepfe.push(L.knopf('🔄', 'Again!', function () { S.spiele(S.endlosCfg()); }, 'ln-haupt ln-breit ln-glanz'));
     } else if (erg.modus === 'tages') {
       titel = '📅 Done!'; unter = 'Daily Feast: ' + L.zahl(erg.punkte) + ' points'; gut = true;
+    } else if (erg.modus === 'sause') {
+      var su = erg.sause || { geschafft: 0, von: 0, d: erg.groesse * 2 }, vg = erg.ganz ? sauseGanz(cfg.sorte) : L.sauseVergleich(su.d);
+      gut = true; gross = erg.ganz || (!!su.von && su.geschafft === su.von);
+      titel = erg.ganz ? '🏆 Everything eaten!' : '🎉 What a bash!';
+      unter = (erg.ganz ? 'You gobbled up ' + vg.name + ' in ' + uhr(erg.zeitGebraucht) + '!' : 'Your hole is as big as ' + vg.name + '!') + (erg.erstesMal ? ' Plus ' + (erg.sauseBonus || 25) + ' bonus coins.' : '');
+      knoepfe.push(L.knopf('▶', 'On to Level ' + D.level, function () { P.levelInfo(D.level); }, 'ln-haupt ln-breit ln-glanz'));
+      knoepfe.push(L.knopf('🔄', 'Party again', function () { S.spiele(cfg); }, 'ln-breit'));
     } else if (erg.modus === 'schatz') {
       gut = true; gross = erg.boss || erg.goldTaler >= 80;
       titel = cfg.parade ? (erg.riesen ? '🎪 ' + erg.riesen + ' of ' + L.PARADE_RIESEN.length + ' giants!' : '🎪 Parade over!') : '💎 Treasure claimed!'; unter = 'You gobbled up ' + L.zahl(erg.goldTaler || 0) + ' coins!' + (erg.erstesMal ? ' Plus 25 bonus coins.' : '');
@@ -6886,8 +7414,18 @@ L.Seiten = function (S) {
       gut = erg.sterne >= 1; gross = erg.sterne === 3 || erg.grund === 'leer';
       titel = erg.grund === 'leer' ? '🏆 Everything eaten!' : gut ? (erg.sterne === 3 ? '🎉 Awesome!' : '👍 You did it!') : '😅 Almost!';
       unter = gut ? 'Level ' + cfg.level + ' · ' + th.name : 'You need to grow a bit more for the first star. Try again!';
+      var SA2 = cfg.spielart && L.SPIELARTEN ? L.SPIELARTEN[cfg.spielart] : null;
+      if (SA2) {          // 🧭 Spielart: eigener Titel + Satz
+        if (cfg.spielart === 'wettlauf') titel = erg.platz === 1 ? '🏁 You won!' : erg.platz <= 3 ? '🏁 ' + platzText(erg.platz) + '!' : '😅 ' + platzText(erg.platz);
+        unter = (gut ? SA2.sym + ' ' + SA2.name + ': ' + (erg.spielart ? erg.spielart.wert : '') : cfg.spielart === 'wettlauf' ? 'The other holes were quicker – eat faster! Or take the other path.' :
+          'Just a little more for the first star. Try again – or take the other path!');
+        var anderer = (cfg.gabel || []).filter(function (a) { return a !== cfg.spielart; })[0];
+        if (!gut && anderer) knoepfe.push(L.knopf(L.SPIELARTEN[anderer].sym, L.SPIELARTEN[anderer].name, function () { S.spiele(L.levelArtCfg(cfg.level, anderer)); }, 'ln-breit'));
+      }
       var bonusK = gut && cfg.level % S.SCHATZ_ALLE === 0 && !S.bonusWar(cfg.level / S.SCHATZ_ALLE) ? cfg.level / S.SCHATZ_ALLE : 0;
-      if (bonusK) knoepfe.push(S.istParade(bonusK) ? L.knopf('🎪', 'Bonus: Giant Parade!', function () { P.schatzInfo(bonusK); }, 'ln-haupt ln-breit ln-glanz ln-gold') : L.knopf('💎', 'Bonus: Treasure Vault!', function () { P.schatzInfo(bonusK); }, 'ln-haupt ln-breit ln-glanz ln-gold'));
+      var sauseK = gut && cfg.level % S.SAUSE_ALLE === 0 && S.sauseOffen(cfg.level / S.SAUSE_ALLE) && !S.sauseWar(cfg.level / S.SAUSE_ALLE) ? cfg.level / S.SAUSE_ALLE : 0;
+      if (sauseK) { knoepfe.push(L.knopf('🎉', 'Big Bash!', function () { P.sauseInfo(sauseK); }, 'ln-haupt ln-breit ln-glanz ln-gold')); bonusK = bonusK || -1; }
+      if (bonusK > 0) knoepfe.push(S.istParade(bonusK) ? L.knopf('🎪', 'Bonus: Giant Parade!', function () { P.schatzInfo(bonusK); }, 'ln-haupt ln-breit ln-glanz ln-gold') : L.knopf('💎', 'Bonus: Treasure Vault!', function () { P.schatzInfo(bonusK); }, 'ln-haupt ln-breit ln-glanz ln-gold'));
       if (gut) knoepfe.push(L.knopf('▶', 'On to Level ' + (cfg.level + 1), function () { P.levelInfo(cfg.level + 1); }, bonusK ? 'ln-breit' : 'ln-haupt ln-breit ln-glanz'));
       knoepfe.push(L.knopf('🔄', 'Play again', function () { S.spiele(cfg); }, gut ? 'ln-breit' : 'ln-haupt ln-breit'));
     }
@@ -6904,25 +7442,38 @@ L.Seiten = function (S) {
     var zahlen = h('div', { class: 'ln-zahlen' },
       h('div', null, h('b', { text: L.zahl(erg.gefressen) }), 'things eaten'),
       h('div', null, h('b', { text: L.meter(erg.groesse) }), 'hole size'),
-      h('div', null, h('b', { text: erg.modus === 'duell' ? platzText(erg.platz) : Math.floor(erg.prozent * 100) + ' %' }), erg.modus === 'duell' ? 'of ' + erg.rangliste.length : 'of the world'),
+      erg.modus === 'endlos' ? h('div', null, h('b', { text: '💥 ' + ((erg.ring || {}).ringe || 0) }), (erg.ring || {}).ringe === 1 ? 'breakthrough' : 'breakthroughs') :
+        h('div', null, h('b', { text: erg.platz ? platzText(erg.platz) : Math.floor(erg.prozent * 100) + ' %' }), erg.platz ? 'of ' + erg.rangliste.length : 'of the world'),
       h('div', null, h('b', { text: '+' + belohnung + ' 🪙' }), 'coins'));
     /* kleine Extras als bunte Plaketten in EINER Zeile statt vieler Textzeilen */
     var extras = [
+      erg.sause && erg.sause.von ? ({ turm: '🏙️ ', domino: '🎳 ', berg: '🏔️ ' }[erg.sause.art] || '🎉 ') + erg.sause.geschafft + ' of ' + erg.sause.von +
+        ({ turm: ' towers', domino: ' in the row', berg: ' avalanches' }[erg.sause.art] || '') : '',
+      erg.ring && erg.ring.ringe && !erg.ring.endlos ? '💥 ' + erg.ring.symbol + ' ' + erg.ring.name + ' ' + Math.floor(erg.ring.proz * 100) + ' %' : '',
+      erg.ring && erg.ring.riesen ? '👑 ' + (erg.ring.riesen > 1 ? erg.ring.riesen + ' Mega Giants!' : 'Mega Giant!') : '',
       erg.restZeit ? '⏱ ' + erg.restZeit + ' s left' : '',
       erg.goldTaler && erg.modus !== 'schatz' ? '🪙 +' + erg.goldTaler + ' bonus' : '',
       erg.mutprobe ? '🏅 Challenge' : '',
       erg.liebling && erg.liebling.n ? '💛 ' + erg.liebling.n + ' ' + erg.liebling.name : '',
       erg.aufgaben ? '🎯 ' + erg.aufgaben + (erg.aufgaben === 1 ? ' task' : ' tasks') : '',
       erg.geschenke ? '🎁 ' + erg.geschenke + (erg.geschenke === 1 ? ' gift' : ' gifts') : '',
-      erg.schatzFund ? '💰 Treasure found' : ''].filter(Boolean);
+      erg.schatzFund ? '💰 Treasure found' : '',
+      erg.wocheNeu && erg.wocheNeu.length ? '📅 Weekly task done!' : ''].filter(Boolean);
     /* links = Titel + Sterne, rechts = Einzelheiten (hochkant untereinander, quer nebeneinander) */
     var karte = h('div', { class: 'ln-karte ln-ende' }, h('div', { class: 'ln-ende-links' },
       h('div', { class: 'ln-ende-titel' }, tt[0] ? h('span', { class: 'ln-gross', text: tt[0] }) : null, L.titel(tt[1], farbe)),
       h('p', { class: 'ln-unter', text: unter }),
       erg.modus === 'abenteuer' || erg.modus === 'schatz' ? sterne : null,
       erg.modus === 'schatz' ? h('div', { class: 'ln-schatz-summe' }, h('span', { text: '🪙' }), h('b', { text: '+' + L.zahl(belohnung) })) : null,
-      erg.boss ? h('p', { class: 'ln-ende-boss', text: '👑 You gobbled up ' + erg.bossName + ' – yum!' }) : null,
-      !erg.boss && erg.groesstes && L.stickerEl ? h('div', { class: 'ln-groesster' }, L.stickerEl(erg.groesstes, 'ln-st-bild'), h('span', null, h('small', { text: 'Your biggest bite:' }), h('b', { text: L.dingName(erg.groesstes) }))) : null),
+      erg.boss && erg.modus !== 'endlos' ? h('p', { class: 'ln-ende-boss', text: '👑 You gobbled up ' + erg.bossName + ' – yum!' }) : null,
+      erg.modus === 'endlos' && vg ? h('div', { class: 'ln-sause-gross' }, h('span', { class: 'ln-sg-sym', text: vg.sym }),
+        h('span', null, h('small', { text: 'Your hole is as big as' }), h('b', { text: vg.name }),
+          h('em', { text: erg.rekordNeu ? '🏆 New record: ' + L.meter(erg.groesse) + '!' : erg.rekordAlt ? '🏆 Record: ' + L.meter(Math.max(erg.rekordAlt, erg.groesse)) : '🕳️ ' + L.meter(erg.groesse) }))) : null,
+      erg.modus === 'sause' ? h('div', { class: 'ln-sause-gross' }, h('span', { class: 'ln-sg-sym', text: vg.sym }),
+        h('span', null, h('small', { text: erg.ganz ? 'Gobbled up:' : 'As big as' }), h('b', { text: vg.name }),
+          h('em', { text: erg.ganz ? (erg.zeitNeu ? '🏆 New best time: ' + uhr(erg.zeitGebraucht) + '!' : '⏱ ' + uhr(erg.zeitGebraucht) + ' · best ' + uhr(erg.zeitAlt)) :
+            erg.rekordNeu ? '🏆 New record: ' + Math.round(su.d) + ' m!' : 'Best: ' + Math.round(erg.rekordAlt) + ' m' }))) : null,
+      erg.modus !== 'sause' && erg.modus !== 'endlos' && !erg.boss && erg.groesstes && L.stickerEl ? h('div', { class: 'ln-groesster' }, L.stickerEl(erg.groesstes, 'ln-st-bild'), h('span', null, h('small', { text: 'Your biggest bite:' }), h('b', { text: L.dingName(erg.groesstes) }))) : null),
       h('div', { class: 'ln-ende-rechts' },
       extras.length ? h('div', { class: 'ln-extras' }, extras.map(function (t) { return h('span', { text: t }); })) : null,
       zahlen, beute,
@@ -7015,10 +7566,31 @@ L.DEKO = [
   { id: 'kronen', name: 'Crowns', preis: 200, emo: ['👑'], n: 8 },
   { id: 'flammen', name: 'Fire', preis: 250, emo: ['🔥'], n: 22 }
 ];
-var ARTEN = { farbe: L.FARBEN, farbe2: L.FARBEN, muster: L.MUSTER, breite: L.BREITEN, leuchten: L.LEUCHTEN, deko: L.DEKO };
+/* ✨ Spur: ein Glitzer-Schweif hinter dem Loch, solange es fährt (das Loch selbst bleibt schwarz) */
+L.SPUREN = [
+  { id: 'keine', name: 'None', preis: 0, punkte: [] },
+  { id: 'funken', name: 'Sparks', preis: 40, punkte: ['#ffd23f', '#ff8a1c', '#fff3a8'] },
+  { id: 'sterne', name: 'Stardust', preis: 60, punkte: ['#fff7c2', '#ffe04a', '#ffffff'] },
+  { id: 'herzen', name: 'Heart Cloud', preis: 60, punkte: ['#ff5fb0', '#ff9ad5', '#ff3b6b'] },
+  { id: 'blasen', name: 'Bubbles', preis: 80, punkte: ['#bfefff', '#e6f9ff', '#9fd8ff'] },
+  { id: 'schnee', name: 'Snow Magic', preis: 80, punkte: ['#ffffff', '#dff3ff', '#c7e6ff'] },
+  { id: 'regenbogen', name: 'Rainbow', preis: 150, punkte: ['#ff4d4d', '#ffd84d', '#4ade80', '#60a5fa', '#c084fc'] },
+  { id: 'gold', name: 'Gold Rain', preis: 200, punkte: ['#fff3a8', '#ffd54a', '#e0a800'] }
+];
+/* 🔊 Klang: wie es klingt, wenn etwas ins Loch fällt (nur Geräusche, keine Stimme) */
+L.KLAENGE = [
+  { id: 'standard', name: 'Bloop', preis: 0, sym: '🫧' },
+  { id: 'xylophon', name: 'Xylophone', preis: 40, sym: '🎵' },
+  { id: 'tropfen', name: 'Drops', preis: 60, sym: '💧' },
+  { id: 'mampf', name: 'Munch', preis: 60, sym: '😋' },
+  { id: 'glocke', name: 'Bells', preis: 80, sym: '🔔' },
+  { id: 'laser', name: 'Space', preis: 100, sym: '🛸' },
+  { id: 'trommel', name: 'Drum', preis: 100, sym: '🥁' }
+];
+var ARTEN = { farbe: L.FARBEN, farbe2: L.FARBEN, muster: L.MUSTER, breite: L.BREITEN, leuchten: L.LEUCHTEN, deko: L.DEKO, spur: L.SPUREN, klang: L.KLAENGE };
 function finde(liste, id) { for (var i = 0; i < liste.length; i++) if (liste[i].id === id) return liste[i]; return null; }
 L.dekoInfo = function (id) { return finde(L.DEKO, id); };
-L.lochStandard = function () { return { farbe: 'schwarz', farbe2: 'weiss', muster: 'einfach', breite: 'duenn', leuchten: 'aus', deko: 'keine', name: '' }; };
+L.lochStandard = function () { return { farbe: 'schwarz', farbe2: 'weiss', muster: 'einfach', breite: 'duenn', leuchten: 'aus', deko: 'keine', spur: 'keine', klang: 'standard', name: '' }; };
 
 /* Aus der Auswahl wird das, was der 3D-Teil zum Zeichnen braucht */
 L.lookAus = function (lo) {
@@ -7026,7 +7598,8 @@ L.lookAus = function (lo) {
   var f = finde(L.FARBEN, lo.farbe) || L.FARBEN[0], f2 = finde(L.FARBEN, lo.farbe2) || L.FARBEN[1];
   var b = finde(L.BREITEN, lo.breite) || L.BREITEN[0], le = finde(L.LEUCHTEN, lo.leuchten) || L.LEUCHTEN[0];
   return { farbe: f.hex, farbe2: f2.hex, css1: f.css, css2: f2.css, muster: lo.muster || 'einfach', breite: b.b, anim: f.anim || null,
-    schein: le.f > 0 ? (f.schein != null ? f.schein : f.hex) : null, scheinStark: le.f || 1, deko: lo.deko || 'keine' };
+    schein: le.f > 0 ? (f.schein != null ? f.schein : f.hex) : null, scheinStark: le.f || 1, deko: lo.deko || 'keine',
+    spur: lo.spur || 'keine', klang: lo.klang || 'standard' };
 };
 
 /* ---- Muster malen (für den Rand im Spiel UND die kleinen Vorschau-Bildchen) ----
@@ -7087,7 +7660,7 @@ L.zahnLeinwand = function () {
 /* Gibt es etwas Neues, das man sich leisten kann? (roter Punkt am Knopf „Mein Loch“) */
 L.werkstattNeu = function (D) {
   var B = D.lochBesitz || {};
-  return ['farbe', 'muster', 'leuchten', 'deko'].some(function (art) {
+  return ['farbe', 'muster', 'leuchten', 'deko', 'spur', 'klang'].some(function (art) {
     return ARTEN[art].some(function (o) { return o.preis > 0 && o.preis <= D.taler && (B[art] || []).indexOf(o.id) < 0; });
   });
 };
@@ -7098,7 +7671,11 @@ var CSS = [
   '.ln-werkstatt-seite{background:linear-gradient(180deg,rgba(20,10,52,.85) 0px,rgba(20,10,52,.2) 90px,rgba(20,10,52,0) 130px,rgba(20,10,52,0) calc(130px + 22vh),rgba(20,10,52,.75) calc(170px + 32vh),rgba(20,10,52,.9) 100%)}',
   '.ln-schaufenster{position:relative;height:clamp(150px,32vh,320px);pointer-events:none;flex:none}',
   '.ln-schaufenster span{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);padding:5px 12px;border-radius:99px;background:rgba(20,10,52,.7);font-size:13.5px;font-weight:700;white-space:nowrap}',
-  '.ln-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}',
+  '.ln-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}',
+  '.ln-spurbild{width:76px;height:46px;position:relative;display:block}',
+  '.ln-spurbild i{position:absolute;border-radius:50%;filter:blur(.3px);box-shadow:0 0 6px currentColor}',
+  '.ln-spurbild b{position:absolute;right:2px;top:9px;width:28px;height:28px;border-radius:50%;background:#000;box-shadow:0 0 0 3px rgba(255,255,255,.25)}',
+  '.ln-klangbild{height:46px;display:flex;align-items:center;justify-content:center;font-size:30px}',
   '.ln-tab{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px 7px;border:0;border-radius:16px;color:#fff;background:rgba(56,38,130,.95);box-shadow:0 4px 0 rgba(12,6,34,.6),inset 0 0 0 2px rgba(255,255,255,.08);' + F + 'font-size:14px;min-width:0;transition:transform .08s}',
   '.ln-tab:active{transform:translateY(3px)}',
   '.ln-tab .ln-sym{font-size:22px;line-height:1}',
@@ -7126,13 +7703,13 @@ var CSS = [
 function stilWerkstatt() { if (document.getElementById('ln-stil-werkstatt')) return; var s = document.createElement('style'); s.id = 'ln-stil-werkstatt'; s.textContent = CSS; document.head.appendChild(s); }
 
 /* ======================= die Seite ======================= */
-var TABS = [['farbe', '🎨', 'Color'], ['muster', '🌀', 'Pattern'], ['farbe2', '🖍️', '2nd color'], ['breite', '📏', 'Width'], ['leuchten', '💡', 'Glow'], ['deko', '⭐', 'Decor'], ['name', '🏷️', 'Name'], ['zufall', '🎲', 'Random']];
+var TABS = [['farbe', '🎨', 'Color'], ['muster', '🌀', 'Pattern'], ['farbe2', '🖍️', '2nd color'], ['breite', '📏', 'Width'], ['leuchten', '💡', 'Glow'], ['deko', '⭐', 'Decor'], ['spur', '✨', 'Trail'], ['klang', '🔊', 'Sound'], ['name', '🏷️', 'Name'], ['zufall', '🎲', 'Random']];
 var aktTab = 'farbe';
 L.Werkstatt = function (S, P) {
   stilWerkstatt();
   var D = S.daten, K = L.Klang;
   D.lochBesitz = D.lochBesitz || {};
-  var probe = JSON.parse(JSON.stringify(D.loch || L.lochStandard()));
+  var probe = Object.assign(L.lochStandard(), JSON.parse(JSON.stringify(D.loch || {})));     // alte Spielstände kennen Spur + Klang noch nicht
   function liste(art) { return ARTEN[art]; }
   function besitzt(art, id) {
     var o = finde(liste(art), id); if (!o) return false;
@@ -7142,7 +7719,7 @@ L.Werkstatt = function (S, P) {
   }
   function offen() {
     var fehlt = [], gesehen = {};
-    ['farbe', 'farbe2', 'muster', 'leuchten', 'deko'].forEach(function (art) {
+    ['farbe', 'farbe2', 'muster', 'leuchten', 'deko', 'spur', 'klang'].forEach(function (art) {
       if (art === 'farbe2' && probe.muster === 'einfach') return;
       var id = probe[art], key = (art === 'farbe2' ? 'farbe' : art) + ':' + id;
       if (!besitzt(art, id) && !gesehen[key]) { gesehen[key] = 1; fehlt.push({ art: art === 'farbe2' ? 'farbe' : art, o: finde(liste(art), id) }); }
@@ -7165,6 +7742,13 @@ L.Werkstatt = function (S, P) {
     if (art === 'breite') return h('span', { class: 'ln-breitbild', style: { border: Math.round(2 + o.b * 55) + 'px solid ' + rand } });
     if (art === 'leuchten') return h('span', { class: 'ln-breitbild', style: { border: '5px solid ' + rand, 'box-shadow': o.f ? '0 0 ' + Math.round(8 + o.f * 18) + 'px ' + Math.round(2 + o.f * 7) + 'px ' + rand : 'none' } });
     if (art === 'deko') return h('span', { class: 'ln-dekobild', text: o.zeichen || (o.emo.length > 1 ? o.emo.slice(0, 3).join('') : o.emo[0] + o.emo[0] + o.emo[0]) });
+    if (art === 'spur') {          // kleines Bild: schwarzes Loch rechts, dahinter der Schweif
+      if (!o.punkte.length) return h('span', { class: 'ln-dekobild', text: '✖️' });
+      var punkte = [];
+      for (var i = 0; i < 9; i++) { var g = 4 + i * 1.1, c = o.punkte[i % o.punkte.length]; punkte.push(h('i', { style: { left: (4 + i * 5.2) + 'px', top: (21 - g / 2 + Math.sin(i * 1.7) * 6) + 'px', width: g + 'px', height: g + 'px', background: c, color: c, opacity: (0.35 + i * 0.07).toFixed(2) } })); }
+      return h('span', { class: 'ln-spurbild' }, punkte, h('b'));
+    }
+    if (art === 'klang') return h('span', { class: 'ln-klangbild', text: o.sym });
     return null;
   }
   function optKnopf(art, o) {
@@ -7173,14 +7757,22 @@ L.Werkstatt = function (S, P) {
       h('small', { class: hat ? (o.preis ? '' : 'ln-frei') : 'ln-zu', text: an && hat ? '✓ On' : hat ? (o.preis ? '✓ Yours' : 'free') : '🪙 ' + o.preis }));
     b.addEventListener('click', function () {
       K.klick(); probe[art] = o.id;
+      if (art === 'klang') { K.klangArt = o.id; [0, 1, 2, 3].forEach(function (i) { setTimeout(function () { K.schluck(0.15 + i * 0.12, null, 3 + i * 2); }, 120 + i * 190); }); }   // gleich mal anhören
+      if (art === 'spur') spurZeigen(o.id);
       if (art === 'muster' && o.id !== 'einfach' && probe.farbe2 === probe.farbe) probe.farbe2 = probe.farbe === 'weiss' ? 'schwarz' : 'weiss';
       speichernWennFrei(); anzeigen(); baue();
     });
     return b;
   }
+  /* Spur anprobieren: das Loch hinter der Seite zieht kurz einen Schweif (es fährt ja ohnehin herum) */
+  function spurZeigen(id) {
+    var M = S.motor, lo = S.vorschau && S.vorschau.du && S.vorschau.du.loch;
+    if (!M || !lo || id === 'keine') return;
+    for (var i = 0; i < 6; i++) (function (i) { setTimeout(function () { M.funken(lo.x, lo.z, lo.rSicht * 0.8, 5, 'spur_' + id); }, i * 120); })(i);
+  }
   function zufall() {
     function eins(art) { var l = liste(art).filter(function (o) { return besitzt(art, o.id); }); return l[Math.floor(Math.random() * l.length)].id; }
-    probe.farbe = eins('farbe'); probe.muster = eins('muster'); probe.breite = eins('breite'); probe.leuchten = eins('leuchten'); probe.deko = eins('deko');
+    probe.farbe = eins('farbe'); probe.muster = eins('muster'); probe.breite = eins('breite'); probe.leuchten = eins('leuchten'); probe.deko = eins('deko'); probe.spur = eins('spur');
     do { probe.farbe2 = eins('farbe2'); } while (probe.farbe2 === probe.farbe && liste('farbe').length > 1);
     K.extra(); speichernWennFrei(); anzeigen(); baue();
   }
@@ -7201,8 +7793,10 @@ L.Werkstatt = function (S, P) {
         h('p', { class: 'ln-hinweis', style: { 'margin-top': '8px' }, text: 'The name appears above your hole in duels and in the rankings. Leave empty = “You”.' }));
     } else {
       var art = aktTab;
-      var titel = { farbe: 'Color for the rim', muster: 'Pattern on the rim', farbe2: 'Second color for the pattern', breite: 'How thick is the rim?', leuchten: 'Should the rim glow?', deko: 'Decor around the hole' }[art];
-      var hinweis = art === 'farbe2' && probe.muster === 'einfach' ? h('p', { class: 'ln-hinweis', text: '💡 You\'ll see the second color once you pick a pattern.' }) : null;
+      var titel = { farbe: 'Color for the rim', muster: 'Pattern on the rim', farbe2: 'Second color for the pattern', breite: 'How thick is the rim?', leuchten: 'Should the rim glow?', deko: 'Decor around the hole', spur: 'Glitter trail behind the hole', klang: 'What does swallowing sound like?' }[art];
+      var hinweis = art === 'farbe2' && probe.muster === 'einfach' ? h('p', { class: 'ln-hinweis', text: '💡 You\'ll see the second color once you pick a pattern.' }) :
+        art === 'spur' ? h('p', { class: 'ln-hinweis', text: '💡 The trail sparkles behind your hole while it moves.' }) :
+        art === 'klang' ? h('p', { class: 'ln-hinweis', text: '🔊 Tap it to hear it right away.' }) : null;
       inhalt = h('div', { class: 'ln-karte' }, h('h3', { text: titel }), hinweis, h('div', { class: 'ln-optionen' }, liste(art).map(function (o) { return optKnopf(art, o); })));
     }
     // Kaufen-Leiste: was ist angezogen, aber noch nicht gekauft?
@@ -7234,7 +7828,7 @@ L.Werkstatt = function (S, P) {
     if (seiteEl) { neu.querySelector('.ln-spalte').classList.remove('ln-ein'); }
     S.zeige(neu, 'werkstatt'); seiteEl = neu; neu.scrollTop = alteScroll;
   }
-  function zurueck() { P.start(); }
+  function zurueck() { K.klangArt = (D.loch && D.loch.klang) || 'standard'; P.start(); }   // nur probegehört, nicht gekauft → wieder der eigene Klang
   baue();
   S.kamera(0.45, 0.3);
   anzeigen();
@@ -7304,6 +7898,7 @@ var NAME = {
   gluecksradstand: 'Prize Wheel Stand', popcornwagen: 'Popcorn Cart', wohnwagen: 'Camper', kettenkarussell: 'Swing Ride', riesenrad: 'Ferris Wheel'
 };
 L.dingName = function (k) { return NAME[k] || k; };
+L.dingNamenNeu = function (neu) { for (var k in neu) NAME[k] = neu[k]; };   // Namen aus anderen Teilen (z. B. 🎉 Große Sause)
 
 /* Seiten des Albums = Sorten; was keine Sorte hat, kommt nach „Sonstiges“ */
 var VOLL_BONUS = 50;
@@ -7433,7 +8028,7 @@ L.Album = function (S, P) {
 
   // Sprung-Knöpfe zu den Seiten
   var spruenge = h('div', { class: 'ln-album-sprung' });
-  var teile = [kopf, spruenge];
+  var teile = [kopf].concat(L.zieleKarten(S, P, function () { L.Album(S, P); }), [spruenge]);     // 📅 Woche + 🏆 Große Ziele zuerst
   seiten.forEach(function (s) {
     var voll = s.hat === s.keys.length, abgeholt = !!D.albumVoll[s.id];
     var sp = h('button', { class: 'ln-album-chip' + (voll ? ' ln-voll' : ''), type: 'button' }, s.sym + ' ', h('b', { text: s.hat + '/' + s.keys.length }));
@@ -7468,7 +8063,1529 @@ L.Album = function (S, P) {
   S.zeige(P.seite('Sticker Album', P.start, teile), 'album');
 };
 L.albumAbholbar = function (D) {
-  return L.albumSeiten().some(function (s) { return !(D.albumVoll || {})[s.id] && s.keys.every(function (k) { return (D.album || {})[k]; }); });
+  return L.albumSeiten().some(function (s) { return !(D.albumVoll || {})[s.id] && s.keys.every(function (k) { return (D.album || {})[k]; }); }) ||
+    L.ZIELE.some(function (z) { return zielStand(D, z).abholbar; }) || wocheAbholbar(D);
+};
+
+/* ---------- 🏆 Große Ziele: Sammelziele für lange Zeit, jede Stufe bringt eine Sonder-Karte + Taler ---------- */
+var STUFE_SYM = ['🥉', '🥈', '🥇', '💎'], STUFE_TALER = [20, 40, 80, 150];
+function st(D) { return D.stat || {}; }
+function sternSumme(D) { var n = 0; Object.keys(D.sterne || {}).forEach(function (k) { n += D.sterne[k]; }); return n; }
+L.ZIELE = [
+  { id: 'durch', sym: '💥', name: 'Fence Breaker', text: 'Breakthroughs in total', stufen: [1, 10, 50, 200], wert: function (D) { return st(D).durchbrueche || 0; } },
+  { id: 'zwei', sym: '🏙️', name: 'Double Breakthrough', text: 'Breakthroughs in ONE round – can you make 2?', stufen: [2, 3, 5], wert: function (D) { return st(D).maxRinge || 0; } },
+  { id: 'mega', sym: '👑', name: 'Mega Giants', text: 'Mega Giants gobbled behind the fence', stufen: [1, 5, 25], wert: function (D) { return st(D).megaRiesen || 0; } },
+  { id: 'gross', sym: '🕳️', name: 'Giant Hole', text: 'Your biggest hole so far', stufen: [25, 50, 125, 250], meter: true, wert: function (D) { return st(D).groesste || 0; } },
+  { id: 'sachen', sym: '🍽️', name: 'Never Full', text: 'things eaten', stufen: [1000, 10000, 50000, 200000], wert: function (D) { return st(D).gefressen || 0; } },
+  { id: 'sterne', sym: '⭐', name: 'Star Collector', text: 'Stars on the level map', stufen: [30, 90, 200, 400], wert: sternSumme },
+  { id: 'wuerze', sym: '🌶️', name: 'Spice Master', text: 'Different spices cleared with a star', stufen: [3, 6], wert: function (D) { return Object.keys(st(D).wuerzen || {}).length; } },
+  { id: 'arten', sym: '🧭', name: 'Adventurer', text: 'Game modes with 3 stars', stufen: [1, 2, 4], wert: function (D) { var a = st(D).arten || {}; return Object.keys(a).filter(function (k) { return a[k].sterne >= 3; }).length; } }
+];
+function zielStand(D, z) {
+  var ab = (D.ziele || {})[z.id] || 0, w = z.wert(D), erreicht = 0;
+  z.stufen.forEach(function (s) { if (w >= s) erreicht++; });
+  return { ab: ab, wert: w, erreicht: erreicht, abholbar: erreicht > ab, naechste: z.stufen[Math.min(ab, z.stufen.length - 1)], fertig: ab >= z.stufen.length };
+}
+function zahlText(z, n) { return z.meter ? L.meter(n) : L.zahl(n); }
+
+/* ---------- 📅 Wochen-Aufgaben: jede Woche 3 neue, jede bringt Taler (alle 3 = Extra-Bonus) ---------- */
+var WOCHE = [
+  { id: 'level', sym: '🗺️', ab: 1, n: [4, 6, 8], text: function (n) { return 'Complete ' + n + ' levels'; } },
+  { id: 'sachen', sym: '🍽️', ab: 1, n: [1500, 3000, 5000], text: function (n) { return 'Eat ' + L.zahl(n) + ' things'; } },
+  { id: 'sterne', sym: '⭐', ab: 1, n: [8, 14, 20], text: function (n) { return 'Get ' + n + ' stars'; } },
+  { id: 'riesen', sym: '👑', ab: 1, n: [2, 4, 6], text: function (n) { return 'Gobble up ' + n + ' giants'; } },
+  { id: 'duell', sym: '⚔️', ab: 1, n: [1, 2, 3], text: function (n) { return n === 1 ? 'Win a Hole Duel' : 'Win ' + n + ' Hole Duels'; } },
+  { id: 'durch', sym: '💥', ab: 4, n: [2, 4, 6], text: function (n) { return 'Complete ' + n + ' breakthroughs'; } },
+  { id: 'stadt', sym: '🏙️', ab: 7, n: [1, 2, 3], text: function (n) { return n === 1 ? 'Play Endless City once' : 'Play Endless City ' + n + '×'; } },
+  { id: 'arten', sym: '🧭', ab: 8, n: [1, 2, 3], text: function (n) { return n === 1 ? 'Complete a crossroads' : 'Complete ' + n + ' crossroads'; } }
+];
+var WOCHE_TALER = 25, WOCHE_ALLE = 30;
+function wochenKey() { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function hashS(t) { var x = 2166136261; for (var i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; }
+L.wocheAufgaben = function (D) {
+  var key = wochenKey(), w = D.woche;
+  if (!w || w.key !== key) {
+    var moeglich = WOCHE.filter(function (a) { return (D.level || 1) >= a.ab; }), x = hashS('loch-woche-' + key), wahl = [];
+    while (wahl.length < 3 && moeglich.length) { var i = x % moeglich.length; wahl.push(moeglich.splice(i, 1)[0].id); x = Math.floor(x / 7) + 13; }
+    var stufe = Math.min(2, Math.floor(((D.stat && D.stat.spiele) || 0) / 25));      // wer viel spielt, bekommt etwas größere Aufgaben
+    w = D.woche = { key: key, wahl: wahl, stufe: stufe, z: {}, ab: {}, alle: false };
+  }
+  return w.wahl.map(function (id) {
+    var a = WOCHE.filter(function (q) { return q.id === id; })[0], n = a.n[w.stufe], ist = w.z[id] || 0;
+    return { id: id, sym: a.sym, text: a.text(n), n: n, ist: Math.min(ist, n), fertig: ist >= n, abgeholt: !!w.ab[id] };
+  });
+};
+function wocheAbholbar(D) {
+  if (!D.woche) return false;
+  var liste = L.wocheAufgaben(D);
+  return liste.some(function (a) { return a.fertig && !a.abgeholt; }) || (liste.every(function (a) { return a.abgeholt; }) && !D.woche.alle);
+}
+/* nach jeder Runde mitzählen; gibt die gerade geschafften Aufgaben zurück (für den Ende-Bildschirm) */
+L.wocheZaehlen = function (D, erg) {
+  var vorher = L.wocheAufgaben(D), z = D.woche.z, cfg = erg.cfg || {};
+  function plus(id, n) { if (n > 0) z[id] = (z[id] || 0) + n; }
+  plus('sachen', erg.gefressen || 0);
+  if (erg.modus === 'abenteuer' && erg.sterne >= 1) plus('level', 1);
+  if (erg.modus === 'abenteuer' || erg.modus === 'schatz') plus('sterne', erg.sterne || 0);
+  plus('riesen', (erg.boss ? 1 : 0) + ((erg.ring && erg.ring.riesen) || 0));
+  if (erg.modus === 'duell' && erg.platz === 1) plus('duell', 1);
+  plus('durch', (erg.ring && erg.ring.ringe) || 0);
+  if (erg.modus === 'endlos') plus('stadt', 1);
+  if (cfg.spielart && erg.sterne >= 1) plus('arten', 1);
+  var nachher = L.wocheAufgaben(D);
+  return nachher.filter(function (a, i) { return a.fertig && !vorher[i].fertig; });
+};
+
+L.zieleKarten = function (S, P, neuZeichnen) {
+  var D = S.daten; D.ziele = D.ziele || {};
+  /* 📅 Woche */
+  var woche = L.wocheAufgaben(D), alleAb = woche.every(function (a) { return a.abgeholt; });
+  var wKarte = h('div', { class: 'ln-karte ln-ziel-karte ln-woche-karte' },
+    h('h3', null, '📅 Weekly tasks', h('span', { class: 'ln-album-stand', text: 'new every Monday' })),
+    woche.map(function (a) {
+      var knopf = a.fertig && !a.abgeholt ? L.knopf('🎁', '+' + WOCHE_TALER + ' 🪙', function () {
+        D.woche.ab[a.id] = 1; D.taler += WOCHE_TALER; S.speichere(); L.Klang.muenze(); L.Klang.trara(false);
+        S.toast('🎉 Weekly task done: +' + WOCHE_TALER + ' coins!'); neuZeichnen();
+      }, 'ln-gruen ln-klein') : h('span', { class: 'ln-ziel-ok', text: a.abgeholt ? '✓' : a.ist + ' / ' + (a.n >= 1000 ? L.zahl(a.n) : a.n) });
+      return h('div', { class: 'ln-ziel' + (a.abgeholt ? ' ln-erledigt' : '') }, h('span', { class: 'ln-ziel-sym', text: a.sym }),
+        h('div', { class: 'ln-wachs' }, h('b', { text: a.text }), h('i', { class: 'ln-a-balken' }, h('i', { style: { width: Math.round(a.ist / a.n * 100) + '%' } }))), knopf);
+    }),
+    alleAb && !D.woche.alle ? L.knopf('🎁', 'All 3 done! +' + WOCHE_ALLE + ' bonus coins', function () {
+      D.woche.alle = true; D.taler += WOCHE_ALLE; S.speichere(); L.Klang.trara(true); try { L.konfetti(S.wurzel, 50); } catch (e) { /* egal */ }
+      S.toast('🏆 Whole week done: +' + WOCHE_ALLE + ' coins!'); neuZeichnen();
+    }, 'ln-haupt ln-gold ln-breit') : h('p', { class: 'ln-hinweis', text: D.woche.alle ? '🏆 All done this week – awesome!' : 'Finish all 3 and you get ' + WOCHE_ALLE + ' bonus coins on top.' }));
+  /* 🏆 Große Ziele */
+  var zKarte = h('div', { class: 'ln-karte ln-ziel-karte' }, h('h3', null, '🏆 Big Goals', h('span', { class: 'ln-album-stand', text: 'each stage = bonus card' })),
+    L.ZIELE.map(function (z) {
+      var s = zielStand(D, z), fertig = s.fertig, ziel = s.naechste, anteil = fertig ? 1 : Math.min(1, s.wert / ziel);
+      var karten = h('span', { class: 'ln-ziel-stufen' }, z.stufen.map(function (x, i) { return h('i', { class: i < s.ab ? 'ln-an' : '', title: zahlText(z, x), text: STUFE_SYM[i] }); }));
+      var knopf = s.abholbar ? L.knopf('🎁', '+' + STUFE_TALER[s.ab] + ' 🪙', function () {
+        var t = STUFE_TALER[s.ab]; D.ziele[z.id] = s.ab + 1; D.taler += t; S.speichere(); L.Klang.abzeichen(); L.Klang.trara(true);
+        try { L.konfetti(S.wurzel, 60); } catch (e) { /* egal */ }
+        S.toast(STUFE_SYM[s.ab] + ' Bonus card: ' + z.name + ' – +' + t + ' coins!'); neuZeichnen();
+      }, 'ln-gruen ln-klein') : h('span', { class: 'ln-ziel-ok', text: fertig ? '💎 done!' : zahlText(z, s.wert) + ' / ' + zahlText(z, ziel) });
+      return h('div', { class: 'ln-ziel' + (fertig ? ' ln-erledigt' : '') }, h('span', { class: 'ln-ziel-sym', text: z.sym }),
+        h('div', { class: 'ln-wachs' }, h('b', null, z.name, karten), h('small', { text: z.text }), h('i', { class: 'ln-a-balken' }, h('i', { style: { width: Math.round(anteil * 100) + '%' } }))), knopf);
+    }));
+  return [wKarte, zKarte];
+};
+})();
+/* 🕳️ Loch Nimmersatt – Teil 8b: 🎉 Große Sause (nach jedem 5. Level eine Fress-Orgie, man kann nicht verlieren)
+   🏙️ Turm-Schlucht: Wolkenkratzer bis über die Wolken rutschen Stockwerk für Stockwerk ins Loch – jeder Turm macht das Loch riesig.
+   Die Türme sind „Skript-Dinge“: keine Physik, das Spiel senkt sie selbst ab (schont den Akku, wirkt trotzdem gewaltig). */
+(function () {
+'use strict';
+var L = window.LochTeile, h = L.h, T = window.THREE, PI = Math.PI;
+var F = L.FARBE, W = F.W, K = L.TYPEN;
+function typ(key, def) { def.key = key; K[key] = def; }
+
+/* ---------- Bausteine: ein Stockwerk ist 3 hoch, 10 breit (Größe kommt über die Skalierung) ---------- */
+var TURMGLAS = [0x90caf9, 0x80cbc4, 0x9fa8da, 0xa5d6a7, 0xffcc80, 0xce93d8, 0x81d4fa, 0xb0bec5, 0xf48fb1];
+typ('turm_stock', { form: 'box', farben: TURMGLAS, laut: 'glas', bau: function (B) {
+  B.q(10, 3, 10, 0, 0, 0, W, { fenster: [3, 2.5], rund: 0.06 });
+  B.q(10.5, 0.32, 10.5, 0, 2.84, 0, F.dunkelgrau, { rund: 0.06 });
+  [[-4.85, -4.85], [4.85, -4.85], [-4.85, 4.85], [4.85, 4.85]].forEach(function (q) { B.q(0.6, 3, 0.6, q[0], 0, q[1], F.hellgrau, { rund: 0.05 }); });
+} });
+typ('turm_fuss', { form: 'box', farben: TURMGLAS, laut: 'glas', bau: function (B) {
+  B.q(10, 3, 10, 0, 0, 0, W, { fenster: [3, 2.5], rund: 0.06 });
+  B.q(10.3, 1.5, 10.3, 0, 0, 0, 0x263238, { rund: 0.06 });
+  B.q(3.2, 1.3, 0.3, 0, 0, 5.1, F.glas); B.q(4.2, 0.25, 1.6, 0, 1.5, 5.6, F.hellgrau);
+  B.q(10.5, 0.32, 10.5, 0, 2.84, 0, F.dunkelgrau, { rund: 0.06 });
+} });
+typ('turm_dach', { form: 'box', laut: 'metall', bau: function (B) {
+  B.q(10.5, 0.5, 10.5, 0, 0, 0, F.dunkelgrau);
+  B.q(6.5, 2.4, 6.5, 0, 0.5, 0, F.hellgrau); B.q(2.6, 1.2, 2.6, 2.4, 2.9, -2.2, F.dunkelgrau);
+  B.z(0.18, 0.32, 8, 0, 2.9, 0, F.hellgrau, { seg: 5 }); B.k(0.5, 0, 11.1, 0, F.rot, { seg: 6, leucht: 1 });
+} });
+typ('turm_rund', { form: 'zyl', farben: TURMGLAS, laut: 'glas', bau: function (B) {
+  B.z(5, 5, 3, 0, 0, 0, W, { seg: 22, fenster: [3, -2.4] });
+  B.z(5.28, 5.28, 0.32, 0, 2.84, 0, F.dunkelgrau, { seg: 22 });
+} });
+typ('turm_rund_dach', { form: 'zyl', laut: 'metall', bau: function (B) {
+  B.z(5.28, 5.28, 0.45, 0, 0, 0, F.dunkelgrau, { seg: 22 }); B.z(3.0, 4.6, 2.4, 0, 0.45, 0, F.hellgrau, { seg: 18 });
+  B.z(0.2, 0.36, 9, 0, 2.85, 0, F.hellgrau, { seg: 6 }); B.k(0.55, 0, 12, 0, F.rot, { seg: 6, leucht: 1 });
+} });
+L.sorteNeu('turm', { sym: '🏙️', name: 'Tower floors', keys: 'turm_stock turm_fuss turm_dach turm_rund turm_rund_dach' });
+if (L.dingNamenNeu) L.dingNamenNeu({ turm_stock: 'Tower floor', turm_fuss: 'Tower entrance', turm_dach: 'Tower roof', turm_rund: 'Round tower floor', turm_rund_dach: 'Round tower spire' });
+
+/* ---------- Wie groß ist das Loch? (für Ansagen + Ende) ---------- */
+var VERGLEICH = [[0, '🍒', 'a cherry'], [1.6, '🚲', 'a bike'], [3.5, '🚗', 'a car'], [9, '🚌', 'a bus'], [18, '🏠', 'a house'],
+  [40, '🏢', 'a high-rise'], [90, '⚽', 'a soccer field'], [200, '🏟️', 'a stadium'], [330, '🏙️', 'a whole neighborhood'], [800, '🌆', 'a whole city']];
+L.sauseVergleich = function (durchmesser) {
+  var v = VERGLEICH[0]; for (var i = 0; i < VERGLEICH.length; i++) if (durchmesser >= VERGLEICH[i][0]) v = VERGLEICH[i];
+  return { sym: v[1], name: v[2] };
+};
+
+/* ======================================================================
+   🏙️ Welt: Turm-Schlucht – eine große Stadt, mittendrin ein Zickzack-Weg aus immer größeren Türmen
+   ====================================================================== */
+var GR = [3.6, 6.7, 12.5, 23.4, 43.8, 82, 153];           // Grundbreite der Türme (jeder ≈ 1,87 × größer – ein Turm macht das Loch doppelt so breit)
+L.THEMEN.sause_turm = { name: 'Tower Canyon', symbol: '🏙️', r0: 1.6, zeit: 50, beta: 0.26, C: 0.18, sause: 'turm',
+  bau: function (seed, st, stufe) {
+    var WW = L.weltWerkzeug, rnd = L.zufall(seed), blk = 46, str = 14, n = 15, B = n * (blk + str), T2 = B;
+    var V = new WW.Verteiler(B, T2, rnd), S = WW.stadtBoden(B, T2, blk, str, rnd, st, true), g = S.g;
+    // Start auf einem kleinen Platz im Süden
+    var startBlock = null, bd = 1e9;
+    S.bloecke.forEach(function (b) { var d = Math.hypot(b.cx, b.cz - T2 * 0.3); if (d < bd) { bd = d; startBlock = b; } });
+    var start = { x: startBlock.cx, z: startBlock.cz };
+    // Start-Platz: warmes Pflaster mit Fugen
+    function pflaster(x0, z0, w, d, f1, f2) {
+      g.fillStyle = f1; g.fillRect(x0, z0, w, d);
+      g.fillStyle = f2; for (var px = 0; px < w; px += 2) for (var pz = (px / 2) % 2; pz < d; pz += 2) g.fillRect(x0 + px + 0.08, z0 + pz + 0.08, 1.84, 1.84);
+    }
+    pflaster(startBlock.x0 + 1, startBlock.z0 + 1, blk - 2, blk - 2, '#c9b99c', '#d8cab0');
+    // Türme im Zickzack nach Norden (oben im Bild), jeder ein Stück größer
+    var tuerme = [], vorher = { x: start.x, z: start.z, b: 8 };
+    GR.forEach(function (b, k) {
+      var best = null;
+      for (var v = 0; v < 160 && !best; v++) {
+        var seite = k % 2 ? 1 : -1, a = -PI / 2 + seite * (0.45 + rnd() * 0.55) + (v > 60 ? (rnd() - 0.5) * 2.4 : 0);
+        var D = (vorher.b + b) * 0.5 * (1.18 + v * 0.01) + 7, x = vorher.x + Math.cos(a) * D, z = vorher.z + Math.sin(a) * D;
+        if (Math.abs(x) + b * 0.75 + 8 > B / 2 || Math.abs(z) + b * 0.75 + 8 > T2 / 2) continue;
+        if (Math.hypot(x - start.x, z - start.z) < b * 0.75 + 14) continue;
+        var ok = tuerme.every(function (t) { return Math.hypot(t.x - x, t.z - z) > (t.b + b) * 0.62 + 6; });
+        if (ok) best = { x: x, z: z };
+      }
+      if (!best) return;
+      var rund = k === 2 || k === 5, s = b / 10.5, farbe = TURMGLAS[Math.floor(rnd() * TURMGLAS.length)], ry = rund ? 0 : Math.floor(rnd() * 4) * PI / 2;
+      var t = { x: best.x, z: best.z, b: b, k: k, rund: rund };
+      tuerme.push(t); vorher = t;
+      // Stockwerke: unten breit, dann zwei Rücksprünge – wie ein echter Wolkenkratzer
+      var nS = 14 + 3 * k, y = 0, stufen = [[0.55, 1], [0.3, 0.8], [0.15, 0.62]];
+      var nr = 0;
+      stufen.forEach(function (sf, si) {
+        var anz = Math.max(2, Math.round(nS * sf[0])), sk = s * sf[1];
+        for (var i = 0; i < anz; i++) {
+          var tk = rund ? 'turm_rund' : (si === 0 && i === 0 ? 'turm_fuss' : 'turm_stock');
+          V.liste.push({ typ: tk, x: t.x, z: t.z, y: y, ry: ry, s: sk, farbe: farbe, skript: true, bleibt: true, daten: { turm: k, nr: nr++ } });
+          y += 3 * sk;
+        }
+        if (si === 2) V.liste.push({ typ: rund ? 'turm_rund_dach' : 'turm_dach', x: t.x, z: t.z, y: y, ry: ry, s: sk, skript: true, bleibt: true, daten: { turm: k, nr: nr++, dach: true } });
+      });
+      t.h = y + 12 * s * 0.62;
+    });
+    function turmFrei(x, z, r) { return tuerme.every(function (t) { return Math.hypot(t.x - x, t.z - z) > t.b * 0.75 + r + 2; }); }
+    function setz(tk, x, z, ry, sk) { if (!L.TYPEN[tk]) return false; var bb = L.geometrie(L.TYPEN[tk]).boundingBox, r = Math.hypot(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 * sk * 0.85; if (!turmFrei(x, z, r) || !V.frei(x, z, r)) return false; V.setz(tk, x, z, ry, sk); return true; }
+    // 🍬 Futter-Spuren: vom Start zum ersten Turm (zeigt den Weg und macht gleich satt), danach zu den nächsten
+    function spur(von, bis, typen, abst, sk) {
+      var dx = bis.x - von.x, dz = bis.z - von.z, l0 = Math.hypot(dx, dz), n = Math.max(2, Math.floor(l0 / abst));
+      for (var i = 1; i < n; i++) { var f = i / n; setz(typen[i % typen.length], von.x + dx * f + (rnd() - 0.5) * abst * 0.5, von.z + dz * f + (rnd() - 0.5) * abst * 0.5, rnd() * PI * 2, sk); }
+    }
+    if (tuerme[0]) spur(start, tuerme[0], ['leitkegel', 'hydrant', 'muelltonne', 'briefkasten', 'blumenkuebel', 'parkuhr'], 1.5, 1);
+    if (tuerme[1]) spur(tuerme[0], tuerme[1], ['bank', 'roller', 'muelltonne', 'telefonzelle', 'blumenkuebel'], 2.2, 1);
+    if (tuerme[2]) spur(tuerme[1], tuerme[2], ['auto', 'kleinwagen', 'taxi', 'kiosk'], 5.5, 1);
+    // Rund um den Start: viel kleines Futter (das erste Wachsen geht schnell)
+    var KLEIN =['hydrant', 'muelltonne', 'briefkasten', 'parkuhr', 'bank', 'leitkegel', 'schild', 'roller', 'fahrrad', 'blumenkuebel', 'laterne', 'telefonzelle'];
+    for (var i = 0; i < 520; i++) {
+      var a = rnd() * PI * 2, d = 3 + Math.sqrt(rnd()) * 46, x = start.x + Math.cos(a) * d, z = start.z + Math.sin(a) * d, tk = KLEIN[Math.floor(rnd() * KLEIN.length)];
+      setz(tk, x, z, rnd() * PI * 2, tk === 'fahrrad' ? 0.42 : 1);
+    }
+    for (i = 0; i < 40; i++) { a = rnd() * PI * 2; d = 10 + Math.sqrt(rnd()) * 50; setz(['auto', 'taxi', 'kleinwagen', 'kiosk', 'baum', 'auto'][i % 6], start.x + Math.cos(a) * d, start.z + Math.sin(a) * d, rnd() * PI * 2, 1); }
+    // Stadt drumherum: nah am Weg Häuser, weiter weg große Bürotürme (am Schluss frisst man die halbe Stadt)
+    var NAH = ['reihenhaus', 'laden', 'haus_rot', 'haus_grau', 'haus_braun', 'kiosk', 'reihenhaus'], FERN = ['buero', 'buero_hoch', 'hochhaus', 'buero', 'parkhaus', 'rundturm', 'buero_hoch', 'wolkenkratzer'];
+    S.bloecke.forEach(function (b) {
+      if (b === startBlock) return;
+      var dS = Math.hypot(b.cx - start.x, b.cz - start.z), dT = Math.min.apply(null, tuerme.map(function (t) { return Math.hypot(t.x - b.cx, t.z - b.cz) - t.b * 0.5; }));
+      if (dS < 200 || dT < 120) {
+        [[-11, -11], [11, -11], [-11, 11], [11, 11]].forEach(function (q) { if (rnd() < 0.8) setz(NAH[Math.floor(rnd() * NAH.length)], b.cx + q[0], b.cz + q[1], Math.floor(rnd() * 4) * PI / 2, 0.9 + rnd() * 0.15); });
+        for (var j = 0; j < 4; j++) setz(rnd() < 0.5 ? 'baum' : 'auto', b.x0 + 3 + rnd() * (blk - 6), b.z0 + 3 + rnd() * (blk - 6), rnd() * PI * 2, rnd() < 0.5 ? 1.2 : 1);
+      } else {
+        pflaster(b.x0 + 1, b.z0 + 1, blk - 2, blk - 2, '#a9a49a', '#b6b1a6');     // Büro-Viertel: Pflaster statt Rasen
+        var t1 = FERN[Math.floor(rnd() * FERN.length)];
+        if (t1 === 'wolkenkratzer' || t1 === 'parkhaus') setz(t1, b.cx, b.cz, Math.floor(rnd() * 4) * PI / 2, t1 === 'parkhaus' ? 1 : 0.95);
+        else [[-11, -11], [11, 11]].forEach(function (q) { setz(FERN[Math.floor(rnd() * 5)], b.cx + q[0], b.cz + q[1], Math.floor(rnd() * 4) * PI / 2, 0.95 + rnd() * 0.1); });
+        setz('baum', b.cx + 13, b.cz - 13, rnd() * 6, 1.3);
+      }
+    });
+    // Autos auf den Straßen
+    var FZ = ['auto', 'auto', 'taxi', 'kleinwagen', 'lieferwagen', 'bus', 'lkw'];
+    for (var aN = 0; aN < 110; aN++) {
+      var waag = rnd() < 0.5, idx = Math.floor(rnd() * ((waag ? S.nz : S.nx) + 1)), spur = (rnd() < 0.5 ? -1 : 1) * str * 0.22, pos = (rnd() - 0.5) * B * 0.95;
+      setz(FZ[Math.floor(rnd() * FZ.length)], waag ? pos : S.ox + idx * S.schritt + spur, waag ? S.oz + idx * S.schritt + spur : pos, waag ? (spur > 0 ? 0 : PI) : (spur > 0 ? -PI / 2 : PI / 2), 1);
+    }
+    var lb = WW.laubFarbe(st, rnd); if (lb != null) V.liste.forEach(function (o) { if (o.typ === 'baum') o.farbe = WW.laubFarbe(st, rnd); });
+    return { groesse: [B, T2], boden: S.lw.c, objekte: V.liste, umland: 0x6b7077, glas: 0x8ec5f0, start: start, tuerme: tuerme, wetter: null };
+  } };
+
+/* ======================================================================
+   🎳 Welt: Domino-Allee – eine Festallee, darauf eine Reihe aus immer größeren Dingen (jedes genau eine Nummer größer)
+   ====================================================================== */
+var DOMINO = [['apfel', 0.75], ['cupcake', 1.0], ['keks', 1.33], ['kuerbis', 1.77], ['ball', 2.35], ['ufo', 3.13], ['sandburg', 4.16], ['brunnen', 5.53],
+  ['riesenrad', 7.36], ['lebkuchenhaus', 9.79], ['spielburg', 13], ['riesentorte', 17.3], ['riesenbaum', 23], ['wolkenkratzer', 30.6], ['fernsehturm', 40.7], ['stadion', 54.2]];
+var SEITE = ['blume', 'pilz', 'erdbeere', 'muffin', 'cupcake', 'donut', 'kuerbis', 'blumenkuebel', 'bank', 'baum', 'obstbaum', 'busch', 'popcornwagen', 'rummelbude',
+  'losbude', 'zuckerbude', 'kiosk', 'karussell', 'kettenkarussell', 'haus_rot', 'haus_braun', 'reihenhaus', 'schirm', 'marktstand', 'gluecksradstand', 'fass',
+  'kuchen', 'makrone', 'liebesapfel', 'eiswagen', 'brunnen', 'spielhaus', 'heuballen', 'tanne', 'zuckerwatte', 'lebkuchenhaus', 'buero', 'laden'];
+/* wie breit ist ein Ding „von Natur aus“ (so rechnet auch der Motor: passt/ganz zählen mit) */
+function natBreite(k) {
+  var t = L.TYPEN[k]; if (!t) return 0;
+  var bb = L.geometrie(t).boundingBox, w = bb.max.x - bb.min.x, d = bb.max.z - bb.min.z, mb = Math.min(w, d), gr = Math.max(w, d);
+  return t.ganz ? gr : t.passt ? Math.max(mb, gr * t.passt) : mb;
+}
+L.THEMEN.sause_domino = { name: 'Domino Avenue', symbol: '🎳', r0: 0.5, zeit: 55, beta: 0.26, C: 0.18, sause: 'domino',
+  bau: function (seed, st, stufe) {
+    var WW = L.weltWerkzeug, rnd = L.zufall(seed), B = 420, T2 = 600;
+    var V = new WW.Verteiler(B, T2, rnd), lw = WW.leinwand(B, T2, 4096), g = lw.g, gf = WW.grasFarben(st);
+    g.fillStyle = gf.grund; g.fillRect(-B / 2, -T2 / 2, B, T2);
+    WW.flecken(g, rnd, B, T2, 900, gf.fl, 2, 9, 0.3);
+    var start = { x: 0, z: T2 / 2 - 22 };
+    // die Reihe: Positionen + Größen
+    var kette = [], z = start.z - 3.2, nat;
+    DOMINO.forEach(function (e, k) {
+      nat = natBreite(e[0]); if (!nat) return;
+      var m = e[1], vor = kette[kette.length - 1];
+      if (vor) z -= (vor.m + m) / 2 + 1.2 + 0.45 * m;
+      kette.push({ typ: e[0], m: m, s: m / nat, x: Math.sin(kette.length * 0.8) * Math.min(28, 1.5 + m * 0.35), z: z, k: kette.length });
+    });
+    function breiteBei(i) { return Math.max(5, kette[i].m * 1.5 + 3); }
+    // 🟥 die Allee: Pflasterband mit rotem Teppich, wird mit den Dingen immer breiter
+    function band(farbe, faktor, extra) {
+      g.fillStyle = farbe; g.beginPath();
+      var links = [], rechts = [];
+      kette.forEach(function (p, i) { var w = breiteBei(i) * faktor / 2 + (extra || 0); links.push([p.x - w, p.z]); rechts.push([p.x + w, p.z]); });
+      var w0 = breiteBei(0) * faktor / 2 + (extra || 0), wl = breiteBei(kette.length - 1) * faktor / 2 + (extra || 0), last = kette[kette.length - 1];
+      g.moveTo(start.x - w0, start.z + 12); links.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.lineTo(last.x - wl, last.z - last.m * 0.8);
+      g.lineTo(last.x + wl, last.z - last.m * 0.8); for (var i = rechts.length - 1; i >= 0; i--) g.lineTo(rechts[i][0], rechts[i][1]); g.lineTo(start.x + w0, start.z + 12);
+      g.closePath(); g.fill();
+    }
+    band('#c9a27a', 1, 1.2); band('#e3c39b', 1, 0); band('#c8323c', 0.42, 0); band('#e2525a', 0.3, 0);
+    // Teller mit Nummer unter jedem Ding der Reihe
+    kette.forEach(function (p, i) {
+      var rT = p.m * 0.68 + 0.4;
+      g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.arc(p.x, p.z, rT, 0, PI * 2); g.fill();
+      g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(p.x, p.z, rT * 0.86, 0, PI * 2); g.fill();
+      var fs = Math.max(0.85, p.m * 0.32);
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(p.x, p.z + rT + fs * 0.75, fs * 0.85, 0, PI * 2); g.fill();
+      g.fillStyle = '#c8323c'; g.font = 'bold ' + fs + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), p.x, p.z + rT + fs * 0.8);
+    });
+    // die Reihe selbst (echte Dinge mit Physik – sie kullern ins Loch)
+    kette.forEach(function (p) { V.setz(p.typ, p.x, p.z, p.k === 0 ? 0 : (rnd() - 0.5) * 0.6, p.s, { daten: { domino: p.k } }); });
+    function setz(tk, x, z, ry, sk) { if (!L.TYPEN[tk]) return false; var bb = L.geometrie(L.TYPEN[tk]).boundingBox, r = Math.hypot(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 * sk * 0.85; if (!V.frei(x, z, r)) return false; V.setz(tk, x, z, ry, sk); return true; }
+    var natS = {}; SEITE.forEach(function (k) { natS[k] = natBreite(k); });
+    function seitenDing(t) {          // ein Ding, das von Natur aus ungefähr t breit ist
+      var best = null, bw = 1e9;
+      for (var i = 0; i < 6; i++) { var k = SEITE[Math.floor(rnd() * SEITE.length)]; if (!natS[k]) continue; var w = Math.abs(Math.log(natS[k] / t)); if (w < bw) { bw = w; best = k; } }
+      return best ? { typ: best, s: Math.max(0.6, Math.min(1.6, t / natS[best])) } : null;
+    }
+    // 🏮 Laternen links und rechts der Allee – sie wachsen mit
+    kette.forEach(function (p, i) {
+      var w = breiteBei(i) / 2 + 1.4, sl = Math.max(1, p.m / 4.5);
+      [-1, 1].forEach(function (sg) { setz('laterne', p.x + sg * w, p.z, 0, sl); });
+      if (i < kette.length - 1) { var q = kette[i + 1], wq = (breiteBei(i) + breiteBei(i + 1)) / 4 + 1.4; [-1, 1].forEach(function (sg) { setz('laterne', (p.x + q.x) / 2 + sg * wq, (p.z + q.z) / 2, 0, (sl + Math.max(1, q.m / 4.5)) / 2); }); }
+    });
+    // 🍬 Naschzeug neben der Allee: immer so groß, dass man es gerade nebenbei futtern kann
+    kette.forEach(function (p, i) {
+      var vor = kette[i - 1], nach = kette[i + 1];
+      var z0 = nach ? (p.z + nach.z) / 2 : p.z - p.m, z1 = vor ? (p.z + vor.z) / 2 : start.z + 14, wA = breiteBei(i) / 2 + 2, weit = Math.min(B / 2 - 4, wA + 8 + p.m * 5);
+      var n = Math.round(22 + Math.min(40, (z1 - z0) * (weit - wA) / Math.max(3, p.m * p.m * 1.6)));
+      for (var j = 0; j < n; j++) {
+        var sg = rnd() < 0.5 ? -1 : 1, ab = wA + Math.pow(rnd(), 1.6) * (weit - wA), zz = z0 + rnd() * (z1 - z0);
+        var sd = seitenDing(p.m * (0.18 + rnd() * 0.42)); if (!sd) continue;
+        setz(sd.typ, p.x + sg * ab, zz, rnd() * PI * 2, sd.s);
+      }
+    });
+    // ganz am Anfang: ein paar Beeren & Blumen zum Warmwerden
+    for (var b = 0; b < 40; b++) { var a = rnd() * PI * 2, d = 1.5 + rnd() * 9; setz(['beere', 'erdbeere', 'blume', 'kirsche', 'pilz'][b % 5], start.x + Math.cos(a) * d, start.z + Math.sin(a) * d, rnd() * PI * 2, 0.9 + rnd() * 0.3); }
+    // 🎡 hinter dem Stadion: der Festplatz – Futter für das Riesenloch am Schluss
+    var ende = kette[kette.length - 1], fz0 = ende.z - ende.m * 0.8 - 6;
+    for (var f = 0; f < 200; f++) {
+      var fx = (rnd() - 0.5) * (B - 20), fz = -T2 / 2 + 10 + rnd() * (fz0 - (-T2 / 2 + 10)), sd2 = seitenDing(7 + rnd() * 20);
+      if (sd2) setz(sd2.typ, fx, fz, rnd() * PI * 2, sd2.s);
+    }
+    // und überall sonst: je weiter weg von der Allee, desto größer (nie leere Wiese)
+    function naheKette(x, zz) { var bi = 0, bd = 1e9; kette.forEach(function (p, i) { var d = Math.hypot(p.x - x, p.z - zz); if (d < bd) { bd = d; bi = i; } }); return { i: bi, d: bd }; }
+    for (var e2 = 0; e2 < 1400; e2++) {
+      var ex = (rnd() - 0.5) * (B - 8), ez = (rnd() - 0.5) * (T2 - 8), nk = naheKette(ex, ez), pk = kette[nk.i];
+      if (nk.d < breiteBei(nk.i) / 2 + 3) continue;
+      var tg = Math.min(22, (Math.max(0.5, pk.m * 0.45) + Math.max(0, nk.d - breiteBei(nk.i) / 2 - 8) * 0.1) * (0.6 + rnd() * 0.8));
+      var sd3 = seitenDing(tg); if (sd3) setz(sd3.typ, ex, ez, rnd() * PI * 2, sd3.s);
+    }
+    var lb = WW.laubFarbe(st, rnd); if (lb != null) V.liste.forEach(function (o) { if (o.typ === 'baum' || o.typ === 'obstbaum') o.farbe = WW.laubFarbe(st, rnd); });
+    return { groesse: [B, T2], boden: lw.c, objekte: V.liste, umland: gf.umland, start: start, kette: kette, wetter: null };
+  } };
+
+/* ======================================================================
+   🏔️ Welt: Rutsch-Berg – das Loch wohnt im Tal, dahinter ein echter Berg.
+   Lawine um Lawine rutscht herunter, jede eine Nummer größer – ganz zum Schluss der Riesen-Felsbrocken.
+   ====================================================================== */
+var BB = 300, BT = 360, BZE = -BT / 2;                     // Tal: 300 × 360 m, der Berg beginnt am Nordrand (z = BZE)
+var LAWINEN = [
+  { m: 0.5, n: 46, u: [3, 15], typen: ['beere', 'erdbeere', 'kirsche', 'blume', 'apfel', 'pilz'] },
+  { m: 1.0, n: 36, u: [17, 34], typen: ['apfel', 'birne', 'kohl', 'milchkanne', 'holzkiste', 'mondstein', 'kartoffelsack', 'schneehaufen'] },
+  { m: 1.9, n: 28, u: [37, 62], typen: ['kuerbis', 'melone', 'fass', 'heuballen', 'stein', 'korb', 'busch', 'schneemann'] },
+  { m: 3.5, n: 22, u: [66, 100], typen: ['stein', 'traktor', 'tanne', 'baum', 'obstbaum', 'anhaenger', 'holzwagen', 'ziehbrunnen', 'auto'] },
+  { m: 7, n: 15, u: [106, 155], typen: ['haus_rot', 'haus_braun', 'maehdrescher', 'huehnerstall', 'silo', 'wasserturm', 'stein'] },
+  { m: 13, n: 10, u: [165, 235], typen: ['bauernhaus', 'scheune', 'kirche', 'gartenhaus', 'riesenkuerbis', 'riesenmelone', 'schule'] },
+  { m: 30, n: 1, u: [272, 272], typen: ['stein'], brocken: true }
+];
+function bergH(x, z) {                                     // Höhe der Berge rund ums Tal (im Tal selbst 0)
+  var u = BZE - z, ux = Math.abs(x) - BB / 2, us = z - BT / 2, h = 0;
+  if (u > 0) h = 215 * (1 - Math.exp(-u / 390));           // Nordhang: unten ~29° steil, oben flacher
+  if (ux > 0) h = Math.max(h, 150 * (1 - Math.exp(-ux / 190)) * (1 + 0.22 * Math.sin(z * 0.011 + 1.3)));
+  if (us > 0) h = Math.max(h, 60 * (1 - Math.exp(-us / 150)));
+  if (h <= 0) return 0;
+  return h * (1 + Math.sin(x * 0.021 + 0.7) * Math.cos(z * 0.017) * 0.08 + Math.sin(x * 0.053 - z * 0.041) * 0.04);
+}
+function bergNeigung(x, z) { return (bergH(x, z - 0.5) - bergH(x, z + 0.5)); }   // Anstieg je Meter nach Norden
+L.THEMEN.sause_berg = { name: 'Slide Mountain', symbol: '🏔️', r0: 0.5, zeit: 60, beta: 0.26, C: 0.18, sause: 'berg',
+  bau: function (seed, st, stufe) {
+    var WW = L.weltWerkzeug, rnd = L.zufall(seed), B = BB, T2 = BT;
+    var V = new WW.Verteiler(B, T2, rnd), lw = WW.leinwand(B, T2, 2048), g = lw.g, gf = WW.grasFarben(st);
+    g.fillStyle = gf.grund; g.fillRect(-B / 2, -T2 / 2, B, T2);
+    WW.flecken(g, rnd, B, T2, 700, gf.fl, 2, 10, 0.3);
+    // ein Bach schlängelt sich durchs Tal, ein Feldweg vom Berg herunter
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    function linie(pkte, farbe, breite) { g.strokeStyle = farbe; g.lineWidth = breite; g.beginPath(); pkte.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.stroke(); }
+    var bach = [], weg = [];
+    for (var bz = -T2 / 2; bz <= T2 / 2; bz += 10) bach.push([B * 0.3 + Math.sin(bz * 0.03) * 22, bz]);
+    for (var wz = -T2 / 2; wz <= T2 / 2; wz += 10) weg.push([Math.sin(wz * 0.02 + 1) * 14 - 20, wz]);
+    linie(weg, '#c8a978', 7); linie(weg, '#d9bd8c', 5);
+    linie(bach, '#5aa6d6', 9); linie(bach, '#7cc3ec', 6); linie(bach, 'rgba(255,255,255,.35)', 1.2);
+    // Lawinen-Vorrat am Hang (Skript-Dinge: das Spiel lässt sie später herunterrutschen)
+    var platz = [];
+    LAWINEN.forEach(function (w, k) {
+      var xw = Math.min(B / 2 - 12, 30 + w.m * 9);
+      for (var i = 0, n = 0; i < w.n * 30 && n < w.n; i++) {
+        var tk = w.typen[Math.floor(rnd() * w.typen.length)], nat = natBreite(tk); if (!nat) continue;
+        var m = w.brocken ? w.m : w.m * (0.75 + rnd() * 0.5), sk = Math.max(0.5, Math.min(w.brocken ? 99 : 2.2, m / nat));
+        var bb = L.geometrie(L.TYPEN[tk]).boundingBox, rr = Math.hypot(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 * sk;
+        var x = w.brocken ? 0 : (rnd() * 2 - 1) * xw, u = w.u[0] + rnd() * (w.u[1] - w.u[0]);
+        if (platz.some(function (p) { return Math.hypot(p.x - x, p.u - u) < (p.r + rr) * 0.8; })) continue;
+        platz.push({ x: x, u: u, r: rr }); n++;
+        var z = BZE - u;
+        V.liste.push({ typ: tk, x: x, z: z, y: bergH(x, z), ry: rnd() * PI * 2, s: sk, skript: true, bleibt: true, daten: { lawine: k, u: u, brocken: !!w.brocken } });
+      }
+    });
+    function setz(tk, x, z, ry, sk) { if (!L.TYPEN[tk]) return false; var bb = L.geometrie(L.TYPEN[tk]).boundingBox, r = Math.hypot(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 * sk * 0.85; if (!V.frei(x, z, r)) return false; V.setz(tk, x, z, ry, sk); return true; }
+    var start = { x: 0, z: BZE + 40 };
+    // im Tal: vorne kleines Futter, weiter hinten ein Bauernhof, am Bach Büsche, überall Blumen
+    for (var a = 0; a < 90; a++) { var wi = rnd() * PI * 2, d = 1.5 + rnd() * 18; setz(['beere', 'erdbeere', 'blume', 'kirsche', 'pilz'][a % 5], start.x + Math.cos(wi) * d, start.z + Math.sin(wi) * d * 0.8, rnd() * PI * 2, 0.9 + rnd() * 0.3); }
+    var TAL = ['blume', 'pilz', 'busch', 'heuballen', 'fass', 'milchkanne', 'kohl', 'kuerbis', 'baum', 'obstbaum', 'tanne', 'zaun', 'bank', 'schubkarre', 'holzkiste',
+      'traktor', 'anhaenger', 'huehnerstall', 'bauernhaus', 'scheune', 'haus_rot', 'haus_braun', 'heukiste', 'ziehbrunnen'];
+    var natT = {}; TAL.forEach(function (k) { natT[k] = natBreite(k); });
+    for (var e = 0; e < 1100; e++) {
+      var ex = (rnd() - 0.5) * (B - 8), ez = (rnd() - 0.5) * (T2 - 8), ds = Math.hypot(ex - start.x, ez - start.z);
+      if (ds < 10) continue;
+      var t = Math.min(14, (0.4 + ds * 0.035) * (0.5 + rnd() * 1.0)), best = null, bw = 1e9;
+      for (var i2 = 0; i2 < 6; i2++) { var k2 = TAL[Math.floor(rnd() * TAL.length)]; if (!natT[k2]) continue; var wv = Math.abs(Math.log(natT[k2] / t)); if (wv < bw) { bw = wv; best = k2; } }
+      if (best) setz(best, ex, ez, rnd() * PI * 2, Math.max(0.6, Math.min(1.5, t / natT[best])));
+    }
+    var lb = WW.laubFarbe(st, rnd); if (lb != null) V.liste.forEach(function (o) { if (o.typ === 'baum' || o.typ === 'obstbaum') o.farbe = WW.laubFarbe(st, rnd); });
+    var winter = st === 'winter';
+    return { groesse: [B, T2], boden: lw.c, objekte: V.liste, umland: gf.umland, start: start, wetter: null,
+      kulisse: function (T3) { return bergKulisse(T3, seed, winter, gf.grund); } };
+  } };
+
+/* 🏔️ der Berg selbst: ein großes Netz aus Dreiecken (Wiese → Wald → Fels → Schnee), dazu Tannen und Felsbrocken als Schmuck */
+function bergKulisse(T3, seed, winter, umland) {
+  var rnd = L.zufall(seed + 77), gruppe = new T3.Group(), S = 15;
+  var xs = [], zs = [], x, z;
+  for (x = -BB / 2 - 900; x <= BB / 2 + 900 + 0.1; x += S) xs.push(x);
+  for (z = BZE - 900; z <= BT / 2 + 600 + 0.1; z += S) zs.push(z);
+  var nx = xs.length, nz = zs.length, H = new Float32Array(nx * nz), i, j;
+  for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) H[j * nx + i] = bergH(xs[i], zs[j]);
+  var innen = function (xx, zz) { return Math.abs(xx) <= BB / 2 + 0.01 && Math.abs(zz) <= BT / 2 + 0.01; };
+  var c = new T3.Color(), cU = new T3.Color(umland), cW = new T3.Color(winter ? 0xe4edf6 : 0x74b84a), cW2 = new T3.Color(winter ? 0xd2dee9 : 0x5a9a3a);
+  var cF = new T3.Color(0x9a948a), cF2 = new T3.Color(0x7d776e), cS = new T3.Color(0xf6f9ff), cS2 = new T3.Color(0xe2ecf8);
+  var schnee = winter ? 18 : 118;
+  // Farbe je Eckpunkt (weich verlaufend): Wiese unten, Wald-Grün, Fels, Schnee; auf der Rutschbahn gemähte Streifen
+  var pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3);
+  for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) {
+    var k = j * nx + i, hm = H[k], mx = xs[i], mz = zs[j], u = BZE - mz;
+    var steil = (Math.abs(H[k + (i < nx - 1 ? 1 : -1)] - hm) + Math.abs(H[k + (j < nz - 1 ? nx : -nx)] - hm)) / S;
+    var bahn = u > 0 && u < 300 && Math.abs(mx) < BB / 2 - 4, sn = schnee + Math.sin(mx * 0.05) * 8 + Math.cos(mz * 0.043) * 6;
+    if (hm < 3) c.copy(cU).lerp(cW, hm / 3 * 0.5);
+    else if (bahn && hm < sn) { c.copy(cU).lerp(cW, 0.25); if (Math.floor(u / 22) % 2) c.multiplyScalar(0.94); }
+    else if (hm < sn * 0.72) c.copy(cW).lerp(cW2, Math.min(1, steil * 1.1));
+    else if (hm < sn) c.copy(cF).lerp(cF2, Math.min(1, steil));
+    else c.copy(cS).lerp(cS2, Math.min(1, steil * 0.7));
+    c.multiplyScalar(1 + (rnd() - 0.5) * 0.05);
+    pos[k * 3] = mx; pos[k * 3 + 1] = hm; pos[k * 3 + 2] = mz;
+    col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+  }
+  var idx = [];
+  for (j = 0; j < nz - 1; j++) for (i = 0; i < nx - 1; i++) {
+    var a = j * nx + i, b = a + 1, d = a + nx, e = d + 1;
+    if (innen(xs[i], zs[j]) && innen(xs[i + 1], zs[j + 1])) continue;     // im Tal liegt der echte Boden
+    idx.push(a, d, b, b, d, e);
+  }
+  var geo = new T3.BufferGeometry();
+  geo.setAttribute('position', new T3.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T3.BufferAttribute(col, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  var berg = new T3.Mesh(geo, new T3.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
+  berg.receiveShadow = true; berg.position.y = -0.03; gruppe.add(berg);
+  // 🌲 Wald an den Hängen (nicht da, wo die Lawinen herunterrutschen)
+  var tGeo = new T3.ConeGeometry(1, 2.8, 7); tGeo.translate(0, 1.4, 0);
+  var stGeo = new T3.CylinderGeometry(0.18, 0.22, 0.8, 6); stGeo.translate(0, 0.0, 0);
+  var nT = 900, wald = new T3.InstancedMesh(tGeo, new T3.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.9 }), nT), m4 = new T3.Matrix4(), p = new T3.Vector3(), sc = new T3.Vector3(), qq = new T3.Quaternion();
+  var nt = 0, versuch = 0;
+  while (nt < nT && versuch++ < nT * 8) {
+    x = (rnd() - 0.5) * (BB + 1500); z = BZE - 820 + rnd() * (BT + 1300);
+    if (innen(x, z)) continue;
+    var hh = bergH(x, z);
+    if (hh < 1.5 || hh > schnee * (winter ? 2.4 : 0.85)) continue;
+    if (z < BZE && Math.abs(x) < BB / 2 - 2 && BZE - z < 300) continue;    // Lawinen-Bahn frei lassen
+    var gr = 2.6 + rnd() * 4.5;
+    p.set(x, hh - 0.6, z); sc.set(gr, gr * (0.9 + rnd() * 0.4), gr); qq.setFromAxisAngle(_yAchseB, rnd() * PI);
+    m4.compose(p, qq, sc); wald.setMatrixAt(nt, m4);
+    c.set(winter ? (rnd() < 0.5 ? 0x2f6b4a : 0x3b7a55) : (rnd() < 0.5 ? 0x2e7d32 : 0x1f6a2a)).multiplyScalar(0.9 + rnd() * 0.2); wald.setColorAt(nt, c);
+    nt++;
+  }
+  wald.count = nt; wald.castShadow = false; wald.receiveShadow = true; gruppe.add(wald);
+  // 🪨 Felsbrocken am Hang
+  var fGeo = new T3.DodecahedronGeometry(1, 0), nF = 140, fels = new T3.InstancedMesh(fGeo, new T3.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 }), nF), nf = 0;
+  versuch = 0;
+  while (nf < nF && versuch++ < nF * 10) {
+    x = (rnd() - 0.5) * (BB + 1400); z = BZE - 800 + rnd() * (BT + 1200);
+    if (innen(x, z)) continue;
+    var hf = bergH(x, z); if (hf < 6) continue;
+    if (z < BZE && Math.abs(x) < BB / 2 - 2 && BZE - z < 300) continue;
+    var gf2 = 3 + rnd() * 9;
+    p.set(x, hf + gf2 * 0.2, z); sc.set(gf2, gf2 * (0.55 + rnd() * 0.3), gf2 * (0.8 + rnd() * 0.4)); qq.setFromEuler(new T3.Euler(rnd(), rnd() * 6, rnd()));
+    m4.compose(p, qq, sc); fels.setMatrixAt(nf, m4); fels.setColorAt(nf, c.set(0x8d877e).multiplyScalar(0.8 + rnd() * 0.3)); nf++;
+  }
+  fels.count = nf; gruppe.add(fels);
+  void stGeo; stGeo.dispose();
+  return gruppe;
+}
+var _yAchseB = new T.Vector3(0, 1, 0);
+
+/* ======================================================================
+   Die Regeln während der Runde – L.SauseLogik(api) wird von L.Runde gerufen
+   ====================================================================== */
+L.SauseLogik = function (api) {
+  var M = api.M, cfg = api.cfg, welt = api.welt, du = api.du, Kl = api.K, Wz = api.W;
+  var art = L.THEMEN[cfg.thema] && L.THEMEN[cfg.thema].sause;
+  if (art === 'turm') return turmLogik(api, M, cfg, welt, du, Kl, Wz);
+  if (art === 'domino') return dominoLogik(api, M, cfg, welt, du, Kl, Wz);
+  if (art === 'berg') return bergLogik(api, M, cfg, welt, du, Kl, Wz);
+  return { schritt: function () {}, gefressen: function () { return false; }, kamera: function () { return false; }, info: function () { return ''; },
+    neben: function () {}, ergebnis: function () { return { art: art || '?', geschafft: 0, von: 0, d: du.loch.rSicht * 2 }; }, weg: function () {} };
+};
+
+var _eu = new T.Euler(), _q = new T.Quaternion();
+
+/* 🎳 Domino-Allee: jedes Ding der Reihe macht das Loch genau so groß, dass das nächste hineinpasst; was passt, hüpft kurz */
+function dominoLogik(api, M, cfg, welt, du, Kl, Wz) {
+  var C = cfg.C || 0.18, vorschau = api.vorschau, kette = [];
+  M.objekte.forEach(function (o) { if (o.daten && o.daten.domino != null) kette[o.daten.domino] = o; });
+  kette = kette.filter(Boolean);
+  // mit Physik fällt etwas nur mit Luft ins Loch: Rundes braucht wenig, Eckiges fast die Diagonale (√2)
+  function luft(o) { return o.typ.form === 'box' ? 1.48 : 1.2; }
+  var r0 = du.loch.rSicht;
+  kette.forEach(function (o, i) {
+    var n = kette[i + 1], rJetzt = Math.max(r0, o.minBreite / 2 * luft(o));
+    var rNach = n ? n.minBreite / 2 * luft(n) : rJetzt * 1.2;
+    o.flaeche = Math.max(o.flaeche, (rNach * rNach - rJetzt * rJetzt) / C);
+    o.zusatz = true;                          // zählt nicht zur „% der Welt“
+  });
+  M.gesamtFlaeche = M.objekte.reduce(function (a, o) { return a + (o.zustand === 4 || o.extra || o.zusatz ? 0 : o.flaeche); }, 0);
+  var gegessen = 0, hopp = null, gehopst = {};
+  var pfeilT = h('div', { class: 'ln-pfeil ln-pfeil-mini' }, h('i'), h('b', { text: '🎳' }));
+  var tagT = h('div', { class: 'ln-name ln-turm-tag', text: '🎳', style: { display: 'none' } });
+  if (!vorschau) { api.ui.appendChild(pfeilT); api.ui.appendChild(tagT); }
+  function naechstes() { for (var i = 0; i < kette.length; i++) if (kette[i].zustand !== 4) return kette[i]; return null; }
+  function passt(o) { return 2 * du.loch.rSicht >= o.minBreite * luft(o) * 0.95; }
+  var nahT = 0, zielPause = 0;
+  function schritt(dt) {
+    var o = naechstes();
+    // Autopilot hängt an einem Ding fest? Dann kurz anderes futtern (nur für Probe + Hintergrund wichtig)
+    zielPause = Math.max(0, zielPause - dt);
+    if (o && Math.hypot(o.x - du.loch.x, o.z - du.loch.z) < du.loch.rSicht + o.rad) { nahT += dt; if (nahT > 3.5) { nahT = 0; zielPause = 4; } } else nahT = 0;
+    // 👉 Schubs: ein Ding der Reihe hat sich schräg im Loch verkeilt (passt ja nur knapp) → rutscht ohne Physik weiter hinein
+    //    (auch wenn es auf etwas anderem liegt: Loch genau drunter + passt → es fällt)
+    kette.forEach(function (k) {
+      if ((k.zustand !== 0 && k.zustand !== 1) || !passt(k)) { k._steckT = 0; return; }
+      var l = du.loch, mitte = Math.hypot(k.x - l.x, k.z - l.z) < Math.max(0.3, l.rSicht - k.minBreite * 0.42);
+      if (mitte) k._steckT = (k._steckT || 0) + dt; else k._steckT = 0;
+      if (k._steckT > 0.3) {
+        if (k.zustand === 1) M._koerperWeg(k); else M._indexRaus(k);
+        k.zustand = 3; k.loch = l.k; k.fvy = -2; k.fdreh = (Math.random() - 0.5) * 1.5; M.aktiv.push(k); k._steckT = 0;
+      }
+    });
+    // ✨ das nächste Ding passt jetzt → es hüpft zweimal vor Freude („ich bin dran!“)
+    if (o && !gehopst[o.id] && passt(o) && o.zustand === 0 && !cfg.sim) { gehopst[o.id] = true; hopp = { o: o, t: 0, y0: o.y }; Kl.boing(); }
+    if (hopp) {
+      var ho = hopp.o; hopp.t += dt;
+      if (ho.zustand !== 0 || hopp.t > 0.9) { if (ho.zustand === 0) { ho.y = hopp.y0; M._zeichne(ho); } hopp = null; }
+      else { ho.y = hopp.y0 + Math.abs(Math.sin(hopp.t * PI / 0.45)) * Math.max(0.15, ho.h * 0.22) * (1 - hopp.t / 0.9 * 0.5); M._zeichne(ho); }
+    }
+  }
+  return {
+    schritt: schritt,
+    kamera: function () { return false; },
+    gefressen: function (o) {
+      if (!o.daten || o.daten.domino == null) return false;
+      var nr = o.daten.domino; gegessen++;
+      Kl.domino(nr); api.taler(1 + Math.floor(nr / 4));
+      if (!cfg.sim) {
+        if (gegessen === kette.length) {
+          Kl.fanfare(); L.feuerwerk(Wz, { raketen: 8, dauer: 2.6 }); L.konfetti(Wz, 80); if (L.ballons) L.ballons(Wz, 9);
+          api.meldung('🏆 The whole row!', 'Now eat the whole fairground!', '#ffd54a'); api.mehrZeit(8);
+        } else if ((nr + 1) % 4 === 0) {
+          L.konfetti(Wz, 30); Kl.trara(false); api.mehrZeit(3);
+          api.meldung('🎳 ' + (nr + 1) + ' of ' + kette.length + '!', 'The next one is even bigger …', '#7ee08a');
+        }
+      }
+      return false;                                         // sonst ganz normal schlucken (Klang, Punkte, Sticker)
+    },
+    info: function () { return '🎳 ' + gegessen + '/' + kette.length; },
+    ziel: function () { var o = naechstes(); return o && !zielPause && passt(o) && o.zustand !== 4 ? { x: o.x, z: o.z } : null; },
+    neben: function (bw, bh, richtung) {
+      var o = naechstes();
+      if (!o) { pfeilT.style.display = 'none'; tagT.style.display = 'none'; return; }
+      var ok = passt(o), txt = ok ? '🎳 No. ' + (o.daten.domino + 1) + ' – in it goes!' : '🎳 No. ' + (o.daten.domino + 1);
+      if (tagT.textContent !== txt) tagT.textContent = txt;
+      tagT.classList.toggle('ln-jetzt', ok);
+      richtung({ x: o.x, z: o.z, h: o.h }, pfeilT, tagT);
+    },
+    ergebnis: function () { return { art: 'domino', geschafft: gegessen, von: kette.length, d: du.loch.rSicht * 2 }; },
+    weg: function () { pfeilT.remove(); tagT.remove(); },
+    _kette: kette
+  };
+}
+
+/* 🏔️ Rutsch-Berg: Lawinen rutschen nacheinander den Hang herunter ins Tal (ohne Physik – das Spiel schiebt sie, bis sie liegen bleiben).
+   Unten sind es ganz normale Dinge: passt eins ins Loch, fällt es hinein. */
+var _xAchse = new T.Vector3(1, 0, 0), _qa = new T.Quaternion(), _qb = new T.Quaternion();
+function bergLogik(api, M, cfg, welt, du, Kl, Wz) {
+  var C = cfg.C || 0.18, vorschau = api.vorschau, rnd = api.rnd || Math.random;
+  var wellen = LAWINEN.map(function (w, k) { return { k: k, m: w.m, dinge: [], los: false, t: 0, weg: 0, geschafft: false, brocken: !!w.brocken }; });
+  M.objekte.forEach(function (o) {
+    if (!o.daten || o.daten.lawine == null) return;
+    wellen[o.daten.lawine].dinge.push(o);
+    o.rs = { phase: 'wartet', u: o.daten.u, v: 0, roll: 0, rund: o.typ.form === 'kugel' || o.typ.form === 'zyl' };
+    lage(o);
+  });
+  // Wachstum: was eine Lawine (zur Hälfte) bringt, reicht genau für die nächste
+  function rNoetig(k) { return wellen[k].m * 0.72; }
+  wellen.forEach(function (w, k) {
+    var rA = k === 0 ? du.loch.rSicht : rNoetig(k), rB = k + 1 < wellen.length ? rNoetig(k + 1) * 1.08 : rNoetig(k) * 1.45;
+    var per = Math.max(0, rB * rB - rA * rA) / C / Math.max(1, w.brocken ? 1 : 0.5 * w.dinge.length);
+    w.dinge.forEach(function (o) { o.flaeche = Math.max(o.flaeche, per); });
+  });
+  M.gesamtFlaeche = M.objekte.reduce(function (a, o) { return a + (o.zustand === 4 || o.extra || o.zusatz ? 0 : o.flaeche); }, 0);
+
+  // Lage eines Dings am Hang: steht auf dem Boden, kippt mit dem Hang, Rundes rollt
+  function lage(o) {
+    var rs = o.rs, amHang = rs.phase === 'wartet' || rs.phase === 'hang';
+    if (amHang) { o.z = BZE - Math.max(0, rs.u); o.y = bergH(o.x, o.z); }
+    var nei = amHang ? Math.atan(bergNeigung(o.x, o.z)) : 0;
+    _qa.setFromAxisAngle(_yAchseB, o.ry); _qb.setFromAxisAngle(_xAchse, (rs.rund ? rs.roll : 0) + nei + (rs.wackel || 0));
+    o.q.copy(_qb).multiply(_qa);
+    M._zeichne(o);
+  }
+  var naechste = 0, seit = 99, laufT = 0, geschafft = 0, film = null, aktivW = null, rummsT = 0;
+  var pfeilT = h('div', { class: 'ln-pfeil ln-pfeil-mini' }, h('i'), h('b', { text: '🏔️' }));
+  var tagT = h('div', { class: 'ln-name ln-turm-tag ln-jetzt', text: '🏔️', style: { display: 'none' } });
+  if (!vorschau) { api.ui.appendChild(pfeilT); api.ui.appendChild(tagT); }
+
+  function welleLos(w) {
+    w.los = true; w.t = 0; aktivW = w; naechste++; seit = 0;
+    var dauer = w.brocken ? 6.5 : 2.4 + w.k * 0.6, lo = du.loch, cx = 0;
+    w.dinge.forEach(function (o) { cx += o.x / w.dinge.length; });
+    var f = 0.14 + 0.05 * w.k;
+    w.dinge.forEach(function (o) {
+      var rs = o.rs, tt = dauer * (w.brocken ? 1 : 0.75 + rnd() * 0.5);
+      rs.phase = 'hang'; rs.warte = w.brocken ? 0.6 : rnd() * (0.6 + w.k * 0.15);
+      rs.a = 2 * rs.u / (tt * tt); rs.vx = 0;
+      // wie ein Trichter: die Lawine rutscht dahin, wo dein Loch gerade ist, und verteilt sich drumherum
+      // (der Riesen-Brocken rollt genau aufs Loch zu und bleibt dort liegen, falls es noch zu klein ist)
+      rs.ox = w.brocken ? 0 : (o.x - cx) * f; rs.oz = w.brocken ? 0 : (rnd() - 0.45) * (5 + w.m * 4.5);
+      rs.stopp = w.brocken ? 2.2 : 0.9 + w.k * 0.15 + rnd() * 0.6;
+    });
+    void lo;
+    Kl.grollen(dauer + 1, 0.35 + 0.07 * w.k); Kl.vibriere([30, 40, 60]);
+    M.ruetteln = Math.max(M.ruetteln || 0, 0.05 + w.m * 0.02);
+    if (!cfg.sim) {
+      if (w.brocken) api.meldung('🪨 The Giant Boulder is coming!', 'From the very top of the peak – get ready!', '#ffd54a');
+      else api.meldung('🏔️ Avalanche ' + (w.k + 1) + ' incoming!', w.k === 0 ? 'Catch everything that slides down!' : 'Even bigger things this time …', '#7ee08a');
+      if (w.brocken && !vorschau) { var o = w.dinge[0]; if (o) film = { o: o, zeit: 0 }; }
+    }
+  }
+  function schrittDing(o, dt) {
+    var rs = o.rs;
+    if (rs.phase === 'hang') {
+      if (rs.warte > 0) { rs.warte -= dt; rs.wackel = Math.sin(laufT * 40 + o.id) * 0.03; lage(o); return; }
+      rs.wackel = rs.rund ? 0 : Math.sin(laufT * 13 + o.id) * 0.12;
+      rs.v += rs.a * dt; rs.u -= rs.v * dt;
+      var tx = Math.max(-BB / 2 + 4, Math.min(BB / 2 - 4, du.loch.x + rs.ox));
+      o.x += (tx - o.x) * Math.min(1, dt * (o.daten.brocken ? 0.9 : 1.4));
+      rs.roll += rs.v * dt / Math.max(0.3, o.h * 0.5);
+      if (rs.u <= 0) {                                       // unten angekommen → ab jetzt ein ganz normales Ding im Tal
+        rs.weit = Math.max(4, Math.min(BT - 30, du.loch.z - BZE + rs.oz));
+        var v0 = Math.max(rs.v, 2 * rs.weit / rs.stopp);
+        rs.u = 0; rs.phase = 'tal'; rs.v = v0; rs.dec = v0 * v0 / (2 * rs.weit);
+        o.skript = false; o.y = 0; o.z = BZE + 0.2; M._indexRein(o);
+        if (!cfg.sim && o.h > 1.5 && rummsT <= 0) { rummsT = 0.25; Kl.rumms(Math.min(1, 0.25 + o.h * 0.03)); M.funken(o.x, o.z, Math.max(0.6, o.minBreite * 0.6), 5, 'staub'); }
+        rs.vx = (rnd() - 0.5) * 1.5;
+      }
+      lage(o); return;
+    }
+    if (rs.phase === 'tal') {
+      if (o.zustand !== 0) { rs.phase = 'ruht'; return; }      // das Loch hat es erwischt
+      M._indexRaus(o);
+      rs.v = Math.max(0, rs.v - rs.dec * dt);
+      o.z = Math.min(BT / 2 - o.rad, o.z + rs.v * dt); o.x = Math.max(-BB / 2 + o.rad, Math.min(BB / 2 - o.rad, o.x + rs.vx * dt * (rs.v > 0 ? 1 : 0)));
+      rs.roll += rs.v * dt / Math.max(0.3, o.h * 0.5);
+      if (rs.v <= 0.05) { rs.phase = 'ruht'; rs.roll = rs.rund ? rs.roll : 0; rs.wackel = 0; }
+      else rs.wackel = rs.rund ? 0 : Math.sin(laufT * 11 + o.id) * 0.08 * Math.min(1, rs.v / 6);
+      lage(o);
+      M._indexRein(o);
+    }
+  }
+  function schritt(dt) {
+    laufT += dt; seit += dt; rummsT -= dt;
+    var r = du.loch.rSicht;
+    if (naechste < wellen.length) {
+      var w = wellen[naechste], bereit = 2 * r >= w.m * 1.15;
+      if (naechste === 0 ? laufT > (cfg.sim || vorschau ? 0.9 : 1.9) : ((bereit && seit > 3.5) || seit > (w.brocken ? 14 : 11))) welleLos(w);
+    }
+    wellen.forEach(function (w) {
+      if (!w.los) return;
+      w.t += dt;
+      w.dinge.forEach(function (o) { if (o.rs.phase === 'hang' || o.rs.phase === 'tal') schrittDing(o, dt); });
+    });
+    if (aktivW && aktivW.dinge.every(function (o) { return o.rs.phase !== 'hang'; })) aktivW = null;
+  }
+  /* 🎬 der Riesen-Brocken: kurz von der Seite zuschauen, wie er den Berg herunterdonnert */
+  var intro = (!vorschau && !cfg.sim) ? { zeit: 0 } : null;
+  M.kamNeigung = 0.8;                                         // flacher Blick: man sieht den Berg und was herunterkommt
+  function kamera(dt) {
+    // 🎬 zu Beginn: erst einmal den ganzen Berg zeigen (mit allem, was gleich herunterrutscht), dann hinunter zum Loch
+    if (intro) {
+      intro.zeit += dt;
+      if (intro.zeit < 3.3) { M.kameraFilm(du.loch.x * 0.5, 62, BZE + 120, 0, 38, BZE - 130, dt, intro.zeit < 0.2 ? 30 : 2.2); return true; }
+      intro = null;
+    }
+    if (!film) return false;
+    var o = film.o; film.zeit += dt;
+    if (o.zustand === 4 || film.zeit > 9 || (o.rs.phase !== 'hang' && o.rs.phase !== 'wartet' && (film.nach = (film.nach || 0) + dt) > 1.2)) { film = null; return false; }
+    var gr = Math.max(o.h, o.minBreite);
+    M.kameraFilm(o.x + gr * 3.2, o.y + gr * 1.6, o.z + gr * 3.4, o.x, o.y + gr * 0.4, o.z, dt, 2.2);
+    if (!cfg.sim && o.rs.phase === 'hang') {
+      M.ruetteln = Math.max(M.ruetteln || 0, 0.3);
+      film.staub = (film.staub || 0) - dt;
+      if (film.staub <= 0) { film.staub = 0.07; M.funken(o.x, o.z + gr * 0.3, gr * 0.55, 6, 'staub'); }
+      // der Brocken hüpft über Buckel
+      var hb = Math.abs(Math.sin(o.rs.roll * 0.5)) * gr * 0.06; o.y += hb; M._zeichne(o);
+      if (hb < gr * 0.004 && (film.bums = (film.bums || 0) - dt) <= 0) { film.bums = 0.5; Kl.rumms(0.7); Kl.vibriere(25); }
+    }
+    return true;
+  }
+  return {
+    schritt: schritt,
+    kamera: kamera,
+    gefressen: function (o) {
+      if (!o.daten || o.daten.lawine == null) return false;
+      var w = wellen[o.daten.lawine]; w.weg++;
+      if (!w.geschafft && (w.brocken ? w.weg >= 1 : w.weg >= Math.ceil(w.dinge.length * 0.7))) {
+        w.geschafft = true; geschafft++;
+        api.taler(2 + w.k);
+        if (!cfg.sim) {
+          if (w.brocken) {
+            Kl.fanfare(); L.feuerwerk(Wz, { raketen: 9, dauer: 2.6 }); L.konfetti(Wz, 90); if (L.ballons) L.ballons(Wz, 9);
+            api.meldung('🪨 Giant Boulder swallowed!', 'Now the whole valley – eat as much as you can!', '#ffd54a'); api.mehrZeit(8);
+          } else {
+            Kl.trara(w.k >= 3); L.konfetti(Wz, 24 + w.k * 6); api.mehrZeit(3);
+            api.meldung('🏔️ Avalanche ' + (w.k + 1) + ' gobbled! +' + (2 + w.k) + ' 🪙', 'Your hole is now as big as ' + L.sauseVergleich(du.loch.rSicht * 2).name, '#7ee08a');
+          }
+        }
+      }
+      return false;
+    },
+    info: function () { return '🏔️ ' + geschafft + '/' + wellen.length; },
+    ziel: function () {
+      var lo = du.loch, best = null, bd = 1e9;
+      wellen.forEach(function (w) {
+        if (!w.los) return;
+        w.dinge.forEach(function (o) {
+          if (o.zustand !== 0 || o.skript || o.rs.phase === 'hang') return;
+          if (2 * lo.rSicht * 0.97 < o.minBreite) return;
+          var d = Math.hypot(o.x - lo.x, o.z - lo.z); if (d < bd) { bd = d; best = o; }
+        });
+      });
+      return best && bd < 90 ? { x: best.x, z: best.z } : null;
+    },
+    neben: function (bw, bh, richtung) {
+      if (!aktivW || film) { pfeilT.style.display = 'none'; tagT.style.display = 'none'; return; }
+      var txt = aktivW.brocken ? '🪨 Look out!' : '🏔️ Avalanche ' + (aktivW.k + 1) + '!';
+      if (tagT.textContent !== txt) tagT.textContent = txt;
+      var sx = 0, n = 0; aktivW.dinge.forEach(function (o) { sx += o.x; n++; });
+      richtung({ x: n ? sx / n : 0, z: BZE + 4, h: 3 }, pfeilT, tagT);
+    },
+    ergebnis: function () { return { art: 'berg', geschafft: geschafft, von: wellen.length, d: du.loch.rSicht * 2 }; },
+    weg: function () { pfeilT.remove(); tagT.remove(); M.kamNeigung = 0; },
+    _wellen: wellen
+  };
+}
+
+function turmLogik(api, M, cfg, welt, du, Kl, Wz) {
+  var C = cfg.C || 0.18, tuerme = [];
+  (welt.tuerme || []).forEach(function (t, k) { tuerme[k] = { x: t.x, z: t.z, b: t.b, k: k, rund: t.rund, stock: [], zustand: 'steht', sink: 0, v: 0, t: 0, h: 0 }; });
+  M.objekte.forEach(function (o) {
+    if (!o.daten || o.daten.turm == null) return;
+    var t = tuerme[o.daten.turm]; if (!t) return;
+    o.y0 = o.y; o.ry0 = o.ry; t.stock.push(o); t.h = Math.max(t.h, o.y + o.h);
+  });
+  tuerme = tuerme.filter(function (t) { return t && t.stock.length; });
+  tuerme.forEach(function (t) {
+    t.stock.sort(function (a, b) { return a.y0 - b.y0; });
+    t.b = t.stock[0].minBreite;                                         // so rechnet auch „passt rein?“
+    // Wachstum: der ganze Turm macht das Loch etwa doppelt so breit wie den Turm – dann passt der nächste (r² wächst um 0,75·b²)
+    var proStock = 0.75 * t.b * t.b / (C * t.stock.length);
+    t.stock.forEach(function (o) { o.flaeche = proStock; o.zusatz = true; });     // zusatz: zählt nicht zur „% der Welt“ – sonst wäre nach dem letzten Turm schon alles „verputzt“
+    t.dauer = 1.4 + 0.3 * t.k;
+  });
+  M.gesamtFlaeche = M.objekte.reduce(function (a, o) { return a + (o.zustand === 4 || o.extra || o.zusatz ? 0 : o.flaeche); }, 0);
+  var gegessen = 0, aktiv = null, film = null, zuGrossT = -9, staubT = 0, knirschN = 0;
+  var vorschau = api.vorschau;
+
+  // ☁️ Wolken rund um die hohen Türme (nur Schmuck, wird am Ende weggeräumt)
+  // jede Wolke = ein Häufchen aus 5 platten Bällchen (sieht wattig aus statt wie eine Kugel)
+  var wolken = [], wGeo = null;
+  if (!vorschau) tuerme.forEach(function (t) {
+    if (t.h < 60) return;
+    wGeo = wGeo || new T.IcosahedronGeometry(1, 2);
+    var mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xc4d2e4, emissiveIntensity: 0.45, transparent: true, opacity: 0.92, depthWrite: false });
+    var nW = 6, nB = 5, im = new T.InstancedMesh(wGeo, mat, nW * nB), m4 = new T.Matrix4(), p = new T.Vector3(), sc = new T.Vector3(), qq = new T.Quaternion();
+    var yW = t.h * 0.45, gr = t.b * 0.34, rnd = api.rnd;
+    for (var i = 0; i < nW; i++) {
+      var a = i / nW * PI * 2 + rnd() * 0.6, d = t.b * (0.85 + rnd() * 0.55), cx = t.x + Math.cos(a) * d, cz = t.z + Math.sin(a) * d, cy = yW + (rnd() - 0.5) * gr * 1.2;
+      for (var j = 0; j < nB; j++) {
+        var g0 = gr * (j === 0 ? 0.95 : 0.5 + rnd() * 0.4), ox = (j === 0 ? 0 : (rnd() - 0.5) * gr * 1.9), oz = (j === 0 ? 0 : (rnd() - 0.5) * gr * 1.3);
+        p.set(cx + ox, cy + (j === 0 ? gr * 0.12 : (rnd() - 0.3) * gr * 0.25), cz + oz); sc.set(g0 * 1.25, g0 * 0.62, g0 * 1.1);
+        m4.compose(p, qq, sc); im.setMatrixAt(i * nB + j, m4);
+      }
+    }
+    im.frustumCulled = false; im.renderOrder = 5; M.szene.add(im);
+    wolken.push({ mesh: im, y: yW, gr: gr, t: t });
+  });
+
+  // 🏙️ Pfeil + Schild zum nächsten Turm
+  var pfeilT = h('div', { class: 'ln-pfeil ln-pfeil-mini' }, h('i'), h('b', { text: '🏙️' }));
+  var tagT = h('div', { class: 'ln-name ln-turm-tag', text: '🏙️', style: { display: 'none' } });
+  if (!vorschau) { api.ui.appendChild(pfeilT); api.ui.appendChild(tagT); }
+
+  function naechster() { for (var i = 0; i < tuerme.length; i++) if (tuerme[i].zustand !== 'weg') return tuerme[i]; return null; }
+  function passt(t) { return 2 * du.loch.rSicht * 0.97 >= t.b; }
+  function hoeheRest(t) { var top = 0; t.stock.forEach(function (o) { if (o.zustand !== 4) top = Math.max(top, o.y + o.h); }); return top; }
+  function kamHoehe() { var cam = M.kamera, asp = cam.aspect; return (du.loch.rSicht * 8.5 + 7) * (asp < 1 ? 1.35 / Math.max(0.55, asp) * 0.75 : 1); }
+
+  function sinkStart(t) {
+    t.zustand = 'sinkt'; t.t = 0; t.v = 0; aktiv = t;
+    var hr = hoeheRest(t), dauer = t.dauer;
+    t.vMax = (hr + t.b * 0.6) / Math.max(0.8, dauer - 0.3);
+    Kl.grollen(dauer + 0.6, 0.45 + 0.08 * t.k); Kl.rumms(0.5 + 0.07 * t.k); Kl.vibriere([40, 30, 70]);
+    M.ruetteln = Math.max(M.ruetteln || 0, t.b * 0.02);
+    if (!vorschau && !cfg.sim && hr > kamHoehe() * 0.5) {
+      var cam = M.kamera;
+      film = { t: t, a0: Math.atan2(cam.position.z - t.z, cam.position.x - t.x), zeit: 0 };
+    }
+    if (!cfg.sim) api.meldung('🏙️ Tower ' + (t.k + 1) + ' is sliding!', t.k >= tuerme.length - 1 ? 'The biggest of all!' : 'Floor by floor …', '#ffd54a');
+  }
+  function turmWeg(t) {
+    t.zustand = 'weg'; gegessen++; aktiv = null;
+    var taler = 3 + t.k; api.taler(taler); api.mehrZeit(gegessen === tuerme.length ? 8 : 3);     // jeder Turm schenkt etwas Zeit
+    var v = L.sauseVergleich(Math.max(du.loch.rSicht * 2, t.b * 2));     // das Loch wächst gerade noch – so groß wird es gleich
+    Kl.trara(t.k >= 3); Kl.vibriere([50, 30, 90]);
+    if (!cfg.sim) {
+      L.feuerwerk(Wz, { raketen: 3 + Math.min(6, t.k), dauer: 1.2 + t.k * 0.15 }); L.konfetti(Wz, 30 + t.k * 6);
+      if (gegessen === tuerme.length) { Kl.fanfare(); if (L.ballons) L.ballons(Wz, 9); api.meldung('🌆 All towers swallowed!', 'Now the whole city – eat as much as you can!', '#ffd54a'); }
+      else api.meldung('🏙️ Tower ' + (t.k + 1) + ' swallowed! +' + taler + ' 🪙', 'Your hole is now as big as ' + v.name + ' ' + v.sym, '#7ee08a');
+    }
+  }
+
+  function schritt(dt) {
+    var lo = du.loch, r = lo.rSicht;
+    // Turm anfangen? (nur einer auf einmal)
+    if (!aktiv) {
+      for (var i = 0; i < tuerme.length; i++) {
+        var t = tuerme[i]; if (t.zustand !== 'steht') continue;
+        var d = Math.hypot(lo.x - t.x, lo.z - t.z);
+        if (passt(t) && d < r * 0.75 + t.b * 0.15) { sinkStart(t); break; }
+        if (!passt(t) && d < r + t.b * 0.55 && api.laufzeit() - zuGrossT > 2.6 && !cfg.sim) {      // zu groß: Turm wackelt, Schild sagt warum
+          zuGrossT = api.laufzeit(); t.wackel = 0.6;
+          api.plus(t.x, Math.min(hoeheRest(t), t.b * 2), t.z, '💪 Still too big!', false);
+        }
+      }
+    }
+    // zu große Türme wackeln kurz
+    tuerme.forEach(function (t) {
+      if (t.zustand !== 'steht' || !t.wackel) return;
+      t.wackel = Math.max(0, t.wackel - dt);
+      var w = Math.sin(api.laufzeit() * 30) * 0.012 * (t.wackel / 0.6);
+      t.stock.forEach(function (o) { var yc = o.y0 + o.h * 0.5; o.x = t.x + yc * w; _eu.set(0, o.ry0, -w); o.q.setFromEuler(_eu); M._zeichne(o); });
+    });
+    if (!aktiv) return;
+    // ⬇️ der Turm sinkt: das Loch wird in die Mitte gezogen, alles rattert, staubt und klirrt
+    var t2 = aktiv; t2.t += dt;
+    lo.x += (t2.x - lo.x) * Math.min(1, dt * 5); lo.z += (t2.z - lo.z) * Math.min(1, dt * 5);
+    t2.v = t2.vMax * Math.min(1, 0.25 + t2.t / 0.5); t2.sink += t2.v * dt;
+    var th1 = Math.sin(t2.t * 9.3) * 0.010 + Math.sin(t2.t * 3.1) * 0.008, th2 = Math.cos(t2.t * 7.7) * 0.009 + Math.sin(t2.t * 2.3) * 0.006;
+    var rest = 0, tief = -Math.min(r * 0.9, t2.b * 0.8);
+    t2.stock.forEach(function (o) {
+      if (o.zustand === 4) return;
+      o.y = o.y0 - t2.sink;
+      var yc = Math.max(0, o.y + o.h * 0.5), jit = t2.b * 0.006;
+      o.x = t2.x + yc * th1 + (Math.random() - 0.5) * jit; o.z = t2.z + yc * th2 + (Math.random() - 0.5) * jit;
+      _eu.set(th2, o.ry0 + (Math.random() - 0.5) * 0.01, -th1); o.q.setFromEuler(_eu);
+      M._zeichne(o);
+      if (o.y + o.h < tief) {                              // ganz unten angekommen → verschluckt
+        M._gefressen(o, lo);
+        if (!cfg.sim) { M.funken(t2.x, t2.z, t2.b * 0.45, 3, 'glas', 0.3); if (++knirschN % 2 === 0) Kl.knirsch(0.5 + 0.06 * t2.k); if (knirschN % 5 === 0) Kl.vibriere(12); }
+      } else rest++;
+    });
+    if (!cfg.sim) {
+      staubT -= dt;
+      if (staubT <= 0) { staubT = 0.09; M.funken(t2.x, t2.z, t2.b * 0.62, 7, 'staub'); }
+      M.ruetteln = Math.max(M.ruetteln || 0, t2.b * 0.006);
+    }
+    if (!rest) turmWeg(t2);
+  }
+
+  /* 🎬 Film-Kamera: von der Seite zuschauen, wie der Turm versinkt – danach gleitet die normale Kamera zurück */
+  function kamera(dt) {
+    if (!film) return false;
+    var t = film.t; film.zeit += dt;
+    var hr = Math.max(t.b * 1.4, hoeheRest(t)), dist = hr * 0.95 + t.b * 1.3, a = film.a0 + film.zeit * 0.22;
+    M.kameraFilm(t.x + Math.cos(a) * dist, hr * 0.5 + t.b * 0.5, t.z + Math.sin(a) * dist, t.x, hr * 0.38, t.z, dt, 2.4);
+    if (t.zustand === 'weg') { film.nach = (film.nach || 0) + dt; if (film.nach > 0.5) film = null; }
+    return true;
+  }
+
+  function wolkenSchritt() {
+    if (!wolken.length) return;
+    var camY = M.kamera.position.y;
+    wolken.forEach(function (w) {
+      var op = Math.max(0, Math.min(0.9, (camY - w.y - w.gr * 1.2) / (w.gr * 2.5)));
+      if (w.t.zustand === 'weg') op = Math.min(op, w.mesh.material.opacity - 0.02);   // nach dem Turm lösen sich die Wolken langsam auf
+      w.mesh.material.opacity = Math.max(0, op); w.mesh.visible = op > 0.02;
+    });
+  }
+
+  return {
+    schritt: function (dt) { schritt(dt); },
+    kamera: function (dt) { wolkenSchritt(); return kamera(dt); },
+    gefressen: function (o) {
+      if (!o.daten || o.daten.turm == null) return false;
+      return true;                                          // Klang/Funken macht der Turm selbst (sonst zu viel Lärm)
+    },
+    info: function () { return '🏙️ ' + gegessen + '/' + tuerme.length; },
+    ziel: function () { var t = naechster(); return t && !aktiv && passt(t) ? { x: t.x, z: t.z } : null; },
+    neben: function (bw, bh, richtung) {
+      var t = naechster();
+      if (!t || aktiv || film) { pfeilT.style.display = 'none'; tagT.style.display = 'none'; return; }
+      var ok = passt(t), txt = ok ? '🏙️ In it goes!' : '🏙️ Tower ' + (t.k + 1);
+      if (tagT.textContent !== txt) tagT.textContent = txt;
+      tagT.classList.toggle('ln-jetzt', ok);
+      richtung({ x: t.x, z: t.z, h: Math.min(hoeheRest(t), t.b * 1.6) }, pfeilT, tagT);
+    },
+    ergebnis: function () { return { art: 'turm', geschafft: gegessen, von: tuerme.length, d: du.loch.rSicht * 2 }; },
+    weg: function () {
+      wolken.forEach(function (w) { M.szene.remove(w.mesh); w.mesh.material.dispose(); }); wolken = [];
+      if (wGeo) { wGeo.dispose(); wGeo = null; }
+      pfeilT.remove(); tagT.remove();
+    },
+    _tuerme: tuerme
+  };
+}
+})();
+/* 🕳️ Loch Nimmersatt – Teil 10c: die weite Welt
+   💥 Durchbruch: Hinter dem Zaun liegt schon die nächste, größere Welt (alles darin ist 1,5- bis 3,5-mal so groß).
+      Ist der Riese geschluckt, wackelt der Zaun, kippt um – und das Loch darf weiter. Dort wartet ein 👑 Mega-Riese.
+   🏞️ Landschaft: Rund um jede Welt Hügel, Wald, Skyline, Meer oder Planeten statt leerem Rand.
+   Alles ohne Physik und ohne Schatten (schont das Handy). */
+(function () {
+'use strict';
+var L = window.LochTeile, PI = Math.PI;
+
+/* Welche Welt liegt hinter dem Zaun? (die „nächstgrößere“) */
+var NACHBAR = { obst: 'hof', strand: 'dorf', zimmer: 'obst', dorf: 'stadt', suess: 'rummel', rummel: 'suess', spielplatz: 'dorf',
+  baustelle: 'stadt', supermarkt: 'stadt', hof: 'dorf', bahnhof: 'stadt', weihnacht: 'dorf', weltraum: 'weltraum', stadt: 'stadt' };
+L.NACHBAR = NACHBAR;
+
+function bbox(typ) { return L.geometrie(L.TYPEN[typ]).boundingBox; }
+function minB(o) { var b = bbox(o.typ); return Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * (o.s || 1); }
+function maxB(o) { var b = bbox(o.typ); return Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * (o.s || 1); }
+
+/* Ab Level 3 hat jedes normale Level einen Durchbruch – die 🏙️ Endlos-Stadt besteht nur daraus */
+L.ringErlaubt = function (cfg) {
+  if (cfg.vorschau || cfg.ohneRing || cfg.spielart || cfg.gabel) return false;     // 🧭 Spielarten haben ihre eigenen Ziele
+  if (cfg.endlosRinge) return true;
+  return cfg.modus === 'abenteuer' && (cfg.level || 0) >= 3 && !!NACHBAR[cfg.thema] && !!L.THEMEN[NACHBAR[cfg.thema]];
+};
+/* Welche Welt kommt hinter Zaun Nr. nr? Normal: die Nachbar-Welt. Endlos-Stadt: bunt gemischt (nie kurz hintereinander dieselbe) */
+L.ringThema = function (cfg, nr) {
+  if (!cfg.endlosRinge) return NACHBAR[cfg.thema];
+  if (!cfg._ringFolge) {
+    var rnd = L.zufall((cfg.seed || 1) * 13 + 5), alle = L.THEMEN_REIHE.filter(function (k) { return !!L.THEMEN[k]; }), f = [], vor = [cfg.thema];
+    for (var i = 0; i < 60; i++) {
+      var k, n = 0; do { k = alle[Math.floor(rnd() * alle.length)]; n++; } while (vor.indexOf(k) >= 0 && n < 40);
+      f.push(k); vor.push(k); if (vor.length > 3) vor.shift();
+    }
+    cfg._ringFolge = f;
+  }
+  return cfg._ringFolge[(nr - 1) % cfg._ringFolge.length];
+};
+
+/* Eine Nachbar-Welt bauen, groß machen und als Ring um das Feld B × T2 legen.
+   p = { B, T2, wIn (Breite des Riesen innen), thema, seed, stimmung, nr } → { objekte, ring } */
+function ringErzeugen(p) {
+  var nk = p.thema, B = p.B, T2 = p.T2, nr = p.nr || 1;
+  var nw = L.baueWelt(nk, p.seed, p.stimmung, 0);
+  var bN = nw.objekte.filter(function (o) { return o.boss; })[0];
+  var wIn = p.wIn || B * 0.08, wN = bN ? minB(bN) : nw.groesse[0] * 0.08;
+  var Bn = nw.groesse[0], Tn = nw.groesse[1];
+  var f = Math.max(1.5, Math.min(3.5, 2 * wIn / wN));
+  if (Bn * f < B * 1.8) f = B * 1.8 / Bn;                                        // der Ring soll richtig Platz haben
+  if (Tn * f < T2 * 1.8) f = T2 * 1.8 / Tn;
+  var gF = p.grenzeF || 2.6;            // Endlos-Stadt: schmalere Ringe (geht flotter, schont das Handy)
+  var Bo = Math.min(Bn * f, B * gF), To = Math.min(Tn * f, T2 * gF);
+  var rnd = L.zufall(p.seed * 7 + 3), frei = 2 + B * 0.015, krume = wIn * 0.12;
+  var neu = [], riese = null;
+  nw.objekte.forEach(function (o) {
+    var q = { typ: o.typ, x: o.x * f, z: o.z * f, y: (o.y || 0) * f, ry: o.ry, s: (o.s || 1) * f, farbe: o.farbe, gold: o.gold, zusatz: true, skript: true, daten: { ring: nr } };
+    if (o.boss) { riese = q; return; }
+    var rr = maxB(q) * 0.5;
+    if (Math.abs(q.x) + rr > Bo / 2 - 1 || Math.abs(q.z) + rr > To / 2 - 1) return;                          // ragt hinaus
+    if (Math.abs(q.x) - rr < B / 2 + frei && Math.abs(q.z) - rr < T2 / 2 + frei) return;                     // im alten Feld / am Zaun
+    if (maxB(q) < krume && rnd() < 0.6) return;                                                              // weniger Krümel (Handy)
+    neu.push(q);
+  });
+  // 👑 Mega-Riese: mitten ins Band – beim 1. Ring hinten (gegenüber vom Start), danach reihum rechts, vorn, links
+  if (riese) {
+    var seite = (nr - 1) % 4, quer = seite % 2 === 1;
+    var band = (quer ? (Bo - B) : (To - T2)) / 2 - frei * 2, gr = maxB(riese);
+    if (gr > band * 0.8) riese.s *= band * 0.8 / gr;
+    var mitte = quer ? B / 2 + frei + (Bo - B) / 4 : T2 / 2 + frei + (To - T2) / 4;
+    riese.x = seite === 1 ? mitte : seite === 3 ? -mitte : 0; riese.z = seite === 0 ? -mitte : seite === 2 ? mitte : 0;
+    riese.daten.riese = 1; riese.y = 0;
+    var rr2 = maxB(riese) * 0.55;
+    neu = neu.filter(function (q) { return Math.hypot(q.x - riese.x, q.z - riese.z) > rr2 + maxB(q) * 0.5; });
+    neu.push(riese);
+  }
+  return { objekte: neu, ring: { groesse: [Bo, To], innen: [B, T2], boden: nw.boden, ausschnitt: [Bo / (Bn * f), To / (Tn * f)], f: f, thema: nk, nr: nr,
+    name: L.THEMEN[nk].name, symbol: L.THEMEN[nk].symbol, riese: riese ? riese.typ : null, rieseBreite: riese ? minB(riese) : null, anzahl: neu.length, umland: nw.umland } };
+}
+L.ringErzeugen = ringErzeugen;
+
+/* Der 1. Ring wird gleich mit der Welt gebaut (vor M.ladeWelt) */
+L.ringBauen = function (welt, cfg) {
+  var nk = L.ringThema(cfg, 1); if (!nk || !L.THEMEN[nk]) return null;
+  var bIn = welt.objekte.filter(function (o) { return o.boss; })[0];
+  var r = ringErzeugen({ B: welt.groesse[0], T2: welt.groesse[1], wIn: bIn ? minB(bIn) : null, thema: nk, seed: (cfg.seed || 1) * 3 + 101, stimmung: cfg.stimmung, nr: 1, grenzeF: cfg.endlosRinge ? 2.1 : 2.6 });
+  welt.objekte = welt.objekte.concat(r.objekte);
+  welt.ring = r.ring;
+  if (r.ring.umland != null) welt.umland = r.ring.umland;
+  return welt.ring;
+};
+
+/* ============================ 🏞️ Landschaft rund um die Welt ============================ */
+function familie(thema, stimmung) {
+  var f = { obst: 'gruen', dorf: 'gruen', hof: 'gruen', spielplatz: 'gruen', rummel: 'gruen', sause_domino: 'gruen',
+    stadt: 'stadt', baustelle: 'stadt', supermarkt: 'stadt', bahnhof: 'stadt', sause_turm: 'stadt',
+    strand: 'meer', weltraum: 'all', zimmer: 'zimmer', suess: 'suess', weihnacht: 'schnee' }[thema] || 'gruen';
+  if (stimmung === 'winter' && (f === 'gruen' || f === 'meer')) f = 'schnee';
+  return f;
+}
+var FARBEN = {
+  gruen: { nah: 0x74b947, mitte: 0x4f9a3c, weit: 0x7f9fb0, fels: 0x8a8f86, gipfel: 0xeef3f7, hoch: 0.22 },
+  schnee: { nah: 0xe8eef3, mitte: 0xd6e2ea, weit: 0xa9bccb, fels: 0x8b96a3, gipfel: 0xffffff, hoch: 0.42 },
+  stadt: { nah: 0x6b7077, mitte: 0x7d838b, weit: 0x9aa6b4, fels: 0x9aa6b4, gipfel: 0x9aa6b4, hoch: 0.03 },
+  meer: { nah: 0x3fa7d6, mitte: 0x2f8fc4, weit: 0x5aa9d4, fels: 0x2f8fc4, gipfel: 0x2f8fc4, hoch: 0 },
+  all: { nah: 0x8b8896, mitte: 0x77748a, weit: 0x5e5b78, fels: 0x6c6883, gipfel: 0x9a96b0, hoch: 0.12 },
+  zimmer: { nah: 0xc99760, mitte: 0xbb8a56, weit: 0xb3824f, fels: 0xb3824f, gipfel: 0xb3824f, hoch: 0 },
+  suess: { nah: 0xffcfe4, mitte: 0xf7a8cf, weit: 0xd9a6e8, fels: 0xf4c2dc, gipfel: 0xffffff, hoch: 0.26 }
+};
+var FELD = { gruen: [0xd9c35a, 0x8cc455, 0x5f9e3c, 0xc7d36a, 0x6fae48], schnee: [0xf2f6f9, 0xe3ebf1, 0xd5e1ea], suess: [0xffd6ea, 0xd8f2ff, 0xfff1c2, 0xe9d9ff] };
+function farbe(T, hex) { return new T.Color(hex); }
+function glatt(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+L.kulisseAllg = function (T, mo) {
+  var w = mo.welt; if (!w) return null;
+  var ring = w.ring, th = ring ? ring.thema : w.thema, fm = familie(th, w.stimmung), Fb = FARBEN[fm];
+  var aw = ring ? ring.groesse[0] : w.groesse[0], at = ring ? ring.groesse[1] : w.groesse[1];
+  var gr = Math.max(aw, at), nacht = (w.nacht || 0) > 0.5, rnd = L.zufall(Math.round(aw * 13 + at * 7) + (th || '').length * 31);
+  var g = new T.Group(); g.name = 'kulisse';
+  var umFarbe = w.umland != null ? w.umland : Fb.nah;
+  /* --- 1) Gelände: Schürze von der Feldkante bis weit hinaus, ganz sanft ansteigend --- */
+  var NA = 128, NR = 28, Rweit = gr * 7, Hmax = gr * Fb.hoch, pos = [], col = [], idx = [], c = new T.Color();
+  var cNah = farbe(T, umFarbe), cMit = farbe(T, Fb.mitte), cWeit = farbe(T, Fb.weit), cFels = farbe(T, Fb.fels), cGipf = farbe(T, Fb.gipfel);
+  var cFeld = (FELD[fm] || []).map(function (x) { return farbe(T, w.stimmung === 'herbst' && fm === 'gruen' ? [0xc9a23f, 0xa8862f, 0x8fa641, 0xb87a3a][FELD[fm].indexOf(x) % 4] : x); });
+  function d0(a) { var ca = Math.abs(Math.cos(a)), sa = Math.abs(Math.sin(a)); return Math.min(ca > 1e-4 ? aw / 2 / ca : 1e9, sa > 1e-4 ? at / 2 / sa : 1e9) + 0.6; }
+  function hoeheBei(a, u) {
+    if (!Hmax) return 0;
+    var n = 0.62 + 0.24 * Math.sin(a * 3 + 1.7) * Math.cos(a * 5 + 0.3) + 0.14 * Math.sin(a * 11 + u / gr * 2.1);
+    return Hmax * glatt(gr * 0.05, gr * 1.6, u) * n * (1 + 0.35 * Math.sin(u / gr * 3.3 + a * 2));
+  }
+  for (var j = 0; j <= NR; j++) {
+    var t = j / NR;
+    for (var i = 0; i < NA; i++) {
+      var a = i / NA * PI * 2, dd = d0(a), d = dd + (Rweit - dd) * Math.pow(t, 2.3), u = d - dd, hh = hoeheBei(a, u);
+      pos.push(Math.cos(a) * d, j === 0 ? 0 : hh, Math.sin(a) * d);
+      var k1 = glatt(0, gr * 0.5, u), k2 = glatt(gr * 0.8, gr * 3, u);
+      c.copy(cNah).lerp(cMit, k1);
+      if (FELD[fm]) {      // 🌾 bunte Felder hinter dem Wald (Flickenteppich)
+        var zelle = Math.abs(Math.floor(a / (PI * 2) * 36) * 7919 + Math.floor(u / (gr * 0.16)) * 104729) % FELD[fm].length;
+        c.lerp(cFeld[zelle], 0.6 * glatt(gr * 0.3, gr * 0.42, u));
+      }
+      c.lerp(cWeit, k2);
+      if (Hmax) { var rel = hh / Hmax; if (rel > 0.55) c.lerp(cFels, glatt(0.55, 0.8, rel) * 0.8); if (rel > 0.78 && fm !== 'stadt') c.lerp(cGipf, glatt(0.78, 0.95, rel)); }
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  for (j = 0; j < NR; j++) for (i = 0; i < NA; i++) {
+    var p0 = j * NA + i, p1 = j * NA + (i + 1) % NA, p2 = p0 + NA, p3 = p1 + NA;
+    idx.push(p0, p1, p2, p1, p3, p2);          // Vorderseite nach oben
+  }
+  var sg = new T.BufferGeometry();
+  sg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); sg.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  sg.setIndex(idx); sg.computeVertexNormals();
+  var schuerze = new T.Mesh(sg, new T.MeshLambertMaterial({ vertexColors: true }));
+  schuerze.position.y = -0.03; g.add(schuerze);
+  function aufHang(a, u) { var dd = d0(a), d = dd + u; return { x: Math.cos(a) * d, z: Math.sin(a) * d, y: hoeheBei(a, u) - 0.03, a: a, u: u }; }
+  function inst(geo, mat, liste, fn) {
+    if (!liste.length) return;
+    var m = new T.InstancedMesh(geo, mat, liste.length), M4 = new T.Matrix4(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), e = new T.Euler(), cc = new T.Color();
+    liste.forEach(function (o, n) { var r = fn(o, n, p, s, e, cc); q.setFromEuler(e); M4.compose(p, q, s); m.setMatrixAt(n, M4); if (r != null) m.setColorAt(n, cc.set(r)); });
+    m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; g.add(m); return m;
+  }
+  var eins = new T.Euler();
+  /* --- 2) was drauf steht – je nach Welt --- */
+  if (fm === 'gruen' || fm === 'schnee' || fm === 'suess') {
+    // 🌳 dichter Waldgürtel direkt am Rand (die Welt liegt wie auf einer Lichtung), dahinter lockerer Wald + Höfe
+    var baeume = [], hausL = [], umfang = 2 * (aw + at);
+    var dichtN = 1100; void umfang;
+    for (var b = 0; b < dichtN; b++) {
+      var ab = rnd() * PI * 2, ub = gr * (0.012 + Math.pow(rnd(), 1.4) * 0.3), pb = aufHang(ab, ub);
+      baeume.push({ p: pb, s: gr * (0.016 + rnd() * 0.012) * (1 + ub / gr * 1.2), f: rnd(), rund: fm !== 'schnee' && rnd() < 0.7 });
+    }
+    for (b = 0; b < 500; b++) {
+      ab = rnd() * PI * 2; ub = gr * (0.3 + Math.pow(rnd(), 1.5) * 2.4); pb = aufHang(ab, ub);
+      if (Hmax && pb.y > Hmax * 0.7 && fm !== 'suess') continue;               // keine Bäume auf dem Gipfel
+      baeume.push({ p: pb, s: gr * (0.02 + rnd() * 0.015) * (1 + ub / gr * 0.6), f: rnd(), rund: fm !== 'schnee' && rnd() < 0.5 });
+    }
+    for (b = 0; b < (fm === 'suess' ? 0 : 40); b++) { var ah = rnd() * PI * 2, uh = gr * (0.36 + rnd() * 0.8); hausL.push({ p: aufHang(ah, uh), s: gr * (0.016 + rnd() * 0.01), f: rnd() }); }
+    var stamm = new T.CylinderGeometry(0.12, 0.16, 1, 5, 1, true); stamm.translate(0, 0.5, 0);      // wenig Dreiecke: schont das Handy
+    var kegel = new T.ConeGeometry(0.55, 1.6, 6, 1, true); kegel.translate(0, 1.5, 0);
+    var kugel = new T.IcosahedronGeometry(0.66, 0); kugel.translate(0, 1.35, 0);
+    var kronenF = fm === 'suess' ? [0xff5fa2, 0x7ad8ff, 0xffd34a, 0xa77bff, 0x6fe0a0] : fm === 'schnee' ? [0xe9f1f6, 0xd7e6ee, 0xdbe8ef, 0x4f7f5c] : (w.stimmung === 'herbst' ? [0xe65100, 0xf9a825, 0xd84315, 0x6d9a3a, 0xc2562f] : [0x3f8f3a, 0x2f7a33, 0x4f9a3c, 0x5aa646, 0x6bb04a]);
+    var rundL = baeume.filter(function (o) { return o.rund; }), spitzL = baeume.filter(function (o) { return !o.rund; });
+    function baumLage(o, n, p, s, e) { p.set(o.p.x, o.p.y, o.p.z); s.set(o.s, o.s * (fm === 'suess' ? 1.4 : 1), o.s); e.set(0, o.f * 6, 0); }
+    inst(stamm, new T.MeshLambertMaterial({ color: fm === 'suess' ? 0xffffff : 0x7a5132 }), baeume, function (o, n, p, s, e) { baumLage(o, n, p, s, e); return null; });
+    inst(kugel, new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), rundL, function (o, n, p, s, e) { baumLage(o, n, p, s, e); return kronenF[Math.floor(o.f * kronenF.length)]; });
+    inst(kegel, new T.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), spitzL, function (o, n, p, s, e) { baumLage(o, n, p, s, e); return fm === 'schnee' ? kronenF[Math.floor(o.f * kronenF.length)] : [0x2f6f3a, 0x3a7d42, 0x2a6334][Math.floor(o.f * 3)]; });
+    if (hausL.length) {
+      var haus = new T.BoxGeometry(1, 0.8, 1.3); haus.translate(0, 0.4, 0);
+      var dach = new T.ConeGeometry(0.95, 0.6, 4); dach.rotateY(PI / 4); dach.scale(1, 1, 1.35); dach.translate(0, 1.1, 0);
+      inst(haus, new T.MeshLambertMaterial({ color: 0xffffff }), hausL, function (o, n, p, s, e) { p.set(o.p.x, o.p.y, o.p.z); s.set(o.s, o.s, o.s); e.set(0, o.f * 6, 0); return [0xf4ead8, 0xffffff, 0xf0d9b5, 0xe9c9a5][Math.floor(o.f * 4)]; });
+      inst(dach, new T.MeshLambertMaterial({ color: 0xffffff }), hausL, function (o, n, p, s, e) { p.set(o.p.x, o.p.y, o.p.z); s.set(o.s, o.s, o.s); e.set(0, o.f * 6, 0); return fm === 'schnee' ? 0xffffff : [0xb5452f, 0x8e3a2a, 0x6b4a3a, 0xc2562f][Math.floor(o.f * 4)]; });
+    }
+  } else if (fm === 'stadt') {
+    // 🏙️ Skyline im Dunst: Hochhäuser in Bändern, nach außen höher
+    var cv = document.createElement('canvas'); cv.width = 32; cv.height = 64; var gx = cv.getContext('2d');
+    gx.fillStyle = '#ffffff'; gx.fillRect(0, 0, 32, 64);
+    for (var fy = 0; fy < 8; fy++) for (var fx = 0; fx < 4; fx++) { gx.fillStyle = nacht ? (Math.random() < 0.55 ? '#ffd98a' : '#3a4256') : '#8fb4d8'; gx.fillRect(2 + fx * 8, 3 + fy * 8, 5, 5); }
+    var ftex = new T.CanvasTexture(cv); ftex.colorSpace = T.SRGBColorSpace; ftex.wrapS = ftex.wrapT = T.RepeatWrapping; ftex.repeat.set(3, 9);
+    var turmL = [];
+    for (b = 0; b < 240; b++) {       // erst ein Streifen freies Land, dann die Skyline – nach außen immer höher, wie auf einem Raster
+      var at2 = rnd() * PI * 2, ut = gr * (0.14 + Math.pow(rnd(), 1.2) * 1.9), pt = aufHang(at2, ut);
+      turmL.push({ p: pt, b: gr * (0.025 + rnd() * 0.03), h: gr * (0.03 + rnd() * 0.13) * (0.45 + ut / gr * 0.75), f: rnd() });
+    }
+    var tg = new T.BoxGeometry(1, 1, 1); tg.translate(0, 0.5, 0);
+    var tm = new T.MeshLambertMaterial({ color: 0xffffff, map: ftex, emissive: nacht ? 0xffffff : 0x000000, emissiveMap: nacht ? ftex : null, emissiveIntensity: nacht ? 0.55 : 0 });
+    inst(tg, tm, turmL, function (o, n, p, s, e) { p.set(o.p.x, o.p.y, o.p.z); s.set(o.b, o.h, o.b * (0.8 + o.f * 0.5)); e.set(0, o.f < 0.5 ? 0 : PI / 2, 0); return [0xa9b8ca, 0x96a7bc, 0xb9c5d3, 0xc8c2b6, 0x8c9db3][Math.floor(o.f * 5)]; });
+    var spitz = new T.ConeGeometry(0.35, 1, 4); spitz.translate(0, 0.5, 0);
+    var hoheL = turmL.filter(function (o) { return o.h > gr * 0.15; });
+    inst(spitz, new T.MeshLambertMaterial({ color: 0x9fb0c4 }), hoheL, function (o, n, p, s, e) { p.set(o.p.x, o.p.y + o.h, o.p.z); s.set(o.b, o.b * 1.6, o.b); e.set(0, PI / 4, 0); return null; });
+  } else if (fm === 'meer') {
+    // 🏝️ Meer mit Inseln, Palmen und Segelbooten
+    var inseln = [];
+    for (b = 0; b < 26; b++) { var ai = rnd() * PI * 2, ui = gr * (0.15 + rnd() * 2.2); inseln.push({ p: aufHang(ai, ui), r: gr * (0.04 + rnd() * 0.07), f: rnd() }); }
+    var ig = new T.SphereGeometry(1, 20, 10, 0, PI * 2, 0, PI / 2);
+    inst(ig, new T.MeshLambertMaterial({ color: 0xffffff }), inseln, function (o, n, p, s, e) { p.set(o.p.x, -0.4, o.p.z); s.set(o.r, o.r * 0.22, o.r * (0.7 + o.f * 0.5)); e.set(0, o.f * 6, 0); return 0xf2d79b; });
+    inst(ig, new T.MeshLambertMaterial({ color: 0xffffff }), inseln, function (o, n, p, s, e) { p.set(o.p.x, -0.2, o.p.z); s.set(o.r * 0.7, o.r * 0.3, o.r * (0.7 + o.f * 0.5) * 0.7); e.set(0, o.f * 6, 0); return 0x5fae4a; });
+    var palmen = [];
+    inseln.forEach(function (o) { for (var pz = 0; pz < 3; pz++) { var aa = rnd() * PI * 2, dd = o.r * 0.4 * rnd(); palmen.push({ x: o.p.x + Math.cos(aa) * dd, z: o.p.z + Math.sin(aa) * dd, y: o.r * 0.25, s: o.r * (0.1 + rnd() * 0.06), f: rnd() }); } });
+    var pst = new T.CylinderGeometry(0.08, 0.12, 1.6, 5); pst.translate(0, 0.8, 0);
+    var pkr = new T.SphereGeometry(0.6, 8, 5); pkr.scale(1, 0.35, 1); pkr.translate(0, 1.6, 0);
+    inst(pst, new T.MeshLambertMaterial({ color: 0x9a7246 }), palmen, function (o, n, p, s, e) { p.set(o.x, o.y, o.z); s.set(o.s, o.s, o.s); e.set((o.f - 0.5) * 0.4, 0, 0); return null; });
+    inst(pkr, new T.MeshLambertMaterial({ color: 0x3f9a3a }), palmen, function (o, n, p, s, e) { p.set(o.x, o.y, o.z); s.set(o.s, o.s, o.s); e.set((o.f - 0.5) * 0.4, 0, 0); return null; });
+    var boote = [];
+    for (b = 0; b < 18; b++) boote.push({ p: aufHang(rnd() * PI * 2, gr * (0.08 + rnd() * 1.2)), s: gr * (0.01 + rnd() * 0.008), f: rnd() });
+    var rumpf = new T.BoxGeometry(1, 0.3, 0.4); rumpf.translate(0, 0.15, 0);
+    var segel = new T.ConeGeometry(0.35, 1.2, 3); segel.translate(0, 0.9, 0);
+    inst(rumpf, new T.MeshLambertMaterial({ color: 0xffffff }), boote, function (o, n, p, s, e) { p.set(o.p.x, 0, o.p.z); s.set(o.s, o.s, o.s); e.set(0, o.f * 6, 0); return [0xc0392b, 0x2e86de, 0xf5f5f5][Math.floor(o.f * 3)]; });
+    inst(segel, new T.MeshLambertMaterial({ color: 0xffffff }), boote, function (o, n, p, s, e) { p.set(o.p.x, 0, o.p.z); s.set(o.s, o.s, o.s * 0.3); e.set(0, o.f * 6, 0); return null; });
+  } else if (fm === 'all') {
+    // 🪐 Krater-Hügel + große Planeten am Himmel (leuchten durch den Dunst)
+    var krater = [];
+    for (b = 0; b < 70; b++) krater.push({ p: aufHang(rnd() * PI * 2, gr * (0.05 + rnd() * 1.5)), r: gr * (0.02 + rnd() * 0.05) });
+    var kg = new T.TorusGeometry(1, 0.22, 6, 18); kg.rotateX(PI / 2);
+    inst(kg, new T.MeshLambertMaterial({ color: 0x8f8ca0 }), krater, function (o, n, p, s, e) { p.set(o.p.x, o.p.y, o.p.z); s.set(o.r, o.r * 0.6, o.r); e.copy(eins); return null; });
+    [[0.0, 0.32, 0.9, 0.55, 0xd98b5f, true], [2.2, 0.22, 0.45, 0.4, 0x7fb3e0, false], [4.1, 0.15, 0.25, 0.5, 0xe8d28a, false]].forEach(function (pl) {
+      var r = gr * pl[2], d = gr * 4.2, a = pl[0];
+      var kug = new T.Mesh(new T.SphereGeometry(r, 32, 20), new T.MeshBasicMaterial({ color: pl[4], fog: false }));
+      kug.position.set(Math.cos(a) * d, gr * 1.2 + d * pl[1] * 0.8, Math.sin(a) * d - gr); g.add(kug);
+      if (pl[5]) { var rg = new T.Mesh(new T.RingGeometry(r * 1.3, r * 1.9, 48), new T.MeshBasicMaterial({ color: 0xf3d7a8, fog: false, side: T.DoubleSide, transparent: true, opacity: 0.75 })); rg.position.copy(kug.position); rg.rotation.x = -PI / 2 + 0.45; rg.rotation.y = 0.3; g.add(rg); }
+    });
+  } else if (fm === 'zimmer') {
+    // 🛋️ Das Zimmer: Wände mit Tapete, Fußleiste, Fenster mit Himmel, große Möbel
+    var wa = aw * 0.75 + 10, wt = at * 0.75 + 10, wh = gr * 0.9;
+    var tcv = document.createElement('canvas'); tcv.width = 64; tcv.height = 64; var tx = tcv.getContext('2d');
+    tx.fillStyle = '#f6e7cf'; tx.fillRect(0, 0, 64, 64); tx.fillStyle = '#efd3ad'; tx.fillRect(0, 0, 14, 64); tx.fillStyle = '#f9c9a8'; for (var tp = 0; tp < 4; tp++) { tx.beginPath(); tx.arc(39, 8 + tp * 16, 3, 0, PI * 2); tx.fill(); }
+    var ttex = new T.CanvasTexture(tcv); ttex.colorSpace = T.SRGBColorSpace; ttex.wrapS = ttex.wrapT = T.RepeatWrapping; ttex.repeat.set(gr / 18, wh / 36);
+    var wm = new T.MeshLambertMaterial({ map: ttex });
+    [[0, -wt, 0, wa * 2], [0, wt, PI, wa * 2], [-wa, 0, PI / 2, wt * 2], [wa, 0, -PI / 2, wt * 2]].forEach(function (s4) {
+      var wand = new T.Mesh(new T.PlaneGeometry(s4[3], wh), wm); wand.position.set(s4[0], wh / 2 - 0.05, s4[1]); wand.rotation.y = s4[2]; g.add(wand);
+      var leiste = new T.Mesh(new T.BoxGeometry(s4[3], wh * 0.04, gr * 0.01), new T.MeshLambertMaterial({ color: 0xffffff })); leiste.position.set(s4[0], wh * 0.02, s4[1]); leiste.rotation.y = s4[2]; g.add(leiste);
+    });
+    var fen = new T.Mesh(new T.PlaneGeometry(gr * 0.5, wh * 0.4), new T.MeshBasicMaterial({ color: nacht ? 0x2b3a6a : 0xbfe6ff, fog: false }));
+    fen.position.set(-wa * 0.2, wh * 0.58, -wt + 0.3); g.add(fen);
+    var rah = new T.Mesh(new T.BoxGeometry(gr * 0.52, wh * 0.42, 0.2), new T.MeshLambertMaterial({ color: 0xffffff })); rah.position.set(-wa * 0.2, wh * 0.58, -wt + 0.1); g.add(rah);
+    fen.position.z += 0.05;
+    var moebel = [[wa * 0.55, -wt + gr * 0.12, gr * 0.42, gr * 0.22, gr * 0.2, 0x6f8fc7], [-wa + gr * 0.1, wt * 0.3, gr * 0.16, gr * 0.5, gr * 0.36, 0xb07a4a], [wa - gr * 0.1, wt * 0.45, gr * 0.16, gr * 0.3, gr * 0.12, 0xe7a5a0]];
+    moebel.forEach(function (m) { var mm = new T.Mesh(new T.BoxGeometry(m[2], m[4], m[3]), new T.MeshLambertMaterial({ color: m[5] })); mm.position.set(m[0], m[4] / 2, m[1]); g.add(mm); });
+  }
+  void eins;
+  return g;
+};
+
+/* ============================ 🚧 Zaun am Rand + 💥 Durchbruch ============================ */
+var ZAUN = {
+  gruen: { pfosten: 0x8d5a34, latten: [0xa8703f, 0xa8703f] }, schnee: { pfosten: 0x7b5236, latten: [0xffffff, 0x9a6a44] },
+  stadt: { pfosten: 0x9aa3ad, latten: [0xe8452c, 0xffffff] }, meer: { pfosten: 0x9a7246, latten: [0xe9d6a8, 0xe9d6a8] },
+  all: { pfosten: 0x6fe8ff, latten: [0x7cf0ff, 0x7cf0ff], leuchten: true }, zimmer: { pfosten: null, latten: [0xffd34a, 0x5fb8ff], bunt: [0xff6b6b, 0xffd34a, 0x5fd28a, 0x5fb8ff, 0xb07cff] },
+  suess: { pfosten: null, latten: [0xff9ac9, 0xffffff], bunt: [0xff4f6d, 0xffffff] }
+};
+function zaunBauen(T, B, T2, fm, gross) {
+  var Z = ZAUN[fm] || ZAUN.gruen, h = Math.max(1.1, Math.min(gross ? 1e9 : 3.6, B * 0.012)), sp = h * 1.5, dick = h * 0.13;
+  var gruppe = new T.Group(), seiten = [];
+  var pg = new T.BoxGeometry(dick, h, dick); pg.translate(0, h / 2, 0);
+  [[0, -T2 / 2, PI, B], [0, T2 / 2, 0, B], [B / 2, 0, PI / 2, T2], [-B / 2, 0, -PI / 2, T2]].forEach(function (s) {
+    var sg = new T.Group(); sg.rotation.order = 'YXZ'; sg.position.set(s[0], 0, s[1]); sg.rotation.y = s[2];
+    var n = Math.max(2, Math.round(s[3] / sp)), pm = new T.InstancedMesh(pg, new T.MeshLambertMaterial({ color: 0xffffff, emissive: Z.leuchten ? 0x2fbfd8 : 0x000000 }), n + 1);
+    var M4 = new T.Matrix4(), cc = new T.Color();
+    for (var i = 0; i <= n; i++) { M4.makeTranslation(-s[3] / 2 + i * s[3] / n, 0, 0); pm.setMatrixAt(i, M4); pm.setColorAt(i, cc.set(Z.bunt ? Z.bunt[i % Z.bunt.length] : Z.pfosten)); }
+    pm.castShadow = false; sg.add(pm);
+    [0.38, 0.78].forEach(function (y, k) {
+      var lm = new T.Mesh(new T.BoxGeometry(s[3], h * 0.11, dick * 0.55), Z.leuchten ? new T.MeshBasicMaterial({ color: Z.latten[k], transparent: true, opacity: 0.55 }) : new T.MeshLambertMaterial({ color: Z.latten[k] }));
+      lm.position.set(0, h * y, 0); sg.add(lm);
+    });
+    gruppe.add(sg); seiten.push(sg);
+  });
+  return { gruppe: gruppe, seiten: seiten, h: h };
+}
+
+/* Spiel-Logik des Durchbruchs (wird von L.Runde angelegt, wenn die Welt einen Ring hat) */
+L.RingLogik = function (api) {
+  var M = api.M, welt = api.welt, nr = api.nr || 1, ring = api.ring || welt.ring, K = api.K, T = window.THREE, sim = !!api.cfg.sim;
+  var B = ring.innen[0], T2 = ring.innen[1], Bo = ring.groesse[0], To = ring.groesse[1], bonus = api.bonusZeit || 25;
+  var fm = familie(api.zaunThema || welt.thema, welt.stimmung);
+  var zaun = sim ? null : zaunBauen(T, B, T2, fm, nr > 1);
+  if (zaun) M.szene.add(zaun.gruppe);
+  var ringObj = M.objekte.filter(function (o) { return o.daten && o.daten.ring === nr; });
+  var riese = ringObj.filter(function (o) { return o.daten.riese; })[0] || null;
+  var gesamt = ringObj.reduce(function (a, o) { return a + o.flaeche; }, 0) || 1, gegessen = 0, marke = 0;
+  var phase = 'zu', t = 0, ausloeserT = null, riesenWeg = false, kamT = 0, chip = null, chipT = 0;
+  var R = { durch: false, nr: nr, info: ring };
+  function bereitJetzt() { return api.ausloeser ? api.ausloeser() : (api.bossWeg() || api.pz() >= 0.9); }
+
+  function los() {
+    phase = 'wackeln'; t = 0; R.durch = true;
+    ringObj.forEach(function (o) { if (o.zustand === 0 && o.skript) { o.skript = false; M._indexRein(o); } });   // jetzt darf man sie fressen
+    if (sim) return;
+    K.grollen && K.grollen(); K.vibriere && K.vibriere([40, 60, 40, 60, 90]);
+    M.ruetteln = Math.max(M.ruetteln || 0, api.du.loch.rSicht * 0.15);
+  }
+  function aufgemacht() {
+    phase = 'offen'; api.mehrZeit(bonus); api.taler(10);
+    if (!sim) {
+      K.fanfare && K.fanfare(); if (L.konfetti) L.konfetti(api.W, 45);
+      var sch = L.h('div', { class: 'ln-wuerze-schild ln-durch-schild' }, L.h('span', { class: 'ln-ws-sym', text: '💥' }),
+        L.h('span', {}, L.h('small', { text: '⏱ +' + bonus + ' seconds · +10 🪙' }), L.h('b', { text: nr > 1 ? 'Breakthrough No. ' + nr + '!' : 'Breakthrough!' }),
+          L.h('em', { text: 'Beyond: ' + ring.symbol + ' ' + ring.name + ' – everything\'s ' + (ring.f >= 2.5 ? 'huge' : 'much bigger') + '!' + (riese ? ' Somewhere a 👑 Mega Giant is waiting.' : '') })));
+      api.ui.appendChild(sch);
+      setTimeout(function () { sch.classList.add('ln-weg'); setTimeout(function () { sch.remove(); }, 420); }, 3800);
+      chip = L.h('div', { class: 'ln-ring-chip' + (api.ui.querySelector('.ln-wuerze-chip') ? ' ln-tiefer' : ''), text: '💥 ' + ring.symbol + ' 0 %' });
+      api.ui.appendChild(chip);
+    }
+    if (api.offen) api.offen(R);        // 🏙️ Endlos-Stadt: gleich den nächsten Ring dahinter bauen
+  }
+  R.schritt = function (dt) {
+    t += dt;
+    if (phase === 'zu') {
+      if (ausloeserT == null && bereitJetzt()) ausloeserT = api.laufzeit() + (sim ? 0 : 1.6);   // nach der Riesen-Fanfare
+      if (ausloeserT != null && api.laufzeit() >= ausloeserT) los();
+      return;
+    }
+    if (phase === 'wackeln') {
+      if (zaun) zaun.seiten.forEach(function (s, i) { s.rotation.x = Math.sin(t * 22 + i) * 0.06 * Math.min(1, t * 2); });
+      if (t >= (sim ? 0 : 1.1)) {
+        phase = 'kippen'; t = 0;
+        if (!sim) {
+          K.rumms && K.rumms(1); K.knirsch && K.knirsch();
+          for (var i = 0; i < 16; i++) { var a = i / 16 * PI * 2, cs = Math.cos(a), sn = Math.sin(a), d = Math.min(B / 2 / Math.max(1e-3, Math.abs(cs)), T2 / 2 / Math.max(1e-3, Math.abs(sn))); M.funken(cs * d, sn * d, Math.max(2, B * 0.02), 6, 'staub'); }
+        }
+      }
+      return;
+    }
+    if (phase === 'kippen') {
+      var k = Math.min(1, t / (sim ? 0.01 : 0.7)), e = k * k;
+      if (zaun) zaun.seiten.forEach(function (s) { s.rotation.x = PI / 2 * e; s.position.y = -zaun.h * 0.2 * e; });
+      var w = Math.min(1, t / (sim ? 0.01 : 1.3)), ws = w * w * (3 - 2 * w);
+      api.grenze(B + (Bo - B) * ws, T2 + (To - T2) * ws);
+      if (w >= 1) {
+        api.grenze(Bo, To);
+        if (zaun) { M.szene.remove(zaun.gruppe); zaun.gruppe.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); zaun = null; }
+        aufgemacht();
+      }
+      return;
+    }
+    // offen: Anzeige
+    if (chip) { chipT -= dt; if (chipT <= 0) { chipT = 0.4; chip.textContent = '💥 ' + ring.symbol + ' ' + Math.floor(R.proz() * 100) + ' %'; } }
+  };
+  /* Kamera: beim Durchbruch kurz hoch – man sieht die ganze neue Welt */
+  R.kamera = function (dt) {
+    if (sim || (phase !== 'wackeln' && phase !== 'kippen' && !(phase === 'offen' && kamT < 1.6))) return false;
+    if (phase === 'offen') kamT += dt;
+    var lo = api.du.loch, hoch = Math.max(Bo, To) * 0.62;
+    M.kameraFilm(lo.x * 0.4, hoch, lo.z * 0.4 + hoch * 0.62, lo.x * 0.25, 0, lo.z * 0.25 - To * 0.05, dt, phase === 'wackeln' ? 1.6 : 1.2);
+    return true;
+  };
+  R.gefressen = function (o) {
+    if (!o.daten || !o.daten.ring) return;
+    gegessen += o.flaeche;
+    var p = R.proz(), m = Math.floor(p * 4 + 1e-6);
+    while (marke < m && marke < 4) {
+      marke++; api.taler(5);
+      if (!sim) api.meldung('💥 ' + ring.name + ' ' + (marke * 25) + ' %', '+5 coins', '#ff9a5c');
+    }
+    if (o.daten.riese && !riesenWeg) {
+      riesenWeg = true; api.taler(15);
+      if (api.endlos) api.mehrZeit(15);
+      if (!sim) {
+        K.fanfare && K.fanfare(); K.vibriere && K.vibriere([60, 40, 120]);
+        L.feuerwerk(api.W, { raketen: 8, dauer: 2.6 }); L.konfetti(api.W, 60); if (L.ballons) L.ballons(api.W, 10);
+        api.meldung('👑 Mega Giant gobbled!', api.endlos ? '+15 coins · ⏱ +15 seconds' : '+15 coins – amazing!', '#ffd54a');
+        M.ruetteln = api.du.loch.rSicht * 0.3;
+      }
+    }
+  };
+  R.proz = function () { return Math.min(1, gegessen / gesamt); };
+  R.rieseWeg = function () { return riesenWeg; };
+  R.phase = function () { return phase; };
+  /* Wie weit bis zu diesem Durchbruch? (Balken in der Endlos-Stadt) */
+  R.bereit = function () { return phase !== 'zu' ? 1 : api.bereitAnteil ? api.bereitAnteil() : 0; };
+  /* Soll die Runde trotz „alles verputzt“ weitergehen? (vor dem Durchbruch: Durchbruch auslösen) */
+  R.haeltOffen = function () {
+    if (phase === 'zu') { if (ausloeserT == null) ausloeserT = api.laufzeit(); return true; }
+    if (phase !== 'offen') return true;
+    return R.proz() < 0.92;
+  };
+  R.ziel = function () {    // Autopilot: nach dem Durchbruch gern zum Mega-Riesen, wenn er passt
+    if (!riese || riesenWeg || phase !== 'offen' || riese.zustand === 4) return null;
+    return api.du.loch.rSicht * 2 * 0.97 > riese.minBreite ? riese : null;
+  };
+  R.ergebnis = function () { return { durch: R.durch, proz: R.proz(), name: ring.name, symbol: ring.symbol, riese: riesenWeg, f: ring.f }; };
+  R.chipWeg = function () { if (chip) { chip.remove(); chip = null; } };
+  R.weg = function () {
+    if (zaun) { M.szene.remove(zaun.gruppe); zaun.gruppe.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); zaun = null; }
+    R.chipWeg();
+  };
+  R._test = { los: function () { if (phase === 'zu') ausloeserT = api.laufzeit(); }, phase: function () { return phase; }, ring: ring, anzahl: ringObj.length };
+  return R;
+};
+
+/* Kette der Durchbrüche: normal genau einer, in der 🏙️ Endlos-Stadt kommt nach jedem Durchbruch der nächste Zaun */
+L.RingKette = function (api) {
+  var cfg = api.cfg, endlos = !!cfg.endlosRinge, M = api.M, ringe = [], akt = null;
+  // Wann kippt der Zaun? Normal: Riese geschluckt oder 90 % verputzt.
+  // Endlos-Stadt: schneller – sobald der Riese innen PASST (oder 40 % verputzt), danach 45 % vom Ring davor oder dessen Mega-Riese
+  var innenAb = endlos ? 0.4 : 0.9, ringAb = 0.35;
+  function innenBereit() { return api.bossWeg() || api.pz() >= innenAb || (endlos && api.fort && api.fort() >= 1); }
+  function neu(nr, ring, vorher, zaunThema) {
+    var r = L.RingLogik(Object.assign({}, api, { nr: nr, ring: ring, zaunThema: zaunThema, endlos: endlos, bonusZeit: endlos ? 45 : 25, offen: endlos ? geoeffnet : null,
+      ausloeser: vorher ? function () { return vorher.proz() >= ringAb || vorher.rieseWeg(); } : innenBereit,
+      bereitAnteil: vorher ? function () { return vorher.rieseWeg() ? 1 : Math.min(1, vorher.proz() / ringAb); } : function () { return innenBereit() ? 1 : Math.min(0.99, Math.max(api.fort ? api.fort() * 0.95 : 0, api.pz() / innenAb)); } }));
+    ringe.push(r); akt = r; return r;
+  }
+  var aufgaben = [];       // der nächste Ring wird in kleinen Happen über mehrere Bilder gebaut (kein Ruckler am Handy)
+  function geoeffnet(r) {
+    ringe.forEach(function (x) { if (x !== r) x.chipWeg(); });       // nur das Schildchen des jetzigen Rings zeigen
+    var nr = ringe.length + 1, alt = r.info, bau = null;
+    var schritte = [
+      function () { bau = ringErzeugen({ B: alt.groesse[0], T2: alt.groesse[1], wIn: alt.rieseBreite, thema: L.ringThema(cfg, nr), seed: (cfg.seed || 1) * 3 + 101 + nr * 977, stimmung: cfg.stimmung, nr: nr, grenzeF: 2.1 }); },
+      function () { M.nachladen(bau.objekte, true); },
+      function () { M.ringDazu(bau.ring, alt.groesse[0], alt.groesse[1]); },
+      function () {
+        // weit drinnen Liegengebliebenes, das für das große Loch nur noch Krümel ist, still wegräumen (schont das Handy)
+        var rr = api.du.loch.rSicht;
+        M.ausraeumen(function (o) { var rn = o.daten && o.daten.ring; return !o.boss && rn !== r.nr && rn !== nr && o.kugelR < rr * 0.08; });
+        neu(nr, bau.ring, r, alt.thema);
+      }];
+    if (cfg.sim) schritte.forEach(function (f) { f(); }); else aufgaben = aufgaben.concat(schritte);
+  }
+  neu(1, api.welt.ring, null, null);
+  var K = {
+    schritt: function (dt) { if (aufgaben.length) aufgaben.shift()(); for (var i = 0; i < ringe.length; i++) ringe[i].schritt(dt); },
+    kamera: function (dt) { for (var i = 0; i < ringe.length; i++) if (ringe[i].kamera(dt)) return true; return false; },
+    gefressen: function (o) { if (!o.daten || !o.daten.ring) return; var r = ringe[o.daten.ring - 1]; if (r) r.gefressen(o); },
+    haeltOffen: function () { return endlos ? true : ringe[0].haeltOffen(); },
+    ziel: function () { for (var i = ringe.length - 1; i >= 0; i--) { var z = ringe[i].ziel(); if (z) return z; } return null; },
+    balken: function () { return akt.bereit(); },
+    durchbrueche: function () { return ringe.filter(function (r) { return r.durch && r.phase() === 'offen'; }).length; },
+    ergebnis: function () {
+      var offen = ringe.filter(function (r) { return r.phase() === 'offen'; }), letzt = offen[offen.length - 1] || ringe[0];
+      var e = letzt.ergebnis();
+      e.durch = ringe[0].durch; e.ringe = offen.length; e.riesen = ringe.filter(function (r) { return r.rieseWeg(); }).length;
+      e.riese = e.riesen > 0; e.endlos = endlos;
+      return e;
+    },
+    weg: function () { ringe.forEach(function (r) { r.weg(); }); }
+  };
+  K._test = { los: function () { akt._test.los(); }, phase: function () { return akt._test.phase(); }, ring: ringe[0].info, anzahl: ringe[0]._test.anzahl, akt: function () { return akt; }, ringe: ringe };
+  return K;
+};
+})();
+/* 🕳️ Loch Nimmersatt – Teil 10d: 🧭 Loch-Abenteuer – Spielarten
+   Ab Level 7 ist jedes 3. Level eine Weggabelung: man sucht sich eine von zwei Spielarten aus.
+   Jede Spielart ist in EINEM Satz erklärt:
+   🏁 Wettlauf     – 3 Computer-Löcher fressen mit, wer am Ende am größten ist, gewinnt.
+   🧹 Aufräumer    – Mach die Welt sauber – aber es regnet immer wieder Nachschub.
+   🎯 Sammel-Jagd  – Nur eine Sorte zählt – friss so viel davon, wie du kannst.
+   🏃 Riesen-Jagd  – Der Riese hüpft weg, bis er in dein Loch passt – dann schnapp ihn dir.
+   Dazu ⚙️ Spielstufe „Entspannt“, „Normal“, „Profi“ (mehr/weniger Zeit, schwächere/stärkere Computer-Löcher). */
+(function () {
+'use strict';
+var L = window.LochTeile, PI = Math.PI;
+
+L.SPIELARTEN = {
+  wettlauf: { sym: '🏁', name: 'Race', text: '3 computer holes eat along – the biggest at the end wins!',
+    regeln: ['3rd place', '2nd place', '1st place – victory!'], farbe: 'ln-sa-wettlauf' },
+  aufraeumer: { sym: '🧹', name: 'Clean Sweep', text: 'Make the world spotless – bonus snacks rain from the sky!',
+    regeln: ['half clean', '¾ clean', 'spotless'], farbe: 'ln-sa-aufraeumer' },
+  sammeln: { sym: '🎯', name: 'Scavenger Hunt', text: 'Only one kind counts – grab them before time runs out!',
+    regeln: ['40 %', '65 %', 'almost all'], farbe: 'ln-sa-sammeln' },
+  riesenjagd: { sym: '🏃', name: 'Giant Chase', text: 'The giant hops away twice – chase it and grab it!',
+    regeln: ['first mark', 'second mark', 'giant caught'], farbe: 'ln-sa-riesenjagd' }
+};
+var PAARE = [['wettlauf', 'aufraeumer'], ['sammeln', 'riesenjagd'], ['wettlauf', 'sammeln'], ['aufraeumer', 'riesenjagd'], ['wettlauf', 'riesenjagd'], ['aufraeumer', 'sammeln']];
+L.SPIELART_AB = 7;
+/* Welche Level sind Weggabelungen? 7, 11, 13 (dazwischen lernt man die Würzen kennen), ab 16 jedes dritte */
+function gabelNr(n) { if (n === 7) return 0; if (n === 11) return 1; if (n === 13) return 2; if (n >= 16 && (n - 16) % 3 === 0) return 3 + (n - 16) / 3; return -1; }
+/* Welche zwei Spielarten stehen an Level n zur Wahl? (sonst null) */
+L.spielartenFuer = function (n) { var k = gabelNr(n); return k < 0 ? null : PAARE[k % PAARE.length]; };
+var AUF = [0.5, 0.75, 0.92], SAMMEL = [0.4, 0.65, 0.9];
+
+/* ⚙️ Spielstufe: wirkt auf Zeit und Computer-Löcher (gilt für alle Level) */
+L.STUFEN = {
+  entspannt: { sym: '🐢', name: 'Relaxed', text: 'More time, laid-back rival holes', zeitF: 1.3, bot: -0.12 },
+  normal: { sym: '🙂', name: 'Normal', text: 'Just as intended', zeitF: 1, bot: 0 },
+  profi: { sym: '🔥', name: 'Pro', text: 'Less time, speedy rival holes', zeitF: 0.85, bot: 0.15 }
+};
+L.stufeVon = function (D) { return L.STUFEN[(D && D.set && D.set.stufe) || 'normal'] || L.STUFEN.normal; };
+
+/* Die Spielart während einer Runde (von L.Runde angelegt) */
+L.SpielartLogik = function (api) {
+  var cfg = api.cfg, art = cfg.spielart, M = api.M, sim = !!cfg.sim, A = { art: art, def: L.SPIELARTEN[art] };
+  var sterneAlt = 0;
+  function stern(n, text) {
+    if (n <= sterneAlt) return;
+    sterneAlt = n;
+    if (!sim) { api.K.sternPling(n - 1); if (n >= 2) api.K.trara(n === 3); api.meldung('⭐'.repeat(n), text, '#ffd54a'); L.feuerwerk(api.W, { raketen: n + 1, dauer: 0.9 }); }
+  }
+
+  if (art === 'aufraeumer') {
+    /* 🧹 Prozent der Welt, die sauber ist (vom Himmel regnen Extra-Happen – die helfen beim Wachsen) */
+    function sauber() { return Math.min(1, api.gegessen() / M.gesamtFlaeche); }
+    A.regen = true;
+    A.marken = [AUF[0] / AUF[2], AUF[1] / AUF[2]];
+    A.balken = function () { return Math.min(1, sauber() / AUF[2]); };
+    A.sterne = function () { var p = sauber(); return (p >= AUF[0] ? 1 : 0) + (p >= AUF[1] ? 1 : 0) + (p >= AUF[2] ? 1 : 0); };
+    A.info = function () { return '🧹 ' + Math.floor(sauber() * 100) + ' % clean'; };
+    A.gefressen = function () { stern(A.sterne(), A.sterne() === 3 ? 'Spotless!' : 'Star earned!'); };
+    A.ergebnis = function () { return { art: art, wert: Math.floor(sauber() * 100) + ' % clean' }; };
+  } else if (art === 'sammeln') {
+    /* 🎯 die häufigste „schöne“ Sorte der Welt wird gesucht */
+    var zahl = {};
+    M.objekte.forEach(function (o) { if (o.zustand !== 0 || o.boss || o.extra || o.zusatz || o.skript) return; var s = L.sorteVon(o.typ.key); if (s !== 'sonst' && s !== 'strasse') zahl[s] = (zahl[s] || 0) + 1; });
+    var reihe = Object.keys(zahl).sort(function (a, b) { return zahl[b] - zahl[a]; });
+    var sorte = (reihe[1] && zahl[reihe[1]] >= 25 ? reihe[1] : reihe[0]) || 'obst', N = zahl[sorte] || 30;   // nicht die Haupt-Sorte (die frisst man eh) – die zweithäufigste
+    var so = L.SORTEN[sorte] || { sym: '⭐', name: 'Things' }, ziel = SAMMEL.map(function (f) { return Math.max(5, Math.round(N * f)); }), n = 0;
+    A.sorte = sorte; A.sortenSym = so.sym; A.sortenName = so.name;
+    A.marken = [ziel[0] / ziel[2], ziel[1] / ziel[2]];
+    A.balken = function () { return Math.min(1, n / ziel[2]); };
+    A.sterne = function () { return (n >= ziel[0] ? 1 : 0) + (n >= ziel[1] ? 1 : 0) + (n >= ziel[2] ? 1 : 0); };
+    A.info = function () { return so.sym + ' ' + n + ' / ' + ziel[2]; };
+    A.vorliebe = function (o) { return L.sorteVon(o.typ.key) === sorte ? 4 : 1; };
+    A.gefressen = function (o) {
+      if (L.sorteVon(o.typ.key) !== sorte) return;
+      n++;
+      if (!sim && n % 5 === 0 && api.plus) api.plus(o.x, Math.max(0, o.y) + 0.8, o.z, so.sym + ' ' + n, true);
+      stern(A.sterne(), A.sterne() === 3 ? 'Collector King!' : 'Star earned!');
+    };
+    A.start = function () { return [so.sym + ' Scavenger Hunt: ' + so.name, 'Only ' + so.name + ' count – ' + ziel[2] + ' for 3 stars!']; };
+    A.chip = function () { return '🎯 only ' + so.sym + ' ' + so.name; };
+    A.ergebnis = function () { return { art: art, wert: so.sym + ' ' + n + ' ' + so.name }; };
+  } else if (art === 'riesenjagd') {
+    /* 🏃 der Riese hüpft weg, solange er noch nicht ins Loch passt */
+    var boss = api.boss, pause = 2, hopser = 0;
+    function frei(x, z, rr) {
+      var w = M.welt.groesse;
+      if (Math.abs(x) > w[0] / 2 - rr - 2 || Math.abs(z) > w[1] / 2 - rr - 2) return false;
+      if (api.welt.sperr && api.welt.sperr.some(function (q) { return x > q[0] - rr && x < q[1] + rr && z > q[2] - rr && z < q[3] + rr; })) return false;
+      var ok = true, gross = Math.max(1.5, boss.groesse * 0.25);
+      M.suche(x, z, rr + 10, function (o) { if (ok && o !== boss && o.zustand !== 4 && !o.extra && o.groesse >= gross && Math.hypot(o.x - x, o.z - z) < rr + o.rad * 0.6) ok = false; });
+      return ok;
+    }
+    function hopp() {
+      var lo = api.du.loch, w = M.welt.groesse, rr = boss.rad * 0.9, best = null;
+      for (var v = 0; v < 70 && !best; v++) {
+        var a = api.rnd() * PI * 2, d = Math.max(w[0], w[1]) * (0.25 + api.rnd() * 0.3), x = lo.x + Math.cos(a) * d, z = lo.z + Math.sin(a) * d;
+        if (frei(x, z, rr)) best = { x: x, z: z };
+      }
+      if (!best) { pause = 3; return; }
+      var ax = boss.x, az = boss.z;
+      M._indexRaus(boss); boss.x = best.x; boss.z = best.z; M._indexRein(boss); M._zeichne(boss);
+      if (boss._q0) boss._q0 = null;
+      // was genau darunter läge, wird an den Rand geschubst (nichts verschwindet – sonst fehlten Aufgaben-Ziele und Prozente)
+      var weg = []; M.suche(best.x, best.z, rr + 6, function (o) { if (o !== boss && o.zustand === 0 && !o.extra && o.groesse < boss.groesse * 0.25 && Math.hypot(o.x - best.x, o.z - best.z) < rr) weg.push(o); });
+      weg.forEach(function (o) {
+        var dx = o.x - best.x, dz = o.z - best.z, d = Math.hypot(dx, dz) || 1, ziel = rr + (o.rad || 0.5) + 0.3;
+        if (d < 0.01) { dx = Math.cos(hopser * 2.4 + o.x); dz = Math.sin(hopser * 2.4 + o.x); d = 1; }
+        M._indexRaus(o);
+        o.x = Math.max(-w[0] / 2 + 1, Math.min(w[0] / 2 - 1, best.x + dx / d * ziel));
+        o.z = Math.max(-w[1] / 2 + 1, Math.min(w[1] / 2 - 1, best.z + dz / d * ziel));
+        M._indexRein(o); M._zeichne(o);
+      });
+      hopser++; pause = 2.5;
+      if (!sim) {
+        M.funken(ax, az, Math.max(2, boss.rad), 16, 'staub'); M.funken(best.x, best.z, Math.max(2, boss.rad), 16, 'staub'); M.funken(best.x, best.z, Math.max(2, boss.rad * 0.6), 20);
+        api.K.extra && api.K.extra();
+        api.meldung('🏃 Whoa, ' + (boss.typ.boss || 'the giant') + ' hopped away!', hopser < HOPS ? 'It\'ll hop ' + (HOPS - hopser) + '× more – follow the yellow arrow!' : 'Now it stays put – grab it!', '#ffd54a');
+      }
+    }
+    var HOPS = 2;
+    A.schritt = function (dt) {
+      if (!boss || boss.zustand !== 0 || api.bossWeg() || hopser >= HOPS) return;
+      pause -= dt; if (pause > 0) return;
+      var lo = api.du.loch, r = lo.rSicht;
+      if (r * 2 * 0.97 <= boss.minBreite) return;                         // passt noch nicht → er bleibt einfach stehen
+      var d = Math.hypot(boss.x - lo.x, boss.z - lo.z) - boss.rad;          // kurz bevor er ins Wackeln kommt, hüpft er davon
+      if (d < r + Math.max(0.6 * r, 0.8) + 2.5) hopp();
+    };
+    A.start = function () { return ['🏃 Giant Chase: ' + (boss && boss.typ.boss || 'the giant'), 'Grow big enough – then it hops away twice. Chase it!']; };
+    A.ergebnis = function () { return { art: art, hops: hopser, wert: api.bossWeg() ? 'caught!' : hopser + '× hopped off' }; };
+  } else if (art === 'wettlauf') {
+    A.wettlauf = true;
+    A.sterne = function () { var p = api.platz(); return Math.max(0, 4 - p); };
+    A.ergebnis = function () { return { art: art, wert: L.platzText(api.platz()) }; };   // „2. Platz“ / „2nd place“ / „2.º puesto“
+  }
+  A.schritt = A.schritt || function () {};
+  A.gefressen = A.gefressen || function () {};
+  return A;
 };
 })();
 /* 🕳️ Loch Nimmersatt – Teil 9d: 🎡 Tages-Glücksrad.
@@ -7563,7 +9680,8 @@ function leer() {
     ausbau: { start: 0, zeit: 0, sog: 0, tempo: 0, glueck: 0 },
     loch: L.lochStandard(), lochBesitz: { farbe: [], muster: [], leuchten: [], deko: [] }, abz: {},
     stat: { gefressen: 0, sorte: {}, bosse: 0, bossTypen: {}, hochhaeuser: 0, besteSerie: 0, duellSiege: 0, duelle: 0, endlosWelten: 0, groesste: 0, sternExtras: 0, spiele: 0, aufgaben: 0, geschenke: 0 },
-    set: { ton: true, musik: true, vib: true, grafik: 'schoen' }, tage: {}, duellNr: 0, kurz: '', schatz: {}, album: {}, albumVoll: {}, albumNeu: 0
+    set: { ton: true, musik: true, vib: true, grafik: 'schoen' }, tage: {}, duellNr: 0, kurz: '', schatz: {}, album: {}, albumVoll: {}, albumNeu: 0,
+    sause: {}, sauseRekord: {}, sauseZeit: {}
   };
 }
 function mische(basis, d) {
@@ -7668,8 +9786,13 @@ window.LochSpiel = {
       if (S.motor) S.motor.kamVersatz = S._kamVersatz;
       if (!versatz) S._vorschauLook = null;
     };
-    S.zuruecksetzen = function () { S.daten = leer(); S.P = L.Seiten(S); S.speichere(); S.tonSetzen(); S.P.start(); };
-    S.wiederherstellen = function () { if (!S.sicherung) return; S.daten = mische(leer(), JSON.parse(S.sicherung)); S.P = L.Seiten(S); S.speichere(); S.tonSetzen(); S.P.start(); S.toast('↩ Everything is back!'); };
+    /* ↺ Zurücksetzen: Fortschritt weg, die Einstellungen (Ton, Musik, Grafik, Spielstufe) bleiben, wie man sie mag.
+       Das Loch hinter dem Menü bekommt gleich wieder das passende Aussehen. */
+    S.zuruecksetzen = function () {
+      var set = S.daten.set; S.daten = leer(); if (set) S.daten.set = Object.assign(S.daten.set || {}, set);
+      S.P = L.Seiten(S); S.speichere(); S.tonSetzen(); S.vorschauLook(); S.P.start();
+    };
+    S.wiederherstellen = function () { if (!S.sicherung) return; S.daten = mische(leer(), JSON.parse(S.sicherung)); S.P = L.Seiten(S); S.speichere(); S.tonSetzen(); S.vorschauLook(); S.P.start(); S.toast('↩ Everything is back!'); };
 
     /* ---- Spiel-Einstellungen für die Spielarten ---- */
     S.duellCfg = function () {
@@ -7679,11 +9802,15 @@ window.LochSpiel = {
         botStaerke: Math.min(0.6, 0.2 + 0.05 * (D.stat.duellSiege || 0)),
         ansage: ['⚔️ Hole Duel!', 'Become the biggest hole – bigger holes swallow smaller ones!'] };
     };
-    S.endlosCfg = function (welten, summe) {
-      welten = welten || 0;
-      var reihe = L.THEMEN_REIHE, thema = reihe[welten % reihe.length];
-      return { modus: 'endlos', thema: thema, seed: 5000 + welten * 131 + (Date.now() % 997), stimmung: ['sommer', 'herbst', 'nacht', 'winter'][Math.floor(welten / 2) % 4], stufe: Math.min(3, Math.floor(welten / reihe.length)), zeit: 0,
-        welten: welten, summe: summe || 0, endeBei: 0.95, ansage: ['♾️ World ' + (welten + 1), 'No timer at all – eat as much as you like!'] };
+    /* 🏙️ Endlos-Stadt „Wie groß wird deine Stadt?“: eine kleine Welt, dahinter Zaun um Zaun immer größere Welten.
+       Jeder Durchbruch bringt Zeit – wie weit kommst du? (offen ab Level S.STADT_AB) */
+    S.STADT_AB = 5;
+    S.stadtOffen = function () { return S.daten.level > S.STADT_AB; };
+    S.endlosCfg = function () {
+      var seed = 7000 + (Date.now() % 100000), rnd = L.zufall(seed);
+      var start = ['obst', 'zimmer', 'suess', 'spielplatz', 'strand', 'rummel', 'supermarkt', 'bahnhof'].filter(function (k) { return !!L.THEMEN[k]; });
+      return { modus: 'endlos', endlosRinge: true, thema: start[Math.floor(rnd() * start.length)], seed: seed, stimmung: ['sommer', 'herbst', 'sommer', 'winter'][Math.floor(rnd() * 4)],
+        stufe: 0, zeit: 160, welten: 0, ansage: ['🏙️ How big will your city get?', 'Eat through fence after fence – every breakthrough gives you time!'] };
     };
     /* 💎 Schatzkammer k: freigeschaltet, sobald Level 3·k geschafft ist */
     S.SCHATZ_ALLE = 3;
@@ -7699,6 +9826,26 @@ window.LochSpiel = {
         ansage: ['🎪 Giant Parade!', 'All the giants at once – from smallest to biggest!'] };
       return { modus: 'schatz', nr: k, thema: 'schatz', seed: 9001 + k * 577, stimmung: 'schatz', stufe: Math.min(3, Math.floor((k - 1) / 3)), zeit: L.THEMEN.schatz.zeit,
         ansage: ['💎 Treasure Vault!', 'Every treasure gives coins – grab it all!'] };
+    };
+    /* 🎉 Große Sause k: nach jedem 5. Level eine Fress-Orgie (man kann nicht verlieren) – im Wechsel 🏙️ Turm-Schlucht, 🁢 Domino-Allee, 🏔️ Rutsch-Berg */
+    S.SAUSE_ALLE = 5;
+    S.SAUSE_ARTEN = { turm: { sym: '🏙️', name: 'Tower Canyon', text: 'Skyscrapers above the clouds – eat them floor by floor!', ganz: '🌆|the whole city' },
+      domino: { sym: '🎳', name: 'Domino Avenue', text: 'Each thing is a bit bigger than the last – eat your way up the avenue!', ganz: '🎳|the whole avenue' },
+      berg: { sym: '🏔️', name: 'Slide Mountain', text: 'Avalanche after avalanche slides toward you – all the way to the Giant Boulder!', ganz: '🏔️|the whole mountain' } };
+    S.sauseWerte = function (k) { var w = (S.daten.sause || {})[k]; return typeof w === 'number' ? { d: w, t: 0 } : w || null; };
+    S.sauseArt = function (k) {
+      var reihe = ['turm', 'domino', 'berg'].filter(function (a) { return !!L.THEMEN['sause_' + a]; });
+      return reihe.length ? reihe[(k - 1) % reihe.length] : null;
+    };
+    S.sauseDa = function () { return !!L.SauseLogik && !!S.sauseArt(1); };
+    S.sauseOffen = function (k) { return S.sauseDa() && S.daten.level > k * S.SAUSE_ALLE; };
+    S.sauseWar = function (k) { return !!(S.daten.sause || {})[k]; };
+    S.sauseNeu = function () { if (!S.sauseDa()) return 0; var k = Math.floor((S.daten.level - 1) / S.SAUSE_ALLE); for (var i = 1; i <= k; i++) if (!S.sauseWar(i)) return i; return 0; };
+    S.sauseCfg = function (k, art) {
+      art = art || S.sauseArt(k); var A = S.SAUSE_ARTEN[art], th = L.THEMEN['sause_' + art];
+      return { modus: 'sause', sorte: art, nr: k, thema: 'sause_' + art, seed: 3100 + k * 733, stimmung: ['sommer', 'herbst', 'sommer', 'nacht', 'winter'][(k - 1) % 5],
+        stufe: 0, zeit: th.zeit, C: th.C, ohneMini: true, ohneVerkehr: true, ohneUeberraschung: true, ohneExtras: true, ohneGummi: true,
+        ansage: ['🎉 Big Bash: ' + A.sym + ' ' + A.name, A.text] };
     };
     S.tagesCfg = function () {
       var tag = S.heute(), x = hash('loch-' + tag), reihe = L.THEMEN_REIHE;
@@ -7748,29 +9895,59 @@ window.LochSpiel = {
       Object.keys(erg.beute || {}).forEach(function (k) { if (!L.TYPEN[k] || L.TYPEN[k].extra) return; if (!D.album[k]) erg.neuSticker.push(k); D.album[k] = (D.album[k] || 0) + erg.beute[k]; });
       D.albumNeu = (D.albumNeu || 0) + erg.neuSticker.length;
       if (erg.boss) { s.bosse++; s.bossTypen[cfg.thema] = 1; }
-      s.hochhaeuser += erg.hochhaeuser; s.besteSerie = Math.max(s.besteSerie, erg.serie); s.groesste = Math.max(s.groesste, erg.groesse); s.sternExtras += erg.sternExtras;
+      if (erg.ring && erg.ring.ringe) { s.durchbrueche = (s.durchbrueche || 0) + erg.ring.ringe; s.megaRiesen = (s.megaRiesen || 0) + (erg.ring.riesen || 0); }   // 💥 fürs Album + Abzeichen
+      if (erg.ring) s.maxRinge = Math.max(s.maxRinge || 0, erg.ring.ringe || 0);                                   // 🏆 „Schaffst du den 2. Durchbruch?“
+      if (cfg.wuerze && erg.modus === 'abenteuer' && erg.sterne >= 1) { s.wuerzen = s.wuerzen || {}; s.wuerzen[cfg.wuerze] = 1; }
+      s.hochhaeuser += erg.hochhaeuser; s.besteSerie = Math.max(s.besteSerie, erg.serie); s.sternExtras += erg.sternExtras;
+      if (erg.modus !== 'sause') s.groesste = Math.max(s.groesste, erg.groesse);     // die Sause zählt nicht für „größtes Loch“ (sonst wären die Abzeichen geschenkt)
       if (erg.modus === 'abenteuer') {
         bel = erg.sterne * 10 + Math.round(erg.prozent * 20) + (erg.boss ? 15 : 0) + Math.round((erg.restZeit || 0) / 4);
         if (erg.sterne > (D.sterne[cfg.level] || 0)) D.sterne[cfg.level] = erg.sterne;
         if (erg.sterne >= 1 && cfg.level >= D.level) D.level = cfg.level + 1;
+        if (cfg.spielart) {          // 🧭 Spielart: zählt fürs Abzeichen „Abenteurer“ und merkt sich die Sterne je Spielart
+          s.arten = s.arten || {}; var ak = s.arten[cfg.spielart] = s.arten[cfg.spielart] || { n: 0, sterne: 0 };
+          ak.n++; ak.sterne = Math.max(ak.sterne, erg.sterne);
+          D.gabelWahl = D.gabelWahl || {}; D.gabelWahl[cfg.level] = cfg.spielart;
+        }
       } else if (erg.modus === 'duell') {
         s.duelle++; if (erg.platz === 1) s.duellSiege++;
         bel = [40, 28, 20, 14, 10, 8][erg.platz - 1] || 5;
       } else if (erg.modus === 'endlos') {
-        bel = Math.round(erg.prozent * 25) + (erg.boss ? 15 : 0);
-        if (erg.grund === 'weiter' || erg.grund === 'voll') s.endlosWelten = Math.max(s.endlosWelten, cfg.welten + 1);
+        var rg = erg.ring || { ringe: 0, riesen: 0 };
+        bel = 10 + rg.ringe * 12 + rg.riesen * 8 + (erg.boss ? 10 : 0);
+        s.endlosWelten = Math.max(s.endlosWelten || 0, rg.ringe + 1);
+        var rk = D.stadtRekord = D.stadtRekord || { ringe: 0, groesse: 0 };
+        erg.rekordAlt = rk.groesse; erg.rekordNeu = erg.groesse > rk.groesse + 1e-6 && rk.groesse > 0;
+        rk.groesse = Math.max(rk.groesse, erg.groesse); rk.ringe = Math.max(rk.ringe, rg.ringe);
       } else if (erg.modus === 'schatz') {
         var bs = S.bonusSchluessel(cfg.nr);
         erg.erstesMal = !D.schatz[bs];
         bel = (erg.erstesMal ? 25 : 0) + (erg.boss ? 10 : 0);
         D.schatz[bs] = Math.max(D.schatz[bs] || 0, Math.max(1, erg.sterne));
         if (cfg.parade) s.paradeBest = Math.max(s.paradeBest || 0, erg.riesen || 0);
+      } else if (erg.modus === 'sause') {
+        /* Rekord: wie groß wurde das Loch? Wer ALLES verputzt, bekommt eine Bestzeit (schneller = besser) */
+        D.sause = D.sause || {}; D.sauseRekord = D.sauseRekord || {}; D.sauseZeit = D.sauseZeit || {};
+        var su = erg.sause || { geschafft: 0, von: 0, d: erg.groesse * 2 }, dm = Math.round(su.d * 10) / 10, alt = D.sauseRekord[cfg.sorte] || 0;
+        var ganz = erg.grund === 'leer', tg = Math.max(1, Math.round(erg.laufzeit || 0)), altZ = D.sauseZeit[cfg.sorte] || 0, wk = D.sause[cfg.nr] || {};
+        erg.erstesMal = !D.sause[cfg.nr]; erg.ganz = ganz; erg.zeitGebraucht = tg;
+        erg.rekordAlt = alt; erg.rekordNeu = dm > alt + 0.5;
+        erg.zeitAlt = altZ; erg.zeitNeu = ganz && (!altZ || tg < altZ);
+        D.sause[cfg.nr] = { d: Math.max(wk.d || 0, dm), t: ganz ? Math.min(wk.t || 1e9, tg) : (wk.t || 0) };
+        if (dm > alt) D.sauseRekord[cfg.sorte] = dm;
+        if (erg.zeitNeu) D.sauseZeit[cfg.sorte] = tg;
+        // beim ersten Mal reichlich, danach weniger (sonst wäre „Nochmal Sause“ eine Taler-Maschine) – eine neue Bestzeit lohnt sich immer
+        if (erg.erstesMal) bel = erg.sauseBonus = 25 + su.geschafft * 2;
+        else { bel = 5 + su.geschafft; erg.goldTaler = Math.round((erg.goldTaler || 0) * 0.25); }
+        if (erg.zeitNeu && !erg.erstesMal) bel += 10;
+        s.sausen = (s.sausen || 0) + 1; s.sauseGroesste = Math.max(s.sauseGroesste || 0, dm);
       } else if (erg.modus === 'tages') {
         bel = Math.round(erg.prozent * 30) + (D.tage[cfg.tag] == null ? 10 : 0);
         D.tage[cfg.tag] = Math.max(D.tage[cfg.tag] || 0, erg.punkte);
       }
       bel += erg.sternExtras * 5 + (erg.goldTaler || 0);
       s.aufgaben = (s.aufgaben || 0) + (erg.aufgaben || 0); s.geschenke = (s.geschenke || 0) + (erg.geschenke || 0);
+      if (L.wocheZaehlen) { try { erg.wocheNeu = L.wocheZaehlen(D, erg); } catch (e) { console.error(e); } }      // 📅 Wochen-Aufgaben mitzählen
       D.taler += bel;
       var neu = L.ABZEICHEN.filter(function (a) { if (D.abz[a.id] || !a.ok(D)) return false; D.abz[a.id] = S.heute(); return true; });
       S.speichere();
