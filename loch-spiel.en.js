@@ -6066,7 +6066,7 @@ L.Runde = function (S, cfg) {
   if (zeit && (cfg.modus === 'abenteuer' || cfg.modus === 'endlos') && !cfg.autopilot) { zeit = Math.round(zeit * stufe.zeitF); gesamtZeit = zeit; }
   var abendAn = !!(cfg.zeit && !cfg.vorschau && !cfg.sim && (cfg.modus !== 'schatz' || cfg.parade) && welt.stimmung !== 'zimmer' && M.abendrot);
   var gegessenF = 0, beute = {}, sorte = {}, bossWeg = false, sternExtras = 0, serieN = 0, serieT = -9, besteSerie = 0;
-  var stufeAlt = 1, sterneAlt = 0, buffs = { magnet: 0, blitz: 0 }, naechstesExtra = 6, tippZuGross = -99, hochhaeuser = 0;
+  var stufeAlt = 1, sterneAlt = 0, buffs = { magnet: 0, blitz: 0 }, naechstesExtra = 12, tippZuGross = -99, hochhaeuser = 0;
   var plusZaehler = 0, plusZeit = 0, tickAlt = -1, hicksN = 0, hicksT = -99, groesstO = null, sonderT = -9, ballonN = 0, radDreh = 0;
   /* 🎡 Kleine Rummel-Freuden: Ballon-Regen nach je 10 Luftballons, Konfetti bei Fahrgeschäften, das Glücksrad schenkt manchmal eine Überraschung */
   function rummelSpass(o, k) {
@@ -6323,6 +6323,7 @@ L.Runde = function (S, cfg) {
 
   /* ---- Extras erscheinen lassen ---- */
   function extraSetzen() {
+    if (extras.some(function (o) { return o.zustand === 0; })) return;      // höchstens EIN Extra gleichzeitig (sonst „bling bling“ ohne Ende)
     var frei = extras.filter(function (o) { return o.zustand === 4; }); if (!frei.length) return;
     var arten = {}; frei.forEach(function (o) { (arten[o.typ.key] = arten[o.typ.key] || []).push(o); });
     var wahl = [['x_stern', 4], ['x_uhr', zeit && zeit < gesamtZeit * 0.8 ? 3 : 0], ['x_magnet', 2], ['x_blitz', 2]].filter(function (a) { return arten[a[0]] && a[1] > 0; });
@@ -6333,19 +6334,19 @@ L.Runde = function (S, cfg) {
     var p = freiePosition(M, du.loch.x, du.loch.z, sicht * 0.75, r * 1.3, rnd);
     if (Math.hypot(p.x - du.loch.x, p.z - du.loch.z) < r * 2.5) return;
     M.belebe(o, p.x, p.z, Math.max(0.6, r * 1.1));
-    o.weg = laufzeit + 22; o.regen = false;
+    o.weg = laufzeit + 15; o.regen = false;
   }
 
   /* ---- Überraschungen: Mini-Aufgaben + Geschenke → Bonus-Ereignisse ----
      Nicht zu oft: immer nur eine Aufgabe, Geschenke etwa einmal pro Minute. Jeder spielt in seinem Tempo. */
   var EREIGNIS = L.EREIGNISSE, ueberraschung = !vorschau && !cfg.ohneUeberraschung;
   var aktivE = null, warte = [], megaF = 1, megaZiel = 1, goldTaler = 0, goldZaehler = 0, helfer = null, helferLoch = null;
-  var aufg = null, aufgAus = 0, naechsteAufgabe = 9 + rnd() * 5, aufgabenN = 0, geschenkeN = 0;
+  var aufg = null, aufgAus = 0, naechsteAufgabe = 14 + rnd() * 6, aufgabenN = 0, geschenkeN = 0;
   var belohnRad = ['feuer', 'sterne', 'regen', 'mega', 'futter', 'gold'];
   if (futterVorrat.length >= 6) belohnRad.splice(3, 0, 'huepf');
   var belohnI = Math.floor(rnd() * belohnRad.length);
   var schatzSuche = null, sucheGefunden = 0, sucheUm = mitSuche && truheX ? 32 + rnd() * 30 : Infinity;
-  var glueckF = 1 - AW('glueck'), naechstesGeschenk = (26 + rnd() * 12) * glueckF;
+  var glueckF = Math.max(0.7, 1 - AW('glueck')), naechstesGeschenk = (40 + rnd() * 15) * glueckF;
   var geschenke = extras.filter(function (o) { return o.typ.key === 'x_geschenk'; });
   function ist(k) { return !!aktivE && aktivE.key === k; }
   function grenzen(lo) { var rand = lo.rSicht * 0.3; lo.x = Math.max(-B / 2 + rand, Math.min(B / 2 - rand, lo.x)); lo.z = Math.max(-T2 / 2 + rand, Math.min(T2 / 2 - rand, lo.z)); }
@@ -6361,8 +6362,8 @@ L.Runde = function (S, cfg) {
     else if (key === 'mega') megaZiel = 1.5;
     else if (key === 'helfer') helferStart(E.dauer);
     else if (key === 'stopp') zeitEl.classList.add('ln-eis');
-    else if (key === 'sterne') rundRegen(extras.filter(function (o) { return o.typ.key === 'x_stern' && o.zustand === 4; }).slice(0, 6), 0.7, 1.05);
-    else if (key === 'futter') rundRegen(futterVorrat.filter(function (o) { return o.zustand === 4; }).slice(0, 14), 0.5, 0.95);
+    else if (key === 'sterne') rundRegen(extras.filter(function (o) { return o.typ.key === 'x_stern' && o.zustand === 4; }).slice(0, 4), 0.7, 1.05);
+    else if (key === 'futter') rundRegen(futterVorrat.filter(function (o) { return o.zustand === 4; }).slice(0, 8), 0.5, 0.95);
     else if (key === 'huepf') huepfStart();
   }
   /* 💨 Hüpf-Happen: ein paar Leckerli hüpfen davon, wenn das Loch kommt – fangen = +2 Taler (wie ein fahrendes Ding) */
@@ -6483,7 +6484,7 @@ L.Runde = function (S, cfg) {
     K.trara(false); K.vibriere([30, 30, 30]);
     if (!cfg.sim) L.feuerwerk(W, { raketen: 2, dauer: 0.7 });
     warte.push({ key: b, um: laufzeit + 1 });
-    naechsteAufgabe = laufzeit + 20 + rnd() * 12; aufgAus = laufzeit + 2.5;
+    naechsteAufgabe = laufzeit + 35 + rnd() * 15; aufgAus = laufzeit + 2.5;
   }
   /* Geschenk: taucht in der Nähe auf, bleibt 25 Sekunden – drin steckt eine zufällige Überraschung */
   function geschenkSetzen() {
@@ -6520,7 +6521,7 @@ L.Runde = function (S, cfg) {
     if (!aufg && !aufgAus && laufzeit >= naechsteAufgabe && !(cfg.zeit && zeit < 15)) neueAufgabe();
     if (aufg && laufzeit - aufg.seit > 60) { aufg = null; aufgEl.style.display = 'none'; naechsteAufgabe = laufzeit + 4; }
     if (aufgAus && laufzeit >= aufgAus) { aufgAus = 0; if (!aufg) aufgEl.style.display = 'none'; }
-    if (laufzeit >= naechstesGeschenk && !(cfg.zeit && zeit < 20)) naechstesGeschenk = laufzeit + (geschenkSetzen() ? (55 + rnd() * 25) * glueckF : 3);
+    if (laufzeit >= naechstesGeschenk && !(cfg.zeit && zeit < 20)) naechstesGeschenk = laufzeit + (geschenkSetzen() ? (75 + rnd() * 30) * glueckF : 3);
     if (laufzeit >= sucheUm && !schatzSuche) { sucheUm = Infinity; if (!(cfg.zeit && zeit < 35)) schatzSucheStart(); }
     if (helfer) helferSchritt(dt);
     if (huepfer.length) huepfSchritt(dt);
@@ -6554,7 +6555,7 @@ L.Runde = function (S, cfg) {
   function wuerzeSchritt(dt) {
     if (wz === 'regen') {
       regenT -= dt;
-      if (regenT <= 0) { regenT = 4.2 + rnd() * 1.6; regenLos(); }
+      if (regenT <= 0) { regenT = 7 + rnd() * 3; regenLos(); }
       for (var i = regenFall.length - 1; i >= 0; i--) {
         var f = regenFall[i], o = f.o;
         if (o.zustand !== 0) { regenFall.splice(i, 1); continue; }       // schon im Loch (oder von der Physik übernommen)
@@ -6697,7 +6698,7 @@ L.Runde = function (S, cfg) {
     buffs.magnet = Math.max(0, buffs.magnet - dt); buffs.blitz = Math.max(0, buffs.blitz - dt);
     // Extras
     if (!vorschau && !cfg.ohneExtras) naechstesExtra -= dt;
-    if (naechstesExtra <= 0) { naechstesExtra = Math.max(6, 16 - 21.4 * AW('glueck')) * (0.75 + rnd() * 0.5); extraSetzen(); }
+    if (naechstesExtra <= 0) { naechstesExtra = Math.max(12, 24 - 30 * AW('glueck')) * (0.75 + rnd() * 0.5); extraSetzen(); }
     extras.forEach(function (o) { if (o.zustand === 0 && o.weg && laufzeit > o.weg) M.ruhe(o); });
     futterVorrat.forEach(function (o) { if (o.zustand === 0 && o.weg && laufzeit > o.weg) M.ruhe(o); });
     if (schatzSuche && schatzSuche.o.zustand === 4) schatzSuche = null;     // nur wenn die Truhe wirklich weg ist
@@ -8042,8 +8043,8 @@ L.Album = function (S, P, merken) {
     h('div', { class: 'ln-alles-text' }, h('span', { class: 'ln-alles-sym', text: '🎁' }),
       h('span', null, h('b', { text: ab.n === 1 ? '1 reward is waiting!' : ab.n + ' rewards are waiting!' }), h('small', { text: 'Collect everything with one tap' }))),
     L.knopf('🎁', 'Collect all: +' + L.kurz(ab.summe) + ' 🪙', function () {
-      var r = allesAbholen(S); L.Klang.muenze(); L.Klang.trara(true);
-      try { L.konfetti(S.wurzel, 70); L.feuerwerk(S.wurzel, { raketen: 4, dauer: 1.6 }); } catch (e) { /* egal */ }
+      var r = allesAbholen(S); L.Klang.muenze(); L.Klang.trara(false);
+      try { L.konfetti(S.wurzel, 35); } catch (e) { /* egal */ }
       S.toast('🎉 ' + r.n + (r.n === 1 ? ' reward' : ' rewards') + ' collected: +' + L.kurz(r.summe) + ' coins!');
       L.Album(S, P);
     }, 'ln-haupt ln-gold ln-breit ln-glanz')) : null;
@@ -9663,13 +9664,13 @@ var AUSBAU = [
   { id: 'zeit', sym: '⏱️', name: 'More time', text: 'More seconds in every level.', basis: 40, wachs: 1.2, v5: 50, extra: 40, art: 'sek', farbe: ['#8fe9ff', '#1aa7e8', '#075985'] },
   { id: 'sog', sym: '🧲', name: 'Stronger Pull', text: 'Things slide into the hole more easily.', basis: 50, wachs: 1.2, v5: 0.75, extra: 0.75, art: 'proz', farbe: ['#ff9aa8', '#e8335a', '#8c0f2e'] },
   { id: 'tempo', sym: '💨', name: 'Zoom Faster', text: 'Your hole moves faster.', basis: 50, wachs: 1.2, v5: 0.30, extra: 0.20, art: 'proz', farbe: ['#9af5c2', '#1fb25a', '#0b5c2a'] },
-  { id: 'glueck', sym: '🍀', name: 'More Surprises', text: 'Stars, gifts and extras show up more often.', basis: 30, wachs: 1.2, v5: 0.35, extra: 0.20, art: 'proz', farbe: ['#fff09a', '#e8b100', '#8a6200'] },
+  { id: 'glueck', sym: '🍀', name: 'More Surprises', text: 'Stars, gifts and extras show up more often.', basis: 30, wachs: 1.2, v5: 0.35, extra: 0.05, art: 'proz', farbe: ['#fff09a', '#e8b100', '#8a6200'] },
   { id: 'taler', sym: '💰', name: 'Coin Bonus', text: 'Every round brings more coins – forever.', basis: 60, wachs: 1.25, art: 'mal', farbe: ['#ffd98a', '#f59e0b', '#92400e'] },
   { id: 'spar', sym: '🐷', name: 'Piggy Bank', text: 'Collects coins while you\'re not playing (up to 8 hours).', basis: 150, wachs: 1.3, art: 'spar', farbe: ['#ffc2e0', '#ec4899', '#8f1d57'] }
 ];
 var NACH_ID = {}; AUSBAU.forEach(function (a) { NACH_ID[a.id] = a; });
 L.AUSBAU = AUSBAU;
-var TALER_JE = 1.06, LEVEL_JE = 1.07, MEILEN_JE = 1.12, SPAR_STD = 8, RUNDE = 80;
+var TALER_JE = 1.05, LEVEL_JE = 1.04, MEILEN_JE = 1.08, SPAR_STD = 8, RUNDE = 80;   // 17.12. abends: „zu viel Taler“ → ~1,6 Käufe je Level statt ~5
 
 function stufe(D, id) { return ((D.ausbau || {})[id]) || 0; }
 /* Wirkung einer Stufe: bis Stufe 5 wie früher, danach wächst sie weiter – aber immer sanfter (nie über die Obergrenze) */
@@ -9720,8 +9721,7 @@ L.sparKnopf = function (S, P) {
     L.Klang.klick();
     var jetzt = L.sparStand(D);
     if (jetzt <= 0) { S.toast('🐷 The piggy bank is filling up: +' + L.kurz(sparRate(D)) + ' coins per hour. Check back later!'); return; }
-    L.sparLeeren(S); L.Klang.muenze(); L.Klang.trara(false);
-    try { L.konfetti(S.wurzel, 40); } catch (e) { /* egal */ }
+    L.sparLeeren(S); L.Klang.muenze();
     S.toast('🐷 +' + L.kurz(jetzt) + ' coins from the piggy bank!');
     P.start();
   });
@@ -9737,11 +9737,11 @@ function leistbar(a, s, taler) {
   while (n > 1 && kosten(a, s, n) > taler) n--;
   return kosten(a, s, n) <= taler ? n : 0;
 }
-L.ausbauMoeglich = function (D) { return AUSBAU.some(function (a) { return D.taler >= kosten(a, stufe(D, a.id), 1); }); };
-/* 💡 Bester Kauf = der günstigste nächste Schritt (so wächst alles gleichmäßig mit) */
+L.ausbauMoeglich = function (D) { if (D.ausbauGesehen != null && D.stat && D.ausbauGesehen >= D.stat.spiele) return false; return AUSBAU.some(function (a) { return D.taler >= kosten(a, stufe(D, a.id), 1); }); };
+/* 💡 Bester Kauf = der günstigste nächste Schritt fürs Spielen (🍀 und 🐷 nie – sonst wird die Karte voller Extras) */
 function besterKauf(D) {
   var best = null, bp = Infinity;
-  AUSBAU.forEach(function (a) { var p = kosten(a, stufe(D, a.id), 1); if (p < bp) { bp = p; best = a.id; } });
+  AUSBAU.forEach(function (a) { if (a.id === 'glueck' || a.id === 'spar') return; var p = kosten(a, stufe(D, a.id), 1); if (p < bp) { bp = p; best = a.id; } });
   return best;
 }
 
@@ -9766,9 +9766,9 @@ var CSS = [
 '.ln-menue .ln-kopf{background:linear-gradient(180deg,rgba(40,18,100,.98) 76%,rgba(40,18,100,0))}',
 '.ln-menue .ln-kopf h2{padding:2px 2px 4px;background:linear-gradient(180deg,#fffbd0 0%,#ffe34a 45%,#ffb41e 80%,#ff8a1c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 2px 0 #2b1260) drop-shadow(0 0 1.5px #2b1260) drop-shadow(0 0 1.5px #2b1260)}',
 /* 📒 Album: „Alles abholen“ + Reiter */
-'.ln-alles-karte{display:flex;flex-direction:column;gap:10px;background:radial-gradient(120% 140% at 50% 0%,#ffcf4a 0%,#f59e0b 40%,#b45309 100%) !important;box-shadow:0 6px 0 #78350f,0 0 26px 4px rgba(255,200,60,.45),inset 0 2px 0 rgba(255,255,255,.5) !important;color:#3a1a00;animation:ln-plopp .5s cubic-bezier(.25,1.6,.5,1) backwards}',
+'.ln-alles-karte{display:flex;flex-direction:column;gap:10px;background:radial-gradient(120% 140% at 50% 0%,#ffcf4a 0%,#f59e0b 40%,#b45309 100%) !important;box-shadow:0 6px 0 #78350f,inset 0 2px 0 rgba(255,255,255,.5) !important;color:#3a1a00}',
 '.ln-alles-text{display:flex;align-items:center;gap:10px}',
-'.ln-alles-sym{font-size:40px;animation:ln-hops 1.3s ease-in-out infinite}',
+'.ln-alles-sym{font-size:40px}',
 '.ln-alles-text b{display:block;' + F + 'font-size:21px;line-height:1.1}',
 '.ln-alles-text small{font-size:13px;font-weight:700;opacity:.8}',
 '.ln-reiter{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px;border-radius:20px;background:rgba(10,5,32,.55);box-shadow:inset 0 0 0 2px rgba(255,255,255,.08)}',
@@ -9803,8 +9803,7 @@ var CSS = [
 /* ⬆️ Ausbau: Kopf mit Schatz */
 '.ln-ab-oben{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 14px 12px;background:radial-gradient(120% 120% at 50% 0%,#7a52ff 0%,#4b2fc0 45%,#2c1c7e 100%) !important}',
 '.ln-ab-schatz{display:flex;align-items:center;gap:10px;line-height:1}',
-'.ln-ab-schatz .ln-ab-muenze{font-size:42px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.25));animation:ln-ab-dreh 3.2s ease-in-out infinite}',
-'@keyframes ln-ab-dreh{0%,70%,100%{transform:rotateY(0)}85%{transform:rotateY(180deg)}}',
+'.ln-ab-schatz .ln-ab-muenze{font-size:42px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.25))}',
 '.ln-ab-schatz b{' + F + 'font-size:clamp(34px,11vw,48px);color:#ffe04a;text-shadow:0 3px 0 #8a4b00,0 0 18px rgba(255,214,60,.45)}',
 '.ln-ab-schatz small{' + F + 'font-size:18px;opacity:.85;align-self:flex-end;margin-bottom:5px}',
 '.ln-ab-werte{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%}',
@@ -9819,7 +9818,7 @@ var CSS = [
 '.ln-ab-m:active{transform:translateY(2px)}',
 /* eine Verbesserung */
 '.ln-ab-karte{position:relative;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:12px 10px 12px 12px;border-radius:22px;background:linear-gradient(180deg,#5236c4 0%,#3a2699 50%,#2c1c7e 100%);box-shadow:0 6px 0 #170c4a,0 12px 22px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.22)}',
-'.ln-ab-karte.ln-beste{box-shadow:0 6px 0 #170c4a,0 0 0 3px #ffd23f,0 0 22px 4px rgba(255,210,63,.45),inset 0 2px 0 rgba(255,255,255,.22)}',
+'.ln-ab-karte.ln-beste{box-shadow:0 6px 0 #170c4a,0 0 0 3px #ffd23f,inset 0 2px 0 rgba(255,255,255,.22)}',
 '.ln-ab-tipp{position:absolute;top:-11px;right:14px;padding:3px 10px;border-radius:99px;' + F + 'font-size:13px;color:#4a1d00;background:linear-gradient(180deg,#fff2a0,#ffc61a);box-shadow:0 2px 0 #c2570c;white-space:nowrap}',
 '.ln-ab-icon{display:flex;flex-direction:column;align-items:center;gap:5px}',
 '.ln-ab-sym{width:60px;height:60px;border-radius:19px;display:flex;align-items:center;justify-content:center;font-size:34px;background:linear-gradient(160deg,var(--a),var(--b));box-shadow:0 4px 0 var(--kante),inset 0 3px 0 rgba(255,255,255,.4),inset 0 -6px 10px rgba(0,0,0,.12);filter:drop-shadow(0 2px 4px rgba(0,0,0,.25))}',
@@ -9837,7 +9836,7 @@ var CSS = [
 '.ln-ab-meilen .ln-a-balken i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#ffe066,#ff9f1c)}',
 /* der Kauf-Knopf */
 '.ln-ab-kauf{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:92px;min-height:70px;padding:6px 10px;border:0;border-radius:18px;color:#fff;background:linear-gradient(180deg,#6b5bb8,#4a3d8c);box-shadow:0 5px 0 #2a2160,inset 0 2px 0 rgba(255,255,255,.2);opacity:.9;transition:transform .08s,box-shadow .08s}',
-'.ln-ab-kauf.ln-kann{color:#063d1a;background:linear-gradient(180deg,#9dffc4,#34d66f 55%,#16a34a);box-shadow:0 5px 0 #15803d,0 0 16px rgba(74,222,128,.45),inset 0 2px 0 rgba(255,255,255,.5);opacity:1}',
+'.ln-ab-kauf.ln-kann{color:#063d1a;background:linear-gradient(180deg,#9dffc4,#34d66f 55%,#16a34a);box-shadow:0 5px 0 #15803d,inset 0 2px 0 rgba(255,255,255,.5);opacity:1}',
 '.ln-ab-kauf:active{transform:translateY(4px);box-shadow:0 1px 0 #15803d}',
 '.ln-ab-plus{' + F + 'font-size:18px;line-height:1}',
 '.ln-ab-preis{' + F + 'font-size:16px;line-height:1;white-space:nowrap;padding:3px 7px;border-radius:99px;background:rgba(0,0,0,.18)}',
@@ -9848,7 +9847,6 @@ var CSS = [
 '@keyframes ln-ab-plopp{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}',
 /* 🐷 Spardose auf der Startseite (links oben, gegenüber vom Glücksrad) */
 '.ln-spar-knopf{position:absolute;z-index:3;top:58px;left:0;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:0;background:none;color:#fff;' + F + 'font-size:13px}',
-'.ln-spar-knopf.ln-hat{animation:ln-hops 1.5s ease-in-out infinite}',
 '.ln-spar-sym{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:32px;background:radial-gradient(circle at 35% 30%,#ffe0ef,#ec4899 72%);box-shadow:0 4px 0 #8f1d57,0 0 0 3px #fff,0 0 18px rgba(255,120,190,.55)}',
 '.ln-spar-knopf.ln-voll .ln-spar-sym{box-shadow:0 4px 0 #8f1d57,0 0 0 3px #ffd23f,0 0 22px 6px rgba(255,210,63,.7)}',
 '.ln-spar-knopf b{font-weight:400;padding:1px 8px;border-radius:99px;background:#ec4899;box-shadow:0 2px 0 #8f1d57;white-space:nowrap}',
@@ -9867,6 +9865,7 @@ var altSeiten = L.Seiten;
 L.Seiten = function (S) {
   var P = altSeiten(S), D = S.daten;
   P.ausbau = function (merken) {
+    D.ausbauGesehen = (D.stat && D.stat.spiele) || 0;          // das rote „!“ an „Ausbau“ erst nach der nächsten Runde wieder
     var alteSeite = S.wurzel.querySelector('.ln-seite'), y = merken && alteSeite ? alteSeite.scrollTop : 0;
     D.set = D.set || {};
     var menge = D.set.kauf || 1, f = L.talerFaktor(D), beste = besterKauf(D);
@@ -9914,8 +9913,8 @@ L.Seiten = function (S) {
       if (a.id === 'spar' && !s) D.sparSeit = Date.now();        // die Spardose fängt jetzt an zu sammeln
       S.speichere();
       var msNeu = L.meilensteine(D) - msVorher;
-      L.Klang.muenze(); L.Klang.trara(msNeu > 0);
-      if (msNeu > 0) { try { L.konfetti(S.wurzel, 60); } catch (e) { /* egal */ } }
+      L.Klang.muenze();                                      // ruhig: nur der Münz-Klang, beim Meilenstein ein kleines Trara
+      if (msNeu > 0) { L.Klang.trara(false); try { L.konfetti(S.wurzel, 25); } catch (e) { /* egal */ } }
       P.ausbau(true);
       var neuK = S.wurzel.querySelectorAll('.ln-ab-karte')[AUSBAU.indexOf(a)]; if (neuK) neuK.classList.add('ln-ab-plopp');
       S.toast(msNeu > 0 ? '🏁 Milestone! ' + a.name + ' Lv. ' + (s + zeigN) + ' – all coins ' + malText(Math.pow(MEILEN_JE, msNeu)) + '!' :
