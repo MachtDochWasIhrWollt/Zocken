@@ -12573,7 +12573,8 @@ A.Runde = function (S, n, opt) {
   var zoomStufe = klemm(4, wert.zoom[0], wert.zoom[1]), fovIst = FOV_WEIT;   // Start bei 4× (wie früher), Schieber geht hoch und runter
   var nullDist = w.art === 'bogen' ? 30 : 100, nullW = 0, leiter = [];
   function nullSetzen(d) {
-    nullDist = Math.round(klemm(d, w.art === 'bogen' ? 10 : 50, w.art === 'bogen' ? 120 : 800) / (w.art === 'bogen' ? 5 : 10)) * (w.art === 'bogen' ? 5 : 10);
+    // 17.12.: Bogen-Pins reichten nur bis 120 m – auf Gemütlich stehen Ziele bis 200 m (Prüfer: Pfeile „zu tief“ auf 140–160 m) → dort bis 220 m
+    nullDist = Math.round(klemm(d, w.art === 'bogen' ? 10 : 50, w.art === 'bogen' ? (flott ? 120 : 220) : 800) / (w.art === 'bogen' ? 5 : 10)) * (w.art === 'bogen' ? 5 : 10);
     nullW = A.nullWinkel(w, wert.tempo, nullDist);
     leiter = [];
     var schritte = w.art === 'bogen' ? [20, 30, 40, 50, 60, 80, 100] : [100, 200, 300, 400, 500, 600];
@@ -13116,6 +13117,7 @@ A.Runde = function (S, n, opt) {
   var elMag = h('div', { class: 'ad-mag' });
   var elWaffe = h('div', { class: 'ad-waffenname' }, w.sym + ' ' + w.name);
   var kLaden = aktion('🔄', 'Reload', function () { nachladen(); }, 'ad-klein ad-nachladen');   // nicht „ad-laden“ – so heißt der Ladebildschirm
+  if (w.lade <= 0) kLaden.style.display = 'none';   /* 17.12.: Bogen/Armbrust spannen von selbst – ein „Laden“-Knopf, der nichts tut, verwirrt nur */
   var kNull = aktion('📏', 'Adjust', function () { visierEinstellen(); }, 'ad-klein ad-null');
   var kZiel = aktion('🔭', 'Aim', function () { zielenUm(); }, 'ad-ziel');
   var kFeuer = aktion('💥', w.art === 'bogen' ? 'Release' : 'Fire', function () { schiessen(); }, 'ad-feuer');
@@ -13194,6 +13196,7 @@ A.Runde = function (S, n, opt) {
     if (w.mag > 1 || wert.mag > 1) { for (var i = 0; i < wert.mag && i < 14; i++) magTxt += i < mag ? '▮' : '▯'; if (wert.mag > 14) magTxt = mag + ' / ' + wert.mag; }
     else magTxt = mag > 0 ? (w.art === 'bogen' ? '➶ ready' : '▮ loaded') : '▯ empty';
     if (laden > 0) magTxt = '🔄 reloading …';
+    else if (w.lade <= 0 && bereit > 0.05) magTxt = w.art === 'bogen' ? '🏹 next arrow …' : '⏳ cocking …';   // 17.12.: man sieht, dass gleich wieder geschossen werden kann
     var bz = R.boss || R.ub;
     var schl = txt + '|' + uTxt + '|' + wTxt + '|' + magTxt + '|' + D.m + '|' + nullDist + '|' + warnTxt + rest2 + '|' + (bz ? Math.round(bz.hp / bz.hpMax * 200) : 0);
     if (schl === letzteAnzeige) return;
@@ -13565,8 +13568,13 @@ A.Runde = function (S, n, opt) {
     TON.init();
     if (w.art === 'bogen' && (!zielen || zug < 0.97)) { if (!zielen) zielenUm(); bogenWarte = true; return; }
     if (laden > 0 || bereit > 0) return;
+    if (mag <= 0 && w.lade <= 0) mag = wert.mag;   /* Bogen/Armbrust haben kein Magazin (s. unten) – nie leer hängen bleiben */
     if (mag <= 0) { if (w.lade > 0) nachladen(); return; }
     mag--; st.schuss++; D.stat.s++;
+    /* 17.12. (sein Test: „Ein-Schuss-Waffen laden nicht nach, man merkt nicht mal, dass sie schießen, Nachladen ging auch nicht“):
+       Bögen und Armbrüste (lade 0) blieben nach dem ERSTEN Pfeil für immer leer – nachladen() lehnt lade 0 ab.
+       Jetzt kommt der nächste Pfeil/Bolzen mit dem Spannen von selbst (Wartezeit = takt, sichtbar am Bogen/Armbrust-Bild). */
+    if (mag <= 0 && w.lade <= 0) mag = wert.mag;
     bereit = wert.takt;
     schussNr++;
     var nr = schussNr;
