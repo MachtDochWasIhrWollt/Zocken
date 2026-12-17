@@ -12,7 +12,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=76">
+<link rel="stylesheet" href="schale.css?v=77">
+<style>
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
+  #spiel.fh-hg { background: radial-gradient(130% 90% at 50% 0%, #6fb6ff 0%, #2a63d6 55%, #142a63 100%); }
+  .fh-balken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(255, 255, 255, .2); overflow: hidden; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .3); }
+  .fh-balken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #ffe680, #ff9a2b); transition: width .2s; }
+  .fh-lade-klein { font-size: 15px; font-weight: 600; opacity: .85; max-width: 320px; }
+</style>
 </head>
 <body class="se-spielseite se-ohne-kopf">
 <!-- Flughafen-Fieber nutzt die ganze Breite (am PC und Tablet quer: Flughafen links, Bau-Liste rechts) -->
@@ -21,34 +28,77 @@
     <button type="button" class="se-heim" onclick="location.href='index.en.html'">🏠 All games</button>
     <div class="se-titel">✈️ Airport Rush</div>
   </div>
-  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>✈️</b>Sweeping the runway …</div></div>
+  <div class="se-spiel fh-hg" id="spiel"><div class="se-laden" id="laden"><b>✈️</b><span id="laden-text">Sweeping the runway …</span><div class="fh-balken"><i id="laden-balken"></i></div><span class="fh-lade-klein" id="laden-klein">The first time, the 3D world loads (about 2 MB) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=76"></script>
-<script src="startbild.en.js?v=76"></script>
-<script src="flughafen-spiel.en.js?v=76"></script>
+<script src="schale.en.js?v=77"></script>
+<script src="startbild.en.js?v=77"></script>
 <script>
 (function () {
   'use strict';
   var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* von den großen Bibliotheken braucht Flughafen-Fieber nur das 3D-Bild (dieselbe Datei wie Loch Nimmersatt – liegt sie schon da, geht es sofort) */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < BIB.length; i++) gesamt += BIB[i].g;
+
   function fehler() { laden.innerHTML = '<b>😕</b>The game couldn’t start.<br>Please open the page again.'; }
-  try {
-    if (!window.FlughafenFieber) return fehler();
-    laden.parentNode.removeChild(laden);
-    spiel = window.FlughafenFieber.start(platz, {
-      heim: function () { location.href = 'index.en.html'; },
-      /* nach einem neuen Flughafen kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
-      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'The 3D world is on its way … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { nein(new Error(src)); };
+      document.body.appendChild(s);
     });
-  } catch (e) { return fehler(); }
-  /* Zurück-Taste am Handy: erst ein offenes Fenster schließen – erst danach die Seite verlassen */
-  try {
-    history.pushState({ flughafen: 1 }, '');
-    window.addEventListener('popstate', function () {
-      var genommen = false;
-      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
-      if (genommen) history.pushState({ flughafen: 1 }, ''); else history.back();
-    });
-  } catch (e) {}
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + V;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.FlughafenFieber) return fehler();
+      laden.parentNode.removeChild(laden); platz.classList.remove('fh-hg');
+      spiel = window.FlughafenFieber.start(platz, {
+        heim: function () { location.href = 'index.en.html'; },
+        /* nach einem neuen Flughafen kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler(); }
+    /* Zurück-Taste am Handy: erst ein offenes Fenster schließen – erst danach die Seite verlassen */
+    try {
+      history.pushState({ flughafen: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ flughafen: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  /* Kommt die 3D-Welt nicht (z. B. beim allerersten Mal ohne Internet), startet das Spiel trotzdem – dann wie früher von oben */
+  Promise.all(BIB.map(hole)).then(function () {
+    text.textContent = 'Sweeping the runway …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
+    return kette;
+  }).catch(function () {}).then(function () { return skript('flughafen-spiel.en.js?v=77'); }).then(los, fehler);
 })();
 </script>
 </body>

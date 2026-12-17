@@ -1,3 +1,1120 @@
+/* ================= Flughafen-Fieber in 3D (17.12.2026) =================
+   Malt den Flughafen als echte kleine 3D-Welt mit three.js: das Terminal ohne Dach wie ein Puppenhaus, Flieger mit
+   Flügeln und Triebwerken in der Farbe deiner Fluglinie, Fluggäste als kleine Figuren mit Koffern, Autos, Busse, S-Bahn,
+   Tower – mit Licht und weichen Schatten; nachts leuchten Fenster, Laternen und die Startbahn.
+   Die Spiel-Logik bleibt komplett in flughafen.js, dieses Teil malt nur. Ohne WebGL malt flughafen.js wie bisher von oben. */
+(function () {
+'use strict';
+var T = null, PI = Math.PI, WEISS = null, SCHWARZ = null;
+var FOV = 30, NEIGUNG = 52 * PI / 180, SIN = Math.sin(NEIGUNG), COS = Math.cos(NEIGUNG);
+
+function geht() {
+  if (!window.THREE) return false;
+  try { var c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }
+}
+
+/* ---------- Bau-Helfer ---------- */
+function col(f) { return f && f.isColor ? f : new T.Color(f); }
+function hell(f, t) { return col(f).clone().lerp(WEISS, t); }
+function dunkel(f, t) { return col(f).clone().lerp(SCHWARZ, t); }
+function farbig(g, f) {
+  if (g.index) g = g.toNonIndexed();
+  var n = g.attributes.position.count, c = col(f), a = new Float32Array(n * 3);
+  for (var i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new T.BufferAttribute(a, 3));
+  return g;
+}
+function zusammen(geos) {
+  var n = 0, i;
+  for (i = 0; i < geos.length; i++) { if (geos[i].index) geos[i] = geos[i].toNonIndexed(); n += geos[i].attributes.position.count; }
+  var pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cl = new Float32Array(n * 3), o = 0;
+  for (i = 0; i < geos.length; i++) {
+    var g = geos[i], c = g.attributes.position.count;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+    if (g.attributes.color) cl.set(g.attributes.color.array, o * 3); else cl.fill(1, o * 3, (o + c) * 3);
+    o += c; g.dispose();
+  }
+  var e = new T.BufferGeometry();
+  e.setAttribute('position', new T.BufferAttribute(pos, 3)); e.setAttribute('normal', new T.BufferAttribute(nor, 3)); e.setAttribute('color', new T.BufferAttribute(cl, 3));
+  e.computeBoundingSphere();
+  return e;
+}
+function zyl(r0, r1, h, n) { return new T.CylinderGeometry(r1, r0, h, n || 12); }   /* r0 unten, r1 oben */
+function kug(r, n) { return new T.SphereGeometry(r, n || 12, Math.max(5, Math.round((n || 12) * 0.6))); }
+function an(g, x, h, z) { g.translate(x, h, z); return g; }
+function form(p, tiefe) {
+  var s = new T.Shape(); s.moveTo(p[0][0], p[0][1]);
+  for (var i = 1; i < p.length; i++) s.lineTo(p[i][0], p[i][1]);
+  s.closePath();
+  return new T.ExtrudeGeometry(s, { depth: tiefe, bevelEnabled: false });
+}
+function rundKiste(w, d, h, r, b) {   /* abgerundeter Klotz: Mitte bei x/z = 0, unten bei 0 */
+  var s = new T.Shape(), x = -w / 2 + b, y = -d / 2 + b, W = w - 2 * b, D = d - 2 * b, rr = Math.max(0.01, Math.min(r - b, W / 2 - 0.01, D / 2 - 0.01));
+  s.moveTo(x + rr, y); s.lineTo(x + W - rr, y); s.quadraticCurveTo(x + W, y, x + W, y + rr); s.lineTo(x + W, y + D - rr);
+  s.quadraticCurveTo(x + W, y + D, x + W - rr, y + D); s.lineTo(x + rr, y + D); s.quadraticCurveTo(x, y + D, x, y + D - rr);
+  s.lineTo(x, y + rr); s.quadraticCurveTo(x, y, x + rr, y);
+  var g = new T.ExtrudeGeometry(s, { depth: Math.max(0.01, h - 2 * b), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: 2, curveSegments: 4 });
+  g.rotateX(-PI / 2); g.translate(0, b, 0); g.deleteAttribute('uv');
+  return g;
+}
+function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function texAus(c, aniso) { var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = aniso || 4; return t; }
+function rrPfad(x, X, Y, w, h, r) { r = Math.min(r, w / 2, h / 2); x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+
+/* Sammelt viele Teile mit Ecken-Farben und legt sie je Material zu EINEM Körper zusammen (wenig Arbeit für das Handy) */
+function Kasten() { this.t = {}; }
+Kasten.prototype.roh = function (art, g) { (this.t[art] || (this.t[art] = [])).push(g.index ? g.toNonIndexed() : g); return this; };
+Kasten.prototype.add = function (art, g, f) { return this.roh(art, farbig(g, f)); };
+Kasten.prototype.box = function (art, f, x0, y0, x1, y1, h0, h1) {
+  var g = new T.BoxGeometry(Math.max(0.01, x1 - x0), Math.max(0.01, h1 - h0), Math.max(0.01, y1 - y0));
+  g.translate((x0 + x1) / 2, (h0 + h1) / 2, (y0 + y1) / 2); return this.add(art, g, f);
+};
+Kasten.prototype.zyl = function (art, f, x, y, r0, r1, h0, h1, n) { var g = zyl(r0, r1, Math.max(0.01, h1 - h0), n); g.translate(x, (h0 + h1) / 2, y); return this.add(art, g, f); };
+Kasten.prototype.kug = function (art, f, x, y, h, r, sy, n) { var g = kug(r, n); if (sy && sy !== 1) g.scale(1, sy, 1); g.translate(x, h, y); return this.add(art, g, f); };
+Kasten.prototype.geo = function (art, f, g, x, y, h, ry) { if (ry) g.rotateY(ry); g.translate(x, h || 0, y); return this.add(art, g, f); };
+Kasten.prototype.teile = function (teile, x, y, a, farbe) {   /* Fahrzeug-Teile (Nase +X) an (x, y) mit Richtung a */
+  for (var i = 0; i < teile.length; i++) { var p = teile[i], g = p.g.clone(); g.rotateY(-a); g.translate(x, 0, y); this.add(p.m === 'leucht' ? 'lampe' : p.m || 'glanz', g, p.f || farbe); }
+};
+Kasten.prototype.fertig = function (gr, M) {
+  for (var art in this.t) {
+    var l = this.t[art]; if (!l.length) continue;
+    var m = new T.Mesh(zusammen(l), M[art]); m.castShadow = art !== 'glas' && art !== 'leucht' && art !== 'boden'; m.receiveShadow = art !== 'glas';
+    m.matrixAutoUpdate = false; m.updateMatrix(); gr.add(m);
+  }
+  this.t = {};
+};
+
+/* ---------- Figuren (Fluggäste, Personal) ---------- */
+/* Arme und Beine hängen mit dem Drehpunkt an Schulter bzw. Hüfte (Ursprung), damit sie beim Gehen schwingen können.
+   Arme schwingen nur vor und zurück und bleiben immer unten. */
+var HUEFTE = 0.845, SCHULTER = 1.42;
+function menschGeos() {
+  var torso = zyl(0.25, 0.21, 0.66, 10); torso.scale(1, 1, 0.72); torso.translate(0, 1.13, 0);
+  var schulter = kug(0.22, 10); schulter.scale(1.05, 0.5, 0.75); schulter.translate(0, 1.45, 0);
+  var becken = kug(0.2, 10); becken.scale(1.1, 0.42, 0.78); becken.translate(0, 0.86, 0);
+  var arm = an(zyl(0.062, 0.074, 0.56, 7), 0, -0.28, 0), hand = an(kug(0.07, 8), 0, -0.6, 0.01);
+  var bein = an(zyl(0.098, 0.118, 0.78, 8), 0, -0.39, 0), schuh = an(new T.BoxGeometry(0.17, 0.09, 0.29), 0, -0.8, 0.05);
+  var haar = new T.SphereGeometry(0.17, 12, 6, 0, PI * 2, 0, PI * 0.52); haar.translate(0, 1.685, -0.012);
+  var lang = zusammen([haar.clone(), an(new T.BoxGeometry(0.31, 0.4, 0.1), 0, 1.53, -0.13)]);
+  var hals = an(zyl(0.07, 0.075, 0.14, 8), 0, 1.5, 0);
+  var koffer = zusammen([farbig(an(new T.BoxGeometry(0.36, 0.5, 0.22), 0, 0.31, 0), '#ffffff'), farbig(an(new T.BoxGeometry(0.04, 0.3, 0.04), 0, 0.7, 0), '#3a4252'),
+    farbig(an(new T.BoxGeometry(0.2, 0.04, 0.04), 0, 0.85, 0), '#3a4252')]);
+  var hut = zusammen([farbig(an(zyl(0.17, 0.17, 0.09, 12), 0, 1.8, 0), '#ffffff'), farbig(an(zyl(0.2, 0.2, 0.02, 12), 0, 1.76, 0.03), '#ffffff')]);
+  var ring = new T.TorusGeometry(0.46, 0.06, 6, 28); ring.rotateX(PI / 2); ring.translate(0, 0.06, 0);
+  return {
+    koerper: zusammen([farbig(torso, '#fff'), farbig(schulter, '#fff'), farbig(becken, '#e2e2e2')]),
+    bein: zusammen([farbig(bein, '#fff'), farbig(schuh, '#2f3139')]), arm: arm, hand: hand,
+    kopf: zusammen([an(kug(0.165, 12), 0, 1.665, 0), hals]), haar: haar, lang: lang, koffer: koffer,
+    rucksack: an(new T.BoxGeometry(0.3, 0.38, 0.16), 0, 1.13, -0.255),
+    tuete: an(new T.BoxGeometry(0.2, 0.26, 0.12), 0, 0.72, 0), hut: hut, ring: ring
+  };
+}
+var HAUT = ['#f2c9a5', '#e0ad84', '#b87d55', '#8a5a3c', '#f5d6bb'], HAARE = ['#3b2a20', '#6b4a2b', '#1f1b18', '#c89b5a', '#8a8f99', '#a8432a'];
+
+/* ---------- Fahrzeuge (Nase zeigt nach +X, Mitte bei 0, Boden bei 0) ---------- */
+var fzCache = {};
+function fzTeile(art, KF) {
+  if (fzCache[art]) return fzCache[art];
+  var t = [], L = 4.3, B = 1.85;
+  function P(g, f, m) { t.push({ g: g, f: f, m: m }); }
+  function kk(x0, x1, z0, z1, h0, h1, f, m) { var g = new T.BoxGeometry(x1 - x0, h1 - h0, z1 - z0); g.translate((x0 + x1) / 2, (h0 + h1) / 2, (z0 + z1) / 2); P(g, f, m); }
+  function rd(x0, x1, z0, z1, h0, h1, rr, f, m) { var g = rundKiste(x1 - x0, z1 - z0, h1 - h0, rr, Math.min(0.08, rr * 0.4)); g.translate((x0 + x1) / 2, h0, (z0 + z1) / 2); P(g, f, m); }
+  function rad(x, z, r0, b) { var g = zyl(r0, r0, b, 12); g.rotateX(PI / 2); g.translate(x, r0, z); P(g, '#23272e', 'matt'); var n = zyl(r0 * 0.5, r0 * 0.5, b + 0.02, 8); n.rotateX(PI / 2); n.translate(x, r0, z); P(n, '#b9c0ca', 'metall'); }
+  function lichter(x, b, h) { kk(x - 0.04, x + 0.03, -b / 2 + 0.15, -b / 2 + 0.45, h, h + 0.16, '#fff6c4', 'leucht'); kk(x - 0.04, x + 0.03, b / 2 - 0.45, b / 2 - 0.15, h, h + 0.16, '#fff6c4', 'leucht'); }
+  function ruecklicht(x, b, h) { kk(x - 0.03, x + 0.04, -b / 2 + 0.15, -b / 2 + 0.4, h, h + 0.14, '#e0453a', 'leucht'); kk(x - 0.03, x + 0.04, b / 2 - 0.4, b / 2 - 0.15, h, h + 0.14, '#e0453a', 'leucht'); }
+  if (art === 'auto' || art === 'taxi') {
+    rd(-L / 2, L / 2, -B / 2, B / 2, 0.26, 0.92, 0.38, art === 'taxi' ? '#f6c419' : null);
+    rd(-L * 0.3, L * 0.2, -B * 0.44, B * 0.44, 0.88, 1.4, 0.26, '#2b3445', 'glanz');
+    rd(-L * 0.28, L * 0.17, -B * 0.42, B * 0.42, 1.36, 1.46, 0.22, art === 'taxi' ? '#f6c419' : null);
+    [L * 0.31, -L * 0.31].forEach(function (x) { rad(x, -B / 2 + 0.17, 0.32, 0.24); rad(x, B / 2 - 0.17, 0.32, 0.24); });
+    lichter(L / 2, B, 0.58); ruecklicht(-L / 2, B, 0.6);
+    if (art === 'taxi') kk(-0.25, 0.25, -0.32, 0.32, 1.46, 1.66, '#ffffff', 'leucht');
+  } else if (art === 'bus') {
+    L = 11.5; B = 2.5;
+    rd(-L / 2, L / 2, -B / 2, B / 2, 0.36, 3.1, 0.42, '#f4f6f9');
+    kk(-L / 2 + 0.6, L / 2 - 1.0, -B / 2 - 0.01, B / 2 + 0.01, 1.45, 2.6, '#2b3445');
+    kk(L / 2 - 0.06, L / 2 + 0.01, -B / 2 + 0.18, B / 2 - 0.18, 1.2, 2.75, '#2b3445');
+    kk(-L / 2 + 0.5, L / 2 - 0.4, -B / 2 - 0.02, B / 2 + 0.02, 0.95, 1.25, null);
+    kk(-L / 2 + 1, L / 2 - 1.5, -B / 2 + 0.4, B / 2 - 0.4, 3.1, 3.35, '#d9dee6', 'metall');
+    [L * 0.32, -L * 0.3].forEach(function (x) { rad(x, -B / 2 + 0.2, 0.5, 0.32); rad(x, B / 2 - 0.2, 0.5, 0.32); });
+    lichter(L / 2, B, 0.7); ruecklicht(-L / 2, B, 0.8);
+  } else if (art === 'tank') {
+    L = 8; B = 2.5;
+    rd(L / 2 - 2.0, L / 2, -B / 2, B / 2, 0.45, 2.5, 0.3, '#e6ebf1');
+    kk(L / 2 - 0.05, L / 2 + 0.01, -B / 2 + 0.2, B / 2 - 0.2, 1.5, 2.25, '#2b3445');
+    kk(-L / 2, L / 2 - 2, -B / 2 + 0.2, B / 2 - 0.2, 0.4, 0.62, '#3a4150', 'matt');
+    var tz = zyl(1.0, 1.0, L - 2.3, 18); tz.rotateZ(-PI / 2); tz.translate(-1.15, 1.6, 0); P(tz, '#f4f6f9', 'metall');
+    kk(-L / 2 + 0.4, L / 2 - 2.6, -1.03, 1.03, 1.42, 1.68, null);
+    [L * 0.32, -L * 0.18, -L * 0.36].forEach(function (x) { rad(x, -B / 2 + 0.2, 0.45, 0.3); rad(x, B / 2 - 0.2, 0.45, 0.3); });
+    lichter(L / 2, B, 0.75);
+  } else if (art === 'catering') {
+    L = 7; B = 2.5;
+    rd(L / 2 - 1.8, L / 2, -B / 2, B / 2, 0.45, 2.3, 0.3, '#e6ebf1');
+    kk(L / 2 - 0.05, L / 2 + 0.01, -B / 2 + 0.2, B / 2 - 0.2, 1.3, 2.05, '#2b3445');
+    kk(-L / 2 + 0.3, L / 2 - 2.0, -B / 2 + 0.35, B / 2 - 0.35, 0.45, 0.9, '#5c6678', 'metall');
+    rd(-L / 2, L / 2 - 2.0, -B / 2, B / 2, 0.9, 3.4, 0.15, '#ffffff');
+    kk(-L / 2 - 0.01, L / 2 - 1.99, -B / 2 - 0.01, B / 2 + 0.01, 2.75, 3.05, null);
+    [L * 0.32, -L * 0.3].forEach(function (x) { rad(x, -B / 2 + 0.2, 0.42, 0.3); rad(x, B / 2 - 0.2, 0.42, 0.3); });
+    lichter(L / 2, B, 0.7);
+  } else if (art === 'feuer') {
+    L = 9; B = 2.6;
+    rd(-L / 2, L / 2, -B / 2, B / 2, 0.45, 2.9, 0.35, null);
+    kk(-L / 2 + 0.3, L / 2 - 0.3, -B / 2 - 0.01, B / 2 + 0.01, 1.4, 1.62, '#ffffff');
+    kk(L / 2 - 0.06, L / 2 + 0.01, -B / 2 + 0.2, B / 2 - 0.2, 1.8, 2.6, '#2b3445');
+    kk(L / 2 - 1.4, L / 2 - 0.9, -0.7, 0.7, 2.9, 3.1, '#3b82f6', 'leucht');
+    kk(-L / 2 + 0.6, L / 2 - 2.2, -0.35, 0.35, 2.92, 3.1, '#c9ced6', 'metall');
+    [L * 0.32, -L * 0.15, -L * 0.34].forEach(function (x) { rad(x, -B / 2 + 0.2, 0.5, 0.34); rad(x, B / 2 - 0.2, 0.5, 0.34); });
+    lichter(L / 2, B, 0.8);
+  } else if (art === 'gepaeck') {
+    L = 7.6; B = 1.4;
+    rd(L / 2 - 2.2, L / 2, -0.7, 0.7, 0.3, 1.0, 0.2, '#e8eef5');
+    kk(L / 2 - 1.5, L / 2 - 1.3, -0.55, 0.55, 1.0, 1.55, '#3a3f4a', 'matt');
+    rad(L / 2 - 0.5, -0.6, 0.28, 0.2); rad(L / 2 - 0.5, 0.6, 0.28, 0.2); rad(L / 2 - 1.8, -0.6, 0.28, 0.2); rad(L / 2 - 1.8, 0.6, 0.28, 0.2);
+    for (var w = 0; w < 2; w++) {
+      var wx = L / 2 - 2.6 - (w + 1) * 2.55;
+      kk(wx, wx + 2.3, -0.7, 0.7, 0.32, 0.45, '#c8d1dc', 'metall');
+      for (var b = 0; b < 3; b++) kk(wx + 0.15 + b * 0.72, wx + 0.75 + b * 0.72, -0.45, 0.45, 0.45, 1.0 - (b % 2) * 0.15, KF[(w * 3 + b) % KF.length]);
+      rad(wx + 0.4, -0.6, 0.22, 0.16); rad(wx + 0.4, 0.6, 0.22, 0.16); rad(wx + 1.9, -0.6, 0.22, 0.16); rad(wx + 1.9, 0.6, 0.22, 0.16);
+    }
+  } else if (art === 'schlepper') {
+    L = 4.2; B = 2.3;
+    rd(-L / 2, L / 2, -B / 2, B / 2, 0.25, 1.15, 0.3, null);
+    rd(-L * 0.3, L * 0.05, -B * 0.35, B * 0.35, 1.1, 1.65, 0.15, '#3a3f4a', 'glanz');
+    [L * 0.3, -L * 0.3].forEach(function (x) { rad(x, -B / 2 + 0.15, 0.38, 0.32); rad(x, B / 2 - 0.15, 0.38, 0.32); });
+  } else if (art === 'enteiser') {
+    L = 7; B = 2.5;
+    rd(-L / 2, L / 2, -B / 2, B / 2, 0.45, 2.4, 0.3, null);
+    kk(L / 2 - 0.05, L / 2 + 0.01, -B / 2 + 0.2, B / 2 - 0.2, 1.4, 2.1, '#2b3445');
+    var arm = zyl(0.14, 0.12, 5.2, 8); arm.rotateZ(-0.9); arm.translate(-0.2, 4.1, 0); P(arm, '#9aa3ae', 'metall');
+    kk(1.6, 2.6, -0.5, 0.5, 5.6, 6.3, '#f4f6f9');
+    [L * 0.3, -L * 0.3].forEach(function (x) { rad(x, -B / 2 + 0.2, 0.45, 0.3); rad(x, B / 2 - 0.2, 0.45, 0.3); });
+  }
+  var farb = [], rest = [], licht = [];
+  t.forEach(function (p) { if (!p.f) farb.push(farbig(p.g.clone(), '#ffffff')); else if (p.m === 'leucht') licht.push(farbig(p.g.clone(), p.f)); else rest.push(farbig(p.g.clone(), p.f)); });
+  return (fzCache[art] = { teile: t, farb: farb.length ? zusammen(farb) : null, rest: zusammen(rest), licht: licht.length ? zusammen(licht) : null });
+}
+function zugGeo() {
+  var t = [];
+  function P(g, f) { t.push(farbig(g, f)); }
+  var b = rundKiste(4.1, 2.2, 2.75, 0.45, 0.08); b.translate(0, 0.5, 0); P(b, '#d9372b');
+  P(an(new T.BoxGeometry(3.6, 0.9, 2.24), 0, 2.05, 0), '#2b3445');
+  P(an(new T.BoxGeometry(4.0, 0.2, 2.23), 0, 1.4, 0), '#f4f5f7');
+  var d = rundKiste(3.7, 1.7, 0.25, 0.3, 0.05); d.translate(0, 3.2, 0); P(d, '#c9ced6');
+  P(an(new T.BoxGeometry(3.4, 0.4, 1.6), 0, 0.3, 0), '#2b2f36');
+  return zusammen(t);
+}
+
+/* ---------- Flieger ---------- */
+var flugCache = {};
+function rumpfTex(farbe, F0) {
+  var cw = 256, ch = 512, c = leinwand(cw, ch), x = c.getContext('2d');
+  function U(a) { return ((0.75 + a / 360) % 1) * cw; }
+  function V(t) { return (1 - t) * ch; }
+  x.fillStyle = '#fbfcfe'; x.fillRect(0, 0, cw, ch);
+  x.fillStyle = '#dfe6f0'; x.fillRect(U(130), 0, U(230) - U(130), ch);
+  x.fillStyle = farbe; x.fillRect(0, V(0.17), cw, ch - V(0.17));
+  x.fillRect(U(98) - 4, V(0.9), 8, V(0.17) - V(0.9)); x.fillRect(U(262) - 4, V(0.9), 8, V(0.17) - V(0.9));
+  var n = Math.max(6, Math.floor(F0.L * 0.62 / 0.55)), wl = Math.max(3, 0.32 / F0.L * ch);
+  x.fillStyle = '#26466f';
+  for (var i = 0; i < n; i++) {
+    var t = 0.24 + (0.84 - 0.24) * (i + 0.5) / n;
+    rrPfad(x, U(74) - 3, V(t) - wl / 2, 6, wl, 2.5); x.fill(); rrPfad(x, U(286) - 3, V(t) - wl / 2, 6, wl, 2.5); x.fill();
+  }
+  x.fillStyle = '#1b2a43';
+  x.fillRect(U(42), V(0.968), U(84) - U(42), V(0.935) - V(0.968)); x.fillRect(U(276), V(0.968), U(318) - U(276), V(0.935) - V(0.968));
+  x.strokeStyle = 'rgba(80,95,120,.55)'; x.lineWidth = 1.5;
+  [[U(70), V(0.87)], [U(290), V(0.87)], [U(70), V(0.2)], [U(290), V(0.2)]].forEach(function (p) { x.strokeRect(p[0] - 5, p[1] - wl * 1.6, 10, wl * 3.2); });
+  return texAus(c, 8);
+}
+function flugTeile(typ, farbe, FLT, M) {
+  var key = typ + '|' + farbe; if (flugCache[key]) return flugCache[key];
+  var F0 = FLT[typ], L = F0.L, sp = F0.sp, fw = F0.fw, r = fw / 2, gear = 0.35 + fw * 0.25, cy = gear + r, prop = F0.mot === 'prop';
+  var g0 = prop ? { x0: L * 0.14, t0: L * 0.15, pf: 0.25, t1: L * 0.1 } : { x0: L * 0.12, t0: L * 0.24, pf: sp * 0.3, t1: L * 0.065 };
+  var th = 0.1 + fw * 0.06, wingH = prop ? cy + r * 0.78 : cy - r * 0.62, hellF = '#e3e8ef', teile = [], motoren = [];
+  function P(g, f) { teile.push(farbig(g, f)); }
+  /* Rumpf: gedrehtes Profil, Heck leicht nach oben */
+  var prof = [[0, 0.16], [0.05, 0.42], [0.14, 0.72], [0.24, 0.93], [0.3, 1], [0.84, 1], [0.9, 0.95], [0.945, 0.8], [0.975, 0.55], [0.993, 0.25], [1, 0.02]];
+  var rumpf = new T.LatheGeometry(prof.map(function (p) { return new T.Vector2(Math.max(0.002, p[1] * r), (p[0] - 0.5) * L); }), 22);
+  var pa = rumpf.attributes.position, uv = rumpf.attributes.uv, i;
+  for (i = 0; i < pa.count; i++) uv.setY(i, pa.getY(i) / L + 0.5);
+  rumpf.rotateZ(-PI / 2);
+  pa = rumpf.attributes.position;
+  for (i = 0; i < pa.count; i++) { var tt = (pa.getX(i) + L / 2) / L; if (tt < 0.3) pa.setY(i, pa.getY(i) + (0.3 - tt) / 0.3 * r * 0.45); }
+  rumpf.computeVertexNormals(); rumpf.translate(0, cy, 0);
+  /* Flügel */
+  var wg = form([[g0.x0, -r], [g0.x0 - g0.pf, -sp / 2], [g0.x0 - g0.pf - g0.t1, -sp / 2], [g0.x0 - g0.t0, -r], [g0.x0 - g0.t0, r], [g0.x0 - g0.pf - g0.t1, sp / 2], [g0.x0 - g0.pf, sp / 2], [g0.x0, r]], th);
+  wg.rotateX(PI / 2); wg.translate(0, wingH + th, 0); P(wg, hellF);
+  if (!prop) [-1, 1].forEach(function (s) { var wl = form([[0, 0], [-g0.t1, 0], [-g0.t1 * 1.1, fw * 0.55], [-g0.t1 * 0.65, fw * 0.55]], 0.08); wl.translate(g0.x0 - g0.pf, wingH + th * 0.5, s * sp / 2 - 0.04); P(wl, farbe); });
+  /* Höhen- und Seitenleitwerk */
+  var hx = F0.mot === 'heck' ? -L * 0.39 : -L * 0.36, hs = sp * (prop ? 0.21 : 0.17), hp = prop ? 0.2 : hs * 0.45, r2 = fw * 0.22, sth = th * 0.7;
+  var finH0 = cy + r * 0.7, finH1 = finH0 + fw * 1.05 + 0.5, stabH = F0.mot === 'heck' ? finH1 - sth * 0.6 : cy + r * 0.5;
+  var hg = form([[hx, -r2], [hx - hp, -(hs + r2)], [hx - hp - L * 0.05, -(hs + r2)], [hx - L * 0.11, -r2], [hx - L * 0.11, r2], [hx - hp - L * 0.05, hs + r2], [hx - hp, hs + r2], [hx, r2]], sth);
+  hg.rotateX(PI / 2); hg.translate(0, stabH + sth, 0); P(hg, hellF);
+  var fd = 0.16 + fw * 0.03, fin = form([[-L / 2 + L * 0.22, finH0 - r * 0.35], [-L / 2 + L * 0.02, finH0 - r * 0.35], [-L / 2 - L * 0.012, finH1], [-L / 2 + L * 0.09, finH1]], fd);
+  fin.translate(0, 0, -fd / 2); P(fin, farbe);
+  /* Triebwerke */
+  function triebwerk(xa, xb, z, h, rr) {
+    var len = xb - xa, g = zyl(rr * 0.82, rr, len, 16); g.rotateZ(-PI / 2); g.translate((xa + xb) / 2, h, z); P(g, '#d7dde6');
+    var e = zyl(rr * 0.78, rr * 0.78, 0.05, 16); e.rotateZ(-PI / 2); e.translate(xb + 0.01, h, z); P(e, '#2f3542');
+    var b = zyl(rr * 0.86, rr * 0.9, len * 0.24, 16); b.rotateZ(-PI / 2); b.translate(xa + len * 0.12, h, z); P(b, farbe);
+  }
+  var lagen = F0.mot === 'jet4' ? [0.17, 0.33] : F0.mot === 'heck' ? [] : [prop ? 0.23 : 0.18];
+  lagen.forEach(function (q) { [-1, 1].forEach(function (s) {
+    var z = s * sp * q, xl = g0.x0 - g0.pf * (sp * q - fw * 0.45) / (sp / 2 - fw * 0.45);
+    var len = prop ? L * 0.22 : L * 0.13, br = fw * (prop ? 0.36 : 0.44), xv = xl + len * (prop ? 0.4 : 0.55);
+    var h = prop ? wingH + th * 0.4 : wingH - br * 0.6;
+    triebwerk(xv - len, xv, z, h, br / 2);
+    if (prop) { var sp2 = kug(br * 0.28, 10); sp2.scale(1.5, 1, 1); sp2.translate(xv + 0.08, h, z); P(sp2, '#3a4252'); motoren.push({ x: xv + 0.16, z: z, h: h, r: Math.min(1.35, sp * 0.095) }); }
+    else P(an(new T.BoxGeometry(len * 0.55, br * 0.5, 0.12), xv - len * 0.5, h + br * 0.48, z), hellF);
+  }); });
+  if (F0.mot === 'heck') [-1, 1].forEach(function (s) {
+    var x0 = -L * 0.2, len = L * 0.16, br = fw * 0.42, h = cy + r * 0.4;
+    triebwerk(x0 - len, x0, s * (fw / 2 + 0.55), h, br / 2);
+    P(an(new T.BoxGeometry(len * 0.5, br * 0.28, 0.5), x0 - len * 0.5, h, s * (fw / 2 + 0.2)), hellF);
+  });
+  /* Fahrwerk (eingeklappt, sobald er fliegt) */
+  var raeder = [], wr = gear * 0.42;
+  function rad1(x, z) {
+    var w = zyl(wr, wr, wr * 0.8, 12); w.rotateX(PI / 2); w.translate(x, wr, z); raeder.push(farbig(w, '#2b2f36'));
+    var hs2 = Math.max(0.05, cy - r * 0.6 - wr), st = zyl(0.06, 0.06, hs2, 6); st.translate(x, wr + hs2 / 2, z); raeder.push(farbig(st, '#9aa3ae'));
+  }
+  rad1(L / 2 - fw * 1.4, 0); [-1, 1].forEach(function (s) { rad1(g0.x0 - g0.t0 * 0.5, s * (fw * 0.45 + 0.3)); });
+  var tex = rumpfTex(farbe, F0);
+  var C = {
+    rumpf: rumpf, rumpfMat: new T.MeshStandardMaterial({ map: tex, roughness: 0.3, metalness: 0.12 }), teile: zusammen(teile), raeder: zusammen(raeder),
+    motoren: motoren, tipX: g0.x0 - g0.pf - g0.t1 * 0.5, wingH: wingH + th * 0.5, sp: sp, L: L, cy: cy, r: r, finH: finH1, gear: gear
+  };
+  return (flugCache[key] = C);
+}
+
+/* ================= Die Welt ================= */
+function Welt3D(feld, Q) {
+  T = window.THREE; WEISS = new T.Color(1, 1, 1); SCHWARZ = new T.Color(0, 0, 0);
+  var R = this, K0 = Q.K, TT = K0.T_TIEFE, YP = K0.Y_PROM, YS0 = K0.Y_STR0, YS1 = K0.Y_STR1;
+  var handy = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600;
+  var r = new T.WebGLRenderer({ antialias: true, powerPreference: handy ? 'default' : 'high-performance' });
+  r.setPixelRatio(Math.min(handy ? 1.6 : 2, window.devicePixelRatio || 1));
+  r.shadowMap.enabled = true; r.shadowMap.type = handy ? T.PCFShadowMap : T.PCFSoftShadowMap;
+  r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.1; r.localClippingEnabled = true;
+  r.domElement.className = 'fh-3d';
+  feld.insertBefore(r.domElement, feld.firstChild);
+  var rand = document.createElement('div');   /* weicher dunkler Rand wie bei einem Foto – gibt Tiefe */
+  rand.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 52%,rgba(0,0,0,0) 58%,rgba(10,25,45,.26) 100%)';
+  feld.insertBefore(rand, r.domElement.nextSibling);
+  this.canvas = r.domElement;
+  var sz = new T.Scene(), kam = new T.PerspectiveCamera(FOV, 1, 0.5, 3000);
+  var W = 1, H = 1, ray = new T.Raycaster(), ebene = new T.Plane(new T.Vector3(0, 1, 0), 0), tv = new T.Vector3(), tv2 = new T.Vector2(), tm = new T.Matrix4(), tq = new T.Quaternion(), ts = new T.Vector3(), te = new T.Euler(), tc = new T.Color();
+  var maxTex = Math.min(4096, r.capabilities.maxTextureSize || 4096);
+
+  /* Spiegelungen: helle Kuppel als Umgebung (für Glas und Lack) */
+  var es = new T.Scene(), kup = new T.Mesh(new T.SphereGeometry(10, 24, 12), new T.MeshBasicMaterial({ side: T.BackSide, vertexColors: true }));
+  var kp = kup.geometry.attributes.position, kc = new Float32Array(kp.count * 3), i;
+  for (i = 0; i < kp.count; i++) { var hy = kp.getY(i) / 10, c0 = hy > 0 ? 0.62 + hy * 0.5 : 0.28 + (hy + 1) * 0.14; kc[i * 3] = c0 * 0.96; kc[i * 3 + 1] = c0; kc[i * 3 + 2] = c0 * 1.06; }
+  kup.geometry.setAttribute('color', new T.BufferAttribute(kc, 3)); es.add(kup);
+  [[4, 6, 2], [-5, 4, -3], [0, 8, -6]].forEach(function (p) { var m = new T.Mesh(new T.PlaneGeometry(4, 2), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide })); m.position.set(p[0], p[1], p[2]); m.lookAt(0, 0, 0); es.add(m); });
+  var pm = new T.PMREMGenerator(r); sz.environment = pm.fromScene(es, 0.03).texture; pm.dispose(); sz.environmentIntensity = 0.55;
+
+  /* Licht */
+  var hemi = new T.HemisphereLight(0xffffff, 0x6b7a5a, 1.5); sz.add(hemi);
+  var sonne = new T.DirectionalLight(0xfff1dc, 2.3); sonne.castShadow = true;
+  var sk = handy ? 1024 : 2048; sonne.shadow.mapSize.set(sk, sk); sonne.shadow.bias = -0.0005; sonne.shadow.normalBias = 0.04;
+  sz.add(sonne); sz.add(sonne.target);
+  var SONNE = new T.Vector3(-0.38, 1, 0.42).normalize(), schattenWeit = 0;
+  sz.fog = new T.Fog(0xbfe3ff, 200, 900);
+
+  /* Materialien */
+  var M = {
+    matt: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }),
+    glanz: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.06 }),
+    metall: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.6 }),
+    glas: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.15, transparent: true, opacity: 0.3, depthWrite: false }),
+    fenster: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.25, emissive: 0xffd28a, emissiveIntensity: 0 }),
+    lampe: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: 0xfff0c8, emissiveIntensity: 0.15 }),
+    leucht: new T.MeshBasicMaterial({ vertexColors: true }),
+    flug: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 }),
+    scheibe: new T.MeshBasicMaterial({ color: 0x3c465f, transparent: true, opacity: 0.22, depthWrite: false, side: T.DoubleSide }),
+    rot: new T.MeshBasicMaterial({ color: 0xff3b30 }), gruen: new T.MeshBasicMaterial({ color: 0x34c759 }), blitz: new T.MeshBasicMaterial({ color: 0xffffff })
+  };
+  var farbMats = {};
+  function farbMat(f) { return farbMats[f] || (farbMats[f] = new T.MeshStandardMaterial({ color: f, roughness: 0.3, metalness: 0.22 })); }
+  var farben = {};
+  function fc(f) { return farben[f] || (farben[f] = new T.Color(f)); }
+
+  /* Leuchtpunkte für die Nacht (weicher Schein um Laternen) */
+  var scheinTex = (function () { var c = leinwand(64, 64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,236,190,1)'); g.addColorStop(0.35, 'rgba(255,214,150,.45)'); g.addColorStop(1, 'rgba(255,214,150,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return texAus(c); })();
+  var scheinMat = new T.SpriteMaterial({ map: scheinTex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0 });
+
+  /* ---- Figuren als Instanzen ---- */
+  var MG = menschGeos(), MAXM = handy ? 700 : 1100;
+  function im(geo, mat, n, schatten) { var m = new T.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.castShadow = schatten !== false; m.receiveShadow = true; m.instanceMatrix.setUsage(T.DynamicDrawUsage); sz.add(m); return m; }
+  var figMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), figMatV = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55 });
+  var IM = {
+    koerper: im(MG.koerper, figMatV, MAXM), beinL: im(MG.bein, figMatV, MAXM), beinR: im(MG.bein, figMatV, MAXM),
+    armL: im(MG.arm, figMat, MAXM), armR: im(MG.arm, figMat, MAXM), handL: im(MG.hand, figMat, MAXM, false), handR: im(MG.hand, figMat, MAXM, false),
+    kopf: im(MG.kopf, figMat, MAXM), haar: im(MG.haar, figMat, MAXM, false), lang: im(MG.lang, figMat, MAXM, false), rucksack: im(MG.rucksack, figMat, 400),
+    koffer: im(MG.koffer, figMatV, MAXM), tuete: im(MG.tuete, figMat, 300), hut: im(MG.hut, figMat, 200), ring: im(MG.ring, new T.MeshBasicMaterial({ color: 0xffc83c, transparent: true, opacity: 0.85 }), 40, false),
+    gepaeck: im(new T.BoxGeometry(0.48, 0.32, 0.36), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), 60),
+    kiste: im(new T.BoxGeometry(0.55, 0.09, 0.5), new T.MeshStandardMaterial({ color: 0xc9d2de, roughness: 0.5 }), 24)
+  };
+  for (var k in IM) { if (k !== 'ring') IM[k].setColorAt(0, WEISS); }
+  var HIMMEL = { wiese: '#bfe3ff', berge: '#c4e0f5', hafen: '#b9e2fb', stadt: '#c9dff0', palmen: '#a6e3ff', schnee: '#dfeaf5', wueste: '#f1ddb5', zukunft: '#2a2f66' };
+
+  /* ---- Gruppen ---- */
+  var statisch = new T.Group(), seile = new T.Group(), dyn = new T.Group();
+  sz.add(statisch); sz.add(seile); sz.add(dyn);
+  var personal = [], lampen = [], boote = [], zug = [], zugClip = [new T.Plane(new T.Vector3(1, 0, 0), 0), new T.Plane(new T.Vector3(-1, 0, 0), 0)];
+  var zugMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.1, clippingPlanes: zugClip, clipShadows: true });
+  var bauKey = '', seilKey = '', texturen = [], gateTafel = null, gateZiel = null, bruecke = null, treppe = null, stauM = null, wahlM = null;
+  var pool = {}, flugGr = [], hoehen = {}, welt = null, nachtWert = -1, uhr0 = performance.now(), uhr = 0;
+
+  function leeren(gr) {
+    for (var j = gr.children.length - 1; j >= 0; j--) {
+      var o = gr.children[j]; gr.remove(o);
+      o.traverse(function (x) { if (x.geometry && !x.userData.teilt) x.geometry.dispose(); });
+    }
+  }
+
+  /* ================= Aufbau der festen Welt ================= */
+  function schluessel(L) {
+    var S = L.S, k2 = [S.fh, L.flTyp, L.weltName, S.linie.farbe, S.linie.name, L.gateSitzZahl, L.bauIndex, L.F.kurz];
+    L.zonen.forEach(function (z) { k2.push(z.id + (L.lv(z.id) ? '1' : '0') + L.serverZahl(z.id)); });
+    return k2.join('|');
+  }
+  function bauen(L) {
+    leeren(statisch); personal = []; lampen = []; boote = []; zug = []; hoehen = {}; gateTafel = null;
+    texturen.forEach(function (t) { t.dispose(); }); texturen = [];
+    welt = L.welt;
+    var Kx = new Kasten(), S = L.S, WB = L.WB, L0 = L.L0, FT = L.FT, X1 = L.terminalX1, w = L.welt, j, x, y;
+    var zN = L.zonenNach, bi = L.bauIndex, naechst = bi >= 0 ? L.F.st[bi] : '', lv = L.lv;
+
+    /* --- Boden: gemalt (Gras, Startbahn, Straße, Fußböden) --- */
+    var X0 = WB.x0 - 70, Y0 = WB.y0 - 60, XE = WB.x1 + 70, YE = WB.y1 + 60;
+    var kpx = Math.min(handy ? 8 : 10, maxTex / (XE - X0), maxTex / (YE - Y0));
+    var bc = leinwand(Math.ceil((XE - X0) * kpx), Math.ceil((YE - Y0) * kpx)), bx = bc.getContext('2d');
+    bx.setTransform(kpx, 0, 0, kpx, -X0 * kpx, -Y0 * kpx);
+    Q.malBoden(bx, kpx, X0, Y0, XE, YE);
+    var btex = texAus(bc, Math.min(8, r.capabilities.getMaxAnisotropy())); texturen.push(btex);
+    var bg = new T.PlaneGeometry(XE - X0, YE - Y0); bg.rotateX(-PI / 2); bg.translate((X0 + XE) / 2, 0, (Y0 + YE) / 2);
+    var boden = new T.Mesh(bg, new T.MeshStandardMaterial({ map: btex, roughness: 0.92, color: 0xe4e4e4 })); boden.receiveShadow = true; statisch.add(boden);
+    var weit = new T.PlaneGeometry(4000, 4000); weit.rotateX(-PI / 2); weit.translate((X0 + XE) / 2, -0.05, (Y0 + YE) / 2);
+    var weitM = new T.Mesh(weit, new T.MeshStandardMaterial({ color: col(w.gras).multiplyScalar(new T.Color(0xe4e4e4).r), roughness: 1 })); weitM.receiveShadow = true; statisch.add(weitM);
+    if (w.wasser) {
+      var yW = YS1 + 0.6 + (w.sand ? 3.4 : 1.6), wg = new T.PlaneGeometry(4000, 2000); wg.rotateX(-PI / 2); wg.translate((X0 + XE) / 2, 0.03, yW + 1000);
+      var wm = new T.Mesh(wg, new T.MeshStandardMaterial({ color: w.wasser, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88 })); wm.receiveShadow = true; statisch.add(wm);
+      if (!w.sand) Kx.box('matt', '#b9b2a4', X0 - 200, yW - 0.25, XE + 200, yW + 0.05, -0.6, 0.12);
+    }
+
+    /* --- Terminal: Puppenhaus ohne Dach --- */
+    var wand = '#efe9de', kante = '#cfc6b6', rahm = '#76839a', glasF = '#b9e3fa';
+    Kx.box('matt', rahm, -0.3, -0.28, X1 + 0.3, 0.05, 0, 0.28);
+    for (x = 0; x <= X1 + 0.01; x += 3) Kx.box('metall', rahm, x - 0.09, -0.22, x + 0.09, -0.02, 0, 4.3);
+    Kx.box('metall', rahm, -0.3, -0.28, X1 + 0.3, 0.05, 4.1, 4.42);
+    Kx.box('glas', glasF, 0, -0.16, X1, -0.08, 0.28, 4.1);
+    Kx.box('matt', wand, -0.32, -0.28, 0, TT + 0.32, 0, 4.42); Kx.box('matt', kante, -0.38, -0.32, 0.04, TT + 0.36, 4.42, 4.58);
+    Kx.box('matt', wand, X1, -0.28, X1 + 0.32, TT + 0.32, 0, 4.42); Kx.box('matt', kante, X1 - 0.04, -0.32, X1 + 0.38, TT + 0.36, 4.42, 4.58);
+    [[0, 6.5], [9.5, X1]].forEach(function (s) {
+      if (s[1] - s[0] < 0.2) return;
+      Kx.box('matt', wand, s[0], TT, s[1], TT + 0.3, 0, 0.85); Kx.box('matt', kante, s[0], TT - 0.02, s[1], TT + 0.32, 0.85, 0.95);
+      Kx.box('glas', glasF, s[0], TT + 0.11, s[1], TT + 0.19, 0.95, 2.7);
+      for (var px2 = s[0] + 3; px2 < s[1] - 0.5; px2 += 3) Kx.box('metall', rahm, px2 - 0.06, TT + 0.08, px2 + 0.06, TT + 0.22, 0.95, 2.75);
+      Kx.box('metall', rahm, s[0], TT + 0.06, s[1], TT + 0.24, 2.7, 2.86);
+    });
+    Kx.box('metall', rahm, 6.3, TT - 0.05, 6.55, TT + 0.35, 0, 3.0); Kx.box('metall', rahm, 9.45, TT - 0.05, 9.7, TT + 0.35, 0, 3.0);
+    Kx.box('glas', glasF, 6.55, TT + 0.1, 7.5, TT + 0.18, 0, 2.6); Kx.box('glas', glasF, 8.5, TT + 0.1, 9.45, TT + 0.18, 0, 2.6);
+    Kx.box('glanz', '#f4f6f9', 5.3, TT - 0.4, 10.7, TT + 2.9, 3.0, 3.22); Kx.box('glanz', L.S.linie.farbe, 5.3, TT + 2.85, 10.7, TT + 2.95, 2.9, 3.22);
+    Kx.zyl('metall', rahm, 5.6, TT + 2.6, 0.07, 0.07, 0, 3.0, 8); Kx.zyl('metall', rahm, 10.4, TT + 2.6, 0.07, 0.07, 0, 3.0, 8);
+    /* Innenwände mit Durchgängen */
+    function trenn(xw, luecken) {
+      var ya = 0;
+      luecken.concat([[TT, TT]]).forEach(function (l) { if (l[0] - ya > 0.1) { Kx.box('matt', '#e6ebf2', xw - 0.09, ya, xw + 0.09, l[0], 0, 1.75); Kx.box('matt', '#b9c2cf', xw - 0.11, ya, xw + 0.11, l[0], 1.75, 1.85); } ya = l[1]; });
+    }
+    trenn(16, [[3.5, 5.2]]);
+    if (zN.sicherheit) trenn(29, [[YP - 2.2, YP + 2.2]]);
+    trenn(L.promX1, [[YP - 2.2, YP + 2.2]]);
+    /* Schild mit dem Namen des Flughafens oben auf der Glasfront */
+    var nt = textTafel('✈ ' + L.F.kurz, '#1f2c4f', '#ffffff', 1024, 128, L.schrift);
+    var nb = Math.min(X1 - 4, Math.max(10, L.F.kurz.length * 1.05 + 4)), nm = new T.Mesh(new T.PlaneGeometry(nb, nb / 8), new T.MeshStandardMaterial({ map: nt, roughness: 0.5 }));
+    nm.position.set(Math.min(X1 / 2, 16 + nb / 2), 4.42 + nb / 16, -0.12); nm.castShadow = true; statisch.add(nm);
+    Kx.box('glanz', '#1f2c4f', nm.position.x - nb / 2 - 0.1, -0.2, nm.position.x + nb / 2 + 0.1, -0.13, 4.42, 4.42 + nb / 8 + 0.06);
+
+    /* --- Promenade: Bänke und Pflanzen auf freien Plätzen --- */
+    function pflanze(px2, py, rr) { Kx.zyl('glanz', '#c9b89b', px2, py, rr * 0.8, rr, 0, rr * 1.1, 10); Kx.kug('matt', '#4f9e5a', px2, py, rr * 1.5, rr * 1.05, 0.9, 10); Kx.kug('matt', '#6fbf6c', px2 - rr * 0.25, py - rr * 0.2, rr * 2.0, rr * 0.6, 1, 8); }
+    function bank(x0, y0, b, blick) { Kx.box('glanz', '#7f92b0', x0, y0, x0 + b, y0 + 0.62, 0.38, 0.48); Kx.box('glanz', '#a8b8d0', x0, blick > 0 ? y0 - 0.02 : y0 + 0.5, x0 + b, blick > 0 ? y0 + 0.1 : y0 + 0.64, 0.45, 0.92); Kx.box('metall', '#8d97a6', x0 + 0.1, y0 + 0.25, x0 + b - 0.1, y0 + 0.37, 0, 0.38); }
+    for (var sx = L.promX0; sx < L.promX1 - 4; sx += 9) {
+      var hatN = false, hatS = false;
+      L.zonen.forEach(function (zz) { if ((zz.art === 'laden' || zz.art === 'klein') && Math.abs(zz.x0 - sx) < 0.1) { if (zz.nord) hatN = true; else hatS = true; } });
+      [[!hatN, 0, YP - 2], [!hatS, YP + 2, TT]].forEach(function (q) {
+        if (!q[0]) return;
+        var xa = sx, xb = Math.min(sx + 9, L.promX1), cy2 = (q[1] + q[2]) / 2, bw = (xb - xa - 2.4) / 3;
+        for (var rr2 = 0; rr2 < 2; rr2++) for (var ii = 0; ii < 3; ii++) bank(xa + 1.4 + ii * bw, cy2 - 1.25 + rr2 * 1.9, bw - 0.4, rr2 ? 1 : -1);
+        pflanze(xa + 0.9, q[1] + 0.9, 0.5); pflanze(xb - 0.9, q[2] - 0.9, 0.5);
+      });
+    }
+    for (var pq = L.promX0 + 9; pq < L.promX1 - 0.5; pq += 9) { pflanze(pq, YP - 1.55, 0.45); pflanze(pq, YP + 1.55, 0.45); }
+
+    /* --- die Stationen --- */
+    L.zonen.forEach(function (z) {
+      var l = lv(z.id);
+      hoehen[z.id] = 2.4;
+      if (z.art === 'ankunft') { haltestelle(z); hoehen[z.id] = 3.4; return; }
+      if (z.art === 'abflug') { hoehen[z.id] = FT.fw * 1.6 + 2.5; return; }
+      if (!l) { baustelle(z, z.id === naechst); return; }
+      if (z.art === 'checkin') checkin(z);
+      else if (z.art === 'sicherheit') kontrolle(z);
+      else if (z.art === 'laden' || z.art === 'klein') laden(z);
+      else if (z.art === 'gate') gate(z);
+      else aussen(z);
+    });
+
+    function stab(x0, y0, x1, y1, h, f) {   /* Absperrung mit rot-weißen Brettern */
+      var dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy), n = Math.max(1, Math.round(l / 1.6));
+      for (var q = 0; q <= n; q++) { var px2 = x0 + dx * q / n, py = y0 + dy * q / n; Kx.zyl('matt', '#8d97a6', px2, py, 0.05, 0.05, 0, h + 0.1, 6); }
+      for (q = 0; q < n; q++) {
+        var a0 = q / n, a1 = (q + 1) / n, xa = x0 + dx * a0, ya = y0 + dy * a0, xb = x0 + dx * a1, yb = y0 + dy * a1;
+        Kx.box('glanz', q % 2 ? '#ffffff' : (f || '#e0453a'), Math.min(xa, xb) - 0.03, Math.min(ya, yb) - 0.03, Math.max(xa, xb) + 0.03, Math.max(ya, yb) + 0.03, h - 0.22, h);
+      }
+    }
+    function baustelle(z, istNaechst) {
+      var aussen2 = z.art === 'feld' || z.art === 'land', m = 0.35;
+      stab(z.x0 + m, z.y0 + m, z.x1 - m, z.y0 + m, 0.85); stab(z.x1 - m, z.y0 + m, z.x1 - m, z.y1 - m, 0.85);
+      stab(z.x0 + m, z.y1 - m, z.cx - 1.2, z.y1 - m, 0.85); stab(z.cx + 1.2, z.y1 - m, z.x1 - m, z.y1 - m, 0.85); stab(z.x0 + m, z.y0 + m, z.x0 + m, z.y1 - m, 0.85);
+      for (var q = 0; q < 3; q++) { var kx = z.x0 + 1.3 + q * 0.95, ky = z.y1 - 1.1; Kx.geo('glanz', '#ff8a1a', new T.ConeGeometry(0.22, 0.65, 10), kx, ky, 0.33); Kx.zyl('glanz', '#ffffff', kx, ky, 0.15, 0.12, 0.3, 0.4, 10); Kx.box('matt', '#ff8a1a', kx - 0.25, ky - 0.25, kx + 0.25, ky + 0.25, 0, 0.04); }
+      Kx.box('matt', '#b48a5a', z.x1 - 2.6, z.y0 + 1.0, z.x1 - 1.0, z.y0 + 2.2, 0, 0.18);
+      for (q = 0; q < 3; q++) Kx.box('matt', '#c9774a', z.x1 - 2.5 + (q % 2) * 0.1, z.y0 + 1.1, z.x1 - 1.1, z.y0 + 2.1, 0.18 + q * 0.22, 0.38 + q * 0.22);
+      if (istNaechst && aussen2) {   /* Kran über der nächsten Baustelle */
+        var kx2 = z.x0 + 1.8, ky2 = z.y0 + 1.8, kh = 10;
+        Kx.box('metall', '#f2c230', kx2 - 0.3, ky2 - 0.3, kx2 + 0.3, ky2 + 0.3, 0, kh);
+        for (var e = 1; e < kh; e += 1.2) Kx.box('metall', '#d9a51e', kx2 - 0.34, ky2 - 0.34, kx2 + 0.34, ky2 + 0.34, e, e + 0.08);
+        Kx.box('metall', '#f2c230', kx2 - 2.5, ky2 - 0.2, kx2 + 8, ky2 + 0.2, kh, kh + 0.45);
+        Kx.box('glanz', '#3a4150', kx2 - 2.6, ky2 - 0.5, kx2 - 1.4, ky2 + 0.5, kh - 0.4, kh + 0.6);
+        Kx.box('glanz', '#e8eef5', kx2 + 0.3, ky2 - 0.45, kx2 + 1.2, ky2 + 0.45, kh - 1.1, kh);
+        Kx.box('metall', '#3a4252', kx2 + 6.4, ky2 - 0.02, kx2 + 6.44, ky2 + 0.02, 2.2, kh);
+        Kx.box('glanz', '#2a63d6', kx2 + 5.7, ky2 - 0.6, kx2 + 7.1, ky2 + 0.6, 1.4, 2.2);
+        hoehen[z.id] = kh + 1;
+      } else hoehen[z.id] = aussen2 ? 2.2 : 1.6;
+    }
+    function haltestelle(z) {
+      Kx.box('glas', '#cfe6f7', 1.0, 20.0, 4.6, 20.08, 0.25, 2.35);
+      [[1.0, 20.05], [4.6, 20.05], [1.0, 21.35], [4.6, 21.35]].forEach(function (p) { Kx.zyl('metall', '#7d8aa0', p[0], p[1], 0.05, 0.05, 0, 2.5, 8); });
+      Kx.box('glanz', '#5a7fbf', 0.8, 19.85, 4.8, 21.6, 2.5, 2.66);
+      Kx.box('glanz', '#8fa7cf', 1.3, 20.15, 4.3, 20.6, 0.42, 0.5); Kx.box('leucht', '#d8e8fb', 3.7, 20.12, 4.5, 20.2, 0.6, 2.1);
+      Kx.zyl('metall', '#7d8aa0', 5.3, 21.9, 0.05, 0.05, 0, 2.6, 8); Kx.geo('glanz', '#f2c94c', drehX(zyl(0.32, 0.32, 0.06, 18)), 5.3, 21.9, 2.35); Kx.geo('glanz', '#2fa36b', drehX(zyl(0.24, 0.24, 0.08, 18)), 5.3, 21.92, 2.35);
+      Kx.zyl('metall', '#7d8aa0', 15.8, 22.0, 0.05, 0.05, 0, 2.3, 8); Kx.box('glanz', '#f6c419', 15.3, 21.97, 16.3, 22.03, 1.95, 2.35);
+    }
+    function personalDazu(px2, py, f, gier) { personal.push({ x: px2, y: py, farbe: col(f), gier: gier || 0 }); }
+    function checkin(z) {
+      var n = L.serverZahl('checkin'), f = S.linie.farbe;
+      Kx.box('matt', '#58637a', z.x0 + 0.7, 0.45, z.x1 - 0.7, 1.11, 0, 0.48);
+      Kx.box('glanz', '#2b303c', z.x0 + 0.75, 0.5, z.x1 - 0.75, 1.06, 0.48, 0.54);
+      Kx.box('matt', '#2c3342', z.x0 + 0.5, 0.32, z.x0 + 1.55, 1.24, 0, 1.35);
+      for (j = 0; j < 6; j++) {
+        var P = L.schalterLage(z, j), auf = j < n;
+        Kx.box('glanz', auf ? '#ffffff' : '#e1e5eb', P.x - 0.85, 2.05, P.x + 0.85, 2.85, 0, 1.04);
+        Kx.box('glanz', auf ? f : '#c9d0da', P.x - 0.86, 2.79, P.x + 0.86, 2.88, 0.12, 0.92);
+        Kx.box('matt', '#d3d9e1', P.x - 0.88, 2.0, P.x + 0.88, 2.9, 1.04, 1.1);
+        if (auf) { Kx.box('glanz', '#2f3a4d', P.x - 0.3, 2.12, P.x + 0.3, 2.18, 1.1, 1.48); Kx.box('leucht', '#9cc8ff', P.x - 0.26, 2.185, P.x + 0.26, 2.19, 1.14, 1.44); }
+        Kx.box('glanz', '#c3ccd8', P.x + 0.92, 2.15, P.x + 1.54, 2.75, 0, 0.3); Kx.box('matt', '#3a4252', P.x + 1.0, 1.1, P.x + 1.46, 2.15, 0.26, 0.3);
+        if (auf) personalDazu(P.px, P.py, dunkel(f, 0.15), 0);
+      }
+      var tt = textTafel('✈  ' + S.linie.name, f, '#ffffff', 1024, 128, L.schrift), tb = z.x1 - z.x0 - 2.4;
+      var tm2 = new T.Mesh(new T.PlaneGeometry(tb, tb / 8), new T.MeshStandardMaterial({ map: tt, roughness: 0.5 }));
+      tm2.position.set(z.cx, 2.95 + tb / 16, 1.15); tm2.castShadow = true; statisch.add(tm2);
+      Kx.box('glanz', dunkel(f, 0.3), z.cx - tb / 2 - 0.08, 1.05, z.cx + tb / 2 + 0.08, 1.13, 2.9, 3.0 + tb / 8);
+      Kx.box('metall', '#9aa3ae', z.cx - tb / 2 + 0.3, 1.07, z.cx - tb / 2 + 0.35, 1.11, 3.0 + tb / 8, 4.4); Kx.box('metall', '#9aa3ae', z.cx + tb / 2 - 0.35, 1.07, z.cx + tb / 2 - 0.3, 1.11, 3.0 + tb / 8, 4.4);
+      hoehen[z.id] = 4.6;
+    }
+    function kontrolle(z) {
+      var n = L.serverZahl('sicherheit'), x0 = z.x0;
+      for (j = 0; j < 6; j++) {
+        var yj = L.spurY(j), auf = j < n;
+        Kx.box('matt', auf ? '#58637a' : '#cbd1da', x0 + 4.7, yj - 1.2, x0 + 11.3, yj - 0.48, 0, 0.72);
+        Kx.box('glanz', auf ? '#353b48' : '#dde1e8', x0 + 4.75, yj - 1.15, x0 + 11.25, yj - 0.53, 0.72, 0.76);
+        Kx.box('glanz', auf ? '#8b98ad' : '#e2e6ec', x0 + 6.3, yj - 1.5, x0 + 8.4, yj - 0.18, 0, 1.55);
+        Kx.box('matt', '#232a36', x0 + 6.27, yj - 1.22, x0 + 8.43, yj - 0.46, 0.76, 1.3);
+        Kx.box('leucht', auf ? '#7be0a0' : '#e6e9ee', x0 + 6.6, yj - 1.42, x0 + 8.1, yj - 1.32, 1.55, 1.6);
+        Kx.box('glanz', auf ? '#9aa6b8' : '#e2e6ec', x0 + 9.1, yj - 0.75, x0 + 9.5, yj - 0.55, 0, 2.15); Kx.box('glanz', auf ? '#9aa6b8' : '#e2e6ec', x0 + 9.1, yj + 0.55, x0 + 9.5, yj + 0.75, 0, 2.15);
+        Kx.box('glanz', auf ? '#7d8aa0' : '#e2e6ec', x0 + 9.05, yj - 0.78, x0 + 9.55, yj + 0.78, 2.05, 2.3);
+        if (auf) { Kx.box('leucht', '#7be0a0', x0 + 9.12, yj - 0.5, x0 + 9.48, yj + 0.5, 2.3, 2.33); personalDazu(x0 + 9.3, yj + 1.05, '#2d4370', -PI / 2); }
+      }
+      hoehen[z.id] = 2.8;
+    }
+    function laden(z) {
+      var D = L.ST[z.id], f = D.farbe || '#6b7a8f', n = z.nord, yF = n ? z.y1 : z.y0, klo = z.id === 'toiletten', ii;
+      Kx.box('matt', '#e6ebf2', z.x0 - 0.08, Math.min(z.y0, z.y1), z.x0 + 0.08, Math.max(z.y0, z.y1), 0, 2.2);
+      Kx.box('matt', '#e6ebf2', z.x1 - 0.08, Math.min(z.y0, z.y1), z.x1 + 0.08, Math.max(z.y0, z.y1), 0, 2.2);
+      Kx.box('glas', glasF, z.x0 + 0.1, yF - 0.04, z.cx - 1.1, yF + 0.04, 0, 2.2); Kx.box('glas', glasF, z.cx + 1.1, yF - 0.04, z.x1 - 0.1, yF + 0.04, 0, 2.2);
+      Kx.box('metall', '#9aa3ae', z.cx - 1.16, yF - 0.06, z.cx - 1.04, yF + 0.06, 0, 2.2); Kx.box('metall', '#9aa3ae', z.cx + 1.04, yF - 0.06, z.cx + 1.16, yF + 0.06, 0, 2.2);
+      Kx.box('glanz', klo ? '#3c8fb8' : f, z.x0, yF - 0.14, z.x1, yF + 0.14, 2.2, 2.62);
+      Kx.box('glanz', hell(klo ? '#3c8fb8' : f, 0.35), z.x0, yF - 0.16, z.x1, yF + 0.16, 2.58, 2.66);
+      var schild = emoTafel(D.sym, klo ? '#3c8fb8' : f), sm = new T.Mesh(new T.PlaneGeometry(1.25, 1.25), new T.MeshStandardMaterial({ map: schild, roughness: 0.5, transparent: true }));
+      sm.position.set(z.cx, 3.32, yF + 0.17); statisch.add(sm);
+      Kx.box('metall', '#9aa3ae', z.cx - 0.04, yF + 0.1, z.cx + 0.04, yF + 0.14, 2.66, 2.72);
+      if (klo) {
+        for (ii = 0; ii < 3; ii++) {
+          var Lk = L.schalterLage(z, ii), ky = n ? 0.25 : TT - 2.75;
+          Kx.box('glanz', '#ffffff', Lk.x - 1.15, ky, Lk.x + 1.15, ky + 2.5, 0, 2.0);
+          Kx.box('glanz', '#3c8fb8', Lk.x - 0.5, n ? ky + 2.48 : ky - 0.02, Lk.x + 0.5, n ? ky + 2.52 : ky + 0.02, 0.05, 1.9);
+        }
+        Kx.box('glanz', '#ffffff', z.x0 + 0.5, n ? 4.2 : TT - 5.0, z.x0 + 1.6, n ? 5.0 : TT - 4.2, 0, 0.85); Kx.box('glanz', '#ffffff', z.x1 - 1.6, n ? 4.2 : TT - 5.0, z.x1 - 0.5, n ? 5.0 : TT - 4.2, 0, 0.85);
+        hoehen[z.id] = 3.9; return;
+      }
+      var ty = n ? 1.45 : TT - 2.2;
+      Kx.box('glanz', '#ffffff', z.x0 + 1, ty, z.x1 - 1, ty + 0.75, 0, 1.0);
+      Kx.box('glanz', f, z.x0 + 1, n ? ty + 0.7 : ty - 0.03, z.x1 - 1, n ? ty + 0.78 : ty + 0.05, 0.12, 0.9);
+      Kx.box('matt', '#d9dfe7', z.x0 + 0.95, ty - 0.03, z.x1 - 0.95, ty + 0.78, 1.0, 1.05);
+      for (ii = 0; ii < 5; ii++) Kx.box('glanz', ii % 2 ? f : hell(f, 0.5), z.x0 + 1.5 + ii * (z.b - 3) / 5, ty + 0.15, z.x0 + 1.5 + ii * (z.b - 3) / 5 + 0.45, ty + 0.55, 1.05, 1.32);
+      var m2 = L.serverZahl(z.id); for (ii = 0; ii < m2; ii++) { var L2 = L.schalterLage(z, ii); personalDazu(L2.px, L2.py, dunkel(f, 0.2), n ? 0 : PI); }
+      var art = L.LADENDEKO[z.id] || 'regale', y1 = n ? 4.0 : TT - 4.0, y2 = n ? 6.0 : TT - 6.0, xs = [z.x0 + 1.6, z.x1 - 1.6];
+      if (art === 'tische') xs.forEach(function (tx) { [y1, y2].forEach(function (tyy) {
+        Kx.zyl('glanz', '#ffffff', tx, tyy, 0.42, 0.42, 0.72, 0.78, 16); Kx.zyl('metall', '#9aa3ae', tx, tyy, 0.05, 0.05, 0, 0.72, 6);
+        for (var s3 = 0; s3 < 3; s3++) { var a = s3 / 3 * PI * 2 + 0.5, cx2 = tx + Math.cos(a) * 0.68, cy2 = tyy + Math.sin(a) * 0.68; Kx.zyl('glanz', hell(f, 0.45), cx2, cy2, 0.2, 0.2, 0.42, 0.5, 10); Kx.zyl('metall', '#9aa3ae', cx2, cy2, 0.03, 0.03, 0, 0.42, 5); Kx.box('glanz', hell(f, 0.3), cx2 + Math.cos(a) * 0.16 - 0.15, cy2 + Math.sin(a) * 0.16 - 0.15, cx2 + Math.cos(a) * 0.16 + 0.15, cy2 + Math.sin(a) * 0.16 + 0.15, 0.5, 0.85); }
+      }); });
+      else if (art === 'sofas') xs.forEach(function (tx) { [y1, y2].forEach(function (tyy) { Kx.box('glanz', '#b8860b', tx - 0.9, tyy - 0.4, tx + 0.9, tyy + 0.4, 0, 0.45); Kx.box('glanz', '#e8c77a', tx - 0.75, tyy - 0.28, tx + 0.75, tyy + 0.25, 0.45, 0.6); Kx.box('glanz', '#9a700a', tx - 0.9, tyy + 0.22, tx + 0.9, tyy + 0.4, 0.45, 0.95); }); });
+      else if (art === 'spiel') {
+        var bunt = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff'];
+        for (ii = 0; ii < 9; ii++) Kx.kug('glanz', bunt[ii % 5], z.x0 + 1.4 + (ii * 1.9) % (z.b - 2.4), (n ? 3.6 : TT - 6.4) + (ii * 1.3) % 2.8, 0.3, 0.3 + (ii % 3) * 0.08, 1, 10);
+        var rx = z.x1 - 2.6, ry = n ? 4.0 : TT - 6.0;
+        Kx.box('glanz', '#4d96ff', rx, ry, rx + 1.4, ry + 0.6, 0, 1.6); var rut = new T.BoxGeometry(2.2, 0.08, 0.9); rut.rotateZ(0.55); Kx.geo('glanz', '#ff8a1a', rut, rx - 0.8, ry + 0.3, 0.95);
+      } else if (art === 'sessel') for (ii = 0; ii < 4; ii++) { var sxx = z.x0 + 1.3 + ii * 2.1; Kx.box('glanz', '#5b4a8a', sxx - 0.45, y1 - 0.55, sxx + 0.45, y1 + 0.75, 0, 0.5); Kx.box('glanz', '#9b8cd6', sxx - 0.35, y1 - 0.4, sxx + 0.35, y1 + 0.55, 0.5, 0.62); Kx.box('glanz', '#5b4a8a', sxx - 0.45, n ? y1 - 0.55 : y1 + 0.55, sxx + 0.45, n ? y1 - 0.35 : y1 + 0.75, 0.5, 1.25); }
+      else {
+        for (ii = 0; ii < 2; ii++) {
+          var rx2 = xs[ii] - 0.35, ry0 = n ? 3.0 : TT - 6.6;
+          Kx.box('matt', '#ffffff', rx2, ry0, rx2 + 0.7, ry0 + 3.6, 0, 1.8);
+          for (var rj = 0; rj < 5; rj++) for (var rk = 0; rk < 3; rk++) Kx.box('glanz', (rj + rk) % 2 ? f : hell(f, 0.45), rx2 - 0.06, ry0 + 0.15 + rj * 0.68, rx2 + 0.76, ry0 + 0.6 + rj * 0.68, 0.25 + rk * 0.55, 0.55 + rk * 0.55);
+        }
+        Kx.box('glanz', '#ffffff', z.cx + 1.3, y2 - 0.5, z.cx + 3.1, y2 + 0.5, 0, 0.8); Kx.box('glanz', hell(f, 0.3), z.cx + 1.45, y2 - 0.35, z.cx + 2.95, y2 + 0.35, 0.8, 0.98);
+      }
+      hoehen[z.id] = 4.0;
+    }
+    function gate(z) {
+      var f = S.linie.farbe, n = L.gateSitzZahl, sp2 = L.sitzPlaetze, T2 = L0.tisch;
+      for (j = 0; j < n && j < sp2.length; j++) {
+        var P = sp2[j], yb = P.y - P.blick * 0.3;
+        Kx.box('glanz', '#2a4f8f', P.x - 0.36, P.y - 0.3, P.x + 0.36, P.y + 0.3, 0.38, 0.48);
+        Kx.box('glanz', '#3d68b0', P.x - 0.36, yb - 0.06, P.x + 0.36, yb + 0.06, 0.46, 0.98);
+        Kx.box('metall', '#8d97a6', P.x - 0.06, P.y - 0.06, P.x + 0.06, P.y + 0.06, 0, 0.38);
+      }
+      Kx.box('glanz', '#ffffff', T2.x - 1.3, T2.y - 0.4, T2.x + 1.3, T2.y + 0.42, 0, 1.04);
+      Kx.box('glanz', f, T2.x - 1.31, T2.y + 0.34, T2.x + 1.31, T2.y + 0.44, 0.12, 0.92);
+      Kx.box('matt', '#d3d9e1', T2.x - 1.33, T2.y - 0.43, T2.x + 1.33, T2.y + 0.45, 1.04, 1.1);
+      personalDazu(T2.x - 0.55, T2.y - 1.0, dunkel(f, 0.15), 0); personalDazu(T2.x + 0.55, T2.y - 1.0, dunkel(f, 0.15), 0);
+      Kx.box('metall', '#7d8aa0', T2.x - 3.3, 0.55, T2.x - 3.2, 0.65, 0, 1.2); Kx.box('metall', '#7d8aa0', T2.x - 1.7, 0.55, T2.x - 1.6, 0.65, 0, 1.2);
+      Kx.box('glanz', '#1f2c4f', T2.x - 3.45, 0.5, T2.x - 1.45, 0.7, 1.2, 2.35);
+      gateTafel = { mesh: new T.Mesh(new T.PlaneGeometry(1.84, 1.0), new T.MeshBasicMaterial({ color: 0xffffff })), c: leinwand(256, 140) };
+      gateTafel.tex = texAus(gateTafel.c); gateTafel.mesh.material.map = gateTafel.tex; texturen.push(gateTafel.tex);
+      gateTafel.mesh.position.set(T2.x - 2.45, 1.775, 0.71); statisch.add(gateTafel.mesh); gateZiel = null;
+      Kx.box('glanz', '#5c6678', L0.scan.x - 0.95, L0.scan.y - 0.15, L0.scan.x - 0.7, L0.scan.y + 0.15, 0, 1.05); Kx.box('leucht', '#7be0a0', L0.scan.x - 0.95, L0.scan.y - 0.1, L0.scan.x - 0.7, L0.scan.y + 0.1, 1.05, 1.1);
+      Kx.box('metall', '#7d8aa0', L0.fuss.x - 0.8, -0.3, L0.fuss.x - 0.65, 0.1, 0, 2.6); Kx.box('metall', '#7d8aa0', L0.fuss.x + 0.65, -0.3, L0.fuss.x + 0.8, 0.1, 0, 2.6);
+      pflanze(z.x1 - 1.2, 1.4, 0.55); pflanze(z.x1 - 1.2, TT - 1.4, 0.55); pflanze(z.x0 + 1.4, TT - 1.4, 0.5);
+      hoehen[z.id] = 3.2;
+    }
+    function aussen(z) {
+      var x0 = z.x0, y0 = z.y0, x1 = z.x1, y1 = z.y1, cx = z.cx, cy = z.cy, ii, q;
+      switch (z.id) {
+        case 'parkhaus':
+          Kx.box('matt', '#c4c9d1', x0, y0, x1, y1, 0, 0.12);
+          for (ii = 0; ii < 4; ii++) for (q = 0; q < 3; q++) Kx.box('matt', '#aab1bc', x0 + 0.5 + ii * (z.b - 1.4) / 3, y0 + 0.5 + q * (z.h - 1.4) / 2, x0 + 0.9 + ii * (z.b - 1.4) / 3, y0 + 0.9 + q * (z.h - 1.4) / 2, 0, 3.0);
+          Kx.box('matt', '#b3b9c3', x0, y0, x1, y1, 3.0, 3.3);
+          Kx.box('matt', '#d9dde3', x0, y0, x1, y0 + 0.25, 3.3, 4.0); Kx.box('matt', '#d9dde3', x0, y1 - 0.25, x1, y1, 3.3, 4.0); Kx.box('matt', '#d9dde3', x0, y0, x0 + 0.25, y1, 3.3, 4.0);
+          Kx.box('glanz', '#f2c94c', x0, y1 - 0.27, x1, y1 + 0.02, 3.6, 3.75);
+          var ramp = new T.BoxGeometry(7.5, 0.25, 2.6); ramp.rotateZ(0.42); Kx.geo('matt', '#aab1bc', ramp, x1 - 3.6, y1 - 1.6, 1.5);
+          var R2 = L.zufall(99);
+          for (ii = 0; ii < 2; ii++) for (q = 0; q < 6; q++) if (R2() < 0.7) Kx.teile(fzTeile('auto', L.KOFFERFARBEN).teile, x0 + 2.2 + q * 2.0, y0 + 3.75 + ii * 9, PI / 2 * (ii ? -1 : 1), L.AUTOFARBEN[Math.floor(R2() * L.AUTOFARBEN.length)]);
+          hoehen[z.id] = 5.6; break;
+        case 'bahn':
+          Kx.box('matt', '#7b6a58', x0 - 0.3, y0 + 2.2, x1 + 0.3, y0 + 4.8, 0, 0.1);
+          for (ii = Math.ceil(x0); ii < x1; ii += 0.8) Kx.box('matt', '#5a4a3a', ii - 0.12, y0 + 2.5, ii + 0.12, y0 + 4.5, 0.1, 0.18);
+          Kx.box('metall', '#9aa1aa', x0 - 0.3, y0 + 2.85, x1 + 0.3, y0 + 2.95, 0.18, 0.3); Kx.box('metall', '#9aa1aa', x0 - 0.3, y0 + 4.05, x1 + 0.3, y0 + 4.15, 0.18, 0.3);
+          Kx.box('matt', '#e8e2d6', x0 + 0.5, y0 + 5.0, x1 - 0.5, y0 + 9.4, 0, 0.9); Kx.box('glanz', '#f2c94c', x0 + 0.5, y0 + 5.0, x1 - 0.5, y0 + 5.2, 0.9, 0.92);
+          for (ii = 0; ii < 3; ii++) Kx.zyl('metall', '#7d8aa0', x0 + 2.5 + ii * (z.b - 5) / 2, y0 + 7.8, 0.1, 0.1, 0.9, 4.0, 8);
+          Kx.box('glas', '#b9e3fa', x0 + 0.8, y0 + 5.0, x1 - 0.8, y0 + 9.2, 4.0, 4.12); Kx.box('metall', '#7d8aa0', x0 + 0.8, y0 + 9.1, x1 - 0.8, y0 + 9.25, 3.9, 4.15);
+          Kx.box('matt', '#2b2f36', x0 - 0.6, y0 + 1.7, x0 + 0.2, y0 + 5.3, 0, 4.0); Kx.box('matt', '#2b2f36', x1 - 0.2, y0 + 1.7, x1 + 0.6, y0 + 5.3, 0, 4.0);
+          Kx.box('matt', '#e6e1d5', x0 + 2, y0 + 10.5, x1 - 2, y1, 0, 4.2); Kx.box('matt', '#cfc6b6', x0 + 1.9, y0 + 10.4, x1 - 1.9, y1 + 0.1, 4.2, 4.45);
+          for (ii = x0 + 3; ii < x1 - 2.5; ii += 1.8) Kx.box('fenster', '#9fcbe8', ii, y1 + 0.01, ii + 1.0, y1 + 0.05, 1.3, 3.2);
+          Kx.geo('glanz', '#2fa36b', drehX(zyl(0.7, 0.7, 0.12, 20)), cx, y1 + 0.12, 3.4); Kx.geo('leucht', '#ffffff', drehX(zyl(0.45, 0.45, 0.13, 20)), cx, y1 + 0.12, 3.4);
+          zugClip[0].constant = -(x0 - 0.2); zugClip[1].constant = x1 + 0.2;
+          for (ii = 0; ii < 3; ii++) { var zm = new T.Mesh(zugGeo(), zugMat); zm.castShadow = true; zm.visible = false; zm.userData.y = y0 + 3.5; statisch.add(zm); zug.push(zm); }
+          hoehen[z.id] = 5.2; break;
+        case 'hotel':
+          Kx.box('matt', '#efe6d6', x0, y0, x1, y0 + 9, 0, 12); Kx.box('matt', '#d9cdb8', x0 - 0.2, y0 - 0.2, x1 + 0.2, y0 + 9.2, 12, 12.4);
+          for (q = 0; q < 4; q++) for (ii = x0 + 1; ii < x1 - 1; ii += 2.4) { Kx.box('fenster', '#9fcbe8', ii, y0 + 9.0, ii + 1.5, y0 + 9.06, 1.2 + q * 2.8, 2.9 + q * 2.8); Kx.box('matt', '#d9cdb8', ii - 0.1, y0 + 9.0, ii + 1.6, y0 + 9.35, 1.1 + q * 2.8, 1.2 + q * 2.8); }
+          Kx.box('glanz', '#b8860b', cx - 4, y0 + 9.05, cx + 4, y0 + 9.12, 10.9, 11.8); Kx.box('leucht', '#ffe7a3', cx - 3.6, y0 + 9.12, cx + 3.6, y0 + 9.14, 11.05, 11.65);
+          Kx.box('glanz', '#ffffff', x0 + 2, y0 + 11, x1 - 2, y0 + 15.6, 0, 0.28); Kx.box('glanz', '#56c6ea', x0 + 2.4, y0 + 11.4, x1 - 2.4, y0 + 15.2, 0.05, 0.24);
+          for (ii = 0; ii < 3; ii++) { var ux = x0 + 3 + ii * 4, uy = y0 + 16.8; Kx.zyl('metall', '#9aa3ae', ux, uy, 0.04, 0.04, 0, 2.1, 6); Kx.geo('glanz', ['#ff6b6b', '#ffd93d', '#4d96ff'][ii], new T.ConeGeometry(1.0, 0.5, 12), ux, uy, 2.2); Kx.box('glanz', '#ffffff', ux + 0.5, uy - 0.35, ux + 1.9, uy + 0.35, 0.25, 0.4); }
+          hoehen[z.id] = 13.4; break;
+        case 'gepaeck':
+          Kx.box('matt', '#a5b2c4', x0, y0, x1, y1, 0, 0.1);
+          Kx.box('matt', '#c3cdd9', x0, y0, x1, y0 + 0.3, 0, 3.2); Kx.box('matt', '#c3cdd9', x0, y0, x0 + 0.3, y1, 0, 3.2); Kx.box('matt', '#c3cdd9', x1 - 0.3, y0, x1, y1, 0, 3.2);
+          Kx.box('matt', '#97a3b5', x0 - 0.1, y0 - 0.1, x1 + 0.1, y0 + 0.4, 3.2, 3.4);
+          Kx.box('matt', '#58637a', x0 + 0.8, y0 + 1.7, x1 - 1.3, y0 + 2.4, 0, 0.6); Kx.box('matt', '#58637a', x0 + 2.2, y0 + 4.2, x1 - 1.3, y0 + 4.9, 0, 0.6); Kx.box('matt', '#58637a', x0 + 0.8, y0 + 2.4, x0 + 1.5, y1, 0, 0.6);
+          for (ii = 0; ii < 9; ii++) Kx.box('glanz', L.KOFFERFARBEN[ii % L.KOFFERFARBEN.length], x0 + 2 + ii * 0.95, (ii % 2 ? y0 + 1.85 : y0 + 4.35), x0 + 2.45 + ii * 0.95, (ii % 2 ? y0 + 2.25 : y0 + 4.75), 0.6, 0.9);
+          Kx.teile(fzTeile('gepaeck', L.KOFFERFARBEN).teile, x0 + 4.5, y1 - 2.2, 0, '#e8eef5'); Kx.teile(fzTeile('gepaeck', L.KOFFERFARBEN).teile, x0 + 8, y1 - 2.2, 0, '#e8eef5');
+          hoehen[z.id] = 4.4; break;
+        case 'tower':
+          Kx.box('matt', '#c7cfdb', x0 + 0.5, y1 - 4.5, x1 - 0.5, y1 - 0.5, 0, 3.2); Kx.box('matt', '#aab4c2', x0 + 0.4, y1 - 4.6, x1 - 0.4, y1 - 0.4, 3.2, 3.45);
+          for (ii = x0 + 1.2; ii < x1 - 1; ii += 1.6) Kx.box('fenster', '#9fcbe8', ii, y1 - 0.5, ii + 0.9, y1 - 0.45, 1.0, 2.4);
+          var tx2 = cx, ty2 = cy - 1.5;
+          Kx.zyl('glanz', '#e8edf3', tx2, ty2, 1.15, 0.95, 0, 15.5, 18);
+          Kx.zyl('glanz', '#d3dae4', tx2, ty2, 1.9, 1.9, 15.5, 16.1, 20);
+          Kx.zyl('fenster', '#6fc7ef', tx2, ty2, 1.75, 2.0, 16.1, 18.0, 20);
+          Kx.zyl('glanz', '#9aa6b8', tx2, ty2, 2.15, 1.6, 18.0, 18.5, 20);
+          Kx.zyl('metall', '#c9ced6', tx2, ty2, 0.05, 0.05, 18.5, 21.0, 6); Kx.kug('leucht', '#ff3b30', tx2, ty2, 21.05, 0.16, 1, 8);
+          Kx.box('metall', '#9aa6b8', x0 + 1.6, y1 - 3.8, x0 + 2.0, y1 - 3.4, 3.45, 4.6); Kx.box('glanz', '#ffffff', x0 + 0.9, y1 - 3.7, x0 + 2.7, y1 - 3.5, 4.5, 5.0);
+          hoehen[z.id] = 22; break;
+        case 'tank':
+          Kx.box('matt', '#c2c8cf', x0, y0, x1, y1, 0, 0.08);
+          for (ii = 0; ii < 3; ii++) { var tx3 = x0 + 2.2 + ii * 3.4, ty3 = y0 + 3; Kx.zyl('metall', '#f4f6f9', tx3, ty3, 1.6, 1.6, 0, 3.4, 22); Kx.zyl('glanz', '#a3adbb', tx3, ty3, 1.62, 1.62, 2.2, 2.45, 22); Kx.zyl('metall', '#dfe4ea', tx3, ty3, 1.6, 0.4, 3.4, 3.9, 22); }
+          Kx.box('metall', '#9aa3ae', x0 + 1, y0 + 4.8, x1 - 1, y0 + 5.0, 0.4, 0.6);
+          Kx.teile(fzTeile('tank', L.KOFFERFARBEN).teile, cx, y1 - 2.0, 0, '#e0453a');
+          hoehen[z.id] = 4.6; break;
+        case 'catering':
+          Kx.box('matt', '#e9e1d2', x0, y0, x1, y0 + 5.4, 0, 3.8); Kx.box('matt', '#d2c6b0', x0 - 0.15, y0 - 0.15, x1 + 0.15, y0 + 5.55, 3.8, 4.1);
+          Kx.box('glanz', '#c2c8cf', x0, y0 + 5.4, x1, y1, 0, 0.06);
+          for (ii = 0; ii < 3; ii++) Kx.box('glanz', '#d9dee6', x0 + 0.8 + ii * 3.5, y0 + 5.4, x0 + 3.2 + ii * 3.5, y0 + 5.46, 0.1, 3.0);
+          Kx.teile(fzTeile('catering', L.KOFFERFARBEN).teile, x0 + 3.6, y1 - 1.8, 0, S.linie.farbe); Kx.teile(fzTeile('catering', L.KOFFERFARBEN).teile, x0 + 8.2, y1 - 1.8, 0, S.linie.farbe);
+          hoehen[z.id] = 4.8; break;
+        case 'terrasse':
+          Kx.box('matt', '#b9c2cf', x0, y0, x1, y0 + 2, 0, 2.4);
+          Kx.box('glanz', '#c79a62', x0, y0 + 2, x1, y1, 0, 0.4);
+          for (ii = x0 + 0.5; ii < x1; ii += 0.5) Kx.box('matt', '#a87e4c', ii - 0.02, y0 + 2, ii + 0.02, y1, 0.4, 0.41);
+          Kx.box('glas', '#cfe6f7', x0 + 0.1, y0 + 2.0, x1 - 0.1, y0 + 2.08, 0.4, 1.5); Kx.box('metall', '#6b4a2b', x0, y0 + 1.95, x1, y0 + 2.12, 1.45, 1.55);
+          for (ii = 0; ii < 3; ii++) { Kx.box('glanz', '#8b6b48', x0 + 1.5 + ii * 3.4, y1 - 2.2, x0 + 3.7 + ii * 3.4, y1 - 1.6, 0.4, 0.85); }
+          for (ii = 0; ii < 2; ii++) { var fx = x0 + 3 + ii * 5; Kx.zyl('metall', '#5c6678', fx, y0 + 2.6, 0.05, 0.05, 0.4, 1.4, 6); Kx.box('glanz', '#2b3445', fx - 0.25, y0 + 2.45, fx + 0.25, y0 + 2.75, 1.4, 1.7); }
+          for (ii = 0; ii < 7; ii++) personal.push({ x: x0 + 1.2 + ii * 1.45, y: y0 + 2.9, farbe: col(L.PASSFARBEN[ii % L.PASSFARBEN.length]), gier: PI, h: 0.4, wackel: true });
+          hoehen[z.id] = 3.6; break;
+        case 'feuerwehr':
+          Kx.box('glanz', '#d9372b', x0, y0, x1, y0 + 5.5, 0, 4.6); Kx.box('matt', '#b52a20', x0 - 0.15, y0 - 0.15, x1 + 0.15, y0 + 5.65, 4.6, 4.9);
+          for (ii = 0; ii < 3; ii++) Kx.box('glanz', '#f0e8e6', x0 + 0.8 + ii * 3.5, y0 + 5.5, x0 + 3.2 + ii * 3.5, y0 + 5.56, 0.05, 3.4);
+          Kx.box('glanz', '#c2c8cf', x0, y0 + 5.5, x1, y1, 0, 0.06);
+          Kx.teile(fzTeile('feuer', L.KOFFERFARBEN).teile, x0 + 3, y1 - 1.6, -PI / 2, '#d9372b'); Kx.teile(fzTeile('feuer', L.KOFFERFARBEN).teile, x0 + 8, y1 - 1.6, -PI / 2, '#d9372b');
+          hoehen[z.id] = 5.6; break;
+        case 'enteisung':
+          Kx.teile(fzTeile('enteiser', L.KOFFERFARBEN).teile, x0 + 2.5, cy, -PI / 2, '#f08a24'); Kx.teile(fzTeile('enteiser', L.KOFFERFARBEN).teile, x1 - 2.5, cy, -PI / 2, '#f08a24');
+          hoehen[z.id] = 6.8; break;
+      }
+    }
+
+    /* --- draußen: Laternen, Flutlicht, Befeuerung, Windsack --- */
+    for (x = Math.ceil(L.landX0 / 10) * 10; x < X1 + 1; x += 10) {
+      Kx.zyl('metall', '#7c8696', x + 0.5, YS0 - 0.55, 0.09, 0.07, 0, 5.2, 8);
+      Kx.box('metall', '#7c8696', x + 0.45, YS0 - 0.55, x + 0.55, YS0 + 1.1, 5.05, 5.18);
+      Kx.box('lampe', '#fff6dc', x + 0.3, YS0 + 0.8, x + 0.7, YS0 + 1.5, 4.92, 5.08);
+      lampen.push([x + 0.5, YS0 + 1.15, 4.8, 2.6]);
+    }
+    for (x = 4.5; x < X1 - 1; x += 12) {   /* Flutlichter oben an der Glasfront leuchten aufs Vorfeld */
+      if (Math.abs(x - L0.fuss.x) < 2) continue;
+      Kx.box('metall', '#6b7588', x - 0.08, -0.75, x + 0.08, -0.2, 4.42, 4.56);
+      Kx.box('metall', '#6b7588', x - 0.6, -0.95, x + 0.6, -0.65, 4.4, 4.75); Kx.box('lampe', '#fff6dc', x - 0.5, -1.0, x + 0.5, -0.94, 4.45, 4.7);
+      lampen.push([x, -1.6, 4.3, 6]);
+    }
+    var lich = [], blau = [], yR = L0.yRw, rb = L0.rwB, yT = L0.yTw, tb = L0.twB;
+    for (x = WB.x0 + 6; x < WB.x1 - 4; x += 6) { lich.push([x, yR - rb / 2 + 0.25]); lich.push([x, yR + rb / 2 - 0.25]); }
+    for (x = L0.x0c; x < L0.x1c; x += 5) { blau.push([x, yT - tb / 2 - 0.2]); blau.push([x, yT + tb / 2 + 0.2]); }
+    befeuerung(lich, '#fff1c4'); befeuerung(blau, '#5aa0ff');
+    var wy = yR + rb / 2 + 2 + Math.max(0, (yT - tb / 2 - yR - rb / 2 - 4) / 2), wx2 = WB.x0 + 34;
+    Kx.zyl('metall', '#c9ced6', wx2, wy, 0.06, 0.05, 0, 5, 6);
+    for (j = 0; j < 4; j++) { var ws = zyl(0.42 - j * 0.07, 0.35 - j * 0.07, 0.55, 12); ws.rotateZ(-PI / 2 - 0.25); Kx.geo('glanz', j % 2 ? '#ffffff' : '#ff6a1a', ws, wx2 + 0.3 + j * 0.53, wy, 4.75 - j * 0.13); }
+
+    /* --- Bäume, Felsen, Häuser, Boote --- */
+    var arten = {};
+    L.deko.forEach(function (d) { (arten[d.art] || (arten[d.art] = [])).push(d); });
+    Object.keys(arten).forEach(function (art) {
+      var l = arten[art];
+      if (art === 'haus') { l.forEach(function (d) { haus(d); }); return; }
+      if (art === 'boot') { l.forEach(function (d) { boot(d); }); return; }
+      var geo = dekoGeo(art, w); if (!geo) return;
+      var m = new T.InstancedMesh(geo, art === 'licht' ? M.leucht : M.matt, l.length);
+      l.forEach(function (d, q) {
+        var s = d.r * (art === 'fels' ? 0.8 : art === 'kaktus' ? 1.1 : 1);
+        te.set(0, d.f * PI * 2, 0); tq.setFromEuler(te); ts.set(s, s * (0.88 + d.f * 0.24), s); tv.set(d.x, 0, d.y);
+        tm.compose(tv, tq, ts); m.setMatrixAt(q, tm);
+      });
+      m.castShadow = art !== 'licht'; m.receiveShadow = true; statisch.add(m);
+    });
+    function haus(d) {
+      var hb = d.r, ht = d.y > YS1 ? 3.6 + d.f * 3.2 : 6 + d.f * 8, fa = ['#d9d2c7', '#c9d3dd', '#e6d6c3', '#d3c8d9'][Math.floor(d.f * 4)], hy = (d.h || 4) / 2;
+      Kx.box('matt', fa, d.x - hb, d.y - hy, d.x + hb, d.y + hy, 0, ht); Kx.box('matt', dunkel(fa, 0.15), d.x - hb - 0.15, d.y - hy - 0.15, d.x + hb + 0.15, d.y + hy + 0.15, ht, ht + 0.35);
+      for (var q = 1.2; q < ht - 1; q += 2.6) for (var e = d.x - hb + 0.8; e < d.x + hb - 0.9; e += 1.6) { Kx.box('fenster', '#a9c8e6', e, d.y + hy, e + 0.8, d.y + hy + 0.05, q, q + 1.2); Kx.box('fenster', '#a9c8e6', e, d.y - hy - 0.05, e + 0.8, d.y - hy, q, q + 1.2); }
+    }
+    function boot(d) {
+      var g = new T.Group(), Kb = new Kasten();
+      var rumpf = form([[2.2, 0], [1.0, -0.95], [-2.0, -0.9], [-2.0, 0.9], [1.0, 0.95]], 0.9); rumpf.rotateX(PI / 2); rumpf.translate(0, 0.6, 0); Kb.add('glanz', rumpf, '#ffffff');
+      Kb.box('glanz', d.f > 0.5 ? '#e0453a' : '#2a63d6', -1.4, -0.5, 0.2, 0.5, 0.6, 1.4); Kb.box('fenster', '#9fcbe8', 0.18, -0.42, 0.24, 0.42, 0.85, 1.25);
+      Kb.fertig(g, M); g.position.set(d.x, 0, d.y);
+      statisch.add(g); boote.push({ g: g, d: d });
+    }
+
+    /* --- Fluggastbrücke (bewegt sich mit dem Flieger) --- */
+    bruecke = null; treppe = null;
+    if (L.flTyp === 'propeller') {
+      treppe = new T.Mesh(new T.BoxGeometry(1, 1, 1), M.glanz.clone()); treppe.material.vertexColors = false; treppe.material.color.set('#9aa5b5'); treppe.castShadow = true; treppe.visible = false; statisch.add(treppe);
+    } else {
+      var bt = new T.BoxGeometry(1, 1, 1);
+      function teil(f, mat) { var m = new T.Mesh(bt, mat || new T.MeshStandardMaterial({ color: f, roughness: 0.45, metalness: 0.15 })); m.castShadow = true; m.receiveShadow = true; m.userData.teilt = true; statisch.add(m); return m; }
+      var cf = flugTeile(L.flTyp, S.linie.farbe, L.FLT, M), hb = cf.cy - cf.r * 0.35;
+      var rot = new T.Mesh(zyl(1.3, 1.3, hb + 2.6, 20), new T.MeshStandardMaterial({ color: '#7d889a', roughness: 0.45 })); rot.position.set(L0.fuss.x, (hb + 2.6) / 2, L0.fuss.y - 0.2); rot.castShadow = true; statisch.add(rot);
+      bruecke = { hb: hb, fest: teil('#8f9aab'), festF: teil(null, M.fenster), tele: teil('#a1abbb'), teleF: teil(null, M.fenster), kab: teil('#7d889a'), balg: teil('#2f3a4d'), saeule: teil('#5c6678'), raeder: teil('#2b2f36') };
+      bruecke.festF.material = bruecke.teleF.material = new T.MeshStandardMaterial({ color: '#9fd9f6', roughness: 0.15, metalness: 0.3, emissive: 0xffd28a, emissiveIntensity: 0 });
+    }
+
+    /* --- Stau (rot) und Auswahl (gold) --- */
+    stauM = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0xe0453a, transparent: true, opacity: 0.12, depthWrite: false }));
+    stauM.geometry.rotateX(-PI / 2); stauM.visible = false; statisch.add(stauM);
+    wahlM = new T.Group(); var wm2 = new T.MeshBasicMaterial({ color: 0xffc428, transparent: true, opacity: 0.9, depthWrite: false });
+    for (j = 0; j < 4; j++) { var wb = new T.Mesh(new T.BoxGeometry(1, 0.12, 1), wm2); wb.userData.teilt = false; wahlM.add(wb); }
+    wahlM.visible = false; statisch.add(wahlM);
+
+    Kx.fertig(statisch, M);
+    /* Schein der Laternen nachts */
+    lampen.forEach(function (p) { var s = new T.Sprite(scheinMat); s.position.set(p[0], p[2], p[1]); s.scale.set(p[3], p[3], 1); statisch.add(s); });
+    nachtWert = -1;
+  }
+  function drehX(g) { g.rotateX(PI / 2); return g; }
+  function befeuerung(liste, f) {
+    if (!liste.length) return;
+    var m = new T.InstancedMesh(zyl(0.12, 0.1, 0.3, 8), new T.MeshStandardMaterial({ color: f, roughness: 0.4, emissive: f, emissiveIntensity: 0.1 }), liste.length);
+    liste.forEach(function (p, q) { tm.makeTranslation(p[0], 0.15, p[1]); m.setMatrixAt(q, tm); });
+    m.userData.licht = true; statisch.add(m);
+  }
+  function dekoGeo(art, w) {
+    var t = [];
+    function P(g, f) { t.push(farbig(g, f)); }
+    if (art === 'laub') {
+      P(an(zyl(0.16, 0.12, 1.3, 7), 0, 0.65, 0), '#8a6a3e');
+      P(an(kug(1.0, 9), 0, 2.0, 0), w.baum[0]); P(an(kug(0.68, 8), -0.32, 2.55, -0.18), w.baum[1]); P(an(kug(0.62, 8), 0.45, 1.8, 0.32), w.baum[0]);
+      if (w.schnee) { var sn = kug(0.62, 8); sn.scale(1, 0.45, 1); P(an(sn, -0.3, 2.95, -0.18), '#ffffff'); }
+    } else if (art === 'nadel') {
+      P(an(zyl(0.14, 0.1, 1.0, 7), 0, 0.5, 0), '#7a5a36');
+      P(an(new T.ConeGeometry(1.0, 1.7, 9), 0, 1.6, 0), w.baum[0]); P(an(new T.ConeGeometry(0.76, 1.4, 9), 0, 2.45, 0), w.baum[1]); P(an(new T.ConeGeometry(0.5, 1.1, 9), 0, 3.15, 0), w.baum[0]);
+      if (w.schnee) { P(an(new T.ConeGeometry(0.36, 0.5, 9), 0, 3.5, 0), '#ffffff'); P(an(new T.ConeGeometry(0.8, 0.3, 9), 0, 2.85, 0), '#f4f8fc'); }
+    } else if (art === 'palme') {
+      var st = zyl(0.16, 0.11, 3.8, 7); st.rotateZ(0.12); st.translate(0.22, 1.9, 0); P(st, '#9a7a4e');
+      for (var b = 0; b < 7; b++) { var bl = new T.ConeGeometry(0.28, 2.3, 4); bl.scale(1, 1, 0.3); bl.rotateZ(-PI / 2 - 0.35); bl.translate(1.1, 0, 0); bl.rotateY(b / 7 * PI * 2); bl.translate(0.45, 3.75, 0); P(bl, b % 2 ? w.baum[0] : w.baum[1]); }
+      P(an(kug(0.16, 6), 0.55, 3.55, 0.12), '#7a5a2e'); P(an(kug(0.16, 6), 0.35, 3.5, -0.12), '#7a5a2e');
+    } else if (art === 'kaktus') {
+      P(an(zyl(0.26, 0.24, 2.4, 9), 0, 1.2, 0), w.baum[0]); P(an(kug(0.24, 9), 0, 2.4, 0), w.baum[0]);
+      var a1 = zyl(0.14, 0.14, 0.55, 7); a1.rotateZ(PI / 2); P(an(a1, 0.42, 1.1, 0), w.baum[0]); P(an(zyl(0.14, 0.13, 0.8, 7), 0.66, 1.45, 0), w.baum[1]); P(an(kug(0.13, 7), 0.66, 1.85, 0), w.baum[1]);
+      var a2 = zyl(0.12, 0.12, 0.45, 7); a2.rotateZ(PI / 2); P(an(a2, -0.36, 1.5, 0), w.baum[0]); P(an(zyl(0.12, 0.11, 0.6, 7), -0.56, 1.75, 0), w.baum[1]);
+      P(an(kug(0.08, 6), 0, 2.66, 0), '#ff6a8a');
+    } else if (art === 'licht') {
+      var kr = new T.OctahedronGeometry(0.35, 0); kr.scale(0.7, 2.4, 0.7); P(an(kr, 0, 1.0, 0), w.baum[0]);
+      var kr2 = new T.OctahedronGeometry(0.22, 0); kr2.scale(0.7, 2.2, 0.7); P(an(kr2, 0.4, 0.6, 0.15), w.baum[1]);
+    } else if (art === 'fels') {
+      var g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, Rz = (function (s) { return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })(7), off = {};
+      for (var q = 0; q < p.count; q++) { var key = Math.round(p.getX(q) * 100) + ',' + Math.round(p.getY(q) * 100) + ',' + Math.round(p.getZ(q) * 100); if (off[key] === undefined) off[key] = 0.75 + Rz() * 0.45; var f = off[key]; p.setXYZ(q, p.getX(q) * f, Math.max(-0.2, p.getY(q) * f * 0.75), p.getZ(q) * f); }
+      g.computeVertexNormals(); P(an(g, 0, 0.35, 0), '#b8b3a8');
+    } else return null;
+    return zusammen(t);
+  }
+  function textTafel(text, bg, fg, cw, ch, schrift) {
+    var c = leinwand(cw, ch), x = c.getContext('2d');
+    x.fillStyle = bg; x.fillRect(0, 0, cw, ch);
+    x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, 0, cw, ch * 0.42);
+    var gr = Math.round(ch * 0.58); x.font = '900 ' + gr + 'px ' + (schrift || 'sans-serif'); x.textAlign = 'center'; x.textBaseline = 'middle';
+    while (x.measureText(text).width > cw * 0.92 && gr > 12) { gr -= 4; x.font = '900 ' + gr + 'px ' + (schrift || 'sans-serif'); }
+    x.fillStyle = fg; x.fillText(text, cw / 2, ch * 0.54);
+    var t = texAus(c, 4); texturen.push(t); return t;
+  }
+  var emoCache = {};
+  function emoTafel(sym, f) {
+    var key = sym + f; if (emoCache[key]) return emoCache[key];
+    var c = leinwand(128, 128), x = c.getContext('2d');
+    x.fillStyle = f; rrPfad(x, 6, 6, 116, 116, 30); x.fill(); x.lineWidth = 8; x.strokeStyle = '#ffffff'; x.stroke();
+    x.font = '74px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(sym, 64, 70);
+    return (emoCache[key] = texAus(c, 4));
+  }
+  function gateTafelMalen(ziel, linie, schrift) {
+    if (!gateTafel) return;
+    var c = gateTafel.c, x = c.getContext('2d');
+    x.fillStyle = '#111a30'; x.fillRect(0, 0, 256, 140);
+    x.fillStyle = '#ffd56b'; x.font = '900 46px ' + (schrift || 'sans-serif'); x.textAlign = 'center'; x.textBaseline = 'middle';
+    var t = '✈ ' + (ziel || '…'), gr = 46; while (x.measureText(t).width > 236 && gr > 18) { gr -= 3; x.font = '900 ' + gr + 'px ' + (schrift || 'sans-serif'); }
+    x.fillText(t, 128, 56);
+    x.fillStyle = '#9fd9f6'; x.font = '800 24px ' + (schrift || 'sans-serif'); x.fillText('A1 · ' + linie, 128, 108);
+    gateTafel.tex.needsUpdate = true;
+  }
+
+  /* ---- Absperrbänder an Check-in und Kontrolle (ändern sich mit dem Andrang) ---- */
+  function seileBauen(L) {
+    leeren(seile);
+    var Kx = new Kasten(), stau = L.stau;
+    function seil(st, rot) {
+      var f = rot ? '#e0453a' : '#2c56be';
+      st.forEach(function (s) {
+        var dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l = Math.hypot(dx, dy), n = Math.max(1, Math.round(l / 2.4));
+        for (var q = 0; q <= n; q++) { var x = s[0][0] + dx * q / n, y = s[0][1] + dy * q / n; Kx.zyl('metall', '#9aa3ae', x, y, 0.05, 0.045, 0, 0.95, 6); Kx.zyl('matt', '#5c6678', x, y, 0.16, 0.16, 0, 0.04, 10); }
+        Kx.box('glanz', f, Math.min(s[0][0], s[1][0]) - 0.025, Math.min(s[0][1], s[1][1]) - 0.025, Math.max(s[0][0], s[1][0]) + 0.025, Math.max(s[0][1], s[1][1]) + 0.025, 0.82, 0.92);
+      });
+    }
+    var z = L.zonenNach.checkin;
+    if (z && L.lv('checkin')) {
+      var a = z.x0 + 2.2, b = z.x0 + 13.8, m = z.qm || 1, yb = 5.7 + (m - 1) * 1.75 + 0.875;
+      var st = [[[a + 0.9, 4.85], [b + 0.5, 4.85]], [[a - 0.5, 4.85], [a - 0.5, yb]], [[b + 0.5, 4.85], [b + 0.5, yb]]];
+      for (var q = 0; q < m; q++) { var y = 5.7 + q * 1.75 + 0.875; st.push(q % 2 === 0 ? [[a - 0.5, y], [b - 0.9, y]] : [[a + 0.9, y], [b + 0.5, y]]); }
+      seil(st, stau === 'checkin');
+    }
+    z = L.zonenNach.sicherheit;
+    if (z && L.lv('sicherheit')) {
+      var x0 = z.x0, m2 = z.qm || 1, st2 = [[[x0 + 4.8, 0.9], [x0 + 4.8, 8.8]], [[x0 + 4.8, 10.2], [x0 + 4.8, 18.2]], [[x0 + 3.4, 10.2], [x0 + 4.8, 10.2]]];
+      if (m2 === 1) st2.push([[x0 + 3.4, 0.9], [x0 + 3.4, 10.2]]);
+      else {
+        st2.push([[x0 + 3.4, 2.1], [x0 + 3.4, 18.2]], [[x0 + 2.0, 0.9], [x0 + 4.8, 0.9]]);
+        if (m2 === 2) st2.push([[x0 + 2.0, 0.9], [x0 + 2.0, 18.2]]);
+        else st2.push([[x0 + 2.0, 0.9], [x0 + 2.0, 16.9]], [[x0 + 0.6, 5.3], [x0 + 0.6, 18.2]], [[x0 + 0.6, 18.2], [x0 + 3.4, 18.2]]);
+      }
+      seil(st2, stau === 'sicherheit');
+    }
+    Kx.fertig(seile, M);
+  }
+
+  /* ================= Bewegtes ================= */
+  function setze(m, n, x, h, y, gier, s, sy) { te.set(0, gier, 0); tq.setFromEuler(te); ts.set(s, s * (sy || 1), s); tv.set(x, h, y); tm.compose(tv, tq, ts); m.setMatrixAt(n, tm); }
+  /* ein Arm oder Bein: Drehpunkt seitlich (ox) und in der Höhe (oy) versetzt, nick = Schwung vor (−) / zurück (+) */
+  function glied(m, n, x, h, y, gier, s, ox, oy, nick, sy) {
+    te.set(nick, gier, 0, 'YXZ'); tq.setFromEuler(te); ts.set(s, s * (sy || 1), s);
+    tv.set(x + ox * s * Math.cos(gier), h + oy * s, y - ox * s * Math.sin(gier)); tm.compose(tv, tq, ts); m.setMatrixAt(n, tm);
+  }
+  function anteil(v) { return v - Math.floor(v); }
+  function menschen(L) {
+    var G = L.gaeste, n = 0, nk = 0, nt = 0, nh = 0, nr = 0, nkurz = 0, nlang = 0, nrs = 0, z = uhr, i;
+    /* art: 0 = steht, 1 = geht (Arme und Beine schwingen), 2 = sitzt, 3 = arbeitet am Schalter; zieht = zieht einen Koffer */
+    function figur(x, y, h, gier, s, farbe, ph, art, phase, zieht) {
+      if (n >= MAXM) return;
+      var sitzt = art === 2, ob = h - (sitzt ? 0.4 * s : 0), w = art === 1 ? Math.sin(phase) * 0.5 : 0;
+      var bL = sitzt ? -1.2 : w, bR = sitzt ? -1.2 : -w, bs = sitzt ? 0.66 : 1;
+      var aL = sitzt ? -0.32 : art === 3 ? -0.42 : art === 1 ? -w * 0.75 : 0.04, aR = sitzt ? -0.32 : art === 3 ? -0.42 : zieht ? 0.55 : art === 1 ? w * 0.75 : 0.04;
+      var haut = HAUTC[Math.floor(ph * 7) % HAUTC.length];
+      setze(IM.koerper, n, x, ob, y, gier, s); IM.koerper.setColorAt(n, farbe);
+      var hose = BEIN[Math.floor(ph * 5) % BEIN.length];
+      glied(IM.beinL, n, x, ob, y, gier, s, -0.1, HUEFTE, bL, bs); IM.beinL.setColorAt(n, hose);
+      glied(IM.beinR, n, x, ob, y, gier, s, 0.1, HUEFTE, bR, bs); IM.beinR.setColorAt(n, hose);
+      glied(IM.armL, n, x, ob, y, gier, s, -0.29, SCHULTER, aL); IM.armL.setColorAt(n, farbe);
+      glied(IM.armR, n, x, ob, y, gier, s, 0.29, SCHULTER, aR); IM.armR.setColorAt(n, farbe);
+      glied(IM.handL, n, x, ob, y, gier, s, -0.29, SCHULTER, aL); IM.handL.setColorAt(n, haut);
+      glied(IM.handR, n, x, ob, y, gier, s, 0.29, SCHULTER, aR); IM.handR.setColorAt(n, haut);
+      setze(IM.kopf, n, x, ob, y, gier, s); IM.kopf.setColorAt(n, haut);
+      var hf = HAARC[Math.floor(ph * 13) % HAARC.length];
+      if (anteil(ph * 3.7) < 0.42) { setze(IM.lang, nlang, x, ob, y, gier, s); IM.lang.setColorAt(nlang, hf); nlang++; }
+      else { setze(IM.haar, nkurz, x, ob, y, gier, s); IM.haar.setColorAt(nkurz, hf); nkurz++; }
+      n++;
+    }
+    for (i = 0; i < G.length && n < MAXM; i++) {
+      var g = G[i]; if (g.zust === 'weg') continue;
+      var s = g.kind ? 0.68 : 1, sitzt = g.sitz >= 0 && g.zust === 'wartet' && !g.geht && L.sitzPlaetze[g.sitz];
+      var phase = z * 9 + g.ph * 6.28, bob = g.geht ? (1 - Math.abs(Math.sin(phase))) * 0.06 : 0;
+      var gier = sitzt ? (L.sitzPlaetze[g.sitz].blick > 0 ? 0 : PI) : Math.atan2(g.dx || 0, g.dy || (g.dx ? 0 : -1));
+      figur(g.x, g.y, bob, gier, s, fc(g.farbe), g.ph, sitzt ? 2 : g.geht ? 1 : 0, phase, g.koffer && g.geht);
+      if (g.koffer && nk < MAXM) { var kd = 0.42 * s; setze(IM.koffer, nk, g.x - Math.sin(gier) * kd + Math.cos(gier) * 0.2 * s, 0, g.y - Math.cos(gier) * kd - Math.sin(gier) * 0.2 * s, gier, s * 0.95); IM.koffer.setColorAt(nk, fc(g.kofferFarbe)); nk++; }
+      else if (!g.crew && !g.pilot && !g.kind && nrs < 400 && anteil(g.ph * 5.3) < 0.4) { setze(IM.rucksack, nrs, g.x, bob - (sitzt ? 0.4 * s : 0), g.y, gier, s); IM.rucksack.setColorAt(nrs, BEIN[Math.floor(g.ph * 11) % BEIN.length]); nrs++; }
+      if (g.tuete && nt < 300) { setze(IM.tuete, nt, g.x - Math.cos(gier) * 0.36 * s, bob, g.y + Math.sin(gier) * 0.36 * s, gier, s); IM.tuete.setColorAt(nt, fc(g.tuete)); nt++; }
+      if ((g.crew || g.pilot) && nh < 200) { setze(IM.hut, nh, g.x, bob, g.y, gier, s); IM.hut.setColorAt(nh, g.pilot ? MARINE : GOLD); nh++; }
+      if (g.promi && nr < 40) { setze(IM.ring, nr, g.x, 0, g.y, z, 1 + Math.sin(z * 5) * 0.08); nr++; }
+    }
+    for (i = 0; i < personal.length && n < MAXM; i++) {
+      var p = personal[i], wb = p.wackel ? Math.abs(Math.sin(z * 1.3 + i * 2)) * 0.06 : 0;
+      figur(p.x, p.y, (p.h || 0) + wb, p.gier, 1, p.farbe, i * 0.37 + 0.11, 3, 0, false);
+    }
+    [IM.koerper, IM.beinL, IM.beinR, IM.armL, IM.armR, IM.handL, IM.handR, IM.kopf].forEach(function (m) { fertig(m, n); });
+    fertig(IM.haar, nkurz); fertig(IM.lang, nlang); fertig(IM.rucksack, nrs);
+    fertig(IM.koffer, nk); fertig(IM.tuete, nt); fertig(IM.hut, nh); fertig(IM.ring, nr);
+  }
+  var HAUTC = HAUT.map(function (h) { return null; }), HAARC = [], BEIN = [], MARINE = null, GOLD = null;
+  function farbenLaden() {
+    HAUTC = HAUT.map(function (h) { return new T.Color(h); }); HAARC = HAARE.map(function (h) { return new T.Color(h); });
+    BEIN = ['#3a4252', '#2e4a78', '#4b4f58', '#5a4636', '#2b2f36'].map(function (h) { return new T.Color(h); });
+    MARINE = new T.Color('#1f2c4f'); GOLD = new T.Color('#e8b53a');
+  }
+  farbenLaden();
+  function fertig(m, c) { m.count = c; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  function kofferUndKisten(L) {
+    var K2 = L.koffer, n = 0, i;
+    for (i = 0; i < K2.length && n < 60; i++) {
+      var k2 = K2[i], s = k2.zust === 'runter' ? Math.max(0.01, 1 - k2.t / 0.45) : 1, h = k2.zust === 'halle' ? Math.max(-0.3, 0.55 + k2.y * 0.25) : 0.55;
+      setze(IM.gepaeck, n, k2.x, h, k2.y, 0, s); IM.gepaeck.setColorAt(n, fc(k2.farbe)); n++;
+    }
+    fertig(IM.gepaeck, n);
+    var z = L.zonenNach.sicherheit, nk = 0;
+    if (z && L.lv('sicherheit')) {
+      var m = L.serverZahl('sicherheit');
+      for (var j = 0; j < m; j++) for (var t = 0; t < 3 && nk < 24; t++) { var u = (uhr * 0.9 + t * 2.2 + j * 0.7) % 6.6; setze(IM.kiste, nk, z.x0 + 5.0 + u, 0.8, L.spurY(j) - 0.84, 0, 1); nk++; }
+    }
+    fertig(IM.kiste, nk);
+  }
+  function flieger(L, dt) {
+    var FZ = L.flugzeuge, da = [], i;
+    for (i = 0; i < FZ.length; i++) {
+      var f = FZ[i];
+      if (!f._d3 || f._d3.userData.farbe !== f.farbe) { if (f._d3) dyn.remove(f._d3); f._d3 = flugGruppe(f.typ, f.farbe, L.FLT); dyn.add(f._d3); }
+      var g = f._d3, u = g.userData, z = f.z || 0, laeuft = f.zust !== 'steht' && f.zust !== 'dockt' && f.zust !== 'abdocken';
+      g.position.set(f.x, z * 34, f.y);
+      var nick = f.zust === 'startet' ? Math.min(0.2, z * 1.5) : f.zust === 'landet' && z > 0 ? 0.05 : 0;
+      g.rotation.set(0, -f.a, nick);
+      u.raeder.visible = z < 0.12;
+      for (var p = 0; p < u.props.length; p++) { if (laeuft) u.props[p].rotation.x += dt * 38; u.scheiben[p].visible = laeuft; }
+      var blitz = laeuft && (uhr * 1.1) % 1 < 0.1; for (p = 0; p < u.blitz.length; p++) u.blitz[p].visible = blitz;
+      da.push(g);
+    }
+    for (i = dyn.children.length - 1; i >= 0; i--) { var o = dyn.children[i]; if (o.userData.flug && da.indexOf(o) < 0) dyn.remove(o); }
+  }
+  function flugGruppe(typ, farbe, FLT) {
+    var C = flugTeile(typ, farbe, FLT, M), g = new T.Group();
+    var m1 = new T.Mesh(C.rumpf, C.rumpfMat); m1.castShadow = true; m1.receiveShadow = true; g.add(m1);
+    var m2 = new T.Mesh(C.teile, M.flug); m2.castShadow = true; m2.receiveShadow = true; g.add(m2);
+    var m3 = new T.Mesh(C.raeder, M.glanz); m3.castShadow = true; g.add(m3);
+    g.userData = { flug: true, farbe: farbe, raeder: m3, props: [], scheiben: [], blitz: [] };
+    C.motoren.forEach(function (p) {
+      var blatt = zusammen([farbig(new T.BoxGeometry(0.05, p.r * 2, 0.16), '#2b2f36'), farbig(new T.BoxGeometry(0.05, 0.16, p.r * 2), '#2b2f36')]);
+      var pr = new T.Mesh(blatt, M.glanz); pr.position.set(p.x, p.h, p.z); g.add(pr); g.userData.props.push(pr);
+      var sc = new T.Mesh(new T.CircleGeometry(p.r, 24), M.scheibe); sc.rotation.y = PI / 2; sc.position.set(p.x + 0.02, p.h, p.z); g.add(sc); g.userData.scheiben.push(sc);
+    });
+    var lg = new T.SphereGeometry(0.16, 8, 6);
+    var lr = new T.Mesh(lg, M.rot); lr.position.set(C.tipX, C.wingH, -C.sp / 2); g.add(lr);
+    var lgr = new T.Mesh(lg, M.gruen); lgr.position.set(C.tipX, C.wingH, C.sp / 2); g.add(lgr);
+    [[C.tipX - 0.25, C.wingH, -C.sp / 2], [C.tipX - 0.25, C.wingH, C.sp / 2], [-C.L / 2, C.finH, 0]].forEach(function (q) { var b = new T.Mesh(new T.SphereGeometry(0.32, 8, 6), M.blitz); b.position.set(q[0], q[1], q[2]); b.visible = false; g.add(b); g.userData.blitz.push(b); });
+    return g;
+  }
+  function fahrzeuge(L) {
+    var zaehl = {}, S = L.S, i;
+    function stelle(art, x, y, a, farbe) {
+      var l = pool[art] || (pool[art] = []), n = zaehl[art] || 0; zaehl[art] = n + 1;
+      var g = l[n];
+      if (!g) {
+        var Ft = fzTeile(art, L.KOFFERFARBEN); g = new T.Group();
+        if (Ft.farb) { var mf = new T.Mesh(Ft.farb, farbMat('#ffffff')); mf.castShadow = true; g.add(mf); g.userData.farb = mf; }
+        var mr = new T.Mesh(Ft.rest, M.glanz); mr.castShadow = true; mr.receiveShadow = true; g.add(mr);
+        if (Ft.licht) g.add(new T.Mesh(Ft.licht, M.lampe));
+        dyn.add(g); l.push(g);
+      }
+      g.visible = true; g.position.set(x, 0, y); g.rotation.set(0, -a, 0);
+      if (g.userData.farb && g.userData.farbe !== farbe) { g.userData.farbe = farbe; g.userData.farb.material = farbMat(farbe); }
+    }
+    for (i = 0; i < L.autos.length; i++) { var a = L.autos[i]; stelle(a.art, a.x, a.y, a.r > 0 ? 0 : PI, a.art === 'taxi' ? '#f6c419' : a.farbe); }
+    for (i = 0; i < L.dienstFz.length; i++) { var v = L.dienstFz[i]; if (v.extra && !L.lv(v.extra)) continue; stelle(v.art, v.x, v.y, v.a, v.art === 'tank' ? '#e0453a' : S.linie.farbe); }
+    var zieht = null; for (i = 0; i < L.flugzeuge.length; i++) if (L.flugzeuge[i].zust === 'schiebt' || L.flugzeuge[i].zust === 'pause') zieht = L.flugzeuge[i];
+    if (zieht) { var F1 = L.FLT[zieht.typ], d = F1.L / 2 + 2.4 + (zieht.zust === 'pause' ? Math.min(2.5, zieht.t * 2.5) : 0); stelle('schlepper', zieht.x + Math.cos(zieht.a) * d, zieht.y + Math.sin(zieht.a) * d, zieht.a + PI, '#f2c230'); }
+    else stelle('schlepper', L.L0.standX + L.FT.sp / 2 + 1.6, -1.9, 0, '#f2c230');
+    for (var art in pool) { var l = pool[art]; for (i = zaehl[art] || 0; i < l.length; i++) l[i].visible = false; }
+  }
+  function zugSetzen(L) {
+    var Z = L.zug, da = Z && Z.zust !== 'weg' && L.lv('bahn');
+    for (var i = 0; i < zug.length; i++) { var m = zug[i]; m.visible = !!da; if (da) m.position.set(Z.x + i * 4.3 + 2.05, 0, m.userData.y); }
+  }
+  function brueckeSetzen(L) {
+    var f = L.flieger && (L.flieger.zust === 'dockt' || L.flieger.zust === 'steht' || L.flieger.zust === 'abdocken') ? L.flieger : null, b = f ? f.bruecke : 0, L0 = L.L0;
+    function spann(m, x0, y0, x1, y1, h0, h1) { m.position.set((x0 + x1) / 2, (h0 + h1) / 2, (y0 + y1) / 2); m.scale.set(Math.max(0.01, Math.abs(x1 - x0)), Math.max(0.01, h1 - h0), Math.max(0.01, Math.abs(y1 - y0))); }
+    if (treppe) {
+      treppe.visible = b > 0.02;
+      if (treppe.visible) { var C = flugTeile('propeller', L.S.linie.farbe, L.FLT, M), hb2 = C.cy - C.r * 0.35, tl = 1.9 * b, lang = Math.hypot(tl, hb2); treppe.position.set(L0.tuer.x + tl / 2, hb2 / 2, L0.tuer.y); treppe.scale.set(lang, 0.12, 0.9); treppe.rotation.set(0, 0, -Math.atan2(hb2, tl)); }
+      return;
+    }
+    if (!bruecke) return;
+    var B = L0.fuss, tx = L0.tuer.x, ty = L0.tuer.y, bx = B.x, by = B.y - 0.2, yRein = -3.4, hb = bruecke.hb;
+    var e1 = Math.min(1, b / 0.65), e2 = Math.max(0, Math.min(1, (b - 0.65) / 0.35));
+    var yE = yRein + (ty - yRein) * e1, yM = by - (by - yE) * 0.48, cabL = (bx - 0.9) - ((bx - 0.9) - (tx + 0.12)) * e2, cabR = bx + 1.05, wy = yE + (yM - yE) * 0.45;
+    spann(bruecke.fest, bx - 0.95, yM, bx + 0.95, by - 1.1, hb, hb + 2.3); spann(bruecke.festF, bx - 0.97, yM + 0.2, bx + 0.97, by - 1.3, hb + 1.0, hb + 1.8);
+    spann(bruecke.tele, bx - 0.8, yE + 0.6, bx + 0.8, yM + 0.15, hb + 0.08, hb + 2.2); spann(bruecke.teleF, bx - 0.82, yE + 0.9, bx + 0.82, yM, hb + 1.0, hb + 1.75);
+    spann(bruecke.kab, cabL, yE - 1.1, cabR, yE + 1.1, hb - 0.12, hb + 2.4);
+    bruecke.balg.visible = e2 > 0.05; spann(bruecke.balg, cabL - 0.16, yE - 0.95, cabL + 0.2, yE + 0.95, hb, hb + 2.2);
+    spann(bruecke.saeule, bx - 0.15, wy - 0.15, bx + 0.15, wy + 0.15, 0.5, hb + 0.1); spann(bruecke.raeder, bx - 1.3, wy - 0.4, bx + 1.3, wy + 0.4, 0, 0.62);
+  }
+  function stauUndWahl(L) {
+    var z = L.stau ? L.zonenNach[L.stau] : null;
+    stauM.visible = !!z;
+    if (z) { stauM.position.set(z.cx, 0.05, z.cy); stauM.scale.set(z.b, 1, z.h); stauM.material.opacity = 0.1 + 0.05 * Math.sin(uhr * 4); }
+    var za = L.auswahlT > 0 ? L.zonenNach[L.auswahl] : null;
+    wahlM.visible = !!za;
+    if (za) {
+      var al = Math.min(1, L.auswahlT) * (0.6 + 0.4 * Math.sin(uhr * 8)), d = 0.18, c = wahlM.children;
+      c[0].material.opacity = al;
+      c[0].position.set(za.cx, 0.1, za.y0 + d / 2); c[0].scale.set(za.b, 1, d);
+      c[1].position.set(za.cx, 0.1, za.y1 - d / 2); c[1].scale.set(za.b, 1, d);
+      c[2].position.set(za.x0 + d / 2, 0.1, za.cy); c[2].scale.set(d, 1, za.h);
+      c[3].position.set(za.x1 - d / 2, 0.1, za.cy); c[3].scale.set(d, 1, za.h);
+    }
+  }
+  function bootSetzen() { for (var i = 0; i < boote.length; i++) { var b = boote[i]; b.g.position.x = b.d.x + Math.sin(uhr * 0.15 + b.d.f * 6) * 3; b.g.position.y = Math.sin(uhr * 1.1 + b.d.f * 9) * 0.05; } }
+  function licht(L) {
+    var t = Math.max(0, Math.min(1, L.tag)), n = 1 - t, w = L.welt;
+    var key = Math.round(t * 50); if (key === nachtWert) return; nachtWert = key;
+    var himmel = col(HIMMEL[L.weltName] || '#bfe3ff'), nachtH = col(w.neon ? '#141836' : '#0d1a3a');
+    tc.copy(nachtH).lerp(himmel, t); sz.background = tc.clone(); sz.fog.color.copy(tc);
+    hemi.intensity = 0.36 + 0.62 * t; hemi.color.set(0x6a7fbf).lerp(col('#dfeeff'), t); hemi.groundColor.set(0x1a2235).lerp(col('#7a8a62'), t);
+    sonne.intensity = 0.35 + 2.95 * t; sonne.color.set(0x9fb4ff).lerp(col('#ffe9cc'), t);
+    sz.environmentIntensity = 0.18 + 0.22 * t;
+    M.fenster.emissiveIntensity = n * 1.1; M.lampe.emissiveIntensity = 0.15 + n * 2.4; scheinMat.opacity = n * 0.75;
+    if (bruecke) bruecke.festF.material.emissiveIntensity = n * 0.9;
+    statisch.children.forEach(function (o) { if (o.userData.licht) o.material.emissiveIntensity = 0.1 + n * 2.6; });
+    r.toneMappingExposure = 0.94 + 0.06 * t;
+  }
+
+  /* ================= Kamera, Größe, Zeichnen ================= */
+  var Dist = 100, ziel = { x: 0, y: 0 };
+  R.kamera = function (C) {
+    var s = C.S0 * C.z, tx = C.x + C.W / (2 * s), ty = C.y + (C.H + C.OBEN - C.UNTEN) / (2 * s);
+    Dist = C.H / (2 * Math.tan(FOV / 2 * PI / 180) * s); ziel.x = tx; ziel.y = ty;
+    kam.position.set(tx, Dist * SIN, ty + Dist * COS); kam.lookAt(tx, 0, ty);
+    kam.setViewOffset(C.W, C.H, 0, -(C.OBEN - C.UNTEN) / 2, C.W, C.H);
+    kam.near = Math.max(0.3, Dist * 0.06); kam.far = Dist * 8 + 800; kam.updateProjectionMatrix(); kam.updateMatrixWorld();
+    sz.fog.near = Dist * 1.5; sz.fog.far = Dist * 4.2 + 200;
+    /* Schatten folgen dem Blick (auf ganze Schatten-Punkte gerundet, damit nichts flimmert) */
+    var weitS = Math.max(30, Math.min(190, (C.W / s) * 0.72 + 12));
+    if (Math.abs(weitS - schattenWeit) > schattenWeit * 0.08) {
+      schattenWeit = weitS; var sc = sonne.shadow.camera; sc.left = -weitS; sc.right = weitS; sc.top = weitS; sc.bottom = -weitS; sc.near = 1; sc.far = 600; sc.updateProjectionMatrix();
+    }
+    var raster = schattenWeit * 2 / sk, sx = Math.round(tx / raster) * raster, sy = Math.round(ty / raster) * raster;
+    sonne.target.position.set(sx, 0, sy); sonne.position.set(sx + SONNE.x * 250, SONNE.y * 250, sy + SONNE.z * 250);
+    sonne.target.updateMatrixWorld();
+  };
+  R.groesse = function (w, h) { W = Math.max(1, w); H = Math.max(1, h); r.setSize(W, H, false); kam.aspect = W / H; kam.updateProjectionMatrix(); };
+  R.boden = function (px, py) {
+    R.kamera(Q.cam());
+    tv2.set(px / W * 2 - 1, -(py / H) * 2 + 1); ray.setFromCamera(tv2, kam);
+    var d = ray.ray.direction, o = ray.ray.origin;
+    if (d.y > -0.02) { var tt = o.y / 0.02; return { x: o.x + d.x * tt, y: o.z + d.z * tt }; }
+    var p = ray.ray.intersectPlane(ebene, tv); return p ? { x: p.x, y: p.z } : { x: ziel.x, y: ziel.y };
+  };
+  R.bild = function (x, y, h) {
+    tv.set(x, h || 0, y).project(kam);
+    return { x: (tv.x + 1) / 2 * W, y: (1 - tv.y) / 2 * H, ok: tv.z > -1 && tv.z < 1 };
+  };
+  R.hoehe = function (id) { return hoehen[id] === undefined ? 2.4 : hoehen[id]; };
+  var box3 = new T.Box3();
+  R.treffer = function (px, py, liste) {
+    R.kamera(Q.cam());
+    tv2.set(px / W * 2 - 1, -(py / H) * 2 + 1); ray.setFromCamera(tv2, kam);
+    var best = null, bd = Infinity;
+    for (var i = 0; i < liste.length; i++) {
+      var q = liste[i]; box3.min.set(q.x0, 0, q.y0); box3.max.set(q.x1, q.h, q.y1);
+      var p = ray.ray.intersectBox(box3, tv); if (!p) continue;
+      var d = p.distanceTo(ray.ray.origin) - (q.vorrang || 0); if (d < bd) { bd = d; best = q; }
+    }
+    return best;
+  };
+  R.zeichne = function () {
+    var now = performance.now(), dt = Math.min(0.1, (now - uhr0) / 1000); uhr0 = now; uhr += dt;
+    var L = Q.lage();
+    var key = schluessel(L); if (key !== bauKey) { bauKey = key; bauen(L); }
+    var zc = L.zonenNach.checkin, zs = L.zonenNach.sicherheit;
+    var skk = (zc ? zc.qm : 0) + ':' + (zs ? zs.qm : 0) + ':' + L.stau + ':' + L.lv('checkin') + ':' + L.lv('sicherheit'); if (skk !== seilKey) { seilKey = skk; seileBauen(L); }
+    var zz = L.flieger ? L.flieger.ziel : ''; if (gateTafel && zz !== gateZiel) { gateZiel = zz; gateTafelMalen(zz, L.S.linie.name, L.schrift); }
+    R.kamera(L.C); licht(L);
+    menschen(L); kofferUndKisten(L); flieger(L, dt); fahrzeuge(L); zugSetzen(L); brueckeSetzen(L); stauUndWahl(L); bootSetzen();
+    r.render(sz, kam);
+  };
+  R.neu = function () { bauKey = ''; seilKey = ''; };
+  R.weg = function () {
+    leeren(statisch); leeren(seile); leeren(dyn);
+    texturen.forEach(function (t) { t.dispose(); });
+    try { r.dispose(); r.forceContextLoss(); } catch (e) {}
+    if (r.domElement.parentNode) r.domElement.parentNode.removeChild(r.domElement);
+    if (rand.parentNode) rand.parentNode.removeChild(rand);
+  };
+}
+
+window.FlughafenDrei = { geht: geht, neu: function (feld, Q) { return new Welt3D(feld, Q); } };
+})();
+
 /* Flughafen-Fieber – ein eigenes Aufbauspiel.
    Ein Flughafen von oben: Fluggäste kommen mit Bus und Taxi, checken ein, gehen durch die Sicherheitskontrolle,
    bummeln durch Café und Läden, warten am Gate und steigen in den Flieger – der rollt weg und startet.
@@ -233,7 +1350,12 @@ function neuerStand() {
     laden: { preis: 0, tempo: 0, gaeste: 0, nacht: 0, turbo: 0, start: 0 }, auf: [], turbo: { akkus: 2, naechster: 0, bis: 0 },
     geschenk: { tag: '', serie: 0, jahr: 0, advent: {}, gezeigt: '' }, ton: true, vib: true, modus: 1, tab: 'b',
     fluege: 0, fluegeHier: 0, promi: 0, promiHier: 0, gaeste: 0, spielzeit: 0, t: 0, kurz: '',
-    linie: { name: 'Sonnenflug', farbe: '#e0453a' }, cam: null, zoom: 1, gesehen: {} };
+    linie: { name: 'Sonnenflug', farbe: '#e0453a' }, cam: null, zoom: 1, gesehen: {}, hafen: {}, fhMax: 0, rekord: {}, musik: true };
+}
+/* Sterne je Flughafen: ★ alle Stationen gebaut, ★★ alle ab Stufe 25, ★★★ alle ab Stufe 50 */
+function hafenSterne(st, F) {
+  var mi = Infinity; for (var i = 0; i < F.st.length; i++) mi = Math.min(mi, (st && st[F.st[i]]) || 0);
+  return mi >= 50 ? 3 : mi >= 25 ? 2 : mi >= 1 ? 1 : 0;
 }
 function ergaenzen(S) {
   var N = neuerStand();
@@ -245,6 +1367,9 @@ function ergaenzen(S) {
   if (!S.geschenk.advent) S.geschenk.advent = {};
   if (!S.linie || !S.linie.farbe) S.linie = N.linie;
   if (!isFinite(S.geld)) S.geld = 0;
+  if (!S.hafen || typeof S.hafen !== 'object') S.hafen = {};
+  if (!S.rekord || typeof S.rekord !== 'object') S.rekord = {};
+  if (!(S.fhMax >= S.fh)) S.fhMax = S.fh;
   return S;
 }
 
@@ -344,6 +1469,27 @@ var CSS = '' +
   '.fh-feld{position:relative;flex:none;background:#a9d98b;overflow:hidden;touch-action:none}' +
   '.fh-quer .fh-feld{flex:1 1 0;min-width:0}' +
   '.fh-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}' +
+  '.fh-3d{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}' +
+  '.fh-stk{position:absolute;left:8px;right:8px;bottom:36px;z-index:3;max-width:460px;margin:0 auto;box-sizing:border-box;background:linear-gradient(#ffffff,#edf3fc);border-radius:20px;box-shadow:0 6px 22px rgba(10,20,50,.38),0 0 0 2px rgba(255,255,255,.7);padding:9px 9px 10px;display:flex;flex-direction:column;gap:8px;animation:fhRein .3s cubic-bezier(.2,1.3,.4,1)}' +
+  '.fh-quer .fh-stk{bottom:10px}' +
+  '.fh-stk[hidden]{display:none}' +
+  '.fh-stk-auf .fh-zoom,.fh-stk-auf .fh-turbo,.fh-stk-auf .fh-wisch{display:none}' +
+  '.fh-stk-kopf{display:flex;align-items:center;gap:9px}' +
+  '.fh-stk .fh-sym{width:48px;height:48px;font-size:28px;border-radius:14px}' +
+  '.fh-stk .fh-info b{font-size:16.5px}' +
+  '.fh-stk .fh-info small{font-size:12.5px}' +
+  '.fh-stk .fh-mt{opacity:.7;font-weight:800}' +
+  '.fh-stk .fh-mt:empty{display:none}' +
+  '.fh .fh-stk-x{flex:none;align-self:flex-start;width:40px;height:40px;border-radius:50%;border:0;background:#e3eaf5;color:#1f2c4f;font-size:17px;font-weight:900;padding:0;line-height:1}' +
+  '.fh-stk-reihe{display:flex;gap:8px;align-items:center}' +
+  '.fh .fh-stk .fh-kauf{flex:1;width:auto;min-height:52px;border-radius:15px}' +
+  '.fh-stk .fh-kauf span{font-size:13.5px}' +
+  '.fh-stk .fh-kauf b{font-size:20px}' +
+  '.fh-stk .fh-kauf.fh-tipp::after{bottom:-12px;right:8px}' +
+  '.fh .fh-stk-hin{flex:1;min-height:50px;justify-content:center;background:linear-gradient(#ffe27f,#f7a52a);color:#4a2a08;box-shadow:0 3px 0 #b56c10}' +
+  '.fh-stk.fh-best{box-shadow:0 0 0 3px #f2b627,0 6px 22px rgba(242,170,30,.45)}' +
+  '.fh-stk.fh-best::before{content:"💡 Bester Kauf";position:absolute;top:-10px;left:66px;font-size:11px;font-weight:900;line-height:1.55;background:linear-gradient(#ffe27f,#f7a52a);color:#4a2a08;border-radius:8px;padding:0 9px;box-shadow:0 1px 3px rgba(0,0,0,.2);white-space:nowrap;pointer-events:none}' +
+  '.fh-stk.fh-best.fh-sparen::before{content:"💡 Bester Kauf – dafür sparen lohnt sich"}' +
   '.fh-plan{display:flex;gap:2px;padding:3px;border-radius:14px;background:rgba(14,26,56,.5);border:1.5px solid rgba(255,255,255,.2)}' +
   '.fh .fh-pl{flex:1 1 0;min-width:0;height:27px;border-radius:10px;border:none;background:transparent;font-size:16px;line-height:1;padding:0;position:relative;font-family:' + EMO + '}' +
   '.fh .fh-pl.fh-sicht{background:rgba(255,255,255,.88);box-shadow:0 1px 3px rgba(0,0,0,.25)}' +
@@ -471,6 +1617,15 @@ var CSS = '' +
   '.fh-reise .fh-sym{width:38px;height:38px;font-size:22px}' +
   '.fh-reise.fh-hier{background:#eef6ff;border-radius:12px}' +
   '.fh-reise.fh-zu{opacity:.5}' +
+  '.fh-reise .fh-info{flex:1;min-width:0}' +
+  '.fh .fh-hin{flex:none;min-height:44px;padding:0 12px;font-size:15px}' +
+  '.fh-hierschild{flex:none;font-size:12.5px;font-weight:900;color:#1f4fa8;background:#dbe9ff;border-radius:10px;padding:5px 8px;white-space:nowrap}' +
+  '.fh-rsterne{display:flex;align-items:center;gap:1px;margin:1px 0}' +
+  '.fh-rsterne i,.fh-rlegende i{font-style:normal;color:#c8d2e2;font-size:16px;line-height:1}' +
+  '.fh-rsterne i.fh-an,.fh-rlegende i.fh-an{color:#f2b31b;text-shadow:0 1px 0 #b07a0a}' +
+  '.fh-rsterne small{margin-left:6px;font-weight:800;color:#6a5310}' +
+  '.fh-rlegende{font-size:12px;color:#5b6a86;margin:0 2px 7px}' +
+  '.fh-rlegende i{font-size:12px}' +
   '.fh-ziele{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}' +
   '.fh-ziele span{font-size:13px;font-weight:800;border-radius:10px;padding:2px 8px;background:#e3ebf6}' +
   '.fh-ziele span.fh-offen{background:#2a63d6;color:#fff}' +
@@ -584,6 +1739,90 @@ function start(container, opts) {
     var f = A.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(900, t + 1.6); f.frequency.linearRampToValueAtTime(400, t + 3);
     var g = A.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 1.2); g.gain.exponentialRampToValueAtTime(0.0001, t + 3);
     q.connect(f); f.connect(g); g.connect(A.destination); q.start(t); q.stop(t + 3.05);
+  }
+  /* ---- ruhige Hintergrundmusik: weiche Lounge wie in einer Abflughalle – E-Piano, warme Flächen, leiser Bass,
+     zartes Rascheln, ab und zu eine kleine Melodie. Alles selbst erzeugt (keine Dateien), eigener Schalter unter „☰ Mehr“,
+     schweigt, wenn das Spiel nicht zu sehen ist (Akku). Jeder Flughafen hat seine eigene Tonart. ---- */
+  var MZ = null, hallPuffer = null, schellPuffer = null;
+  var MZ_ACHTEL = 60 / 72 / 2;
+  var MZ_FOLGE = [[0, [4, 7, 11, 14]], [-3, [3, 7, 10, 14]], [2, [3, 7, 10, 14]], [7, [5, 7, 10, 14]],
+    [5, [4, 7, 11, 14]], [4, [3, 7, 10, 15]], [2, [3, 7, 10, 14]], [7, [5, 7, 10, 14]],
+    [-3, [3, 7, 10, 14]], [5, [4, 7, 11, 14]], [0, [4, 7, 11, 14]], [7, [5, 7, 10, 14]],
+    [-3, [3, 7, 10, 14]], [2, [3, 7, 10, 14]], [5, [4, 7, 11, 14]], [7, [5, 7, 10, 14]]];
+  var MZ_PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19];
+  var MZ_TONART = [0, 2, -2, 3, -4, 5, 1, -1];
+  function musikDarf() { return S.ton && S.musik !== false && !dead && sichtbar; }
+  function musikStart() {
+    if (MZ || !musikDarf()) return;
+    try {
+      var A = acHolen();
+      if (!hallPuffer) {   /* weicher Raumhall wie in einer großen Halle */
+        var n = Math.floor(A.sampleRate * 2.4); hallPuffer = A.createBuffer(2, n, A.sampleRate);
+        for (var k = 0; k < 2; k++) { var d = hallPuffer.getChannelData(k); for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); }
+        var m = Math.floor(A.sampleRate * 0.12); schellPuffer = A.createBuffer(1, m, A.sampleRate); var e = schellPuffer.getChannelData(0); for (var j = 0; j < m; j++) e[j] = Math.random() * 2 - 1;
+      }
+      var g = A.createGain(); g.gain.setValueAtTime(0.0001, A.currentTime); g.gain.exponentialRampToValueAtTime(0.5, A.currentTime + 2.5); g.connect(A.destination);
+      var hall = A.createConvolver(); hall.buffer = hallPuffer; var hg = A.createGain(); hg.gain.value = 0.32; hall.connect(hg); hg.connect(g);
+      var flaeche = A.createBiquadFilter(); flaeche.type = 'lowpass'; flaeche.frequency.value = 1100; flaeche.connect(g); flaeche.connect(hall);
+      MZ = { g: g, hall: hall, flaeche: flaeche, t: A.currentTime + 0.3, s: 0, r: 1 + Math.floor(Math.random() * 9999), mel: 4, iv: 0 };
+      MZ.iv = setInterval(musikTakt, 140); musikTakt();
+    } catch (e2) { MZ = null; }
+  }
+  function musikStop() {
+    if (!MZ) return;
+    var m = MZ; MZ = null; clearInterval(m.iv);
+    try { var t = AC.currentTime; m.g.gain.cancelScheduledValues(t); m.g.gain.setValueAtTime(Math.max(0.0001, m.g.gain.value), t); m.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); } catch (e) {}
+    setTimeout(function () { try { m.g.disconnect(); } catch (e3) {} }, 900);
+  }
+  function musikNeu() { if (musikDarf()) musikStart(); else musikStop(); }
+  function mzZufall() { MZ.r = MZ.r * 16807 % 2147483647; return (MZ.r - 1) / 2147483646; }
+  function mzTon(f, t, dauer, laut, art) {
+    var A = AC, o = A.createOscillator(), g = A.createGain(), anschlag = art === 'flaeche' ? 1.4 : art === 'bass' ? 0.02 : 0.006;
+    o.type = art === 'bass' ? 'triangle' : art === 'flaeche' ? 'triangle' : 'sine'; o.frequency.setValueAtTime(f, t);
+    if (art === 'flaeche') o.detune.setValueAtTime((mzZufall() - 0.5) * 14, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(laut, t + anschlag);
+    if (art === 'flaeche') { g.gain.setValueAtTime(laut, t + dauer - 1.2); g.gain.exponentialRampToValueAtTime(0.0001, t + dauer); }
+    else g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+    o.connect(g);
+    if (art === 'flaeche') g.connect(MZ.flaeche); else { g.connect(MZ.g); if (art !== 'bass') g.connect(MZ.hall); }
+    if (art === 'piano' || art === 'glocke') {   /* E-Piano/Vibrafon: ein zweiter Ton färbt den Anschlag glockig */
+      var mo = A.createOscillator(), mg = A.createGain(); mo.frequency.setValueAtTime(f * (art === 'glocke' ? 4 : 1), t);
+      mg.gain.setValueAtTime(f * (art === 'glocke' ? 0.6 : 1.1), t); mg.gain.exponentialRampToValueAtTime(f * 0.02, t + 0.5);
+      mo.connect(mg); mg.connect(o.frequency); mo.start(t); mo.stop(t + dauer + 0.05);
+    }
+    o.start(t); o.stop(t + dauer + 0.05);
+  }
+  function mzRascheln(t, laut) {
+    var A = AC, q = A.createBufferSource(), f = A.createBiquadFilter(), g = A.createGain();
+    q.buffer = schellPuffer; f.type = 'highpass'; f.frequency.value = 6500;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(laut, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    q.connect(f); f.connect(g); g.connect(MZ.g); q.start(t); q.stop(t + 0.11);
+  }
+  function mzSchritt(s, t) {
+    if (s % 8 === 0 || !MZ.basis) MZ.basis = 174.61 * Math.pow(2, MZ_TONART[S.fh % MZ_TONART.length] / 12);   /* Tonart wechselt nur am Taktanfang */
+    var basis = MZ.basis, takt = Math.floor(s / 8) % MZ_FOLGE.length, pos = s % 8;
+    var A2 = MZ_FOLGE[takt], wurzel = A2[0], tf = function (st) { return basis * Math.pow(2, st / 12); };
+    var tl = MZ_ACHTEL * 8;
+    if (pos === 0) {
+      A2[1].forEach(function (iv, k) { mzTon(tf(wurzel + iv), t + k * 0.018, 2.6, 0.05, 'piano'); });
+      [0, 7, 16].forEach(function (iv) { mzTon(tf(wurzel + iv) / 2, t, tl + 0.6, 0.02, 'flaeche'); });
+      mzTon(tf(wurzel) / 2, t, 1.5, 0.09, 'bass');
+    }
+    if (pos === 3 && mzZufall() < 0.7) A2[1].slice(1, 3).forEach(function (iv) { mzTon(tf(wurzel + iv), t, 1.4, 0.026, 'piano'); });
+    if (pos === 4) mzTon(tf(wurzel + 7) / 2, t, 1.2, 0.065, 'bass');
+    if (pos === 7 && mzZufall() < 0.5) mzTon(tf(wurzel + 12) / 2, t, 0.5, 0.05, 'bass');
+    mzRascheln(t, pos % 2 ? 0.006 : pos === 0 || pos === 4 ? 0.0045 : 0.003);
+    var singt = (takt % 4 < 2) && takt !== 15;   /* Melodie nur in jedem zweiten Takt-Paar – dazwischen Ruhe */
+    if (singt && (pos === 0 || pos === 2 || pos === 3 || pos === 5 || pos === 6) && mzZufall() < 0.5) {
+      MZ.mel = Math.max(0, Math.min(MZ_PENTA.length - 1, MZ.mel + Math.floor(mzZufall() * 5) - 2));
+      mzTon(basis * 2 * Math.pow(2, MZ_PENTA[MZ.mel] / 12), t, pos === 6 ? 2.2 : 1.3, 0.045, 'glocke');
+    }
+  }
+  function musikTakt() {
+    if (!MZ || !AC) return;
+    if (AC.state !== 'running') return;
+    if (MZ.t < AC.currentTime - 0.2) MZ.t = AC.currentTime + 0.08;
+    while (MZ.t < AC.currentTime + 0.6) { var sw = MZ.s % 2 ? MZ_ACHTEL * 0.12 : 0; mzSchritt(MZ.s, MZ.t + sw); MZ.s++; MZ.t += MZ_ACHTEL; }
   }
   function vib(ms) { var ua = navigator.userActivation; if (S.vib && navigator.vibrate && (!ua || ua.hasBeenActive)) try { navigator.vibrate(ms); } catch (e) {} }
   var toastT = 0;
@@ -834,6 +2073,10 @@ function start(container, opts) {
   function zoomMin() { if (!W || !H) return 0.3; return Math.max(0.15, Math.min(1, Math.min(W / (WB.x1 - WB.x0), (H - OBEN - UNTEN) / (WB.y1 - WB.y0)) / S0)); }
   function zoomAuf(z, umX, umY) {
     var s0 = skala(); if (umX === undefined) { umX = W / 2; umY = (H + OBEN - UNTEN) / 2; }
+    if (D3) {   /* 3D: der Bodenpunkt unter dem Finger bleibt stehen */
+      var g0 = D3.boden(umX, umY); cam.z = Math.max(zoomMin(), Math.min(ZOOM_MAX, z));
+      var g1 = D3.boden(umX, umY); cam.x += g0.x - g1.x; cam.y += g0.y - g1.y; cam.zx = cam.zy = null; camBegrenzen(); S.zoom = cam.z; return;
+    }
     var wx = cam.x + umX / s0, wy = cam.y + umY / s0;
     cam.z = Math.max(zoomMin(), Math.min(ZOOM_MAX, z));
     cam.x = wx - umX / skala(); cam.y = wy - umY / skala(); cam.zx = cam.zy = null; camBegrenzen(); S.zoom = cam.z;
@@ -1325,6 +2568,7 @@ function start(container, opts) {
   function tempoFarbe(t) { return t <= 0.9 ? '#20c45a' : t <= 1.7 ? '#86cc18' : t <= 2.8 ? '#f5b324' : '#f9731b'; }
 
   function zeichne() {
+    if (D3 && !D3.verloren) { try { zeichne3(); return; } catch (e) { d3Aus(e); } }
     var c = ctx; s1 = skala();
     V.x0 = cam.x; V.y0 = cam.y; V.x1 = cam.x + W / s1; V.y1 = cam.y + H / s1;
     var w = WE();
@@ -2103,8 +3347,8 @@ function start(container, opts) {
     if (s1 < 6) { var nur = pops.filter(function (p) { return p.gross; }); if (!nur.length) return; }
     for (var i = 0; i < pops.length; i++) {
       var p = pops[i]; if (!p.gross && s1 < 6) continue;
-      var dauer = p.gross ? 2.6 : 1.3, sx = (p.x - cam.x) * s1, sy = (p.y - cam.y) * s1 - p.t * (p.gross ? 22 : 26);
-      if (sx < -80 || sx > W + 80 || sy < 40 || sy > H + 20) continue;
+      var dauer = p.gross ? 2.6 : 1.3, sq = schirm(p.x, p.y, 2.2), sx = sq.x, sy = sq.y - p.t * (p.gross ? 22 : 26);
+      if (!sq.ok || sx < -80 || sx > W + 80 || sy < 40 || sy > H + 20) continue;
       c.globalAlpha = Math.max(0, Math.min(1, (dauer - p.t) / (dauer * 0.4)));
       text(c, p.txt, sx, sy, p.gross ? 20 : 12.5, p.gross ? '#ffd23a' : '#1f9d47', p.gross ? '#3b2210' : '#ffffff', 900);
     }
@@ -2121,6 +3365,310 @@ function start(container, opts) {
     }
   }
 
+  /* ================= 3D-Ansicht (17.12.2026) =================
+     Die Welt malt flughafen-3d.js mit three.js. Hier: was die 3D-Welt wissen muss, der Boden als Bild, die Schilder mit
+     den runden Ausbau-Knöpfen direkt über den Stationen und die Stationskarte unten. Ohne WebGL bleibt alles wie bisher. */
+  var D3 = null, d3L = {}, d3C = {}, knoepfe = [], gwLetzt = { g: {}, best: '' }, karte = { id: '', z: null, h: 0 }, karteEl = null;
+  var knopfHalt = null, pulsId = '', pulsBis = 0;
+  var D3Q = {
+    K: { T_TIEFE: T_TIEFE, Y_PROM: Y_PROM, Y_STR0: Y_STR0, Y_STR1: Y_STR1 },
+    cam: function () { d3C.x = cam.x; d3C.y = cam.y; d3C.z = cam.z; d3C.S0 = S0; d3C.W = W; d3C.H = H; d3C.OBEN = OBEN; d3C.UNTEN = UNTEN; return d3C; },
+    lage: d3Lage,
+    malBoden: malBoden3
+  };
+  try {
+    if (window.FlughafenDrei && window.FlughafenDrei.geht() && !/[?&]flach\b/.test(location.search) && !(opts && opts.flach)) {
+      D3 = window.FlughafenDrei.neu(feld, D3Q); root.classList.add('fh-drei');
+      karteEl = document.createElement('div'); karteEl.className = 'fh-stk'; karteEl.hidden = true; feld.appendChild(karteEl);
+      D3.canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); if (D3) D3.verloren = true; });
+      D3.canvas.addEventListener('webglcontextrestored', function () { if (D3) { D3.verloren = false; D3.neu(); } });
+    }
+  } catch (e) { D3 = null; try { console.error(e); } catch (e2) {} }
+  function d3Aus(e) {   /* geht in 3D etwas schief, malt das Spiel einfach wieder von oben weiter */
+    try { console.error(e); } catch (e2) {}
+    try { if (D3) D3.weg(); } catch (e3) {}
+    D3 = null; karteZu(); root.classList.remove('fh-drei');
+  }
+  function d3Lage() {
+    var L = d3L;
+    L.S = S; L.F = F; L.FT = FT; L.flTyp = flTyp; L.zonen = zonen; L.zonenNach = zonenNach; L.L0 = L0; L.WB = WB; L.deko = deko;
+    L.sitzPlaetze = sitzPlaetze; L.welt = WE(); L.weltName = F ? F.welt : 'wiese'; L.promX0 = promX0; L.promX1 = promX1; L.terminalX1 = terminalX1; L.landX0 = landX0;
+    L.gateSitzZahl = gateSitzZahl(); L.bauIndex = bauIndex(S); L.stau = durchsatz(S) > 0 ? engpass(S) : '';
+    L.tag = WE().neon ? 0.55 : tageszeit();
+    L.gaeste = gaeste; L.koffer = koffer; L.autos = autos; L.flugzeuge = flugzeuge; L.flieger = flieger; L.zug = zug; L.dienstFz = dienstFz;
+    L.auswahl = auswahl; L.auswahlT = auswahlT; L.C = D3Q.cam();
+    if (!L.lv) {
+      L.lv = function (id) { return lv(S, id); }; L.serverZahl = serverZahl; L.schalterLage = schalterLage; L.spurY = spurY; L.zufall = zufall;
+      L.FLT = FLT; L.ST = ST; L.LADENDEKO = LADENDEKO; L.KOFFERFARBEN = KOFFERFARBEN; L.AUTOFARBEN = AUTOFARBEN; L.PASSFARBEN = PASSFARBEN; L.schrift = SCHRIFT;
+    }
+    return L;
+  }
+  function schirm(x, y, h) { if (D3) return D3.bild(x, y, h || 0); return { x: (x - cam.x) * s1, y: (y - cam.y) * s1, ok: true }; }
+
+  /* --- der Boden als ein großes Bild: Gras, Startbahn, Straße, Fußböden im Terminal --- */
+  function malBoden3(c, k, X0, Y0, X1, Y1) {
+    var a0 = V.x0, a1 = V.y0, a2 = V.x1, a3 = V.y1, s0 = s1, d0 = deko, w = WE();
+    V.x0 = X0; V.y0 = Y0; V.x1 = X1; V.y1 = Y1; s1 = k; deko = [];
+    try {
+      c.fillStyle = w.gras; c.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
+      bodenMalen(c, w); flugfeldMalen(c); strasseMalen(c); innenBoden(c);
+    } finally { deko = d0; V.x0 = a0; V.y0 = a1; V.x1 = a2; V.y1 = a3; s1 = s0; }
+  }
+  function fliesen(c, x0, y0, x1, y1, farbe, schritt) {
+    c.strokeStyle = farbe; c.lineWidth = 0.04; c.beginPath();
+    for (var x = x0 + schritt; x < x1 - 0.01; x += schritt) { c.moveTo(x, y0); c.lineTo(x, y1); }
+    for (var y = y0 + schritt; y < y1 - 0.01; y += schritt) { c.moveTo(x0, y); c.lineTo(x1, y); }
+    c.stroke();
+  }
+  function innenBoden(c) {
+    var i, z, x1 = terminalX1;
+    c.fillStyle = '#eadfcb'; c.fillRect(0, 0, x1, T_TIEFE); fliesen(c, 0, 0, x1, T_TIEFE, 'rgba(120,95,60,.12)', 2);
+    c.fillStyle = '#e2d2b6'; c.fillRect(promX0, Y_PROM - 2, promX1 - promX0, 4); fliesen(c, promX0, Y_PROM - 2, promX1, Y_PROM + 2, 'rgba(130,100,60,.18)', 1);
+    for (var sx = promX0; sx < promX1 - 4; sx += 9) {   /* freie Plätze: Sitzecke mit eigenem Boden */
+      var hatN = false, hatS = false;
+      for (i = 0; i < zonen.length; i++) { var zz = zonen[i]; if ((zz.art === 'laden' || zz.art === 'klein') && Math.abs(zz.x0 - sx) < 0.1) { if (zz.nord) hatN = true; else hatS = true; } }
+      c.fillStyle = '#e4d6bd';
+      if (!hatN) c.fillRect(sx, 0, Math.min(sx + 9, promX1) - sx, Y_PROM - 2);
+      if (!hatS) c.fillRect(sx, Y_PROM + 2, Math.min(sx + 9, promX1) - sx, T_TIEFE - Y_PROM - 2);
+    }
+    for (i = 0; i < zonen.length; i++) {
+      z = zonen[i];
+      if (z.art === 'ankunft' || z.art === 'abflug') continue;
+      if (!lv(S, z.id)) { baustelleBoden(c, z); continue; }
+      if (z.art === 'land' || z.art === 'feld') { aussenBoden(c, z); continue; }
+      if (z.art === 'checkin') { c.fillStyle = '#cfe0f8'; c.fillRect(z.x0, z.y0, z.b, z.h); fliesen(c, z.x0, z.y0, z.x1, z.y1, 'rgba(60,90,140,.08)', 1.5); }
+      else if (z.art === 'sicherheit') { c.fillStyle = '#dde2ef'; c.fillRect(z.x0, z.y0, z.b, z.h); c.fillStyle = '#cbd3e4'; c.fillRect(z.x0 + 4.6, z.y0, 8.4, z.h); fliesen(c, z.x0, z.y0, z.x1, z.y1, 'rgba(60,70,100,.07)', 1.5); }
+      else if (z.art === 'laden' || z.art === 'klein') {
+        var klo = z.id === 'toiletten', f = ST[z.id].farbe || '#6b7a8f';
+        c.fillStyle = klo ? '#cfe6f2' : hell(f, 0.7); c.fillRect(z.x0, z.y0, z.b, z.h);
+        fliesen(c, z.x0, z.y0, z.x1, z.y1, klo ? 'rgba(80,120,140,.16)' : 'rgba(0,0,0,.05)', klo ? 0.8 : 1.5);
+        c.fillStyle = klo ? '#3c8fb8' : f; c.globalAlpha = 0.2; c.fillRect(z.cx - 1.1, z.nord ? z.y1 - 1.2 : z.y0, 2.2, 1.2); c.globalAlpha = 1;
+      }
+      else if (z.art === 'gate') {
+        c.fillStyle = '#d3e5fb'; c.fillRect(z.x0, z.y0, z.b, z.h); fliesen(c, z.x0, z.y0, z.x1, z.y1, 'rgba(60,90,140,.08)', 1.5);
+        c.fillStyle = '#8fb2e6'; rr(c, z.x0 + 3.8, 5.7, 8.8, 7.6, 0.7); c.fill();
+        weltText(c, 'A1', z.x1 - 2.4, 9.5, 1.5, hell('#2a63d6', 0.45), 900);
+      }
+    }
+  }
+  function baustelleBoden(c, z) {
+    var bi = bauIndex(S), naechst = bi >= 0 && F.st[bi] === z.id, aussen = z.art === 'feld' || z.art === 'land';
+    c.fillStyle = aussen ? 'rgba(214,206,190,.9)' : '#eceef2'; c.fillRect(z.x0, z.y0, z.b, z.h);
+    c.save(); c.beginPath(); c.rect(z.x0, z.y0, z.b, z.h); c.clip();
+    c.strokeStyle = aussen ? 'rgba(120,100,70,.18)' : 'rgba(120,130,150,.15)'; c.lineWidth = 0.22; c.beginPath();
+    for (var d = z.x0 - z.h; d < z.x1; d += 1.4) { c.moveTo(d, z.y1); c.lineTo(d + z.h, z.y0); }
+    c.stroke(); c.restore();
+    if (naechst) { c.setLineDash([0.6, 0.45]); c.strokeStyle = 'rgba(232,160,20,.95)'; c.lineWidth = 0.24; c.strokeRect(z.x0 + 0.15, z.y0 + 0.15, z.b - 0.3, z.h - 0.3); c.setLineDash([]); }
+    c.globalAlpha = naechst ? 0.5 : 0.25; emoWelt(c, ST[z.id].sym, z.cx, z.cy, Math.min(3, z.h * 0.3)); c.globalAlpha = 1;
+  }
+  function aussenBoden(c, z) {
+    var x0 = z.x0, y0 = z.y0, x1 = z.x1, y1 = z.y1, j;
+    switch (z.id) {
+      case 'parkhaus':
+        c.fillStyle = '#c4c9d1'; c.fillRect(x0, y0, z.b, z.h);
+        c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 0.08; c.beginPath();
+        for (var q = 0; q < 2; q++) for (j = 0; j <= 6; j++) { var lx = x0 + 1.2 + j * 2.0, ly = y0 + 1.5 + q * 9; c.moveTo(lx, ly); c.lineTo(lx, ly + 4.5); }
+        c.stroke(); break;
+      case 'bahn': c.fillStyle = '#cfc8bb'; c.fillRect(x0, y0, z.b, z.h); break;
+      case 'hotel': c.fillStyle = '#9ed3a0'; c.fillRect(x0, y0 + 9.5, z.b, z.h - 9.5); c.fillStyle = '#e2d6c0'; c.fillRect(x0 + 1, y0 + 9, z.b - 2, 1.4); break;
+      case 'gepaeck': c.fillStyle = '#b7c3d3'; c.fillRect(x0, y0, z.b, z.h); break;
+      case 'tower': c.fillStyle = '#cfd6df'; c.fillRect(x0, y0, z.b, z.h); c.strokeStyle = '#f2c94c'; c.lineWidth = 0.15; c.strokeRect(x0 + 0.3, y0 + 0.3, z.b - 0.6, z.h - 0.6); break;
+      case 'tank': c.fillStyle = '#c2c8cf'; c.fillRect(x0, y0, z.b, z.h); break;
+      case 'catering': c.fillStyle = '#c2c8cf'; c.fillRect(x0, y0 + 5.4, z.b, z.h - 5.4); break;
+      case 'terrasse': c.fillStyle = '#b9c2cf'; c.fillRect(x0, y0, z.b, 2); break;
+      case 'feuerwehr': c.fillStyle = '#c2c8cf'; c.fillRect(x0, y0 + 5.5, z.b, z.h - 5.5); c.strokeStyle = '#f2c94c'; c.lineWidth = 0.12; for (j = 0; j < 3; j++) c.strokeRect(x0 + 0.8 + j * 3.5, y0 + 5.7, 2.4, z.h - 6.0); break;
+      case 'enteisung':
+        c.fillStyle = '#9aa4b2'; c.fillRect(x0, y0, z.b, z.h);
+        c.strokeStyle = 'rgba(70,180,200,.7)'; c.lineWidth = 0.2; kreis(c, z.cx, z.cy, 3.2); c.stroke(); kreis(c, z.cx, z.cy, 1.6); c.stroke(); break;
+    }
+  }
+
+  /* --- jedes Bild: Welt malen, darüber Schilder, Kringel, Geld-Zahlen --- */
+  function zeichne3() {
+    s1 = skala();
+    if (karte.id && auswahl === karte.id) auswahlT = Math.max(auswahlT, 1);
+    D3.zeichne();
+    var c = ctx;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    funken3(c); kringel3(c); schilder3(c); popsMalen(c); schneeMalen(c);
+  }
+  function funken3(c) {
+    for (var i = 0; i < funken.length; i++) {
+      var f = funken[i], q = D3.bild(f.x, f.y, 1.2 + f.t * 0.9); if (!q.ok) continue;
+      var r = Math.max(3, Math.min(12, f.r * s1 * 1.2));
+      c.globalAlpha = Math.max(0, 1 - f.t / 1.8); c.fillStyle = f.farbe; c.fillRect(q.x - r / 2, q.y - r / 3, r, r * 0.66);
+    }
+    c.globalAlpha = 1;
+  }
+  function kringel3(c) {   /* Fortschritt beim Bedienen als Kringel über dem Kopf, Promis mit Stern */
+    var i, g, q;
+    c.lineCap = 'round';
+    for (i = 0; i < gaeste.length; i++) {
+      g = gaeste[i];
+      if (g.promi && s1 > 5) { q = D3.bild(g.x, g.y, g.kind ? 1.6 : 2.25); if (q.ok) emo(c, '⭐', q.x, q.y - 4 - Math.abs(Math.sin(zeit * 3 + g.ph)) * 4, Math.max(14, Math.min(24, s1 * 0.6))); }
+      if (s1 < 8 || !(g.zust === 'dienst' || (g.zust === 'scan' && g.t0 > 0.1))) continue;
+      q = D3.bild(g.x, g.y, g.kind ? 1.55 : 2.2); if (!q.ok || q.x < -20 || q.x > W + 20 || q.y < OBEN || q.y > H) continue;
+      var R = Math.max(5, Math.min(11, s1 * 0.24)), rl = Math.max(2.5, R * 0.45), pr = 1 - Math.max(0, g.t) / g.t0;
+      c.lineWidth = rl + 2.6; c.strokeStyle = 'rgba(255,255,255,.95)'; kreis(c, q.x, q.y, R); c.stroke();
+      c.lineWidth = rl; c.strokeStyle = 'rgba(31,44,79,.18)'; kreis(c, q.x, q.y, R); c.stroke();
+      c.strokeStyle = tempoFarbe(g.t0); c.beginPath(); c.arc(q.x, q.y, R, -Math.PI / 2, -Math.PI / 2 + Math.max(0.05, pr) * Math.PI * 2); c.stroke();
+    }
+    c.lineCap = 'butt';
+  }
+  function karteHoehe() { return karte.id && karteEl ? (karte.h || karteEl.offsetHeight || 140) : 0; }
+  function pulsAn(id) { pulsId = id; pulsBis = performance.now() + 380; }
+  function schilder3(c) {
+    knoepfe = [];
+    var T = durchsatz(S), stau = T > 0 ? engpass(S) : '', bi = bauIndex(S), naechst = bi >= 0 ? F.st[bi] : '', klein = s1 < 10, winzig = s1 < 6.5, i, belegt = [];
+    var oben = OBEN + 6, unten = H - UNTEN - (karte.id ? karteHoehe() + 30 : 6);
+    var kand = [];
+    for (i = 0; i < zonen.length; i++) {
+      var z = zonen[i], l = lv(S, z.id), zust = !l ? (z.id === naechst ? 'naechst' : 'bau') : (z.id === stau ? 'stau' : '');
+      if (zust === 'bau' && z.id !== auswahl && (winzig || s1 < 9)) continue;
+      var q = z.art === 'abflug' ? D3.bild(z.cx, z.y1 - 1.2, 0.4) : D3.bild(z.cx, z.cy, D3.hoehe(z.id) + 0.4);
+      if (!q.ok || q.x < -90 || q.x > W + 90 || q.y < oben + 34 || q.y > unten + 8) continue;
+      var prio = z.id === auswahl ? 0 : zust === 'naechst' ? 1 : zust === 'stau' ? 2 : gwLetzt.best === z.id ? 3 : 5;
+      kand.push({ z: z, l: l, zust: zust, x: q.x, y: q.y, prio: prio });
+    }
+    kand.sort(function (a, b) { return a.prio - b.prio || b.y - a.y; });
+    function frei(r) { for (var j = 0; j < belegt.length; j++) { var b = belegt[j]; if (r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1]) return false; } return true; }
+    var flugGemalt = false;
+    for (i = 0; i < kand.length; i++) {
+      if (!flugGemalt && kand[i].prio > 3) { flugGemalt = true; flugSchilder3(c, belegt, frei, klein, winzig, oben, unten); }
+      stationsPille(c, kand[i], belegt, frei, klein, oben);
+    }
+    if (!flugGemalt) flugSchilder3(c, belegt, frei, klein, winzig, oben, unten);
+  }
+  function flugSchilder3(c, belegt, frei, klein, winzig, oben, unten) {
+    var i, q;
+    if (!klein) for (i = 0; i < flugzeuge.length; i++) {   /* rollende Flieger: wohin, kommt an, wartet */
+      var wf = flugzeuge[i], wt = wf.zust === 'rollt_ein' ? (wf.wartet ? '⏳ wartet, bis das Gate frei ist' : '🛬 rollt zum Gate') : wf.zust === 'rollt_aus' && wf.ziel ? '🛫 nach ' + wf.ziel : '';
+      if (!wt) continue;
+      q = D3.bild(wf.x, wf.y, (wf.z || 0) * 34 + FLT[wf.typ].fw * 2.2 + 2);
+      if (!q.ok || q.x < -120 || q.x > W + 120 || q.y < oben + 30 || q.y > unten) continue;
+      var bw = textBreite(c, wt, '800 12.5px ' + SCHRIFT) + 22, r = [q.x - bw / 2, q.y - 27, q.x + bw / 2, q.y + 1];
+      if (!frei(r)) continue; belegt.push(r); pille(c, q.x, q.y, wt);
+    }
+    var f = flieger;
+    if (f && (f.zust === 'steht' || f.zust === 'dockt') && !winzig) {
+      q = D3.bild(f.x, f.y, FT.fw * 2.3 + 2);
+      if (q.ok && q.y > oben + 30 && q.y < unten && q.x > -100 && q.x < W + 100) {
+        var fw2 = fluginfoBreite(c, f), x = Math.max(fw2 / 2 + 4, Math.min(W - fw2 / 2 - 4, q.x)), r2 = [x - fw2 / 2, q.y - 30, x + fw2 / 2, q.y + 2];
+        if (frei(r2)) { belegt.push(r2); fluginfo(c, x, q.y, f); knoepfe.push({ x0: r2[0], y0: r2[1], x1: r2[2], y1: r2[3], art: 'karte', id: 'abflug' }); }
+      }
+    }
+  }
+  function stationsPille(c, k, belegt, frei, klein, oben) {
+    var z = k.z, D = ST[z.id], l = k.l, zust = k.zust, best = gwLetzt.best === z.id && zust !== 'bau', gewaehlt = z.id === auswahl && auswahlT > 0;
+    var name = klein ? '' : z.art === 'abflug' ? 'Abflug' : D.name.length > 13 ? (NAMEKURZ[z.id] || D.name.split(/[ -]/)[0]) : D.name;
+    var lvT = l ? (klein ? String(l) : 'Stufe ' + l) : '', fN = '800 13px ' + SCHRIFT, fL = '900 11.5px ' + SCHRIFT, h = 30;
+    var w = 34 + (name ? textBreite(c, name, fN) + 6 : 0) + (lvT ? textBreite(c, lvT, fL) + 18 : 0) + (zust === 'stau' ? textBreite(c, 'Stau!', fL) + 18 : 0) + (zust === 'bau' ? 16 : 0);
+    var knopf = null;
+    if (zust === 'naechst') { var bk = bauKosten(S, bauIndex(S)); knopf = { art: S.geld >= bk ? 'bau' : 'karte', t: '🏗️ ' + fmtGeld(bk) }; }
+    else if (l && l < MAXSTUFE && S.geld >= ausbauKosten(S, z.id, l)) knopf = { art: 'kauf' };
+    var kb = !knopf ? 0 : knopf.art === 'kauf' ? 30 : textBreite(c, knopf.t, '900 13px ' + SCHRIFT) + 22;
+    var ganz = w + kb, x0 = Math.round(Math.max(4, Math.min(W - ganz - 4, k.x - ganz / 2))), y0 = Math.round(Math.max(oben, k.y - h - 9));
+    var rect = [x0 - 4, y0 - 6, x0 + ganz + 4, y0 + h + 9];
+    if (k.prio > 2 && !frei(rect)) return;
+    belegt.push(rect);
+    var p = z.id === pulsId ? Math.max(0, (pulsBis - performance.now()) / 380) : 0, sc = 1 + Math.sin(p * Math.PI) * 0.14;
+    c.save();
+    if (sc !== 1) { c.translate(x0 + ganz / 2, y0 + h / 2); c.scale(sc, sc); c.translate(-(x0 + ganz / 2), -(y0 + h / 2)); }
+    var mx = Math.max(x0 + 14, Math.min(x0 + w - 14, k.x));
+    c.fillStyle = 'rgba(20,30,55,.25)'; c.beginPath(); c.moveTo(mx - 6, y0 + h - 2); c.lineTo(mx + 6, y0 + h - 2); c.lineTo(mx, y0 + h + 8); c.closePath(); c.fill();
+    c.fillStyle = zust === 'bau' ? 'rgba(244,246,250,.95)' : '#ffffff'; c.beginPath(); c.moveTo(mx - 6, y0 + h - 2); c.lineTo(mx + 6, y0 + h - 2); c.lineTo(mx, y0 + h + 6); c.closePath(); c.fill();
+    if (best || gewaehlt) { c.fillStyle = gewaehlt ? 'rgba(255,196,40,.55)' : 'rgba(255,200,40,.42)'; rr(c, x0 - 4, y0 - 4, ganz + 8, h + 8, 19); c.fill(); }
+    c.fillStyle = 'rgba(20,30,55,.22)'; rr(c, x0 + 1, y0 + 2, w, h, 15); c.fill();
+    c.fillStyle = zust === 'bau' ? 'rgba(244,246,250,.95)' : '#ffffff'; rr(c, x0, y0, w, h, 15); c.fill();
+    c.lineWidth = zust === 'stau' || zust === 'naechst' || best || gewaehlt ? 2.5 : 1.5;
+    c.strokeStyle = zust === 'stau' ? '#e0453a' : zust === 'naechst' ? 'rgba(232,160,20,' + (0.6 + 0.4 * Math.sin(zeit * 4)).toFixed(3) + ')' : best || gewaehlt ? '#f2b627' : '#c9d6ea'; c.stroke();
+    c.globalAlpha = zust === 'bau' ? 0.5 : 1; emo(c, D.sym, x0 + 17, y0 + h / 2, 18); c.globalAlpha = 1;
+    var xx = x0 + 31;
+    if (zust === 'bau') { emo(c, '🔒', xx + 5, y0 + h / 2, 11); xx += 16; }
+    if (name) { text(c, name, xx, y0 + h / 2 + 0.5, 13, zust === 'bau' ? '#7d8aa0' : '#1f2c4f', null, 800, 'left'); xx += textBreite(c, name, fN) + 6; }
+    if (lvT) { var tw = textBreite(c, lvT, fL) + 12; c.fillStyle = '#1f2c4f'; rr(c, xx, y0 + 6, tw, h - 12, 9); c.fill(); text(c, lvT, xx + tw / 2, y0 + h / 2 + 0.5, 11.5, '#ffffff', null, 900); xx += tw + 6; }
+    if (zust === 'stau') { var sw = textBreite(c, 'Stau!', fL) + 12; c.fillStyle = '#e0453a'; rr(c, xx, y0 + 6, sw, h - 12, 9); c.fill(); text(c, 'Stau!', xx + sw / 2, y0 + h / 2 + 0.5, 11.5, '#ffffff', null, 900); }
+    knoepfe.push({ x0: x0, y0: y0, x1: x0 + w, y1: y0 + h, art: 'karte', id: z.id });
+    if (knopf && knopf.art === 'kauf') {   /* runder grüner Ausbau-Knopf direkt am Schild */
+      var cx = x0 + w + 13, cy = y0 + h / 2, R = 16;
+      c.fillStyle = '#2a7a1c'; kreis(c, cx, cy + 2, R); c.fill();
+      var gr = c.createLinearGradient(0, cy - R, 0, cy + R); gr.addColorStop(0, '#9be86f'); gr.addColorStop(1, '#3ea52b');
+      c.fillStyle = gr; kreis(c, cx, cy, R); c.fill(); c.lineWidth = 2; c.strokeStyle = '#ffffff'; c.stroke();
+      c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(cx, cy - 9); c.lineTo(cx + 7.5, cy - 0.5); c.lineTo(cx + 3, cy - 0.5); c.lineTo(cx + 3, cy + 8); c.lineTo(cx - 3, cy + 8); c.lineTo(cx - 3, cy - 0.5); c.lineTo(cx - 7.5, cy - 0.5); c.closePath(); c.fill();
+      knoepfe.push({ x0: cx - R - 3, y0: cy - R - 4, x1: cx + R + 4, y1: cy + R + 4, art: 'kauf', id: z.id });
+    } else if (knopf) {   /* goldener Bauen-Knopf an der nächsten Baustelle */
+      var bx = x0 + w - 6, bwid = kb + 6, by = y0 - 1, bh = h + 2, kann = knopf.art === 'bau';
+      c.fillStyle = kann ? '#b56c10' : '#cdd6e3'; rr(c, bx, by + 3, bwid, bh, 16); c.fill();
+      if (kann) { var g2 = c.createLinearGradient(0, by, 0, by + bh); g2.addColorStop(0, '#ffe27f'); g2.addColorStop(1, '#f7a52a'); c.fillStyle = g2; } else c.fillStyle = '#e9eef5';
+      rr(c, bx, by, bwid, bh, 16); c.fill();
+      text(c, knopf.t, bx + bwid / 2, by + bh / 2 + 0.5, 13, kann ? '#4a2a08' : '#7d8aa0', null, 900);
+      knoepfe.push({ x0: bx, y0: by, x1: bx + bwid, y1: by + bh, art: knopf.art, id: z.id });
+    }
+    if (best && !klein) { c.fillStyle = '#ffe27f'; kreis(c, x0 + 3, y0 + 1, 9); c.fill(); emo(c, '💡', x0 + 3, y0 + 1, 12); }
+    c.restore();
+  }
+  function knopfBei(px, py) {
+    for (var i = knoepfe.length - 1; i >= 0; i--) { var k = knoepfe[i]; if (px >= k.x0 - 3 && px <= k.x1 + 3 && py >= k.y0 - 3 && py <= k.y1 + 3) return k; }
+    return null;
+  }
+  function knopfDruecken(k) {
+    if (k.art === 'kauf') { if (kaufen('st1:' + k.id)) pulsAn(k.id); return; }
+    if (k.art === 'bau') { if (kaufen('bau:' + k.id)) pulsAn(k.id); return; }
+    waehlen(k.id, false); ton('tipp');
+  }
+  function knopfLos(tippen) {
+    if (!knopfHalt) return;
+    var kh = knopfHalt; knopfHalt = null; halteStop();
+    if (tippen && !gehalten) knopfDruecken(kh);
+    gehalten = false;
+  }
+  function tippen3(px, py) {
+    var i, best = null, bd = 34;
+    for (i = 0; i < gaeste.length; i++) {
+      var g = gaeste[i]; if (!g.promi || g.getippt) continue;
+      var q = D3.bild(g.x, g.y, g.kind ? 0.8 : 1.1), d = Math.hypot(q.x - px, q.y - py); if (q.ok && d < bd) { bd = d; best = g; }
+    }
+    if (best) { promiTreffer(best); return; }
+    var k = knopfBei(px, py); if (k) { knopfDruecken(k); return; }
+    var l = [];
+    if (flieger) l.push({ id: 'abflug', x0: flieger.x - FT.sp / 2, x1: flieger.x + FT.sp / 2, y0: flieger.y - FT.L / 2, y1: flieger.y + FT.L / 2, h: FT.fw * 2 + 1, vorrang: 4 });
+    for (i = 0; i < zonen.length; i++) { var z = zonen[i]; l.push({ id: z.id, x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1, h: Math.min(D3.hoehe(z.id), 6) }); }
+    var t = D3.treffer(px, py, l);
+    if (t) { waehlen(t.id, false); ton('tipp'); }
+    else if (karte.id) karteZu();
+  }
+
+  /* --- die Stationskarte: unten im Bild, großer Ausbau-Knopf --- */
+  function modusHtml(mitText) {
+    return '<span class="fh-modus" title="Wie viele Stufen ein Tipp auf „Ausbauen“ kauft">' + (mitText ? 'Je Tipp' : '') + [1, 10, 0].map(function (m) { return '<button type="button" data-modus="' + m + '" class="' + (S.modus === m ? 'fh-an' : '') + '">' + (m ? '×' + m : 'Max') + '</button>'; }).join('') + '</span>';
+  }
+  function karteZeigen(id) {
+    if (!karteEl || !ST[id]) return;
+    var D = ST[id], l = lv(S, id), bi = bauIndex(S), F2 = fh(S), h, x = '<button type="button" class="fh-stk-x" data-a="karteZu" title="Schließen">✕</button>';
+    if (l) {
+      h = '<div class="fh-stk-kopf"><div class="fh-sym">' + D.sym + '</div><div class="fh-info"><b>' + D.name + '<u class="fh-lv"></u></b><small><span class="fh-st"></span><span class="fh-gw" title="So viel mehr Geld pro Sekunde bringt dieser Ausbau"></span></small><div class="fh-mini"><i></i></div><small class="fh-mt"></small></div>' + x + '</div>' +
+        '<div class="fh-stk-reihe"><button type="button" class="fh-kauf" data-kauf="st:' + id + '"><span class="fh-ks"></span><b class="fh-kb"></b></button>' + modusHtml(false) + '</div>';
+    } else if (bi >= 0 && F2.st[bi] === id) {
+      h = '<div class="fh-stk-kopf"><div class="fh-sym">' + D.sym + '</div><div class="fh-info"><b>Neu: ' + D.name + '</b><small>' + D.txt + '<span class="fh-gw"></span></small></div>' + x + '</div>' +
+        '<div class="fh-stk-reihe"><button type="button" class="fh-kauf fh-bauen" data-kauf="bau:' + id + '"><span>🏗️ Jetzt bauen</span><b>' + fmtGeld(bauKosten(S, bi)) + '</b></button></div>';
+    } else {
+      var vor = bi >= 0 ? ST[F2.st[bi]] : null;
+      h = '<div class="fh-stk-kopf"><div class="fh-sym" style="filter:grayscale(1);opacity:.7">' + D.sym + '</div><div class="fh-info"><b>🔒 ' + D.name + '</b><small>' + D.txt + '</small>' + (vor ? '<small>Kommt später – vorher ist dran: ' + vor.sym + ' ' + vor.name + '</small>' : '') + '</div>' + x + '</div>' +
+        (vor ? '<div class="fh-stk-reihe"><button type="button" class="fh-k fh-stk-hin" data-a="zurBaustelle">🏗️ Zur Baustelle</button></div>' : '');
+    }
+    karteEl.className = 'fh-stk'; karteEl.innerHTML = h; karteEl.hidden = false; root.classList.add('fh-stk-auf');
+    karte.id = id; karte.z = { el: karteEl, alt: {} };
+    tippZiel = bestesZiel(); gwLetzt = gewinnRechnen();
+    zeileAkt(id, karte.z, engpass(S), durchsatz(S), gwLetzt, true);
+    karte.h = karteEl.offsetHeight;
+  }
+  function karteZu() {
+    if (!karte.id) return;
+    karte.id = ''; karte.z = null; karte.h = 0;
+    if (karteEl) karteEl.hidden = true;
+    root.classList.remove('fh-stk-auf'); auswahlT = Math.min(auswahlT, 0.6);
+  }
+
   /* ================= Bedienen: Wischen, Zoomen, Tippen ================= */
   var zeiger = {}, ziehen = null, pinch = null, wischGesehen = !!(S.gesehen && S.gesehen.wisch);
   function weltPunkt(e) { var r = cv.getBoundingClientRect(), s = skala(); return { x: cam.x + (e.clientX - r.left) / s, y: cam.y + (e.clientY - r.top) / s }; }
@@ -2128,9 +3676,18 @@ function start(container, opts) {
     zeiger[e.pointerId] = { x: e.clientX, y: e.clientY };
     try { cv.setPointerCapture(e.pointerId); } catch (e2) {}
     var ids = Object.keys(zeiger);
-    if (ids.length === 2) { var a = zeiger[ids[0]], b = zeiger[ids[1]]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z }; ziehen = null; return; }
-    var now = performance.now();
-    ziehen = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, t: now, weg: 0, lx: e.clientX, ly: e.clientY, lt: now };
+    if (ids.length === 2) { var a = zeiger[ids[0]], b = zeiger[ids[1]]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z }; ziehen = null; knopfLos(false); return; }
+    var now = performance.now(), r0 = cv.getBoundingClientRect();
+    if (D3 && ids.length === 1) {   /* der runde grüne ⬆ über einer Station: antippen = 1 Stufe, gedrückt halten = immer weiter */
+      var kn = knopfBei(e.clientX - r0.left, e.clientY - r0.top);
+      if (kn && kn.art === 'kauf') {
+        knopfHalt = kn; gehalten = false; halteStop(); ziehen = null;
+        halteT = setTimeout(function () { halteI = setInterval(function () { if (kaufen('st1:' + kn.id, true)) { gehalten = true; ton('kauf'); pulsAn(kn.id); } else halteStop(); }, 110); }, 420);
+        return;
+      }
+    }
+    ziehen = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, t: now, weg: 0, lx: e.clientX, ly: e.clientY, lt: now, lcx: cam.x, lcy: cam.y };
+    if (D3) ziehen.g = D3.boden(e.clientX - r0.left, e.clientY - r0.top);
     cam.zx = cam.zy = null; cam.vx = cam.vy = 0;
   });
   cv.addEventListener('pointermove', function (e) {
@@ -2141,22 +3698,29 @@ function start(container, opts) {
     if (!ziehen) return;
     var dx = e.clientX - ziehen.x, dy = e.clientY - ziehen.y, s = skala();
     ziehen.weg = Math.max(ziehen.weg, Math.abs(dx) + Math.abs(dy));
-    cam.x = ziehen.cx - dx / s; cam.y = ziehen.cy - dy / s; camBegrenzen();
     var now = performance.now(), dt = (now - ziehen.lt) / 1000;
-    if (dt > 0) { cam.vx = -(e.clientX - ziehen.lx) / s / dt; cam.vy = -(e.clientY - ziehen.ly) / s / dt; ziehen.lx = e.clientX; ziehen.ly = e.clientY; ziehen.lt = now; }
+    if (D3 && ziehen.g) {   /* 3D: der angefasste Bodenpunkt bleibt unter dem Finger */
+      var r1 = cv.getBoundingClientRect(), g1 = D3.boden(e.clientX - r1.left, e.clientY - r1.top);
+      cam.x += ziehen.g.x - g1.x; cam.y += ziehen.g.y - g1.y; camBegrenzen();
+      if (dt > 0.008) { cam.vx = (cam.x - ziehen.lcx) / dt; cam.vy = (cam.y - ziehen.lcy) / dt; ziehen.lcx = cam.x; ziehen.lcy = cam.y; ziehen.lt = now; }
+    } else {
+      cam.x = ziehen.cx - dx / s; cam.y = ziehen.cy - dy / s; camBegrenzen();
+      if (dt > 0) { cam.vx = -(e.clientX - ziehen.lx) / s / dt; cam.vy = -(e.clientY - ziehen.ly) / s / dt; ziehen.lx = e.clientX; ziehen.ly = e.clientY; ziehen.lt = now; }
+    }
     if (ziehen.weg > 30 && !wischGesehen) { wischGesehen = true; S.gesehen.wisch = 1; wischEl.hidden = true; }
   });
   function los(e) {
     var war = zeiger[e.pointerId]; delete zeiger[e.pointerId];
+    if (knopfHalt) { knopfLos(true); return; }
     if (pinch) { if (Object.keys(zeiger).length < 2) pinch = null; ziehen = null; return; }
     if (!ziehen || !war) return;
     var kurz = ziehen.weg < 10 && performance.now() - ziehen.t < 500;
-    if (kurz) { cam.vx = cam.vy = 0; tippen(weltPunkt(e)); }
+    if (kurz) { cam.vx = cam.vy = 0; if (D3) { var r2 = cv.getBoundingClientRect(); tippen3(e.clientX - r2.left, e.clientY - r2.top); } else tippen(weltPunkt(e)); }
     else if (performance.now() - ziehen.lt > 80) cam.vx = cam.vy = 0;
     ziehen = null;
   }
   cv.addEventListener('pointerup', los);
-  cv.addEventListener('pointercancel', function (e) { delete zeiger[e.pointerId]; ziehen = null; pinch = null; });
+  cv.addEventListener('pointercancel', function (e) { delete zeiger[e.pointerId]; ziehen = null; pinch = null; knopfLos(false); });
   cv.addEventListener('wheel', function (e) {
     e.preventDefault();
     var r = cv.getBoundingClientRect();
@@ -2171,11 +3735,17 @@ function start(container, opts) {
   }
   function aufklappen() { if (S.klein) { S.klein = false; groesseAnpassen(); sichern(); } }
   function waehlen(id, kamera) {
-    auswahl = id; auswahlT = 2.4; aufklappen();
-    if (S.tab !== 'b') zeigeTab('b');
-    var zeile = liste.querySelector('[data-k="' + id + '"]');
+    auswahl = id; auswahlT = 2.4;
+    if (D3) karteZeigen(id);   /* 3D: unten geht die Karte der Station auf – dort wird ausgebaut */
+    else { aufklappen(); if (S.tab !== 'b') zeigeTab('b'); }
+    var zeile = S.tab === 'b' && (quer || !S.klein) ? liste.querySelector('[data-k="' + id + '"]') : null;
     if (zeile) { zeile.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); blitzeZeile(id); }
-    if (kamera) { var z = zonenNach[id]; if (z) camZu(z.cx, z.cy); }
+    var z = zonenNach[id];
+    if (kamera) { if (z) camZu(z.cx, z.cy); }
+    else if (D3 && z && karte.id) {   /* liegt die Station unter der Karte, rückt das Bild ein Stück */
+      var q = D3.bild(z.cx, z.cy, 0);
+      if (!q.ok || q.y > H - UNTEN - karteHoehe() - 24 || q.y < OBEN + 30) camZu(z.cx, z.cy);
+    }
   }
   function promiTreffer(g) {
     g.getippt = true; g.promi = false; g.farbe = pick(PASSFARBEN);
@@ -2218,9 +3788,9 @@ function start(container, opts) {
   function kaufInfo(kk) {
     var p = kk.split(':'), id = p[1];
     if (p[0] === 'bau') { var i = fh(S).st.indexOf(id); return { kosten: bauKosten(S, i), n: 1, ok: bauIndex(S) === i }; }
-    if (p[0] === 'st') {
+    if (p[0] === 'st' || p[0] === 'st1') {   /* st1 = genau eine Stufe (runder ⬆-Knopf über der Station) */
       var l = lv(S, id); if (!l || l >= MAXSTUFE) return { kosten: 0, n: 0, voll: l >= MAXSTUFE };
-      var n = S.modus === 0 ? Math.max(1, ausbauMax(S, id, S.geld)) : Math.min(S.modus, MAXSTUFE - l);
+      var n = p[0] === 'st1' ? 1 : S.modus === 0 ? Math.max(1, ausbauMax(S, id, S.geld)) : Math.min(S.modus, MAXSTUFE - l);
       return { kosten: ausbauSumme(S, id, n), n: n, ok: true };
     }
     if (p[0] === 'laden') { var L = LADEN.filter(function (x) { return x.id === id; })[0], lv2 = S.laden[id]; return { kosten: ladenKosten(lv2), n: 1, ok: lv2 < L.max, voll: lv2 >= L.max, stern: true }; }
@@ -2298,7 +3868,7 @@ function start(container, opts) {
     zeilen = {};
     var h = '';
     if (S.tab === 'b') {
-      var modusH = '<span class="fh-modus" title="Wie viele Stufen ein Tipp auf „Ausbauen“ kauft">Je Tipp' + [1, 10, 0].map(function (m) { return '<button type="button" data-modus="' + m + '" class="' + (S.modus === m ? 'fh-an' : '') + '">' + (m ? '×' + m : 'Max') + '</button>'; }).join('') + '</span>';
+      var modusH = modusHtml(true);
       var bi = bauIndex(S), F2 = fh(S);
       if (bi >= 0) {
         var nid = F2.st[bi], D = ST[nid];
@@ -2328,13 +3898,20 @@ function start(container, opts) {
           '<button type="button" class="fh-kauf fh-stern" data-kauf="laden:' + L.id + '"><span class="fh-ks"></span><b class="fh-kb"></b></button></div>';
       });
     } else {
-      h += '<div class="fh-hinweis">Hier siehst du alle Flughäfen. Sind an einem Flughafen <b>alle Stationen gebaut</b>, geht es zum nächsten – größere Flieger, mehr Läden, mehr Geld.</div>';
-      for (var a = 0; a < Math.max(FH.length, S.fh + 2); a++) {
-        var Fa = flughafen(a), hier = a === S.fh, zu = a > S.fh;
+      h += '<div class="fh-hinweis">Hier siehst du alle Flughäfen. Sind an einem Flughafen <b>alle Stationen gebaut</b>, geht es zum nächsten – größere Flieger, mehr Läden, mehr Geld. Mit <b>▶ Hinfliegen</b> spielst du jeden schon erreichten Flughafen weiter – jeder behält seinen eigenen Stand.</div>';
+      h += '<div class="fh-rlegende"><i class="fh-an">★</i> alle Stationen gebaut · <i class="fh-an">★★</i> alle ab Stufe 25 · <i class="fh-an">★★★</i> alle ab Stufe 50</div>';
+      for (var a = 0; a < Math.max(FH.length, S.fhMax + 2); a++) {
+        var Fa = flughafen(a), hier = a === S.fh, zu = a > S.fhMax;
         var zh = '';
         if (hier) { var nz = zielZahl(S); zh = '<div class="fh-ziele">' + Fa.ziele.map(function (zz, j) { return '<span class="' + (j < nz ? 'fh-offen' : '') + '">' + (j < nz ? '✈️ ' : '🔒 ') + zz + '</span>'; }).join('') + '</div><small>Neue Ziele gibt es bei „Abflug“ Stufe 10, 25, 50 und 100.</small>'; }
-        h += '<div class="fh-reise' + (hier ? ' fh-hier' : '') + (zu ? ' fh-zu' : '') + '"><div class="fh-sym">' + Fa.sym + '</div><div class="fh-info"><b>' + (zu ? '🔒 ' : a < S.fh ? '✅ ' : '📍 ') + Fa.name + '</b>' +
-          '<small>' + Fa.st.length + ' Stationen · Flieger mit ' + Fa.sitze + ' Plätzen' + (hier ? ' · ' + anzahlGebaut(S) + ' gebaut' : '') + '</small>' + zh + '</div></div>';
+        var stA = hier ? S.st : S.hafen[a] && S.hafen[a].st, nS = zu ? 0 : stA ? hafenSterne(stA, Fa) : 1, sh = '';
+        for (var q = 0; q < 3; q++) sh += '<i' + (q < nS ? ' class="fh-an"' : '') + '>★</i>';
+        var rek = !zu && S.rekord[a] ? ' · 🏆 ' + fmtGeld(S.rekord[a]) + '/Sek.' : '';
+        var knopf = hier ? '<span class="fh-hierschild">📍 Du bist hier</span>' : zu ? '' : '<button type="button" class="fh-k fh-gruen fh-hin" data-a="reisen" data-n="' + a + '">▶ Hinfliegen</button>';
+        h += '<div class="fh-reise' + (hier ? ' fh-hier' : '') + (zu ? ' fh-zu' : '') + '"><div class="fh-sym">' + Fa.sym + '</div><div class="fh-info"><b>' + (zu ? '🔒 ' : '') + Fa.name + '</b>' +
+          (zu ? '' : '<div class="fh-rsterne">' + sh + '<small>' + rek + '</small></div>') +
+          '<small>' + Fa.st.length + ' Stationen · Flieger mit ' + Fa.sitze + ' Plätzen' + (hier ? ' · ' + anzahlGebaut(S) + ' gebaut' : '') + '</small>' +
+          (zu ? '<small>Kommt, wenn ' + flughafen(a - 1).name + ' komplett ist.</small>' : '') + zh + '</div>' + knopf + '</div>';
       }
       h += '<div class="fh-hinweis" style="margin-top:8px">✈️ Deine Fluglinie: <b>' + esc(S.linie.name) + '</b> – Name und Farbe änderst du unter „☰ Mehr“.</div>';
     }
@@ -2382,25 +3959,30 @@ function start(container, opts) {
   function aktualisiereListe() {
     var stau = engpass(S), T = durchsatz(S);
     tippZiel = bestesZiel();
-    var GW = S.tab === 'b' ? gewinnRechnen() : { g: {}, best: '' };
-    for (var key in zeilen) {
-      var z = zeilen[key], el = z.el, btn = el.querySelector('.fh-kauf');
+    var GW = S.tab === 'b' || D3 ? gewinnRechnen() : { g: {}, best: '' };
+    gwLetzt = GW;
+    for (var key in zeilen) zeileAkt(key, zeilen[key], stau, T, GW, false);
+    if (karte.id && karte.z) zeileAkt(karte.id, karte.z, stau, T, GW, true);
+  }
+  function zeileAkt(key, z, stau, T, GW, istKarte) {
+    var el = z.el, btn = el.querySelector('.fh-kauf');
+    {
       if (key.indexOf('laden:') === 0) {
         var id = key.slice(6), L = LADEN.filter(function (x) { return x.id === id; })[0], l = S.laden[id], I = kaufInfo('laden:' + id);
         setze(z, 'lv', l, function (v) { el.querySelector('.fh-lv').textContent = v + '/' + L.max; });
         setze(z, 'st', L.wert(l, S), function (v) { el.querySelector('.fh-st').textContent = v; });
         setze(z, 'kb', I.voll ? 'voll' : '⭐ ' + I.kosten, function (v) { el.querySelector('.fh-kb').textContent = v; el.querySelector('.fh-ks').textContent = I.voll ? '✓ Fertig' : '⬆ Kaufen'; });
         setze(z, 'nein', I.voll ? 'f' : S.sterne < I.kosten ? 'n' : 'j', function (v) { btn.classList.toggle('fh-nein', v === 'n'); btn.classList.toggle('fh-fertig', v === 'f'); btn.classList.toggle('fh-stern', v !== 'f'); });
-        continue;
+        return;
       }
-      if (S.tab === 'b') {
+      if (S.tab === 'b' || istKarte) {
         setze(z, 'gw', gewinnText(GW.g[key] || 0), function (v) { var s3 = el.querySelector('.fh-gw'); if (s3) s3.textContent = v; });
         var istBest = GW.best === key, sparen = istBest && S.geld < kaufInfo((lv(S, key) ? 'st:' : 'bau:') + key).kosten;
         setze(z, 'best', istBest ? (sparen ? 's' : 'j') : '', function (v) { el.classList.toggle('fh-best', !!v); el.classList.toggle('fh-sparen', v === 's'); });
       }
       if (!lv(S, key)) {   /* Neu-Zeile */
         if (btn) { var bk = bauKosten(S, fh(S).st.indexOf(key)); setze(z, 'nein', S.geld >= bk, function (v) { btn.classList.toggle('fh-nein', !v); btn.classList.toggle('fh-bauen', v); }); setze(z, 'tipp', tippZiel === 'bau:' + key, function (v) { btn.classList.toggle('fh-tipp', v); }); }
-        continue;
+        return;
       }
       var D = ST[key], lv2 = lv(S, key), I2 = kaufInfo('st:' + key), nm = naechsteMeile(lv2), vm = vorigeMeile(lv2);
       setze(z, 'lv', lv2, function (v) { el.querySelector('.fh-lv').textContent = 'Stufe ' + v; });
@@ -2411,8 +3993,8 @@ function start(container, opts) {
       if (key === 'abflug') status = (key === stau && T > 0 ? '🔴 Zu wenig Flüge!' : '✈️ ' + fmtZahl(Math.round(kap(S, key) * 60)) + ' Plätze/Min.');
       setze(z, 'st', status, function (v) { var s2 = el.querySelector('.fh-st'); s2.textContent = v; s2.classList.toggle('fh-stau', v.indexOf('🔴') === 0); });
       setze(z, 'mi', nm ? Math.round((lv2 - vm) / (nm - vm) * 100) : 100, function (v) { el.querySelector('.fh-mini i').style.width = v + '%'; });
-      setze(z, 'mt', nm ? 'Bis Stufe ' + nm + ': ' + (meileArt(nm) === 'tempo' ? 'doppelt so schnell' : 'doppelt so viel Geld') : 'Höchste Stufe erreicht', function (v) { el.querySelector('.fh-mini').title = v; });
-      if (I2.voll) { setze(z, 'kb', 'voll', function () { el.querySelector('.fh-kb').textContent = 'Stufe 100'; el.querySelector('.fh-ks').textContent = '✓ Fertig'; btn.classList.add('fh-fertig'); }); continue; }
+      setze(z, 'mt', nm ? 'Bis Stufe ' + nm + ': ' + (meileArt(nm) === 'tempo' ? 'doppelt so schnell' : 'doppelt so viel Geld') : 'Höchste Stufe erreicht', function (v) { el.querySelector('.fh-mini').title = v; var mt = el.querySelector('.fh-mt'); if (mt) mt.textContent = v; });
+      if (I2.voll) { setze(z, 'kb', 'voll', function () { el.querySelector('.fh-kb').textContent = 'Stufe 100'; el.querySelector('.fh-ks').textContent = '✓ Fertig'; btn.classList.add('fh-fertig'); }); return; }
       setze(z, 'kb', fmtGeld(I2.kosten) + '|' + I2.n, function () { el.querySelector('.fh-kb').textContent = fmtGeld(I2.kosten); el.querySelector('.fh-ks').textContent = '⬆ Ausbauen' + (I2.n > 1 ? ' ×' + I2.n : ''); });
       setze(z, 'nein', S.geld >= I2.kosten, function (v) { btn.classList.toggle('fh-nein', !v); });
       setze(z, 'tipp', tippZiel === 'st:' + key, function (v) { btn.classList.toggle('fh-tipp', v); });
@@ -2422,19 +4004,24 @@ function start(container, opts) {
   /* gedrückt halten = immer weiter kaufen */
   var halteT = 0, halteI = 0, gehalten = false;
   function halteStop() { clearTimeout(halteT); clearInterval(halteI); halteT = halteI = 0; }
-  liste.addEventListener('pointerdown', function (e) {
-    var b = e.target.closest('[data-kauf]'); if (!b || b.getAttribute('data-kauf').indexOf('st:') !== 0) return;
-    gehalten = false; halteStop();
-    halteT = setTimeout(function () { halteI = setInterval(function () { if (kaufen(b.getAttribute('data-kauf'), true)) { gehalten = true; b.classList.remove('fh-pop'); void b.offsetWidth; b.classList.add('fh-pop'); ton('kauf'); } else halteStop(); }, 110); }, 420);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { liste.addEventListener(ev, halteStop); });
+  function haltenAn(bereich) {
+    bereich.addEventListener('pointerdown', function (e) {
+      var b = e.target.closest('[data-kauf]'); if (!b || b.getAttribute('data-kauf').indexOf('st:') !== 0) return;
+      gehalten = false; halteStop();
+      halteT = setTimeout(function () { halteI = setInterval(function () { if (kaufen(b.getAttribute('data-kauf'), true)) { gehalten = true; b.classList.remove('fh-pop'); void b.offsetWidth; b.classList.add('fh-pop'); ton('kauf'); } else halteStop(); }, 110); }, 420);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { bereich.addEventListener(ev, halteStop); });
+  }
+  haltenAn(liste);
+  if (karteEl) haltenAn(karteEl);
   var hopsT = 0;
   function geldHops(gross) { if (hopsT) return; gzEl.classList.add('fh-hops'); hopsT = setTimeout(function () { gzEl.classList.remove('fh-hops'); hopsT = 0; }, gross ? 260 : 130); }
   function skHops() { skEl.classList.remove('fh-hops'); void skEl.offsetWidth; skEl.classList.add('fh-hops'); }
   function kopfAktualisieren() {
     var F2 = fh(S), n = anzahlGebaut(S);
     gzEl.textContent = fmtGeld(S.geld);
-    var r = rate(S) * (turboAn() ? 2 : 1);
+    var r0 = rate(S), r = r0 * (turboAn() ? 2 : 1);
+    if (r0 > (S.rekord[S.fh] || 0)) S.rekord[S.fh] = r0;
     rateEl.textContent = (turboAn() ? '🚀 ' : '') + '+' + fmtGeld(r) + (root.classList.contains('fh-eng') ? ' pro Sek.' : ' pro Sekunde');
     rateEl.classList.toggle('fh-turbo-an', turboAn());
     szEl.textContent = S.sterne;
@@ -2549,23 +4136,44 @@ function start(container, opts) {
   }
   function zeigeKomplett() {
     if (!komplett(S)) return;
-    var A = fh(S), N = flughafen(S.fh + 1);
+    var A = fh(S), N = flughafen(S.fh + 1), schonDa = S.fh + 1 <= S.fhMax;
     konfettiMitte(80); ton('fanfare');
     spaeter(function () {
       zeigeOv('komplett', '<div class="fh-gross-sym">🎉</div><h2>Flughafen komplett!</h2>' +
         '<p class="fh-leg">' + A.sym + ' <b>' + A.name + '</b> ist fertig gebaut – alle ' + A.st.length + ' Stationen stehen!</p>' +
         '<p class="fh-leg">Als Nächstes wartet: ' + N.sym + ' <b>' + N.name + '</b> mit ' + N.st.length + ' Stationen und Fliegern für ' + N.sitze + ' Gäste.</p>' +
-        '<p class="fh-leg" style="font-size:15px;opacity:.85">Du bekommst <b>⭐ 5</b> als Abschiedsgeschenk. Deine Sterne und alles aus dem Sterne-Laden nimmst du mit. Das Geld bleibt hier' + (S.laden.start ? ' – dafür gibt es ' + fmtGeld(startgeld(S.fh + 1, S.laden.start)) + ' Startgeld' : '') + '.</p>' +
-        '<div class="fh-reihe"><button type="button" class="fh-k fh-gruen" data-a="umziehen">✈️ Zum nächsten Flughafen</button><button type="button" class="fh-k" data-a="zu">Noch ein bisschen bleiben</button></div>');
+        (schonDa ? '<p class="fh-leg" style="font-size:15px;opacity:.85">Dort warst du schon – dein Stand dort wartet auf dich. Unter „🌍 Reisen“ wechselst du jederzeit zwischen deinen Flughäfen.</p>' :
+        '<p class="fh-leg" style="font-size:15px;opacity:.85">Du bekommst <b>⭐ 5</b> als Abschiedsgeschenk. Deine Sterne und alles aus dem Sterne-Laden nimmst du mit. Das Geld bleibt hier' + (S.laden.start ? ' – dafür gibt es ' + fmtGeld(startgeld(S.fh + 1, S.laden.start)) + ' Startgeld' : '') + '. Unter „🌍 Reisen“ kannst du jederzeit hierher zurück.</p>') +
+        '<div class="fh-reihe"><button type="button" class="fh-k fh-gruen" data-a="umziehen">' + (schonDa ? '✈️ Hinfliegen' : '✈️ Zum nächsten Flughafen') + '</button><button type="button" class="fh-k" data-a="zu">Noch ein bisschen bleiben</button></div>');
     });
+  }
+  /* Jeder Flughafen behält seinen eigenen Stand: beim Wechseln wird der jetzige weggelegt und der andere geholt */
+  function hafenSichern() { S.hafen[S.fh] = { st: S.st, geld: S.geld, verdient: S.verdient, topf: S.topf, auf: S.auf, fluegeHier: S.fluegeHier, promiHier: S.promiHier }; }
+  function hafenLaden(n) {
+    var H = S.hafen[n];
+    S.fh = n;
+    if (H && H.st) { S.st = H.st; S.geld = H.geld || 0; S.verdient = H.verdient || 0; S.topf = H.topf || 0; S.auf = H.auf || []; S.fluegeHier = H.fluegeHier || 0; S.promiHier = H.promiHier || 0; }
+    else { S.st = {}; fh(S).st.forEach(function (id) { S.st[id] = 10; }); S.geld = KF(n) * 25; S.verdient = 0; S.topf = 0; S.auf = []; S.fluegeHier = 0; S.promiHier = 0; }
+    delete S.hafen[n];
+  }
+  function hafenNeuAufbauen() {
+    szeneLeeren(); aufSchluessel = ''; karteZu();
+    layout(); groesseAnpassen(); camAufStart(); szeneStartFlieger();
+    S.tab = 'b'; zeigeTab('b'); aufgabenZeigen(); kopfAktualisieren(); sichern();
+  }
+  function reisen(n) {
+    if (n === S.fh || n < 0 || n > S.fhMax) return;
+    hideOv(); hafenSichern(); hafenLaden(n); hafenNeuAufbauen();
+    var A = fh(S);
+    setTimeout(function () { konfettiMitte(40); toast(A.sym + ' Willkommen zurück am ' + A.name + '!', 3200); ton('fanfare'); }, 300);
   }
   function umziehen() {
     if (!komplett(S)) return;
+    if (S.fh + 1 <= S.fhMax) { reisen(S.fh + 1); return; }
+    hafenSichern();
     S.sterne += 5; S.sterneGes += 5;
-    S.fh++; S.st = { ankunft: 1, checkin: 1, abflug: 1 }; S.geld = KF(S.fh) * 25 + startgeld(S.fh, S.laden.start); S.verdient = 0; S.topf = 0; S.auf = []; S.fluegeHier = 0; S.promiHier = 0;
-    szeneLeeren(); aufSchluessel = '';
-    layout(); groesseAnpassen(); camAufStart(); szeneStartFlieger();
-    S.tab = 'b'; zeigeTab('b'); aufgabenZeigen(); kopfAktualisieren(); sichern();
+    S.fh++; S.fhMax = S.fh; S.st = { ankunft: 1, checkin: 1, abflug: 1 }; S.geld = KF(S.fh) * 25 + startgeld(S.fh, S.laden.start); S.verdient = 0; S.topf = 0; S.auf = []; S.fluegeHier = 0; S.promiHier = 0;
+    hafenNeuAufbauen();
     var A = fh(S);
     setTimeout(function () { konfettiMitte(60); toast(A.sym + ' Willkommen am ' + A.name + '!', 3600); ton('fanfare'); }, 300);
     try { if (opts.onNext) opts.onNext(); } catch (e) {}
@@ -2580,15 +4188,17 @@ function start(container, opts) {
       '<button type="button" class="fh-k" data-a="linie">🎨 Fluglinie: Name und Farbe</button>' +
       '<button type="button" class="fh-k" data-a="zahlen">📊 Meine Zahlen</button>' +
       '<button type="button" class="fh-k" data-a="ton">' + (S.ton ? '🔊 Ton ist an' : '🔇 Ton ist aus') + '</button>' +
+      '<button type="button" class="fh-k" data-a="musik">' + (S.ton && S.musik !== false ? '🎵 Musik ist an' : '🎵 Musik ist aus') + '</button>' +
       '<button type="button" class="fh-k" data-a="vib">' + (S.vib ? '📳 Wackeln ist an' : '📴 Wackeln ist aus') + '</button>' +
       (alt ? '<button type="button" class="fh-k" data-a="zurueckholen">↩ Alten Spielstand zurückholen</button>' : '') +
-      '<button type="button" class="fh-k" data-a="vonvorn">♻️ Ganz von vorn anfangen</button>' +
+      '<button type="button" class="fh-k" data-a="vonvorn">↺ Spielstand zurücksetzen</button>' +
       '<button type="button" class="fh-k fh-gruen" data-a="zu" style="justify-content:center">Weiterspielen</button></div>');
   }
   function zeigeHilfe() {
     zeigeOv('hilfe', '<h2>❓ So geht\'s</h2><div class="fh-hilfe">' +
       '<p>🚶 <b>Fluggäste kommen von selbst</b>: mit Bus und Taxi zur Ankunft, dann zum Check-in, durch die Sicherheitskontrolle, vorbei an Café und Läden zum Gate – und hinein in den Flieger.</p>' +
       '<p>💰 <b>Jede Station bringt Geld.</b> Das Ticket-Geld sammelt sich im Flieger und kommt beim Start in die Kasse.</p>' +
+      (D3 ? '<p>👆 <b>Tipp auf eine Station</b> im Flughafen: Unten geht ihre Karte auf – dort baust du sie aus. Der <b>runde grüne Pfeil</b> direkt am Schild kauft sofort eine Stufe (gedrückt halten = viele). Der goldene Knopf an der Baustelle baut die nächste Station.</p>' : '') +
       '<p>💡 <b>Bester Kauf</b>: Bei jeder Station steht, wie viel <b>mehr Geld pro Sekunde</b> (📈) der Ausbau bringt. Der goldene Rahmen „💡 Bester Kauf“ zeigt, was sein Geld <b>am schnellsten wieder reinholt</b> – steht „dafür sparen“ dabei, lohnt sich das Warten.</p>' +
       '<p>▼ <b>Flughafen groß</b>: Der kleine Knopf über der Liste klappt sie ein – dann siehst du fast nur den Flughafen. Ein Tipp auf „Bauen“ oder eine Station klappt sie wieder auf.</p>' +
       '<p>⬆ <b>Ausbauen</b> (grüner Knopf): Dann bringt die Station mehr und schafft mehr Gäste. Bei Stufe 10, 25, 50 … gibt es einen Extra-Schub. Gedrückt halten kauft viele Stufen auf einmal.</p>' +
@@ -2618,12 +4228,14 @@ function start(container, opts) {
     if (b.hasAttribute('data-plan')) return;
     if (b.hasAttribute('data-kauf')) { if (gehalten) { gehalten = false; return; } var ok = kaufen(b.getAttribute('data-kauf')); if (ok) { b.classList.remove('fh-pop'); void b.offsetWidth; b.classList.add('fh-pop'); } return; }
     if (b.hasAttribute('data-tab')) { aufklappen(); zeigeTab(b.getAttribute('data-tab')); ton('tipp'); return; }
-    if (b.hasAttribute('data-modus')) { S.modus = +b.getAttribute('data-modus'); [].forEach.call(liste.querySelectorAll('[data-modus]'), function (x) { x.classList.toggle('fh-an', x === b); }); aktualisiereListe(); return; }
+    if (b.hasAttribute('data-modus')) { S.modus = +b.getAttribute('data-modus'); [].forEach.call(root.querySelectorAll('[data-modus]'), function (x) { x.classList.toggle('fh-an', +x.getAttribute('data-modus') === S.modus); }); aktualisiereListe(); return; }
     if (b.hasAttribute('data-auf')) { aufgabeAbholen(+b.getAttribute('data-auf')); return; }
     if (b.hasAttribute('data-tuer')) { tuerOeffnen(+b.getAttribute('data-tuer')); return; }
     if (b.hasAttribute('data-farbe')) { S.linie.farbe = b.getAttribute('data-farbe'); [].forEach.call(ovEl.querySelectorAll('.fh-farbe'), function (x) { x.classList.toggle('fh-an', x === b); }); cacheLeeren(); ton('tipp'); return; }
     var a = b.getAttribute('data-a');
-    if (a === 'turbo') turboStarten();
+    if (a === 'karteZu') { karteZu(); ton('tipp'); }
+    else if (a === 'zurBaustelle') { var bi0 = bauIndex(S); if (bi0 >= 0) waehlen(fh(S).st[bi0], true); ton('tipp'); }
+    else if (a === 'turbo') turboStarten();
     else if (a === 'sterne') { aufklappen(); zeigeTab('s'); }
     else if (a === 'klappen') { S.klein = !S.klein; groesseAnpassen(); ton('tipp'); sichern(); }
     else if (a === 'mehr') zeigeMehr();
@@ -2634,7 +4246,8 @@ function start(container, opts) {
     else if (a === 'kalender') zeigeGeschenk();
     else if (a === 'linie') zeigeLinie();
     else if (a === 'linieOk') linieUebernehmen();
-    else if (a === 'ton') { S.ton = !S.ton; sichern(); zeigeMehr(); }
+    else if (a === 'ton') { S.ton = !S.ton; sichern(); musikNeu(); zeigeMehr(); }
+    else if (a === 'musik') { S.musik = S.musik === false; if (S.musik && !S.ton) S.ton = true; sichern(); musikNeu(); zeigeMehr(); }
     else if (a === 'vib') { S.vib = !S.vib; sichern(); zeigeMehr(); }
     else if (a === 'weiter') zeigeKomplett();
     else if (a === 'umziehen') { hideOv(); umziehen(); }
@@ -2651,17 +4264,21 @@ function start(container, opts) {
       hideOv(); konfettiMitte(40); ton('stern'); skHops(); toast('🎁 ⭐ ' + st + ' und ein 🚀 Ferienansturm – viel Spaß!'); kopfAktualisieren(); aktualisiereListe(); sichern();
     }
     else if (a === 'vonvorn') {
-      zeigeOv('vonvorn', '<div class="fh-gross-sym">♻️</div><h2>Ganz von vorn?</h2><p class="fh-leg">Dann fängst du wieder mit dem kleinen Flugplatz an. Dein jetziger Spielstand wird <b>zur Seite gelegt</b> – unter „☰ Mehr“ kannst du ihn jederzeit zurückholen.</p>' +
-        '<div class="fh-reihe"><button type="button" class="fh-k" data-a="vonvornJa">♻️ Ja, von vorn</button><button type="button" class="fh-k fh-gruen" data-a="zu">Nein, weiterspielen</button></div>');
+      zeigeOv('vonvorn', '<div class="fh-gross-sym">🔄</div><h2>Spielstand zurücksetzen?</h2><p class="fh-leg">Dann ist <b>alles weg</b>: alle Flughäfen, dein Geld, deine Sterne und alles aus dem Sterne-Laden. Du fängst wieder mit dem kleinen Flugplatz an.</p>' +
+        '<p class="fh-leg" style="font-size:15px;opacity:.85">Keine Sorge: Der alte Stand wird vorher gesichert. Gleich danach holst du ihn mit <b>„↩ Rückgängig“</b> zurück – und auch später noch unter „☰ Mehr“.</p>' +
+        '<div class="fh-reihe"><button type="button" class="fh-k" data-a="vonvornJa">↺ Ja, zurücksetzen</button><button type="button" class="fh-k fh-gruen" data-a="zu">Nein, weiterspielen</button></div>');
     }
+    else if (a === 'reisen') { reisen(+b.getAttribute('data-n')); }
     else if (a === 'vonvornJa' || a === 'zurueckholen') {
       var jetzt = JSON.stringify(S), alt = null; try { alt = localStorage.getItem(KEY + '-alt'); } catch (e3) {}
       var neu = a === 'vonvornJa' ? neuerStand() : ergaenzen(JSON.parse(alt || 'null'));
-      neu.ton = S.ton; neu.vib = S.vib; neu.gesehen = S.gesehen; neu.geschenk = S.geschenk; if (a === 'vonvornJa') neu.linie = S.linie;
+      neu.ton = S.ton; neu.musik = S.musik; neu.vib = S.vib; neu.gesehen = S.gesehen; neu.geschenk = S.geschenk; if (a === 'vonvornJa') neu.linie = S.linie;
       try { localStorage.setItem(KEY + '-alt', jetzt); } catch (e4) {}
-      S = neu; szeneLeeren(); aufSchluessel = '';
+      S = neu; szeneLeeren(); aufSchluessel = ''; karteZu();
       layout(); groesseAnpassen(); camAufStart(); szeneStartFlieger(); zeigeTab(S.tab || 'b'); aufgabenZeigen(); kopfAktualisieren(); sichern(); hideOv();
-      toast(a === 'vonvornJa' ? '♻️ Neuer Flugplatz – viel Spaß! (Der alte Stand liegt unter „☰ Mehr“.)' : '↩ Dein alter Spielstand ist wieder da.', 3600);
+      if (a === 'vonvornJa') zeigeOv('zurueck', '<div class="fh-gross-sym">🛫</div><h2>Neuer Flugplatz!</h2><p class="fh-leg">Dein Spielstand ist zurückgesetzt – viel Spaß beim neuen Anfang.</p><p class="fh-leg" style="font-size:15px;opacity:.85">Aus Versehen getippt? Kein Problem:</p>' +
+        '<div class="fh-reihe"><button type="button" class="fh-k" data-a="zurueckholen">↩ Rückgängig</button><button type="button" class="fh-k fh-gruen" data-a="zu">Los geht\'s!</button></div>');
+      else toast('↩ Dein alter Spielstand ist wieder da.', 3600);
     }
   });
   ovEl.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList.contains('fh-eingabe')) linieUebernehmen(); });
@@ -2773,6 +4390,7 @@ function start(container, opts) {
     root.style.setProperty('--fh-oben', OBEN + 'px');
     dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    if (D3) D3.groesse(W, H);
     S0 = grundSkala();
     cam.z = Math.max(zoomMin(), Math.min(ZOOM_MAX, S.zoom || 1));
     camBegrenzen(); cacheLeeren();
@@ -2801,7 +4419,7 @@ function start(container, opts) {
       schritt(dt * fak); S.spielzeit += dt; zeichne(); planAktualisieren();
     } catch (e) { try { console.error(e); } catch (e2) {} }
     uiT += dt; sichernT += dt;
-    if (uiT > 0.25) { uiT = 0; kopfAktualisieren(); aktualisiereListe(); turboNachladen(); S.cam2 = { x: cam.x, y: cam.y }; if (startBild) startBild.setze({ pillen: startPillen() }); }
+    if (uiT > 0.25) { uiT = 0; kopfAktualisieren(); aktualisiereListe(); turboNachladen(); S.cam2 = { x: cam.x, y: cam.y }; if (karte.id) karte.h = karteEl.offsetHeight; if (startBild) startBild.setze({ pillen: startPillen() }); }
     if (sichernT > 5) { sichernT = 0; sichern(); }
     if (sichtbar) raf = requestAnimationFrame(schleife);
   }
@@ -2819,10 +4437,11 @@ function start(container, opts) {
   }
   function sichtWechsel() {
     sichtbar = document.visibilityState !== 'hidden';
-    if (!sichtbar) { sichern(); if (raf) { cancelAnimationFrame(raf); raf = 0; } }
-    else { nachPause(); kopfAktualisieren(); weiterlaufen(); }
+    if (!sichtbar) { sichern(); musikStop(); if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    else { nachPause(); kopfAktualisieren(); weiterlaufen(); musikNeu(); }
   }
   document.addEventListener('visibilitychange', sichtWechsel);
+  root.addEventListener('pointerdown', function () { if (!MZ) musikNeu(); }, true);   /* Musik darf erst nach dem ersten Tipp starten (Browser-Regel) */
   function beimVerlassen() { if (!dead) sichern(); }
   window.addEventListener('pagehide', beimVerlassen);
   var ro = null;
@@ -2840,6 +4459,7 @@ function start(container, opts) {
   weiterlaufen();
 
   function back() {
+    if (ovEl.hidden && karte.id) { karteZu(); return true; }
     if (ovEl.hidden) return zumStart();
     if (ovArt === 'offline') { var e2 = offlineBetrag; S.geld += e2; S.verdient += e2; S.gesamt += e2; offlineBetrag = 0; }
     if (ovArt === 'willkommen' || ovArt === 'linie') { linieUebernehmen(); return true; }
@@ -2847,15 +4467,16 @@ function start(container, opts) {
   }
   return {
     destroy: function () {
-      sichern(); dead = true; if (raf) cancelAnimationFrame(raf); halteStop(); if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
+      sichern(); dead = true; if (raf) cancelAnimationFrame(raf); halteStop(); musikStop(); if (AC) { var ac0 = AC; setTimeout(function () { try { ac0.close(); } catch (e6) {} }, 1000); } if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
       if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtWechsel); window.removeEventListener('pagehide', beimVerlassen);
+      if (D3) { try { D3.weg(); } catch (e5) {} D3 = null; }
       if (root.parentNode) root.parentNode.removeChild(root);
     },
     back: back,
     zumStart: zumStart,
     busy: function () { return false; },   /* Spiele bremsen nie ein Update */
-    pause: function () { sichern(); if (raf) { cancelAnimationFrame(raf); raf = 0; } },
-    resume: function () { groesseAnpassen(); nachPause(); kopfAktualisieren(); weiterlaufen(); },
+    pause: function () { sichern(); musikStop(); if (raf) { cancelAnimationFrame(raf); raf = 0; } },
+    resume: function () { groesseAnpassen(); nachPause(); kopfAktualisieren(); weiterlaufen(); musikNeu(); },
     _pruef: function () {   /* nur für die Testseite */
       return { S: S, gaeste: gaeste, cam: cam, zonen: zonen, flieger: function () { return flieger; }, rate: function () { return rate(S); },
         geld: function (x) { S.geld += x; kopfAktualisieren(); aktualisiereListe(); },
@@ -2864,8 +4485,11 @@ function start(container, opts) {
         offline: function (sek) { S.t = Date.now() - sek * 1000; nachPause(); },
         bauen: function (n) { for (var i = 0; i < (n || 1); i++) { var bi = bauIndex(S); if (bi < 0) break; S.geld += bauKosten(S, bi); kaufen('bau:' + fh(S).st[bi], true); } },
         stufe: function (id, l) { S.st[id] = l; cacheLeeren(); aktualisiereListe(); },
+        d3: function () { return D3; }, karte: function () { return karte.id; }, knoepfe: function () { return knoepfe; }, tippe: function (x, y) { if (D3) tippen3(x, y); },
         promi: function () { promiT = 0; }, uhr: function (h) { uhrTest = h; }, kamera: function (x, y) { if (x === undefined) camAufStart(); else camZu(x, y, true); zeichne(); },
-        flughafen: function (n, stufe) { S.fh = n; S.st = {}; fh(S).st.forEach(function (id) { S.st[id] = stufe || 12; }); szeneLeeren(); layout(); groesseAnpassen(); camAufStart(); szeneStartFlieger(); baueListe(); kopfAktualisieren(); }, flugzeuge: function () { return flugzeuge; }, gehZu: function (id) { waehlen(id, true); }, zoom: function (z) { zoomAuf(z); } };
+        reisen: function (n) { reisen(n); }, umziehen: function () { umziehen(); },
+        musik: function () { return MZ ? { schritt: MZ.s, takt: Math.floor(MZ.s / 8) % 16, ac: AC && AC.state, g: MZ.g } : null; },
+        flughafen: function (n, stufe) { S.fh = n; S.fhMax = Math.max(S.fhMax || 0, n); S.st = {}; fh(S).st.forEach(function (id) { S.st[id] = stufe || 12; }); szeneLeeren(); layout(); groesseAnpassen(); camAufStart(); szeneStartFlieger(); baueListe(); kopfAktualisieren(); }, flugzeuge: function () { return flugzeuge; }, gehZu: function (id) { waehlen(id, true); }, zoom: function (z) { zoomAuf(z); } };
     }
   };
 }

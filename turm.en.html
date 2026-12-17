@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=76">
+<link rel="stylesheet" href="schale.css?v=77">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
   #spiel.tw-hg { background: radial-gradient(130% 90% at 50% 0%, #3f7a4a 0%, #1d3f2a 55%, #0b1a12 100%); }
@@ -31,8 +31,8 @@
   </div>
   <div class="se-spiel tw-hg" id="spiel"><div class="se-laden" id="laden"><b>🏰</b><span id="laden-text">Building the castle …</span><div class="tw-balken"><i id="laden-balken"></i></div><span class="tw-lade-klein" id="laden-klein">The first time, the 3D world loads (about 2 MB) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=76"></script>
-<script src="startbild.en.js?v=76"></script>
+<script src="schale.en.js?v=77"></script>
+<script src="startbild.en.js?v=77"></script>
 <script>
 (function () {
   'use strict';
@@ -103,7 +103,7 @@
     text.textContent = 'Raising the walls …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
-    return kette.then(function () { return skript('turm-spiel.en.js?v=76'); });
+    return kette.then(function () { return skript('turm-spiel.en.js?v=77'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'The first time needs internet – the 3D world has to load once.'
                                       : 'The 3D world couldn\'t load. Please try again.');
