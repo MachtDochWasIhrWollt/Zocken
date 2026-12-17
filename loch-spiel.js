@@ -5790,7 +5790,8 @@ function freiePosition(M, x0, z0, such, frei, rnd) {
 L.Runde = function (S, cfg) {
   var M = S.motor, W = S.wurzel, D = S.daten, K = L.Klang;
   if (!cfg.vorschau) K.klangArt = (D.loch && D.loch.klang) || 'standard';     // 🔊 eigener Schluck-Klang aus der Werkstatt
-  var th = L.THEMEN[cfg.thema], aus = D.ausbau, rnd = L.zufall((cfg.seed || 1) * 31 + 7);
+  var th = L.THEMEN[cfg.thema], rnd = L.zufall((cfg.seed || 1) * 31 + 7);
+  function AW(id) { return L.ausbauWert ? L.ausbauWert(D, id) : 0; }      // ⬆️ Ausbau-Wirkung (endlos, sanft gedeckelt – loch-ausbau.js)
   var R = { cfg: cfg, laeuft: false, pause: false, fertig: false };
 
   /* ---- Welt bauen ---- */
@@ -5826,7 +5827,7 @@ L.Runde = function (S, cfg) {
   var boss = M.objekte.filter(function (o) { return o.boss; })[0] || null;
 
   /* ---- Wachstum: so eingestellt, dass man das Riesen-Ding nach gut der Hälfte schlucken kann ---- */
-  var r0 = th.r0 * (1 + 0.08 * (aus.start || 0));
+  var r0 = th.r0 * (1 + AW('start'));
   var wettlauf = cfg.spielart === 'wettlauf' && !cfg.vorschau;      // 🏁 Spielart Wettlauf: wie ein Duell, aber ohne Löcher-Schlucken
   var duell = cfg.modus === 'duell' || wettlauf, sauseModus = cfg.modus === 'sause' && !!L.SauseLogik;
   var rZiel = boss ? boss.minBreite / 2 / 0.95 + 0.3 : th.r0 * 14;
@@ -6033,7 +6034,7 @@ L.Runde = function (S, cfg) {
   var B = welt.groesse[0], T2 = welt.groesse[1];
   var spieler = [];
   function neuerSpieler(name, istDu, x, z, farbe, ki) {
-    var lo = M.neuesLoch({ x: x, z: z, r: r0, sog: istDu ? 1 + 0.15 * (aus.sog || 0) : 1 });
+    var lo = M.neuesLoch({ x: x, z: z, r: r0, sog: istDu ? 1 + AW('sog') : 1 });
     var sp = { name: name, istDu: istDu, loch: lo, basis: r0, xpF: 0, punkte: 0, gefressen: 0, wartet: 0, ki: null, vx: 0, vz: 0, farbe: farbe };
     if (istDu) M.setzeLook(lo, S.look()); else M.setzeLook(lo, { farbe: farbe, breite: 0.09, schein: farbe });
     if (ki) sp.ki = new L.KI(M, lo, ki, function () { return spieler.map(function (s) { return s.loch; }); });
@@ -6061,7 +6062,7 @@ L.Runde = function (S, cfg) {
   if (wettlauf) spieler.forEach(function (sp) { if (sp.ki) sp.ki.friedlich = true; });
 
   /* ---- Zähler ---- */
-  var zeit = cfg.zeit ? cfg.zeit + 10 * (aus.zeit || 0) : 0, gesamtZeit = zeit, laufzeit = 0;
+  var zeit = cfg.zeit ? Math.round(cfg.zeit + AW('zeit')) : 0, gesamtZeit = zeit, laufzeit = 0;
   if (zeit && (cfg.modus === 'abenteuer' || cfg.modus === 'endlos') && !cfg.autopilot) { zeit = Math.round(zeit * stufe.zeitF); gesamtZeit = zeit; }
   var abendAn = !!(cfg.zeit && !cfg.vorschau && !cfg.sim && (cfg.modus !== 'schatz' || cfg.parade) && welt.stimmung !== 'zimmer' && M.abendrot);
   var gegessenF = 0, beute = {}, sorte = {}, bossWeg = false, sternExtras = 0, serieN = 0, serieT = -9, besteSerie = 0;
@@ -6344,7 +6345,7 @@ L.Runde = function (S, cfg) {
   if (futterVorrat.length >= 6) belohnRad.splice(3, 0, 'huepf');
   var belohnI = Math.floor(rnd() * belohnRad.length);
   var schatzSuche = null, sucheGefunden = 0, sucheUm = mitSuche && truheX ? 32 + rnd() * 30 : Infinity;
-  var glueckF = 1 - 0.07 * (aus.glueck || 0), naechstesGeschenk = (26 + rnd() * 12) * glueckF;
+  var glueckF = 1 - AW('glueck'), naechstesGeschenk = (26 + rnd() * 12) * glueckF;
   var geschenke = extras.filter(function (o) { return o.typ.key === 'x_geschenk'; });
   function ist(k) { return !!aktivE && aktivE.key === k; }
   function grenzen(lo) { var rand = lo.rSicht * 0.3; lo.x = Math.max(-B / 2 + rand, Math.min(B / 2 - rand, lo.x)); lo.z = Math.max(-T2 / 2 + rand, Math.min(T2 / 2 - rand, lo.z)); }
@@ -6607,10 +6608,12 @@ L.Runde = function (S, cfg) {
       h('div', { class: 'ln-pause-titel' }, L.maskottchen(), L.titel('Pause', 'weiss'),
         h('p', { class: 'ln-unterzeile', text: th.symbol + ' ' + th.name + (cfg.level ? ' · Level ' + cfg.level : '') })),
       aufg ? h('div', { class: 'ln-karte', style: { 'text-align': 'center', 'font-weight': '800' } }, '🎯 Deine Aufgabe: ' + aufg.sym + ' ' + aufg.hat + ' von ' + aufg.n + ' ' + aufg.name) : null,
-      L.knopf('▶', 'Weiterspielen', weiter, 'ln-haupt ln-breit'),
-      L.knopf('🔄', 'Nochmal von vorn', function () { S.nochmal(cfg); }, 'ln-breit'),
-      L.knopf(K.an ? '🔊' : '🔇', K.an ? 'Ton ist an' : 'Ton ist aus', function () { D.set.ton = !D.set.ton; S.tonSetzen(); S.speichere(); pauseSeite.remove(); R.pause = false; pausieren(); }, 'ln-breit'),
-      L.knopf('🏠', 'Zum Start', function () { stopp(); S.startseite(); }, 'ln-breit'));
+      h('div', { class: 'ln-karte ln-pause-karte' },             // alle Knöpfe auf einer schönen Tafel
+        L.knopf('▶', 'Weiterspielen', weiter, 'ln-haupt ln-breit ln-glanz'),
+        L.knopf('🔄', 'Nochmal von vorn', function () { S.nochmal(cfg); }, 'ln-gruen ln-breit'),
+        h('div', { class: 'ln-pause-reihe' },
+          L.knopf(K.an ? '🔊' : '🔇', K.an ? 'Ton ist an' : 'Ton ist aus', function () { D.set.ton = !D.set.ton; S.tonSetzen(); S.speichere(); pauseSeite.remove(); R.pause = false; pausieren(); }, 'ln-breit'),
+          L.knopf('🏠', 'Zum Start', function () { stopp(); S.startseite(); }, 'ln-breit'))));
     for (var i = 0; i < spalte.children.length; i++) spalte.children[i].style.setProperty('--i', i);
     pauseSeite = h('div', { class: 'ln-seite ln-durch' }, spalte);
     W.appendChild(pauseSeite);
@@ -6663,7 +6666,7 @@ L.Runde = function (S, cfg) {
       if (zeit <= 0) { zeit = 0; if (zeichnen) { anzeige(); meldung('⏱ Zeit um!', null, '#ffd54a'); } ende('zeit'); return; }
     }
     // Eingabe → Bewegung
-    var tempoF = (1 + 0.06 * (aus.tempo || 0)) * (buffs.blitz > 0 ? 1.6 : 1) * (ist('feuer') ? 1.15 : 1) * (wz === 'turbo' ? 1.55 : wz === 'eis' ? 1.12 : 1);
+    var tempoF = (1 + AW('tempo')) * (buffs.blitz > 0 ? 1.6 : 1) * (ist('feuer') ? 1.15 : 1) * (wz === 'turbo' ? 1.55 : wz === 'eis' ? 1.12 : 1);
     spieler.forEach(function (sp) {
       var lo = sp.loch;
       if (sp.schutz > 0) sp.schutz -= dt;
@@ -6680,7 +6683,7 @@ L.Runde = function (S, cfg) {
       // wachsen (weich)
       var soll = rVon(sp) * (sp.istDu ? megaF : 1);
       lo.rSicht += (soll - lo.rSicht) * Math.min(1, dt * 3.5); lo.r = lo.rSicht;
-      lo.sog = sp.istDu ? (1 + 0.15 * (aus.sog || 0)) * (buffs.magnet > 0 ? 2.4 : wz === 'magnet' ? 2.1 : 1) * (ist('feuer') ? 2 : 1) : 1;
+      lo.sog = sp.istDu ? (1 + AW('sog')) * (buffs.magnet > 0 ? 2.4 : wz === 'magnet' ? 2.1 : 1) * (ist('feuer') ? 2 : 1) : 1;
     });
     if (sause) sause.schritt(dt);
     if (ring) ring.schritt(dt);
@@ -6694,7 +6697,7 @@ L.Runde = function (S, cfg) {
     buffs.magnet = Math.max(0, buffs.magnet - dt); buffs.blitz = Math.max(0, buffs.blitz - dt);
     // Extras
     if (!vorschau && !cfg.ohneExtras) naechstesExtra -= dt;
-    if (naechstesExtra <= 0) { naechstesExtra = Math.max(7, 16 - 1.5 * (aus.glueck || 0)) * (0.75 + rnd() * 0.5); extraSetzen(); }
+    if (naechstesExtra <= 0) { naechstesExtra = Math.max(6, 16 - 21.4 * AW('glueck')) * (0.75 + rnd() * 0.5); extraSetzen(); }
     extras.forEach(function (o) { if (o.zustand === 0 && o.weg && laufzeit > o.weg) M.ruhe(o); });
     futterVorrat.forEach(function (o) { if (o.zustand === 0 && o.weg && laufzeit > o.weg) M.ruhe(o); });
     if (schatzSuche && schatzSuche.o.zustand === 4) schatzSuche = null;     // nur wenn die Truhe wirklich weg ist
@@ -6970,13 +6973,7 @@ L.levelArtCfg = function (n, art) {
 };
 L.STIMM_NAME = STIMM_NAME;
 
-L.AUSBAU = [
-  { id: 'start', sym: '🕳️', name: 'Größer starten', text: 'Das Loch ist am Anfang etwas größer.', preise: [40, 90, 160, 260, 400], farbe: ['#9d8cff', '#5b45d6', '#33228a'] },
-  { id: 'zeit', sym: '⏱️', name: 'Mehr Zeit', text: '+10 Sekunden in jedem Level.', preise: [40, 90, 160, 260, 400], farbe: ['#7fe3ff', '#0ea5e9', '#075985'] },
-  { id: 'sog', sym: '🧲', name: 'Stärkerer Sog', text: 'Sachen rutschen leichter ins Loch.', preise: [50, 110, 190, 300, 450], farbe: ['#ff8a9a', '#e11d48', '#8c0f2e'] },
-  { id: 'tempo', sym: '💨', name: 'Schneller flitzen', text: 'Das Loch fährt schneller.', preise: [50, 110, 190, 300, 450], farbe: ['#8ef0b8', '#16a34a', '#0b5c2a'] },
-  { id: 'glueck', sym: '🍀', name: 'Mehr Überraschungen', text: 'Sterne, Geschenke und Extras kommen öfter.', preise: [30, 70, 130, 220, 350], farbe: ['#ffe680', '#e0a800', '#8a6200'] }
-];
+/* ⬆️ Die Ausbau-Liste (endlos, wie bei Idle-Spielen) steht in loch-ausbau.js */
 function st(D) { return D.stat; }
 /* Platzierung je Sprache richtig: „2. Platz“, „2nd place“, „2.º puesto“ */
 function platzText(n) {
@@ -7035,7 +7032,7 @@ function teile(t) { var m = /^(\S+)\s+(.*)$/.exec(t); return m && !/[A-Za-zÄÖ�
 L.Seiten = function (S) {
   var D = S.daten, P = {};
 
-  function talerPille() { return h('span', { class: 'ln-taler' }, h('span', { text: '🪙' }), h('span', { text: L.zahl(D.taler) })); }
+  function talerPille() { return h('span', { class: 'ln-taler' }, h('span', { text: '🪙' }), h('span', { text: L.kurz(D.taler) })); }
   function stapeln(el) { var k = el.children; for (var i = 0; i < k.length; i++) k[i].style.setProperty('--i', i); return el; }
   /* fuss = Knöpfe, die fest unten am Bildschirm stehen (nie wegscrollen) – für die Seiten vor und nach einer Runde */
   function seite(kopfTitel, zurueck, inhalt, klasse, fuss) {
@@ -7075,7 +7072,7 @@ L.Seiten = function (S) {
   }
   function sternSumme() { var n = 0; Object.keys(D.sterne).forEach(function (k) { n += D.sterne[k]; }); return n; }
   function zaehleAbz() { return L.ABZEICHEN.filter(function (a) { return D.abz[a.id]; }).length; }
-  function ausbauMoeglich() { return L.AUSBAU.some(function (a) { var s = D.ausbau[a.id] || 0; return s < a.preise.length && D.taler >= a.preise[s]; }); }
+  function ausbauMoeglich() { return !!(L.ausbauMoeglich && L.ausbauMoeglich(D)); }
 
   /* ===== Startseite ===== */
   P.start = function () {
@@ -7109,13 +7106,15 @@ L.Seiten = function (S) {
     var unten = stapeln(h('div', { class: 'ln-start-unten ln-ein' }, h('div', { class: 'ln-atmen' }, spielen), modi, dock));
     var spalte = h('div', { class: 'ln-spalte ln-startspalte' }, oben, logo, h('div', { class: 'ln-start-mitte ln-kamziel' }), unten);
     if (radK) spalte.appendChild(radK);
+    var sparK = L.sparKnopf ? L.sparKnopf(S, P) : null;      // 🐷 Spardose (Ausbau) links oben
+    if (sparK) spalte.appendChild(sparK);
     S.zeige(h('div', { class: 'ln-seite ln-start' }, spalte), 'start');
   };
 
   /* ===== Level-Start ===== */
   P.levelInfo = function (n) {
     var cfg = L.levelCfg(n), th = L.THEMEN[cfg.thema], bossT = L.TYPEN[th.boss];
-    var beste = D.sterne[n] || 0, zs = Math.round((cfg.zeit + 10 * (D.ausbau.zeit || 0)) * (L.stufeVon ? L.stufeVon(D).zeitF : 1));   // so viel Zeit, wie man wirklich hat (Spielstufe mit drin)
+    var beste = D.sterne[n] || 0, zs = Math.round((cfg.zeit + L.ausbauWert(D, 'zeit')) * (L.stufeVon ? L.stufeVon(D).zeitF : 1));   // so viel Zeit, wie man wirklich hat (Spielstufe mit drin)
     var kopf = infoKopf(th.symbol, 'ln-w-' + cfg.thema, th.name,
       [h('span', { text: STIMM_NAME[cfg.stimmung] }), h('span', { text: '⏱ ' + minuten(zs) }), cfg.stufe ? h('span', { text: '📐 größere Welt' }) : null],
       h('div', { class: 'ln-rekord' },
@@ -7162,7 +7161,7 @@ L.Seiten = function (S) {
 
   /* ===== 💎 Schatzkammer (Bonus-Level) ===== */
   P.schatzInfo = function (k) {
-    var cfg = S.schatzCfg(k), th = L.THEMEN.schatz, warSchon = S.bonusWar(k), zs = cfg.zeit + 10 * (D.ausbau.zeit || 0);
+    var cfg = S.schatzCfg(k), th = L.THEMEN.schatz, warSchon = S.bonusWar(k), zs = Math.round(cfg.zeit + L.ausbauWert(D, 'zeit'));
     var chips = [h('span', { text: '🎁 Bonus-Level' }), h('span', { text: '⏱ ' + minuten(zs) })];
     if (cfg.parade) {     // 🎪 Riesen-Parade: alle Riesen in einer Welt
       var reihe = h('div', { class: 'ln-parade-reihe' }, L.PARADE_RIESEN.map(function (rk) { var th2 = null; for (var t in L.THEMEN) if (L.THEMEN[t].boss === rk && t !== 'parade') th2 = L.THEMEN[t]; return h('span', { text: th2 ? th2.symbol : '⭐' }); }));
@@ -7213,7 +7212,7 @@ L.Seiten = function (S) {
   /* ===== 🏙️ Endlos-Stadt „Wie groß wird deine Stadt?“ ===== */
   P.stadtInfo = function () {
     var cfg = S.endlosCfg(), rk = D.stadtRekord || { ringe: 0, groesse: 0 }, vg = rk.groesse ? L.sauseVergleich(rk.groesse * 2) : null;
-    var chips = [h('span', { text: '♾️ ohne Ende' }), h('span', { text: '⏱ ' + minuten(Math.round((cfg.zeit + 10 * (D.ausbau.zeit || 0)) * (L.stufeVon ? L.stufeVon(D).zeitF : 1))) + ' zum Start' }), h('span', { text: '😊 kein Verlieren' })];
+    var chips = [h('span', { text: '♾️ ohne Ende' }), h('span', { text: '⏱ ' + minuten(Math.round((cfg.zeit + L.ausbauWert(D, 'zeit')) * (L.stufeVon ? L.stufeVon(D).zeitF : 1))) + ' zum Start' }), h('span', { text: '😊 kein Verlieren' })];
     var kopf = infoKopf('🏙️', 'ln-w-stadt', 'Endlos-Stadt', chips,
       h('p', { class: 'ln-hinweis', text: rk.groesse ? '🏆 Dein Rekord: ' + L.meter(rk.groesse) + ' – so groß wie ' + vg.name + ' ' + vg.sym + (rk.ringe ? ' · ' + rk.ringe + ' 💥' : '') : 'Wie groß wird deine Stadt? Friss dich immer weiter nach draußen!' }));
     var regeln = soGehts('🏙️ So geht’s', [
@@ -7298,21 +7297,7 @@ L.Seiten = function (S) {
   /* ===== 📒 Sticker-Album (loch-album.js) ===== */
   P.album = function () { L.Album(S, P); };
 
-  /* ===== Ausbau ===== */
-  P.ausbau = function () {
-    var liste = L.AUSBAU.map(function (a) {
-      var stufe = D.ausbau[a.id] || 0, max = a.preise.length, preis = a.preise[stufe];
-      var punkte = h('div', { class: 'ln-punkte' }); for (var i = 0; i < max; i++) punkte.appendChild(h('i', { class: i < stufe ? 'ln-an' : '' }));
-      var knopf = stufe >= max ? h('span', { class: 'ln-taler', text: '✓ Voll' }) : L.knopf('🪙', String(preis), function () {
-        if (D.taler < preis) { S.toast('🪙 Dafür brauchst du noch ' + (preis - D.taler) + ' Taler.'); return; }
-        D.taler -= preis; D.ausbau[a.id] = stufe + 1; S.speichere(); L.Klang.trara(false); P.ausbau();
-        S.toast('⬆️ ' + a.name + ' – Stufe ' + (stufe + 1) + '!', '↩ Rückgängig', function () { D.taler += preis; D.ausbau[a.id] = stufe; S.speichere(); P.ausbau(); });
-      }, D.taler >= preis ? 'ln-gruen ln-klein' : 'ln-klein');
-      return h('div', { class: 'ln-ware' }, h('span', { class: 'ln-sym', text: a.sym, style: { '--a': a.farbe[0], '--b': a.farbe[1], '--kante': a.farbe[2] } }),
-        h('div', { class: 'ln-wachs', style: { flex: '1', 'min-width': '0' } }, h('b', { text: a.name }), h('div', { class: 'ln-hinweis', text: a.text }), punkte), knopf);
-    });
-    S.zeige(seite('Ausbau', P.start, [h('p', { class: 'ln-hinweis', text: 'Taler bekommst du für jedes Level, Duell, jede Tages-Schlemmerei – und im Goldrausch.' })].concat(liste)), 'ausbau');
-  };
+  /* ===== Ausbau: steht in loch-ausbau.js (P.ausbau) ===== */
 
   /* ===== Abzeichen ===== */
   P.abzeichen = function () {
@@ -7329,7 +7314,7 @@ L.Seiten = function (S) {
         zahl(String(s.bosse || 0), 'Riesen verschlungen'), zahl(String(s.duellSiege || 0), 'Duelle gewonnen'),
         zahl('×' + (s.besteSerie || 0), 'beste Mampf-Serie'), zahl(zaehleAbz() + ' / ' + L.ABZEICHEN.length, 'Abzeichen')),
       h('p', { class: 'ln-hinweis', style: { 'margin-top': '10px', 'text-align': 'center' }, text: '🍎 ' + L.zahl(s.sorte.obst || 0) + ' · 🍬 ' + L.zahl(s.sorte.suess || 0) + ' · 🚗 ' + L.zahl(s.sorte.fahrzeug || 0) + ' · 🏠 ' + L.zahl(s.sorte.haus || 0) + ' · 🌳 ' + L.zahl(s.sorte.baum || 0) }));
-    S.zeige(seite('Abzeichen', P.start, [zahlen, raster]), 'abz');
+    S.zeige(seite('Abzeichen', P.start, [zahlen, raster], 'ln-menue'), 'abz');
   };
 
   /* ===== Einstellungen ===== */
@@ -7358,7 +7343,7 @@ L.Seiten = function (S) {
       resetKnopf.style.display = 'none';
       var weg = h('ul', { class: 'ln-weg-liste' },
         h('li', { text: '🗺️ Level ' + D.level + ' und alle ' + sternSumme() + ' ⭐' }),
-        h('li', { text: '🪙 ' + L.zahl(D.taler) + ' Taler und alle Ausbauten' }),
+        h('li', { text: '🪙 ' + L.kurz(D.taler) + ' Taler und alle Ausbauten' }),
         h('li', { text: '📒 Sticker, 🏅 Abzeichen und Rekorde' }),
         h('li', { text: '🎨 dein Loch-Schmuck' }));
       var frage = h('div', { class: 'ln-karte ln-rueckfrage' },
@@ -7377,7 +7362,7 @@ L.Seiten = function (S) {
       schalter('🔊', 'Geräusche', D.set.ton, function () { D.set.ton = !D.set.ton; S.tonSetzen(); }),
       schalter('🎵', 'Musik', D.set.musik, function () { D.set.musik = !D.set.musik; S.tonSetzen(); }),
       schalter('📳', 'Vibrieren', D.set.vib, function () { D.set.vib = !D.set.vib; S.tonSetzen(); }),
-      stufeK, grafik, resetPlatz]), 'einst');
+      stufeK, grafik, resetPlatz], 'ln-menue'), 'einst');
   };
 
   /* ===== Ende einer Runde: mit Trommelwirbel, Sternen, Trara + Feuerwerk ===== */
@@ -7401,12 +7386,12 @@ L.Seiten = function (S) {
       var su = erg.sause || { geschafft: 0, von: 0, d: erg.groesse * 2 }, vg = erg.ganz ? sauseGanz(cfg.sorte) : L.sauseVergleich(su.d);
       gut = true; gross = erg.ganz || (!!su.von && su.geschafft === su.von);
       titel = erg.ganz ? '🏆 Alles verputzt!' : '🎉 Was für eine Sause!';
-      unter = (erg.ganz ? 'Du hast ' + vg.name + ' gefressen – in ' + uhr(erg.zeitGebraucht) + '!' : 'Dein Loch ist so groß wie ' + vg.name + '!') + (erg.erstesMal ? ' Dazu ' + (erg.sauseBonus || 25) + ' Bonus-Taler.' : '');
+      unter = (erg.ganz ? 'Du hast ' + vg.name + ' gefressen – in ' + uhr(erg.zeitGebraucht) + '!' : 'Dein Loch ist so groß wie ' + vg.name + '!') + (erg.erstesMal ? ' Dazu ' + L.kurz(erg.sauseBonus || 25) + ' Bonus-Taler.' : '');
       knoepfe.push(L.knopf('▶', 'Weiter zu Level ' + D.level, function () { P.levelInfo(D.level); }, 'ln-haupt ln-breit ln-glanz'));
       knoepfe.push(L.knopf('🔄', 'Nochmal Sause', function () { S.spiele(cfg); }, 'ln-breit'));
     } else if (erg.modus === 'schatz') {
       gut = true; gross = erg.boss || erg.goldTaler >= 80;
-      titel = cfg.parade ? (erg.riesen ? '🎪 ' + erg.riesen + ' von ' + L.PARADE_RIESEN.length + ' Riesen!' : '🎪 Parade vorbei!') : '💎 Schatz geborgen!'; unter = 'Du hast ' + L.zahl(erg.goldTaler || 0) + ' Taler eingesammelt!' + (erg.erstesMal ? ' Dazu 25 Bonus-Taler.' : '');
+      titel = cfg.parade ? (erg.riesen ? '🎪 ' + erg.riesen + ' von ' + L.PARADE_RIESEN.length + ' Riesen!' : '🎪 Parade vorbei!') : '💎 Schatz geborgen!'; unter = 'Du hast ' + L.kurz(erg.goldTaler || 0) + ' Taler eingesammelt!' + (erg.erstesMal ? ' Dazu ' + L.kurz(erg.schatzBonus || 25) + ' Bonus-Taler.' : '');
       if (cfg.parade) gross = erg.riesen >= L.PARADE_RIESEN.length;
       knoepfe.push(L.knopf('▶', 'Weiter zu Level ' + D.level, function () { P.levelInfo(D.level); }, 'ln-haupt ln-breit ln-glanz'));
       knoepfe.push(L.knopf('🔄', cfg.parade ? 'Nochmal zur Parade' : 'Nochmal Schätze sammeln', function () { S.spiele(cfg); }, 'ln-breit'));
@@ -7444,7 +7429,7 @@ L.Seiten = function (S) {
       h('div', null, h('b', { text: L.meter(erg.groesse) }), 'großes Loch'),
       erg.modus === 'endlos' ? h('div', null, h('b', { text: '💥 ' + ((erg.ring || {}).ringe || 0) }), (erg.ring || {}).ringe === 1 ? 'Durchbruch' : 'Durchbrüche') :
         h('div', null, h('b', { text: erg.platz ? platzText(erg.platz) : Math.floor(erg.prozent * 100) + ' %' }), erg.platz ? 'von ' + erg.rangliste.length : 'der Welt'),
-      h('div', null, h('b', { text: '+' + belohnung + ' 🪙' }), 'Taler'));
+      h('div', null, h('b', { text: '+' + L.kurz(belohnung) + ' 🪙' }), 'Taler'));
     /* kleine Extras als bunte Plaketten in EINER Zeile statt vieler Textzeilen */
     var extras = [
       erg.sause && erg.sause.von ? ({ turm: '🏙️ ', domino: '🎳 ', berg: '🏔️ ' }[erg.sause.art] || '🎉 ') + erg.sause.geschafft + ' von ' + erg.sause.von +
@@ -7452,7 +7437,7 @@ L.Seiten = function (S) {
       erg.ring && erg.ring.ringe && !erg.ring.endlos ? '💥 ' + erg.ring.symbol + ' ' + erg.ring.name + ' ' + Math.floor(erg.ring.proz * 100) + ' %' : '',
       erg.ring && erg.ring.riesen ? '👑 ' + (erg.ring.riesen > 1 ? erg.ring.riesen + ' Mega-Riesen!' : 'Mega-Riese!') : '',
       erg.restZeit ? '⏱ ' + erg.restZeit + ' s übrig' : '',
-      erg.goldTaler && erg.modus !== 'schatz' ? '🪙 +' + erg.goldTaler + ' Bonus' : '',
+      erg.goldTaler && erg.modus !== 'schatz' ? '🪙 +' + L.kurz(erg.goldTaler) + ' Bonus' : '',
       erg.mutprobe ? '🏅 Mutprobe' : '',
       erg.liebling && erg.liebling.n ? '💛 ' + erg.liebling.n + ' ' + erg.liebling.name : '',
       erg.aufgaben ? '🎯 ' + erg.aufgaben + (erg.aufgaben === 1 ? ' Aufgabe' : ' Aufgaben') : '',
@@ -7464,7 +7449,7 @@ L.Seiten = function (S) {
       h('div', { class: 'ln-ende-titel' }, tt[0] ? h('span', { class: 'ln-gross', text: tt[0] }) : null, L.titel(tt[1], farbe)),
       h('p', { class: 'ln-unter', text: unter }),
       erg.modus === 'abenteuer' || erg.modus === 'schatz' ? sterne : null,
-      erg.modus === 'schatz' ? h('div', { class: 'ln-schatz-summe' }, h('span', { text: '🪙' }), h('b', { text: '+' + L.zahl(belohnung) })) : null,
+      erg.modus === 'schatz' ? h('div', { class: 'ln-schatz-summe' }, h('span', { text: '🪙' }), h('b', { text: '+' + L.kurz(belohnung) })) : null,
       erg.boss && erg.modus !== 'endlos' ? h('p', { class: 'ln-ende-boss', text: '👑 Du hast ' + erg.bossName + ' verschlungen!' }) : null,
       erg.modus === 'endlos' && vg ? h('div', { class: 'ln-sause-gross' }, h('span', { class: 'ln-sg-sym', text: vg.sym }),
         h('span', null, h('small', { text: 'Dein Loch ist so groß wie' }), h('b', { text: vg.name }),
@@ -8012,55 +7997,107 @@ function bildEl(key, klasse) {
 L.albumAufraeumen = function () { if (beobachter) { beobachter.disconnect(); beobachter = null; } };
 L.stickerEl = bildEl;
 
-/* ---------- Die Album-Seite ---------- */
-L.Album = function (S, P) {
+/* ---------- Die Album-Seite: oben „🎁 Alles abholen“, darunter zwei Reiter (🎯 Aufgaben & Ziele | 📒 Sticker) ---------- */
+function tl(D, n) { return L.talerMal ? L.talerMal(D, n) : n; }        // Belohnungen wachsen mit (spätere Level + Ausbau)
+/* was gerade abgeholt werden kann – nur zählen, nichts verändern */
+function abholbar(D) {
+  var n = 0, summe = 0, seiten = 0, w = D.woche ? L.wocheAufgaben(D) : [];
+  w.forEach(function (a) { if (a.fertig && !a.abgeholt) { n++; summe += tl(D, WOCHE_TALER); } });
+  if (w.length && w.every(function (a) { return a.fertig; }) && !D.woche.alle) { n++; summe += tl(D, WOCHE_ALLE); }
+  L.ZIELE.forEach(function (z) { var s = zielStand(D, z); for (var i = s.ab; i < s.erreicht; i++) { n++; summe += tl(D, STUFE_TALER[i]); } });
+  L.albumSeiten().forEach(function (s) { if (!(D.albumVoll || {})[s.id] && s.keys.every(function (k) { return (D.album || {})[k]; })) { n++; seiten++; summe += tl(D, VOLL_BONUS); } });
+  return { n: n, summe: summe, ziele: n - seiten, seiten: seiten };
+}
+L.albumAbholZahl = function (D) { return abholbar(D).n; };
+/* 🎁 alles auf einmal abholen */
+function allesAbholen(S) {
+  var D = S.daten, summe = 0, n = 0; D.ziele = D.ziele || {}; D.albumVoll = D.albumVoll || {};
+  if (D.woche) {
+    L.wocheAufgaben(D).forEach(function (a) { if (a.fertig && !a.abgeholt) { D.woche.ab[a.id] = 1; summe += tl(D, WOCHE_TALER); n++; } });
+    if (L.wocheAufgaben(D).every(function (a) { return a.abgeholt; }) && !D.woche.alle) { D.woche.alle = true; summe += tl(D, WOCHE_ALLE); n++; }
+  }
+  L.ZIELE.forEach(function (z) { var s = zielStand(D, z); while (s.ab < s.erreicht) { summe += tl(D, STUFE_TALER[s.ab]); s.ab++; D.ziele[z.id] = s.ab; n++; } });
+  L.albumSeiten().forEach(function (s) { if (!D.albumVoll[s.id] && s.keys.every(function (k) { return D.album[k]; })) { D.albumVoll[s.id] = S.heute(); summe += tl(D, VOLL_BONUS); n++; } });
+  D.taler += summe; S.speichere();
+  return { n: n, summe: summe };
+}
+
+L.Album = function (S, P, merken) {
   var D = S.daten; D.album = D.album || {}; D.albumVoll = D.albumVoll || {};
+  var alteSeite = S.wurzel.querySelector('.ln-seite'), y = merken && alteSeite ? alteSeite.scrollTop : 0;
   L.albumAufraeumen();                         // alte Bildchen nicht weiter beobachten
   var seiten = L.albumSeiten(), alle = 0, hat = 0;
   seiten.forEach(function (s) { alle += s.keys.length; s.hat = s.keys.filter(function (k) { return D.album[k]; }).length; hat += s.hat; });
   var neuJetzt = D.albumNeu || 0; D.albumNeu = 0; S.speichere();
+  var ab = abholbar(D);
+  if (!S._albumTab) S._albumTab = ab.ziele ? 'ziele' : 'sticker';
+  var tab = S._albumTab;
+  function neuZeichnen() { L.Album(S, P, true); }
 
   var kopf = h('div', { class: 'ln-karte ln-album-kopf' },
     h('div', { class: 'ln-album-zahl' }, h('b', { text: hat }), h('span', { text: ' von ' + alle + ' Stickern' })),
     h('i', { class: 'ln-a-balken ln-album-balken' }, h('i', { style: { width: Math.round(hat / alle * 100) + '%' } })),
-    h('p', { class: 'ln-hinweis', text: 'Alles, was du frisst, klebt hier als Sticker. Ist eine Seite voll, gibt es ' + VOLL_BONUS + ' Taler!' }),
     neuJetzt ? h('div', { class: 'ln-album-neu', text: '🆕 ' + neuJetzt + (neuJetzt === 1 ? ' neuer Sticker' : ' neue Sticker') + ' seit dem letzten Mal!' }) : null);
+  var abholK = ab.n ? h('div', { class: 'ln-karte ln-alles-karte' },
+    h('div', { class: 'ln-alles-text' }, h('span', { class: 'ln-alles-sym', text: '🎁' }),
+      h('span', null, h('b', { text: ab.n === 1 ? '1 Belohnung wartet!' : ab.n + ' Belohnungen warten!' }), h('small', { text: 'Alles mit einem Tipp abholen' }))),
+    L.knopf('🎁', 'Alles abholen: +' + L.kurz(ab.summe) + ' 🪙', function () {
+      var r = allesAbholen(S); L.Klang.muenze(); L.Klang.trara(true);
+      try { L.konfetti(S.wurzel, 70); L.feuerwerk(S.wurzel, { raketen: 4, dauer: 1.6 }); } catch (e) { /* egal */ }
+      S.toast('🎉 ' + r.n + (r.n === 1 ? ' Belohnung' : ' Belohnungen') + ' abgeholt: +' + L.kurz(r.summe) + ' Taler!');
+      L.Album(S, P);
+    }, 'ln-haupt ln-gold ln-breit ln-glanz')) : null;
+  var reiter = h('div', { class: 'ln-reiter' }, [['ziele', '🎯', 'Aufgaben & Ziele', null, ab.ziele], ['sticker', '📒', 'Sticker', hat + '/' + alle, ab.seiten]].map(function (r) {
+    var b = h('button', { class: 'ln-reiter-k' + (tab === r[0] ? ' ln-an' : ''), type: 'button' }, h('span', { class: 'ln-sym', text: r[1] }), h('span', { text: r[2] }),
+      r[3] ? h('b', { class: 'ln-reiter-zahl', text: r[3] }) : null, r[4] ? h('b', { class: 'ln-punkt', text: String(r[4]) }) : null);
+    b.addEventListener('click', function () { if (S._albumTab === r[0]) return; L.Klang.klick(); S._albumTab = r[0]; L.Album(S, P); });
+    return b;
+  }));
+  var teile = [kopf, abholK, reiter];
 
-  // Sprung-Knöpfe zu den Seiten
-  var spruenge = h('div', { class: 'ln-album-sprung' });
-  var teile = [kopf].concat(L.zieleKarten(S, P, function () { L.Album(S, P); }), [spruenge]);     // 📅 Woche + 🏆 Große Ziele zuerst
-  seiten.forEach(function (s) {
-    var voll = s.hat === s.keys.length, abgeholt = !!D.albumVoll[s.id];
-    var sp = h('button', { class: 'ln-album-chip' + (voll ? ' ln-voll' : ''), type: 'button' }, s.sym + ' ', h('b', { text: s.hat + '/' + s.keys.length }));
-    spruenge.appendChild(sp);
-    var raster = h('div', { class: 'ln-sticker-raster' });
-    s.keys.forEach(function (k) {
-      var n = D.album[k] || 0, boss = !!(L.TYPEN[k] && L.TYPEN[k].boss);
-      var el = h('button', { class: 'ln-sticker' + (n ? '' : ' ln-fehlt') + (boss ? ' ln-boss-st' : ''), type: 'button' },
-        bildEl(k, 'ln-st-bild'),
-        h('span', { class: 'ln-st-name', lang: 'de', text: n ? L.dingName(k) : '???' }),
-        n ? h('b', { class: 'ln-st-zahl', text: '×' + L.zahl(n) }) : null,
-        boss ? h('i', { class: 'ln-st-krone', text: '👑' }) : null);
-      el.addEventListener('click', function () {
-        L.Klang.klick();
-        if (n) S.toast((boss ? '👑 ' : '') + L.dingName(k) + ' – schon ' + L.zahl(n) + '× gefressen!');
-        else S.toast('❓ Den Sticker hast du noch nicht. ' + (boss ? 'Verschlinge das Riesen-Ding!' : 'Friss so ein Ding, dann klebt er hier!'));
+  if (tab === 'ziele') teile = teile.concat(L.zieleKarten(S, P, neuZeichnen));      // 📅 Woche + 🏆 Große Ziele
+  else {
+    teile.push(h('p', { class: 'ln-hinweis', style: { 'text-align': 'center' }, text: 'Alles, was du frisst, klebt hier als Sticker. Ist eine Seite voll, gibt es ' + L.kurz(tl(D, VOLL_BONUS)) + ' Taler!' }));
+    var spruenge = h('div', { class: 'ln-album-sprung' });
+    teile.push(spruenge);
+    seiten.forEach(function (s) {
+      var voll = s.hat === s.keys.length, abgeholt = !!D.albumVoll[s.id];
+      var sp = h('button', { class: 'ln-album-chip' + (voll ? ' ln-voll' : ''), type: 'button' }, s.sym + ' ', h('b', { text: s.hat + '/' + s.keys.length }));
+      spruenge.appendChild(sp);
+      var raster = h('div', { class: 'ln-sticker-raster' });
+      s.keys.forEach(function (k) {
+        var n = D.album[k] || 0, boss = !!(L.TYPEN[k] && L.TYPEN[k].boss);
+        var el = h('button', { class: 'ln-sticker' + (n ? '' : ' ln-fehlt') + (boss ? ' ln-boss-st' : ''), type: 'button' },
+          bildEl(k, 'ln-st-bild'),
+          h('span', { class: 'ln-st-name', lang: 'de', text: n ? L.dingName(k) : '???' }),
+          n ? h('b', { class: 'ln-st-zahl', text: '×' + L.kurz(n) }) : null,
+          boss ? h('i', { class: 'ln-st-krone', text: '👑' }) : null);
+        el.addEventListener('click', function () {
+          L.Klang.klick();
+          if (n) S.toast((boss ? '👑 ' : '') + L.dingName(k) + ' – schon ' + L.zahl(n) + '× gefressen!');
+          else S.toast('❓ Den Sticker hast du noch nicht. ' + (boss ? 'Verschlinge das Riesen-Ding!' : 'Friss so ein Ding, dann klebt er hier!'));
+        });
+        raster.appendChild(el);
       });
-      raster.appendChild(el);
+      var bonus = null;
+      if (voll && !abgeholt) bonus = L.knopf('🎁', 'Seite voll! ' + L.kurz(tl(D, VOLL_BONUS)) + ' Taler abholen', function () {
+        var t = tl(D, VOLL_BONUS); D.albumVoll[s.id] = S.heute(); D.taler += t; S.speichere(); L.Klang.trara(true);
+        try { L.konfetti(S.wurzel, 60); } catch (e) { /* egal */ }
+        S.toast('🎉 ' + L.kurz(t) + ' Taler für die volle Seite „' + s.name + '“!'); neuZeichnen();
+      }, 'ln-haupt ln-gold ln-breit');
+      var karte = h('div', { class: 'ln-karte ln-album-seite' + (voll ? ' ln-voll' : '') },
+        h('h3', null, s.sym + ' ' + s.name, h('span', { class: 'ln-album-stand', text: voll ? (abgeholt ? '✓ voll' : '✓ voll!') : s.hat + ' / ' + s.keys.length })),
+        raster, bonus);
+      sp.addEventListener('click', function () { L.Klang.klick(); karte.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      teile.push(karte);
     });
-    var bonus = null;
-    if (voll && !abgeholt) bonus = L.knopf('🎁', 'Seite voll! ' + VOLL_BONUS + ' Taler abholen', function () {
-      D.albumVoll[s.id] = S.heute(); D.taler += VOLL_BONUS; S.speichere(); L.Klang.trara(true);
-      try { L.konfetti(S.wurzel, 60); } catch (e) { /* egal */ }
-      S.toast('🎉 ' + VOLL_BONUS + ' Taler für die volle Seite „' + s.name + '“!'); L.Album(S, P);
-    }, 'ln-haupt ln-gold ln-breit');
-    var karte = h('div', { class: 'ln-karte ln-album-seite' + (voll ? ' ln-voll' : '') },
-      h('h3', null, s.sym + ' ' + s.name, h('span', { class: 'ln-album-stand', text: voll ? (abgeholt ? '✓ voll' : '✓ voll!') : s.hat + ' / ' + s.keys.length })),
-      raster, bonus);
-    sp.addEventListener('click', function () { L.Klang.klick(); karte.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-    teile.push(karte);
-  });
-  S.zeige(P.seite('Sticker-Album', P.start, teile), 'album');
+  }
+  S.zeige(P.seite('Sticker-Album', P.start, teile, 'ln-menue'), 'album');
+  if (merken) {
+    var neu = S.wurzel.querySelector('.ln-seite'), sp2 = neu && neu.querySelector('.ln-spalte');
+    if (sp2) sp2.classList.remove('ln-ein');        // beim Neu-Zeichnen nicht wieder alles hereinhüpfen lassen
+    if (neu && y) neu.scrollTop = y;
+  }
 };
 L.albumAbholbar = function (D) {
   return L.albumSeiten().some(function (s) { return !(D.albumVoll || {})[s.id] && s.keys.every(function (k) { return (D.album || {})[k]; }); }) ||
@@ -8143,26 +8180,26 @@ L.zieleKarten = function (S, P, neuZeichnen) {
   var wKarte = h('div', { class: 'ln-karte ln-ziel-karte ln-woche-karte' },
     h('h3', null, '📅 Wochen-Aufgaben', h('span', { class: 'ln-album-stand', text: 'neu ab Montag' })),
     woche.map(function (a) {
-      var knopf = a.fertig && !a.abgeholt ? L.knopf('🎁', '+' + WOCHE_TALER + ' 🪙', function () {
-        D.woche.ab[a.id] = 1; D.taler += WOCHE_TALER; S.speichere(); L.Klang.muenze(); L.Klang.trara(false);
-        S.toast('🎉 Wochen-Aufgabe geschafft: +' + WOCHE_TALER + ' Taler!'); neuZeichnen();
+      var knopf = a.fertig && !a.abgeholt ? L.knopf('🎁', '+' + L.kurz(tl(D, WOCHE_TALER)) + ' 🪙', function () {
+        var t = tl(D, WOCHE_TALER); D.woche.ab[a.id] = 1; D.taler += t; S.speichere(); L.Klang.muenze(); L.Klang.trara(false);
+        S.toast('🎉 Wochen-Aufgabe geschafft: +' + L.kurz(t) + ' Taler!'); neuZeichnen();
       }, 'ln-gruen ln-klein') : h('span', { class: 'ln-ziel-ok', text: a.abgeholt ? '✓' : a.ist + ' / ' + (a.n >= 1000 ? L.zahl(a.n) : a.n) });
       return h('div', { class: 'ln-ziel' + (a.abgeholt ? ' ln-erledigt' : '') }, h('span', { class: 'ln-ziel-sym', text: a.sym }),
         h('div', { class: 'ln-wachs' }, h('b', { text: a.text }), h('i', { class: 'ln-a-balken' }, h('i', { style: { width: Math.round(a.ist / a.n * 100) + '%' } }))), knopf);
     }),
-    alleAb && !D.woche.alle ? L.knopf('🎁', 'Alle 3 geschafft! +' + WOCHE_ALLE + ' Bonus-Taler', function () {
-      D.woche.alle = true; D.taler += WOCHE_ALLE; S.speichere(); L.Klang.trara(true); try { L.konfetti(S.wurzel, 50); } catch (e) { /* egal */ }
-      S.toast('🏆 Ganze Woche geschafft: +' + WOCHE_ALLE + ' Taler!'); neuZeichnen();
-    }, 'ln-haupt ln-gold ln-breit') : h('p', { class: 'ln-hinweis', text: D.woche.alle ? '🏆 Diese Woche alles geschafft – super!' : 'Alle 3 geschafft? Dann gibt es noch ' + WOCHE_ALLE + ' Bonus-Taler obendrauf.' }));
+    alleAb && !D.woche.alle ? L.knopf('🎁', 'Alle 3 geschafft! +' + L.kurz(tl(D, WOCHE_ALLE)) + ' Bonus-Taler', function () {
+      var t = tl(D, WOCHE_ALLE); D.woche.alle = true; D.taler += t; S.speichere(); L.Klang.trara(true); try { L.konfetti(S.wurzel, 50); } catch (e) { /* egal */ }
+      S.toast('🏆 Ganze Woche geschafft: +' + L.kurz(t) + ' Taler!'); neuZeichnen();
+    }, 'ln-haupt ln-gold ln-breit') : h('p', { class: 'ln-hinweis', text: D.woche.alle ? '🏆 Diese Woche alles geschafft – super!' : 'Alle 3 geschafft? Dann gibt es noch ' + L.kurz(tl(D, WOCHE_ALLE)) + ' Bonus-Taler obendrauf.' }));
   /* 🏆 Große Ziele */
   var zKarte = h('div', { class: 'ln-karte ln-ziel-karte' }, h('h3', null, '🏆 Große Ziele', h('span', { class: 'ln-album-stand', text: 'jede Stufe = Sonder-Karte' })),
     L.ZIELE.map(function (z) {
       var s = zielStand(D, z), fertig = s.fertig, ziel = s.naechste, anteil = fertig ? 1 : Math.min(1, s.wert / ziel);
       var karten = h('span', { class: 'ln-ziel-stufen' }, z.stufen.map(function (x, i) { return h('i', { class: i < s.ab ? 'ln-an' : '', title: zahlText(z, x), text: STUFE_SYM[i] }); }));
-      var knopf = s.abholbar ? L.knopf('🎁', '+' + STUFE_TALER[s.ab] + ' 🪙', function () {
-        var t = STUFE_TALER[s.ab]; D.ziele[z.id] = s.ab + 1; D.taler += t; S.speichere(); L.Klang.abzeichen(); L.Klang.trara(true);
+      var knopf = s.abholbar ? L.knopf('🎁', '+' + L.kurz(tl(D, STUFE_TALER[s.ab])) + ' 🪙', function () {
+        var t = tl(D, STUFE_TALER[s.ab]); D.ziele[z.id] = s.ab + 1; D.taler += t; S.speichere(); L.Klang.abzeichen(); L.Klang.trara(true);
         try { L.konfetti(S.wurzel, 60); } catch (e) { /* egal */ }
-        S.toast(STUFE_SYM[s.ab] + ' Sonder-Karte: ' + z.name + ' – +' + t + ' Taler!'); neuZeichnen();
+        S.toast(STUFE_SYM[s.ab] + ' Sonder-Karte: ' + z.name + ' – +' + L.kurz(t) + ' Taler!'); neuZeichnen();
       }, 'ln-gruen ln-klein') : h('span', { class: 'ln-ziel-ok', text: fertig ? '💎 fertig!' : zahlText(z, s.wert) + ' / ' + zahlText(z, ziel) });
       return h('div', { class: 'ln-ziel' + (fertig ? ' ln-erledigt' : '') }, h('span', { class: 'ln-ziel-sym', text: z.sym }),
         h('div', { class: 'ln-wachs' }, h('b', null, z.name, karten), h('small', { text: z.text }), h('i', { class: 'ln-a-balken' }, h('i', { style: { width: Math.round(anteil * 100) + '%' } }))), knopf);
@@ -9588,6 +9625,309 @@ L.SpielartLogik = function (api) {
   return A;
 };
 })();
+/* 🕳️ Loch Nimmersatt – Teil 9e: ⬆️ Ausbau ohne Ende – wie bei Idle-Spielen (Wunsch 17.12.2026: „viel viel weiter ausbaubar, mit aa ab“).
+   - Jede Verbesserung hat unendlich viele Stufen. Die Preise wachsen, die Wirkung im Spiel wächst immer weiter,
+     aber immer sanfter (bis zu einer Obergrenze) – so wird das Spiel nie kaputt.
+   - 💰 Taler-Bonus, 🏁 Meilensteine (Stufe 10, 25, 50, 75, 100 …) und spätere Level machen die Taler immer mehr:
+     große Zahlen wie bei Idle-Spielen – 12,3K · 4,56M · 7,8B · 1,2T · 3aa · 5ab …
+   - Kaufen ×1 / ×10 / ×100 / MAX, 💡 Bester Kauf, ↩ Rückgängig.
+   - 🐷 Spardose: sammelt Taler, während man nicht spielt (bis 8 Stunden), auf der Startseite antippen = abholen.
+   Die ersten 5 Stufen wirken genau wie früher – alte Spielstände bleiben gleich stark. */
+(function () {
+'use strict';
+var L = window.LochTeile, h = L.h;
+
+/* ---------- große Zahlen kurz: 9.999 · 12,3K · 4,56M · 7,8B · 1,2T · 3aa · 5ab … ---------- */
+var ENDUNG = ['', 'K', 'M', 'B', 'T'];
+function endung(i) {
+  if (i < ENDUNG.length) return ENDUNG[i];
+  var j = i - ENDUNG.length;
+  return String.fromCharCode(97 + Math.floor(j / 26) % 26) + String.fromCharCode(97 + j % 26);
+}
+function sprache() { return String(document.documentElement.lang || 'de').slice(0, 2); }
+function dezimal(w, stellen) { return w.toLocaleString(sprache(), { minimumFractionDigits: 0, maximumFractionDigits: stellen }); }
+L.kurz = function (n) {
+  n = +n || 0;
+  if (!isFinite(n)) return '∞';
+  if (Math.abs(n) < 10000) return L.zahl(n);
+  var i = Math.floor(Math.log10(Math.abs(n)) / 3), w = n / Math.pow(1000, i);
+  if (w >= 999.995) { i++; w /= 1000; }
+  // abrunden: man soll nie mehr angezeigt bekommen, als man hat
+  var t = w >= 100 ? Math.floor(w) : w >= 10 ? Math.floor(w * 10) / 10 : Math.floor(w * 100) / 100;
+  return dezimal(t, 2) + endung(i);
+};
+
+/* ---------- die Verbesserungen ---------- */
+var AUSBAU = [
+  { id: 'start', sym: '🕳️', name: 'Größer starten', text: 'Dein Loch ist am Anfang größer.', basis: 40, wachs: 1.2, v5: 0.40, extra: 0.25, art: 'proz', farbe: ['#b3a6ff', '#6a52e6', '#33228a'] },
+  { id: 'zeit', sym: '⏱️', name: 'Mehr Zeit', text: 'Mehr Sekunden in jedem Level.', basis: 40, wachs: 1.2, v5: 50, extra: 40, art: 'sek', farbe: ['#8fe9ff', '#1aa7e8', '#075985'] },
+  { id: 'sog', sym: '🧲', name: 'Stärkerer Sog', text: 'Sachen rutschen leichter ins Loch.', basis: 50, wachs: 1.2, v5: 0.75, extra: 0.75, art: 'proz', farbe: ['#ff9aa8', '#e8335a', '#8c0f2e'] },
+  { id: 'tempo', sym: '💨', name: 'Schneller flitzen', text: 'Dein Loch fährt schneller.', basis: 50, wachs: 1.2, v5: 0.30, extra: 0.20, art: 'proz', farbe: ['#9af5c2', '#1fb25a', '#0b5c2a'] },
+  { id: 'glueck', sym: '🍀', name: 'Mehr Überraschungen', text: 'Sterne, Geschenke und Extras kommen öfter.', basis: 30, wachs: 1.2, v5: 0.35, extra: 0.20, art: 'proz', farbe: ['#fff09a', '#e8b100', '#8a6200'] },
+  { id: 'taler', sym: '💰', name: 'Taler-Bonus', text: 'Jede Runde bringt mehr Taler – ohne Ende.', basis: 60, wachs: 1.25, art: 'mal', farbe: ['#ffd98a', '#f59e0b', '#92400e'] },
+  { id: 'spar', sym: '🐷', name: 'Spardose', text: 'Sammelt Taler, während du nicht spielst (bis 8 Stunden).', basis: 150, wachs: 1.3, art: 'spar', farbe: ['#ffc2e0', '#ec4899', '#8f1d57'] }
+];
+var NACH_ID = {}; AUSBAU.forEach(function (a) { NACH_ID[a.id] = a; });
+L.AUSBAU = AUSBAU;
+var TALER_JE = 1.06, LEVEL_JE = 1.07, MEILEN_JE = 1.12, SPAR_STD = 8, RUNDE = 80;
+
+function stufe(D, id) { return ((D.ausbau || {})[id]) || 0; }
+/* Wirkung einer Stufe: bis Stufe 5 wie früher, danach wächst sie weiter – aber immer sanfter (nie über die Obergrenze) */
+function wert(a, s) {
+  if (a.art === 'mal') return Math.pow(TALER_JE, s);
+  if (a.art === 'spar') return s;
+  return s <= 5 ? a.v5 * s / 5 : a.v5 + a.extra * (1 - Math.pow(0.94, s - 5));
+}
+L.ausbauWert = function (D, id) { var a = NACH_ID[id]; return a ? wert(a, stufe(D, id)) : 0; };
+
+/* 🏁 Meilensteine: jede Verbesserung bei Stufe 10, 25, 50, 75, 100, 150 … – jeder macht ALLE Taler ×1,12 */
+var MEILEN = [10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500];
+function meilenVon(s) { var n = 0; MEILEN.forEach(function (m) { if (s >= m) n++; }); if (s >= 600) n += Math.floor((s - 500) / 100); return n; }
+function meilenNach(s) { for (var i = 0; i < MEILEN.length; i++) if (s < MEILEN[i]) return MEILEN[i]; return (Math.floor(s / 100) + 1) * 100; }
+function meilenVor(s) { var v = 0; for (var i = 0; i < MEILEN.length; i++) if (s >= MEILEN[i]) v = MEILEN[i]; if (s >= 600) v = Math.floor(s / 100) * 100; return v; }
+L.meilensteine = function (D) { var n = 0; AUSBAU.forEach(function (a) { n += meilenVon(stufe(D, a.id)); }); return n; };
+
+/* So viel mal mehr Taler gibt es: spätere Level + Taler-Bonus + Meilensteine (für alle Belohnungen im Spiel) */
+L.talerFaktor = function (D, level) {
+  level = level || D.level || 1;
+  return Math.pow(LEVEL_JE, Math.max(0, level - 1)) * wert(NACH_ID.taler, stufe(D, 'taler')) * Math.pow(MEILEN_JE, L.meilensteine(D));
+};
+L.talerMal = function (D, n, level) { return Math.round(n * L.talerFaktor(D, level)); };
+
+/* ---------- 🐷 Spardose ---------- */
+function sparRate(D, s) { s = s == null ? stufe(D, 'spar') : s; return s ? 0.1 * s * RUNDE * L.talerFaktor(D) : 0; }   // Taler pro Stunde
+L.sparStand = function (D) {
+  if (!stufe(D, 'spar')) return 0;
+  var std = Math.min(SPAR_STD, Math.max(0, (Date.now() - (D.sparSeit || Date.now())) / 3600000));
+  return Math.floor(std * sparRate(D));
+};
+L.sparVoll = function (D) { return !!stufe(D, 'spar') && Date.now() - (D.sparSeit || Date.now()) >= SPAR_STD * 3600000; };
+L.sparLeeren = function (S) {
+  var D = S.daten, n = L.sparStand(D);
+  D.sparSeit = Date.now();
+  if (n > 0) D.taler += n;
+  S.speichere();
+  return n;
+};
+/* der Knopf auf der Startseite (links oben, gegenüber vom Glücksrad) */
+L.sparKnopf = function (S, P) {
+  var D = S.daten;
+  if (!stufe(D, 'spar')) return null;
+  var n = L.sparStand(D), voll = L.sparVoll(D);
+  var b = h('button', { class: 'ln-spar-knopf' + (n > 0 ? ' ln-hat' : '') + (voll ? ' ln-voll' : ''), type: 'button', title: 'Spardose: sammelt Taler, während du nicht spielst' },
+    h('span', { class: 'ln-spar-sym', text: '🐷' }), h('b', { text: n > 0 ? '+' + L.kurz(n) : 'Spardose' }));
+  b.addEventListener('click', function () {
+    L.Klang.klick();
+    var jetzt = L.sparStand(D);
+    if (jetzt <= 0) { S.toast('🐷 Die Spardose füllt sich gerade: +' + L.kurz(sparRate(D)) + ' Taler pro Stunde. Schau später wieder rein!'); return; }
+    L.sparLeeren(S); L.Klang.muenze(); L.Klang.trara(false);
+    try { L.konfetti(S.wurzel, 40); } catch (e) { /* egal */ }
+    S.toast('🐷 +' + L.kurz(jetzt) + ' Taler aus der Spardose!');
+    P.start();
+  });
+  return b;
+};
+
+/* ---------- Kaufen ---------- */
+function kosten(a, s, n) { return Math.ceil(a.basis * Math.pow(a.wachs, s) * (Math.pow(a.wachs, n) - 1) / (a.wachs - 1)); }
+function leistbar(a, s, taler) {
+  var p0 = a.basis * Math.pow(a.wachs, s);
+  if (taler < Math.ceil(p0)) return 0;
+  var n = Math.max(1, Math.floor(Math.log(taler * (a.wachs - 1) / p0 + 1) / Math.log(a.wachs)));
+  while (n > 1 && kosten(a, s, n) > taler) n--;
+  return kosten(a, s, n) <= taler ? n : 0;
+}
+L.ausbauMoeglich = function (D) { return AUSBAU.some(function (a) { return D.taler >= kosten(a, stufe(D, a.id), 1); }); };
+/* 💡 Bester Kauf = der günstigste nächste Schritt (so wächst alles gleichmäßig mit) */
+function besterKauf(D) {
+  var best = null, bp = Infinity;
+  AUSBAU.forEach(function (a) { var p = kosten(a, stufe(D, a.id), 1); if (p < bp) { bp = p; best = a.id; } });
+  return best;
+}
+
+/* Wirkung als Text */
+function prozText(w) { return '+' + dezimal(Math.round(w * 1000) / 10, 1) + ' %'; }
+function malText(w) { return '×' + (w < 10 ? dezimal(Math.floor(w * 100) / 100, 2) : w < 1000 ? dezimal(Math.floor(w * 10) / 10, 1) : L.kurz(w)); }
+L.malText = malText;
+function wirkung(D, a, s) {
+  var w = wert(a, s);
+  if (a.art === 'proz') return prozText(w);
+  if (a.art === 'sek') return '+' + dezimal(Math.round(w * 10) / 10, 1) + ' s';
+  if (a.art === 'mal') return malText(w) + ' Taler';
+  return s ? '+' + L.kurz(sparRate(D, s)) + ' / Std.' : 'noch zu';
+}
+
+/* ---------- Aussehen (kommt nach dem Grund-Aussehen, damit es gewinnt) ---------- */
+var F = 'font-family:var(--ls);font-weight:400;font-synthesis:none;letter-spacing:.3px;';
+var CSS = [
+/* Menü-Seiten: kräftiger Hintergrund mit Lichtschein oben, ruhige Bühne dahinter */
+'.ln-seite.ln-menue{background:radial-gradient(120% 50% at 50% -6%,rgba(178,120,255,.55),rgba(178,120,255,0) 64%),radial-gradient(90% 40% at 100% 100%,rgba(255,120,200,.22),rgba(255,120,200,0) 70%),linear-gradient(180deg,rgba(34,16,88,.95) 0%,rgba(22,11,62,.93) 50%,rgba(13,7,40,.97) 100%)}',
+'.ln-seite.ln-menue::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(circle,rgba(255,255,255,.55) 0 1px,transparent 1.6px),radial-gradient(circle,rgba(255,230,150,.45) 0 1px,transparent 1.6px);background-size:83px 97px,131px 113px;background-position:11px 23px,57px 71px;opacity:.35}',
+'.ln-menue .ln-kopf{background:linear-gradient(180deg,rgba(40,18,100,.98) 76%,rgba(40,18,100,0))}',
+'.ln-menue .ln-kopf h2{padding:2px 2px 4px;background:linear-gradient(180deg,#fffbd0 0%,#ffe34a 45%,#ffb41e 80%,#ff8a1c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 2px 0 #2b1260) drop-shadow(0 0 1.5px #2b1260) drop-shadow(0 0 1.5px #2b1260)}',
+/* 📒 Album: „Alles abholen“ + Reiter */
+'.ln-alles-karte{display:flex;flex-direction:column;gap:10px;background:radial-gradient(120% 140% at 50% 0%,#ffcf4a 0%,#f59e0b 40%,#b45309 100%) !important;box-shadow:0 6px 0 #78350f,0 0 26px 4px rgba(255,200,60,.45),inset 0 2px 0 rgba(255,255,255,.5) !important;color:#3a1a00;animation:ln-plopp .5s cubic-bezier(.25,1.6,.5,1) backwards}',
+'.ln-alles-text{display:flex;align-items:center;gap:10px}',
+'.ln-alles-sym{font-size:40px;animation:ln-hops 1.3s ease-in-out infinite}',
+'.ln-alles-text b{display:block;' + F + 'font-size:21px;line-height:1.1}',
+'.ln-alles-text small{font-size:13px;font-weight:700;opacity:.8}',
+'.ln-reiter{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px;border-radius:20px;background:rgba(10,5,32,.55);box-shadow:inset 0 0 0 2px rgba(255,255,255,.08)}',
+'.ln-reiter-k{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;min-height:50px;padding:6px 8px;border:0;border-radius:15px;color:#fff;' + F + 'font-size:16.5px;line-height:1.05;background:linear-gradient(180deg,#4a3aa8,#33267d);box-shadow:0 3px 0 #1c1250,inset 0 1px 0 rgba(255,255,255,.2)}',
+'.ln-reiter-k .ln-sym{font-size:22px}',
+'.ln-reiter-k.ln-an{color:#4a1d00;background:linear-gradient(180deg,#fff2a0,#ffc61a 60%,#ff9f1c);box-shadow:0 3px 0 #c2570c,inset 0 1px 0 rgba(255,255,255,.6)}',
+'.ln-reiter-k .ln-punkt{position:absolute;top:-9px;left:auto;right:-5px}',
+'.ln-reiter-zahl{font-family:system-ui,sans-serif;font-weight:800;font-size:12px;padding:2px 7px;border-radius:99px;background:rgba(0,0,0,.25)}',
+/* Startseite: Kacheln kräftiger und edler (tiefe Farben, Glanz, Bildchen in einer Vertiefung, Schrift mit Kontur) */
+'.ln-modus{background:radial-gradient(130% 90% at 30% 0%,var(--a) 0%,var(--b) 62%,var(--c,var(--kante)) 135%);box-shadow:0 5px 0 var(--kante),0 10px 18px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.45),inset 0 0 0 2px rgba(255,255,255,.14);text-shadow:0 2px 0 var(--kante),0 0 1.5px var(--kante),0 0 1.5px var(--kante)}',
+'.ln-modus::after{content:"";position:absolute;right:-18px;bottom:-22px;width:86px;height:86px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.18),rgba(255,255,255,0) 70%);pointer-events:none}',
+'.ln-modus .ln-sym{width:50px;height:50px;font-size:31px;background:radial-gradient(circle at 50% 35%,rgba(0,0,0,.08),rgba(0,0,0,.24));box-shadow:inset 0 3px 6px rgba(0,0,0,.28),0 2px 0 rgba(255,255,255,.35);text-shadow:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.25))}',
+'.ln-modus small{text-shadow:0 1px 0 rgba(0,0,0,.25)}',
+'.ln-m-karte{--a:#5af0ad;--b:#0b9a64;--kante:#05553a}',
+'.ln-m-duell{--a:#ff8fa0;--b:#e0234f;--kante:#7d0b28}',
+'.ln-m-endlos{--a:#8fc8ff;--b:#2c62d8;--kante:#14307a}',
+'.ln-m-tag{--a:#ffcf5c;--b:#f08a0c;--kante:#8a4204}',
+'.ln-modus.ln-zu{--a:#9a91ba;--b:#5c557f;--kante:#26223c}',
+/* ⏸ Pause: Knöpfe auf einer Tafel, Ton + Zum Start nebeneinander */
+'.ln-pause-karte{display:flex;flex-direction:column;gap:12px;padding:16px 14px;background:linear-gradient(180deg,rgba(82,54,196,.96),rgba(44,28,126,.96)) !important;box-shadow:0 6px 0 #170c4a,0 16px 30px rgba(0,0,0,.4),inset 0 2px 0 rgba(255,255,255,.24),inset 0 0 0 2px rgba(255,255,255,.07)}',
+'.ln-pause-reihe{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
+'.ln-pause-reihe .ln-knopf{padding-left:8px;padding-right:8px;font-size:17px;gap:6px}',
+/* Glücksrad + Spardose im Querformat links übereinander */
+'@media (max-height:460px) and (min-width:600px){.ln-startspalte .ln-spar-knopf{left:2px;top:126px}.ln-startspalte .ln-spar-sym{width:48px;height:48px;font-size:26px}}',
+'.ln-dock{background:linear-gradient(180deg,rgba(60,36,150,.88),rgba(26,14,70,.92));box-shadow:0 6px 0 rgba(10,5,32,.6),inset 0 2px 0 rgba(255,255,255,.16),inset 0 0 0 2px rgba(255,255,255,.07)}',
+'.ln-dockk .ln-sym{filter:drop-shadow(0 3px 4px rgba(0,0,0,.25))}',
+'.ln-menue .ln-karte{background:linear-gradient(180deg,#5236c4 0%,#3a2699 46%,#2c1c7e 100%);box-shadow:0 6px 0 #170c4a,0 12px 24px rgba(0,0,0,.32),inset 0 2px 0 rgba(255,255,255,.24),inset 0 0 0 2px rgba(255,255,255,.07)}',
+'.ln-menue .ln-karte h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;text-shadow:0 2px 0 rgba(0,0,0,.25)}',
+'.ln-menue .ln-hinweis{opacity:.86}',
+'.ln-menue .ln-schalter{background:linear-gradient(180deg,#5236c4 0%,#33228f 100%);box-shadow:0 5px 0 #170c4a,inset 0 2px 0 rgba(255,255,255,.22)}',
+
+/* ⬆️ Ausbau: Kopf mit Schatz */
+'.ln-ab-oben{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 14px 12px;background:radial-gradient(120% 120% at 50% 0%,#7a52ff 0%,#4b2fc0 45%,#2c1c7e 100%) !important}',
+'.ln-ab-schatz{display:flex;align-items:center;gap:10px;line-height:1}',
+'.ln-ab-schatz .ln-ab-muenze{font-size:42px;filter:drop-shadow(0 3px 0 rgba(0,0,0,.25));animation:ln-ab-dreh 3.2s ease-in-out infinite}',
+'@keyframes ln-ab-dreh{0%,70%,100%{transform:rotateY(0)}85%{transform:rotateY(180deg)}}',
+'.ln-ab-schatz b{' + F + 'font-size:clamp(34px,11vw,48px);color:#ffe04a;text-shadow:0 3px 0 #8a4b00,0 0 18px rgba(255,214,60,.45)}',
+'.ln-ab-schatz small{' + F + 'font-size:18px;opacity:.85;align-self:flex-end;margin-bottom:5px}',
+'.ln-ab-werte{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%}',
+'.ln-ab-werte span{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;border-radius:14px;background:rgba(0,0,0,.2);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.1);text-align:center;min-width:0}',
+'.ln-ab-werte small{font-size:11.5px;font-weight:700;opacity:.85;line-height:1.15}',
+'.ln-ab-werte b{' + F + 'font-size:19px;color:#ffe9a0;white-space:nowrap}',
+/* Kaufmenge ×1 / ×10 / ×100 / MAX */
+'.ln-ab-menge{position:sticky;top:52px;z-index:2;display:flex;align-items:center;gap:6px;padding:6px;border-radius:18px;background:rgba(20,10,56,.92);box-shadow:inset 0 0 0 2px rgba(255,255,255,.1),0 6px 14px rgba(0,0,0,.3)}',
+'.ln-ab-menge>span{' + F + 'font-size:15px;opacity:.85;padding:0 4px 0 6px;white-space:nowrap}',
+'.ln-ab-m{flex:1;min-height:40px;border:0;border-radius:12px;' + F + 'font-size:17px;color:#fff;background:linear-gradient(180deg,#4a3aa8,#33267d);box-shadow:0 3px 0 #1c1250,inset 0 1px 0 rgba(255,255,255,.2)}',
+'.ln-ab-m.ln-an{color:#4a1d00;background:linear-gradient(180deg,#fff2a0,#ffc61a 60%,#ff9f1c);box-shadow:0 3px 0 #c2570c,inset 0 1px 0 rgba(255,255,255,.6)}',
+'.ln-ab-m:active{transform:translateY(2px)}',
+/* eine Verbesserung */
+'.ln-ab-karte{position:relative;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:12px 10px 12px 12px;border-radius:22px;background:linear-gradient(180deg,#5236c4 0%,#3a2699 50%,#2c1c7e 100%);box-shadow:0 6px 0 #170c4a,0 12px 22px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.22)}',
+'.ln-ab-karte.ln-beste{box-shadow:0 6px 0 #170c4a,0 0 0 3px #ffd23f,0 0 22px 4px rgba(255,210,63,.45),inset 0 2px 0 rgba(255,255,255,.22)}',
+'.ln-ab-tipp{position:absolute;top:-11px;right:14px;padding:3px 10px;border-radius:99px;' + F + 'font-size:13px;color:#4a1d00;background:linear-gradient(180deg,#fff2a0,#ffc61a);box-shadow:0 2px 0 #c2570c;white-space:nowrap}',
+'.ln-ab-icon{display:flex;flex-direction:column;align-items:center;gap:5px}',
+'.ln-ab-sym{width:60px;height:60px;border-radius:19px;display:flex;align-items:center;justify-content:center;font-size:34px;background:linear-gradient(160deg,var(--a),var(--b));box-shadow:0 4px 0 var(--kante),inset 0 3px 0 rgba(255,255,255,.4),inset 0 -6px 10px rgba(0,0,0,.12);filter:drop-shadow(0 2px 4px rgba(0,0,0,.25))}',
+'.ln-ab-stufe{' + F + 'font-size:13px;padding:2px 8px;border-radius:99px;background:rgba(0,0,0,.32);color:#ffe9a0;white-space:nowrap}',
+'.ln-ab-mitte{min-width:0;display:flex;flex-direction:column;gap:4px}',
+'.ln-ab-name{' + F + 'font-size:19px;line-height:1.05}',
+'.ln-ab-text{font-size:12.5px;opacity:.82;line-height:1.25}',
+'.ln-ab-wirkung{display:flex;align-items:center;gap:6px;flex-wrap:wrap;' + F + 'font-size:15px}',
+'.ln-ab-wirkung span{opacity:.8}',
+'.ln-ab-wirkung i{font-style:normal;color:#9dffb8}',
+'.ln-ab-wirkung em{font-style:normal;color:#9dffb8}',
+'.ln-ab-meilen{display:flex;flex-direction:column;gap:3px}',
+'.ln-ab-meilen small{font-size:11.5px;font-weight:700;opacity:.8}',
+'.ln-ab-meilen .ln-a-balken{display:block;height:7px;border-radius:5px;background:rgba(0,0,0,.3);overflow:hidden}',
+'.ln-ab-meilen .ln-a-balken i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#ffe066,#ff9f1c)}',
+/* der Kauf-Knopf */
+'.ln-ab-kauf{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:92px;min-height:70px;padding:6px 10px;border:0;border-radius:18px;color:#fff;background:linear-gradient(180deg,#6b5bb8,#4a3d8c);box-shadow:0 5px 0 #2a2160,inset 0 2px 0 rgba(255,255,255,.2);opacity:.9;transition:transform .08s,box-shadow .08s}',
+'.ln-ab-kauf.ln-kann{color:#063d1a;background:linear-gradient(180deg,#9dffc4,#34d66f 55%,#16a34a);box-shadow:0 5px 0 #15803d,0 0 16px rgba(74,222,128,.45),inset 0 2px 0 rgba(255,255,255,.5);opacity:1}',
+'.ln-ab-kauf:active{transform:translateY(4px);box-shadow:0 1px 0 #15803d}',
+'.ln-ab-plus{' + F + 'font-size:18px;line-height:1}',
+'.ln-ab-preis{' + F + 'font-size:16px;line-height:1;white-space:nowrap;padding:3px 7px;border-radius:99px;background:rgba(0,0,0,.18)}',
+'.ln-ab-kauf.ln-kann .ln-ab-preis{background:rgba(255,255,255,.35)}',
+'@media (max-width:380px){.ln-ab-sym{width:50px;height:50px;font-size:28px;border-radius:16px}.ln-ab-kauf{min-width:80px}.ln-ab-name{font-size:17px}.ln-ab-karte{gap:8px;padding:10px 8px 10px 10px}}',
+'.ln-ab-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:16px 12px;padding-top:4px}',
+'.ln-ab-plopp{animation:ln-ab-plopp .45s cubic-bezier(.3,1.8,.5,1)}',
+'@keyframes ln-ab-plopp{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}',
+/* 🐷 Spardose auf der Startseite (links oben, gegenüber vom Glücksrad) */
+'.ln-spar-knopf{position:absolute;z-index:3;top:58px;left:0;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:0;background:none;color:#fff;' + F + 'font-size:13px}',
+'.ln-spar-knopf.ln-hat{animation:ln-hops 1.5s ease-in-out infinite}',
+'.ln-spar-sym{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:32px;background:radial-gradient(circle at 35% 30%,#ffe0ef,#ec4899 72%);box-shadow:0 4px 0 #8f1d57,0 0 0 3px #fff,0 0 18px rgba(255,120,190,.55)}',
+'.ln-spar-knopf.ln-voll .ln-spar-sym{box-shadow:0 4px 0 #8f1d57,0 0 0 3px #ffd23f,0 0 22px 6px rgba(255,210,63,.7)}',
+'.ln-spar-knopf b{font-weight:400;padding:1px 8px;border-radius:99px;background:#ec4899;box-shadow:0 2px 0 #8f1d57;white-space:nowrap}',
+'.ln-spar-knopf.ln-hat b{background:linear-gradient(180deg,#fff2a0,#ffc61a);color:#4a1d00;box-shadow:0 2px 0 #c2570c}'
+].join('\n');
+var altStil = L.stilEinbauen;
+L.stilEinbauen = function () {
+  altStil();
+  if (document.getElementById('ln-stil-ausbau')) return;
+  var s = document.createElement('style'); s.id = 'ln-stil-ausbau'; s.textContent = CSS;
+  document.head.appendChild(s);
+};
+
+/* ---------- die Ausbau-Seite ---------- */
+var altSeiten = L.Seiten;
+L.Seiten = function (S) {
+  var P = altSeiten(S), D = S.daten;
+  P.ausbau = function (merken) {
+    var alteSeite = S.wurzel.querySelector('.ln-seite'), y = merken && alteSeite ? alteSeite.scrollTop : 0;
+    D.set = D.set || {};
+    var menge = D.set.kauf || 1, f = L.talerFaktor(D), beste = besterKauf(D);
+    var oben = h('div', { class: 'ln-karte ln-ab-oben' },
+      h('div', { class: 'ln-ab-schatz' }, h('span', { class: 'ln-ab-muenze', text: '🪙' }), h('b', { text: L.kurz(D.taler) }), h('small', { text: 'Taler' })),
+      h('div', { class: 'ln-ab-werte' },
+        h('span', null, h('small', { text: '📈 pro Level' }), h('b', { text: '≈ +' + L.kurz(RUNDE * f) })),
+        h('span', null, h('small', { text: '💰 Taler-Faktor' }), h('b', { text: malText(f) })),
+        h('span', null, h('small', { text: '🏁 Meilensteine' }), h('b', { text: String(L.meilensteine(D)) }))));
+    var leiste = h('div', { class: 'ln-ab-menge' }, h('span', { text: 'Kaufen:' }), [1, 10, 100, 'max'].map(function (m) {
+      var b = h('button', { class: 'ln-ab-m' + (m === menge ? ' ln-an' : ''), type: 'button', text: m === 'max' ? 'MAX' : '×' + m });
+      b.addEventListener('click', function () { L.Klang.klick(); D.set.kauf = m; S.speichere(); P.ausbau(true); });
+      return b;
+    }));
+    var karten = AUSBAU.map(function (a) { return karte(a, a.id === beste, menge); });
+    S.zeige(P.seite('Ausbau', P.start, [oben, leiste, h('div', { class: 'ln-ab-liste' }, karten)].concat([h('p', { class: 'ln-hinweis', style: { 'text-align': 'center' },
+      text: 'Taler gibt es für jedes Level, Duell, die Tages-Schlemmerei, im Goldrausch – und aus der 🐷 Spardose. Spätere Level bringen immer mehr!' })]), 'ln-menue'), 'ausbau');
+    if (merken) {
+      var neu = S.wurzel.querySelector('.ln-seite'), sp = neu && neu.querySelector('.ln-spalte');
+      if (sp) sp.classList.remove('ln-ein');          // nach dem Kaufen nicht alles neu hereinhüpfen lassen
+      if (neu && y) neu.scrollTop = y;
+    }
+  };
+  function karte(a, istBeste, menge) {
+    var s = stufe(D, a.id), n = menge === 'max' ? leistbar(a, s, D.taler) : menge, zeigN = n || 1;
+    var preis = kosten(a, s, zeigN), kann = D.taler >= preis;
+    var vor = meilenVor(s), nach = meilenNach(s), anteil = (s - vor) / (nach - vor);
+    var kauf = h('button', { class: 'ln-ab-kauf' + (kann ? ' ln-kann' : ''), type: 'button' },
+      h('span', { class: 'ln-ab-plus', text: '⬆️ +' + zeigN }), h('span', { class: 'ln-ab-preis', text: '🪙 ' + L.kurz(preis) }));
+    var k = h('div', { class: 'ln-ab-karte' + (istBeste ? ' ln-beste' : ''), style: { '--a': a.farbe[0], '--b': a.farbe[1], '--kante': a.farbe[2] } },
+      istBeste ? h('span', { class: 'ln-ab-tipp', text: '💡 Bester Kauf' }) : null,
+      h('div', { class: 'ln-ab-icon' }, h('span', { class: 'ln-ab-sym', text: a.sym }), h('b', { class: 'ln-ab-stufe', text: 'Stufe ' + L.kurz(s) })),
+      h('div', { class: 'ln-ab-mitte' },
+        h('b', { class: 'ln-ab-name', text: a.name }),
+        h('span', { class: 'ln-ab-text', text: a.text }),
+        h('div', { class: 'ln-ab-wirkung' }, h('span', { text: wirkung(D, a, s) }), h('i', { text: '→' }), h('em', { text: wirkung(D, a, s + zeigN) })),
+        h('div', { class: 'ln-ab-meilen' }, h('i', { class: 'ln-a-balken' }, h('i', { style: { width: Math.round(anteil * 100) + '%' } })),
+          h('small', { text: '🏁 Stufe ' + nach + ': alle Taler ' + malText(MEILEN_JE) }))),
+      kauf);
+    kauf.addEventListener('click', function () {
+      L.Klang.klick();
+      if (!kann) { S.toast('🪙 Dafür fehlen dir noch ' + L.kurz(preis - D.taler) + ' Taler – spiel ein paar Level!'); return; }
+      var msVorher = L.meilensteine(D);
+      D.taler -= preis; D.ausbau[a.id] = s + zeigN;
+      if (a.id === 'spar' && !s) D.sparSeit = Date.now();        // die Spardose fängt jetzt an zu sammeln
+      S.speichere();
+      var msNeu = L.meilensteine(D) - msVorher;
+      L.Klang.muenze(); L.Klang.trara(msNeu > 0);
+      if (msNeu > 0) { try { L.konfetti(S.wurzel, 60); } catch (e) { /* egal */ } }
+      P.ausbau(true);
+      var neuK = S.wurzel.querySelectorAll('.ln-ab-karte')[AUSBAU.indexOf(a)]; if (neuK) neuK.classList.add('ln-ab-plopp');
+      S.toast(msNeu > 0 ? '🏁 Meilenstein! ' + a.name + ' Stufe ' + (s + zeigN) + ' – alle Taler ' + malText(Math.pow(MEILEN_JE, msNeu)) + '!' :
+        '⬆️ ' + a.name + ' – Stufe ' + (s + zeigN) + '!', '↩ Rückgängig', function () {
+        D.taler += preis; D.ausbau[a.id] = s; if (a.id === 'spar' && !s) delete D.sparSeit; S.speichere(); P.ausbau(true);
+      });
+    });
+    return k;
+  }
+  return P;
+};
+})();
 /* 🕳️ Loch Nimmersatt – Teil 9d: 🎡 Tages-Glücksrad.
    Einmal pro Tag darf man drehen und gewinnt Taler. Das Rad ist ein gemaltes Bild, gedreht wird per CSS –
    ganz leicht fürs Handy. */
@@ -9603,7 +9943,7 @@ function gewicht(f) { return f.selten ? 0.6 : f.t >= 50 ? 1.2 : 2; }
 
 L.radHeute = function (S) { return S.daten.rad !== S.heute(); };
 
-function radBild(px) {
+function radBild(px, mal) {
   var c = document.createElement('canvas'); c.width = c.height = px; var g = c.getContext('2d'), m = px / 2, R = m - 6, n = FELDER.length;
   g.translate(m, m);
   for (var i = 0; i < n; i++) {
@@ -9612,8 +9952,9 @@ function radBild(px) {
     g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = px * 0.012; g.stroke();
     g.save(); g.rotate((a0 + a1) / 2);
     g.fillStyle = '#fff'; g.strokeStyle = 'rgba(40,20,90,.55)'; g.lineWidth = px * 0.014; g.textAlign = 'right'; g.textBaseline = 'middle';
-    g.font = '400 ' + Math.round(px * (FELDER[i].t >= 100 ? 0.1 : 0.11)) + 'px "LochSchrift", "Arial Rounded MT Bold", sans-serif';
-    g.strokeText(String(FELDER[i].t), R * 0.86, 0); g.fillText(String(FELDER[i].t), R * 0.86, 0);
+    var wort = L.kurz ? L.kurz(Math.round(FELDER[i].t * (mal || 1))) : String(FELDER[i].t);     // Gewinne wachsen mit (spätere Level + Ausbau)
+    g.font = '400 ' + Math.round(px * (wort.length >= 5 ? 0.075 : wort.length >= 3 ? 0.1 : 0.11)) + 'px "LochSchrift", "Arial Rounded MT Bold", sans-serif';
+    g.strokeText(wort, R * 0.86, 0); g.fillText(wort, R * 0.86, 0);
     g.font = Math.round(px * 0.07) + 'px sans-serif'; g.fillText(FELDER[i].selten ? '💎' : '🪙', R * 0.47, 0);
     g.restore();
   }
@@ -9625,7 +9966,8 @@ function radBild(px) {
 
 L.Gluecksrad = function (S, P) {
   var D = S.daten, schon = !L.radHeute(S), K = L.Klang;
-  var rad = radBild(560); rad.className = 'ln-rad-bild';
+  var mal = L.talerFaktor ? L.talerFaktor(D) : 1;
+  var rad = radBild(560, mal); rad.className = 'ln-rad-bild';
   var mitte = h('div', { class: 'ln-rad-mitte', text: '🕳️' });
   var zeiger = h('div', { class: 'ln-rad-zeiger' });
   var buehne = h('div', { class: 'ln-rad' }, rad, mitte, zeiger);
@@ -9654,18 +9996,19 @@ L.Gluecksrad = function (S, P) {
       if (performance.now() - t0 < 4700) requestAnimationFrame(tick);
     })();
     setTimeout(function () {
-      if (!rad.isConnected) { D.taler += FELDER[wahl].t; S.speichere(); return; }
-      var gew = FELDER[wahl].t; D.taler += gew; S.speichere();
-      K.trara(gew >= 50); if (gew >= 50) K.applaus(2);
-      try { L.konfetti(S.wurzel, gew >= 50 ? 80 : 45); if (gew >= 50) L.feuerwerk(S.wurzel, { raketen: 5, dauer: 1.8 }); } catch (e) { /* egal */ }
+      var gew = Math.round(FELDER[wahl].t * mal), gross = FELDER[wahl].t >= 50;
+      if (!rad.isConnected) { D.taler += gew; S.speichere(); return; }
+      D.taler += gew; S.speichere();
+      K.trara(gross); if (gross) K.applaus(2);
+      try { L.konfetti(S.wurzel, gross ? 80 : 45); if (gross) L.feuerwerk(S.wurzel, { raketen: 5, dauer: 1.8 }); } catch (e) { /* egal */ }
       info.textContent = '';
-      info.appendChild(h('span', { class: 'ln-rad-gewinn', text: '🪙 +' + gew + ' Taler!' }));
-      var pille = buehne.closest('.ln-seite').querySelector('.ln-taler span:last-child'); if (pille) pille.textContent = L.zahl(D.taler);
+      info.appendChild(h('span', { class: 'ln-rad-gewinn', text: '🪙 +' + L.kurz(gew) + ' Taler!' }));
+      var pille = buehne.closest('.ln-seite').querySelector('.ln-taler span:last-child'); if (pille) pille.textContent = L.kurz(D.taler);
       knopf.lastChild.textContent = 'Morgen wieder!'; knopf.classList.remove('ln-haupt', 'ln-glanz', 'ln-gold');
     }, 4750);
   }
   var karte = h('div', { class: 'ln-karte ln-rad-karte' }, buehne, info);
-  S.zeige(P.seite('Glücksrad', P.start, [karte, h('div', { class: 'ln-atmen' }, knopf)]), 'rad');
+  S.zeige(P.seite('Glücksrad', P.start, [karte, h('div', { class: 'ln-atmen' }, knopf)], 'ln-menue'), 'rad');
 };
 })();
 /* 🕳️ Loch Nimmersatt – Teil 10: alles zusammenstecken.
@@ -9677,7 +10020,7 @@ var L = window.LochTeile, h = L.h;
 function leer() {
   return {
     v: 1, level: 1, sterne: {}, taler: 0,
-    ausbau: { start: 0, zeit: 0, sog: 0, tempo: 0, glueck: 0 },
+    ausbau: { start: 0, zeit: 0, sog: 0, tempo: 0, glueck: 0, taler: 0, spar: 0 },
     loch: L.lochStandard(), lochBesitz: { farbe: [], muster: [], leuchten: [], deko: [] }, abz: {},
     stat: { gefressen: 0, sorte: {}, bosse: 0, bossTypen: {}, hochhaeuser: 0, besteSerie: 0, duellSiege: 0, duelle: 0, endlosWelten: 0, groesste: 0, sternExtras: 0, spiele: 0, aufgaben: 0, geschenke: 0 },
     set: { ton: true, musik: true, vib: true, grafik: 'schoen' }, tage: {}, duellNr: 0, kurz: '', schatz: {}, album: {}, albumVoll: {}, albumNeu: 0,
@@ -9880,7 +10223,7 @@ window.LochSpiel = {
       var D = S.daten, neu = 0;
       Object.keys(beute || {}).forEach(function (k) { if (!L.TYPEN[k] || L.TYPEN[k].extra) return; if (!D.album[k]) neu++; D.album[k] = (D.album[k] || 0) + beute[k]; });
       D.albumNeu = (D.albumNeu || 0) + neu;
-      if (taler > 0) D.taler += taler;
+      if (taler > 0) D.taler += L.talerMal ? L.talerMal(D, taler) : taler;     // wie am Ende einer Runde: spätere Level + Ausbau = mehr Taler
       S.speichere();
     };
 
@@ -9946,6 +10289,12 @@ window.LochSpiel = {
         D.tage[cfg.tag] = Math.max(D.tage[cfg.tag] || 0, erg.punkte);
       }
       bel += erg.sternExtras * 5 + (erg.goldTaler || 0);
+      /* ⬆️ wie bei Idle-Spielen: spätere Level, 💰 Taler-Bonus und 🏁 Meilensteine machen ALLE Taler mehr (loch-ausbau.js) */
+      var tf = L.talerFaktor ? L.talerFaktor(D, erg.modus === 'abenteuer' ? cfg.level : D.level) : 1;
+      bel = Math.round(bel * tf);
+      if (erg.goldTaler) erg.goldTaler = Math.round(erg.goldTaler * tf);
+      if (erg.sauseBonus) erg.sauseBonus = Math.round(erg.sauseBonus * tf);
+      erg.schatzBonus = Math.round(25 * tf);
       s.aufgaben = (s.aufgaben || 0) + (erg.aufgaben || 0); s.geschenke = (s.geschenke || 0) + (erg.geschenke || 0);
       if (L.wocheZaehlen) { try { erg.wocheNeu = L.wocheZaehlen(D, erg); } catch (e) { console.error(e); } }      // 📅 Wochen-Aufgaben mitzählen
       D.taler += bel;
