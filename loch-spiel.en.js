@@ -2361,7 +2361,7 @@ var detailTex = null;
 function bodenDetail() {
   if (detailTex) return detailTex;
   var n = 256, c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'), img = g.createImageData(n, n), r = L.zufall ? L.zufall(99) : Math.random;
+  var g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(n, n), r = L.zufall ? L.zufall(99) : Math.random;
   var feld = function (gr) { var a = []; for (var i = 0; i < gr * gr; i++) a.push(r()); return function (x, y) { x = x * gr / n; y = y * gr / n; var x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); var q = function (i, j) { return a[((j % gr + gr) % gr) * gr + ((i % gr + gr) % gr)]; }; return (q(x0, y0) * (1 - fx) + q(x0 + 1, y0) * fx) * (1 - fy) + (q(x0, y0 + 1) * (1 - fx) + q(x0 + 1, y0 + 1) * fx) * fy; }; };
   var f1 = feld(8), f2 = feld(32), f3 = feld(128);
   for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
@@ -2371,6 +2371,27 @@ function bodenDetail() {
   g.putImageData(img, 0, 0);
   detailTex = new T.CanvasTexture(c); detailTex.wrapS = detailTex.wrapT = T.RepeatWrapping; detailTex.colorSpace = T.NoColorSpace;
   return detailTex;
+}
+
+/* Das gemalte Boden-Bild (bis 4096 Punkte) liegt auf der Grafikkarte und ginge am Handy im Hintergrund verloren. Darum wird es
+   nach dem Laden in kleinen Streifen in den normalen Speicher geholt (alle 60 ms einer, das merkt man nicht). */
+function bodenSichern(tex, halter) {
+  var c = tex.image, s = c && c._si;
+  if (!c || !c.getContext || c._sicher) return;
+  if (s) { s.texs.push(tex); s.halter.push(halter); return; }
+  s = c._si = { texs: [tex], halter: [halter] };
+  var z = document.createElement('canvas'), g = c.getContext('2d'), x, y = 0, h;
+  function weiter() {
+    if (!s.texs.some(function (t) { return t.image === c && !t.seWeg; }) || (g.isContextLost && g.isContextLost())) { c._si = null; return; }
+    if (!x) { z.width = c.width; z.height = c.height; x = z.getContext('2d', { willReadFrequently: true }); }
+    h = Math.min(Math.max(32, Math.round(400000 / c.width)), c.height - y);
+    try { x.putImageData(g.getImageData(0, y, c.width, h), 0, y); } catch (e) { c._si = null; return; }
+    y += h; if (y < c.height) { setTimeout(weiter, 60); return; }
+    if (g.isContextLost && g.isContextLost()) { c._si = null; return; }
+    z._sicher = true; s.texs.forEach(function (t) { if (t.image === c) t.image = z; }); s.halter.forEach(function (o) { if (o.boden === c) o.boden = z; });
+  }
+  s.texs.forEach(function (t) { t.addEventListener('dispose', function () { t.seWeg = true; }); });
+  setTimeout(weiter, 2500);
 }
 
 /* ---------- Boden mit Löchern ---------- */
@@ -2450,6 +2471,13 @@ Motor.prototype._aufbau = function () {
   r.shadowMap.enabled = true; r.shadowMap.type = schoen ? T.PCFSoftShadowMap : T.PCFShadowMap;
   r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.0;
   r.domElement.className = 'ln-leinwand';
+  /* Nach einem Ausfall (Spiel lag am Handy im Hintergrund): Licht, Spiegelungen und Schatten neu, sonst bleibt die Welt dunkel */
+  var ich = this;
+  r.domElement.addEventListener('webglcontextrestored', function () {
+    if (ich.renderer !== r || !ich._umgebungAus) return;
+    ich._umgebung = himmelUmgebung(r, ich._umgebungAus[0], ich._umgebungAus[1]); ich.szene.environment = ich._umgebung; r.shadowMap.needsUpdate = true;
+    [0, 300, 1200].forEach(function (ms) { setTimeout(function () { if (ich.renderer === r) ich.rendern(); }, ms); });
+  });
   this.platz.appendChild(r.domElement);
   this.szene = new T.Scene();
   this.kamera = new T.PerspectiveCamera(50, 1, 0.1, 5000);
@@ -2499,13 +2527,13 @@ Motor.prototype.ladeWelt = function (welt) {
   var bw = welt.groesse[0], bt = welt.groesse[1];
   this.bodenMesh = new T.Mesh(new T.PlaneGeometry(bw, bt), bodenMaterial(this.U, tex));
   this.bodenMesh.rotation.x = -PI / 2; this.bodenMesh.receiveShadow = true;
-  S.add(this.bodenMesh);
+  S.add(this.bodenMesh); bodenSichern(tex, welt);
   if (ring) {     // Boden der Nachbar-Welt (liegt knapp darunter; die Mitte deckt der eigene Boden ab) – zeigt das Loch genauso
     var rtex = new T.CanvasTexture(ring.boden); rtex.colorSpace = T.SRGBColorSpace; rtex.anisotropy = tex.anisotropy;
     if (ring.ausschnitt) { rtex.repeat.set(ring.ausschnitt[0], ring.ausschnitt[1]); rtex.offset.set((1 - ring.ausschnitt[0]) / 2, (1 - ring.ausschnitt[1]) / 2); }
     this.ringBoden = new T.Mesh(new T.PlaneGeometry(aw, at), bodenMaterial(this.U, rtex));
     this.ringBoden.rotation.x = -PI / 2; this.ringBoden.position.y = -0.02; this.ringBoden.receiveShadow = true;
-    S.add(this.ringBoden);
+    S.add(this.ringBoden); bodenSichern(rtex, ring);
   }
   this._rand(aw, at, welt.umland);
   // 🏔️ Kulisse rund um die Welt (Berge, Hügel …) – reiner Schmuck, keine Physik
@@ -2521,7 +2549,7 @@ Motor.prototype.ladeWelt = function (welt) {
   this.himmel.intensity = nacht > 0.5 ? 0.35 : 0.25;
   this.sonne.color.set(nacht > 0.5 ? 0x9fb4ff : 0xfff4e0); this.sonne.intensity = nacht > 0.5 ? 0.6 : 2.4;
   if (this._umgebung) this._umgebung.dispose();
-  this._umgebung = himmelUmgebung(this.renderer, nacht > 0.5, welt.umland);
+  this._umgebung = himmelUmgebung(this.renderer, nacht > 0.5, welt.umland); this._umgebungAus = [nacht > 0.5, welt.umland];
   S.environment = this._umgebung; S.environmentIntensity = nacht > 0.5 ? 0.5 : 0.95;
   this._tag = nacht > 0.2 ? null : { himmel: hf.clone(), sonne: this.sonne.color.clone(), sonneI: this.sonne.intensity, hemi: this.himmel.color.clone(), hemiI: this.himmel.intensity, envI: S.environmentIntensity, nacht: nacht, t: 0 };
   // Dinge als Instanzen
@@ -2606,7 +2634,7 @@ Motor.prototype.ringDazu = function (ring, innenB, innenT) {
   var tex = new T.CanvasTexture(ring.boden); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
   if (ring.ausschnitt) { tex.repeat.set(ring.ausschnitt[0], ring.ausschnitt[1]); tex.offset.set((1 - ring.ausschnitt[0]) / 2, (1 - ring.ausschnitt[1]) / 2); }
   var m = new T.Mesh(g, bodenMaterial(this.U, tex)); m.rotation.x = -PI / 2; m.position.y = -0.02; m.receiveShadow = true;
-  S.add(m); (this.ringBoeden = this.ringBoeden || []).push(m);
+  S.add(m); (this.ringBoeden = this.ringBoeden || []).push(m); bodenSichern(tex, ring);
   if (ring.umland != null) this.welt.umland = ring.umland;
   this._rand(aw, at, this.welt.umland);
   var gb = this.physik.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0, -5, 0));
@@ -2806,7 +2834,7 @@ Motor.prototype.setzeLook = function (loch, look) {
   var muster = look.muster && look.muster !== 'einfach' && L.musterMalen ? look.muster : null, tex = null;
   if (muster) {
     var c1 = look.anim ? '#ffffff' : (look.css1 || '#111'), c2 = look.css2 || '#fff';
-    tex = this._leinwandTex('muster-' + muster + c1 + c2, function () { var c = document.createElement('canvas'); c.width = 128; c.height = 64; L.musterMalen(c.getContext('2d'), 128, 64, muster, c1, c2); return c; });
+    tex = this._leinwandTex('muster-' + muster + c1 + c2, function () { var c = document.createElement('canvas'); c.width = 128; c.height = 64; L.musterMalen(c.getContext('2d', { willReadFrequently: true }), 128, 64, muster, c1, c2); return c; });
   }
   op.rand.geometry.dispose(); op.rand.geometry = ringGeo(1, 1 + b, 160, Math.max(6, Math.round(PI * (1 + b / 2) / b)));
   if (op.randMat.map !== tex) { op.randMat.map = tex; op.randMat.needsUpdate = true; }
@@ -3170,7 +3198,7 @@ Motor.prototype.rendern = function () {
 var _bilder = {};
 function wetterBild(art) {
   if (_bilder[art]) return _bilder[art];
-  var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), gr;
+  var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), gr;
   if (art === 'blatt') {
     g.translate(32, 32); g.rotate(0.6); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0, 0, 13, 24, 0, 0, Math.PI * 2); g.fill();
     g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -22); g.lineTo(0, 26); g.stroke();
@@ -3325,7 +3353,7 @@ function rechteck(x0, z0, x1, z1) { return function (rnd) { return { x: x0 + (x1
 function leinwand(b, t, px) {
   var c = document.createElement('canvas'); var sk = Math.min(px / b, px / t);
   c.width = Math.round(b * sk); c.height = Math.round(t * sk);
-  var g = c.getContext('2d');
+  var g = c.getContext('2d');   // (der Motor holt das fertige Bild danach in den normalen Speicher: bodenSichern)
   g.setTransform(sk, 0, 0, sk, b / 2 * sk, t / 2 * sk); // Weltkoordinaten (Mitte = 0,0)
   return { c: c, g: g, sk: sk };
 }
@@ -7631,12 +7659,12 @@ L.musterMalen = function (x, W, H, id, c1, c2) {
 var EMO_SCHRIFT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 L.emojiLeinwand = function (e) {
   var c = document.createElement('canvas'); c.width = c.height = 128;
-  var x = c.getContext('2d'); x.font = '100px ' + EMO_SCHRIFT; x.textAlign = 'center'; x.textBaseline = 'middle';
+  var x = c.getContext('2d', { willReadFrequently: true }); x.font = '100px ' + EMO_SCHRIFT; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText(e, 64, 70); return c;
 };
 L.zahnLeinwand = function () {
   var c = document.createElement('canvas'); c.width = 128; c.height = 64;
-  var x = c.getContext('2d');
+  var x = c.getContext('2d', { willReadFrequently: true });
   x.fillStyle = '#fffdf4'; x.strokeStyle = '#cfc7b0'; x.lineWidth = 3;
   x.beginPath(); x.moveTo(10, 0); x.lineTo(118, 0); x.quadraticCurveTo(80, 30, 66, 58); x.quadraticCurveTo(64, 62, 62, 58); x.quadraticCurveTo(48, 30, 10, 0); x.closePath();
   x.fill(); x.stroke();
@@ -7720,7 +7748,7 @@ L.Werkstatt = function (S, P) {
     if (art === 'muster') {
       var c = document.createElement('canvas'); c.width = 128; c.height = 64;
       var f1 = finde(L.FARBEN, probe.farbe), f2 = finde(L.FARBEN, probe.farbe2);
-      L.musterMalen(c.getContext('2d'), 128, 64, o.id, f1.css, o.id === 'einfach' ? f1.css : f2.css);
+      L.musterMalen(c.getContext('2d', { willReadFrequently: true }), 128, 64, o.id, f1.css, o.id === 'einfach' ? f1.css : f2.css);
       return h('span', { class: 'ln-musterbild', style: { 'background-image': 'url(' + c.toDataURL() + ')' } });
     }
     var fa = finde(L.FARBEN, probe.farbe);
@@ -9222,7 +9250,7 @@ L.kulisseAllg = function (T, mo) {
     }
   } else if (fm === 'stadt') {
     // 🏙️ Skyline im Dunst: Hochhäuser in Bändern, nach außen höher
-    var cv = document.createElement('canvas'); cv.width = 32; cv.height = 64; var gx = cv.getContext('2d');
+    var cv = document.createElement('canvas'); cv.width = 32; cv.height = 64; var gx = cv.getContext('2d', { willReadFrequently: true });
     gx.fillStyle = '#ffffff'; gx.fillRect(0, 0, 32, 64);
     for (var fy = 0; fy < 8; fy++) for (var fx = 0; fx < 4; fx++) { gx.fillStyle = nacht ? (Math.random() < 0.55 ? '#ffd98a' : '#3a4256') : '#8fb4d8'; gx.fillRect(2 + fx * 8, 3 + fy * 8, 5, 5); }
     var ftex = new T.CanvasTexture(cv); ftex.colorSpace = T.SRGBColorSpace; ftex.wrapS = ftex.wrapT = T.RepeatWrapping; ftex.repeat.set(3, 9);
@@ -9271,7 +9299,7 @@ L.kulisseAllg = function (T, mo) {
   } else if (fm === 'zimmer') {
     // 🛋️ Das Zimmer: Wände mit Tapete, Fußleiste, Fenster mit Himmel, große Möbel
     var wa = aw * 0.75 + 10, wt = at * 0.75 + 10, wh = gr * 0.9;
-    var tcv = document.createElement('canvas'); tcv.width = 64; tcv.height = 64; var tx = tcv.getContext('2d');
+    var tcv = document.createElement('canvas'); tcv.width = 64; tcv.height = 64; var tx = tcv.getContext('2d', { willReadFrequently: true });
     tx.fillStyle = '#f6e7cf'; tx.fillRect(0, 0, 64, 64); tx.fillStyle = '#efd3ad'; tx.fillRect(0, 0, 14, 64); tx.fillStyle = '#f9c9a8'; for (var tp = 0; tp < 4; tp++) { tx.beginPath(); tx.arc(39, 8 + tp * 16, 3, 0, PI * 2); tx.fill(); }
     var ttex = new T.CanvasTexture(tcv); ttex.colorSpace = T.SRGBColorSpace; ttex.wrapS = ttex.wrapT = T.RepeatWrapping; ttex.repeat.set(gr / 18, wh / 36);
     var wm = new T.MeshLambertMaterial({ map: ttex });
@@ -9943,7 +9971,7 @@ function gewicht(f) { return f.selten ? 0.6 : f.t >= 50 ? 1.2 : 2; }
 L.radHeute = function (S) { return S.daten.rad !== S.heute(); };
 
 function radBild(px, mal) {
-  var c = document.createElement('canvas'); c.width = c.height = px; var g = c.getContext('2d'), m = px / 2, R = m - 6, n = FELDER.length;
+  var c = document.createElement('canvas'); c.width = c.height = px; var g = c.getContext('2d', { willReadFrequently: true }), m = px / 2, R = m - 6, n = FELDER.length;
   g.translate(m, m);
   for (var i = 0; i < n; i++) {
     var a0 = -Math.PI / 2 + (i - 0.5) / n * Math.PI * 2, a1 = a0 + Math.PI * 2 / n;

@@ -470,7 +470,7 @@ function start(container, opts) {
 
   /* ================= Die Szene ================= */
   var W = 0, H = 0, dpr = 1, sc = 1, ox = 0, oy = 0, vx0 = 0, vx1 = VW, vy0 = 0, vy1 = VH;
-  var bgC = document.createElement('canvas'), bgX = bgC.getContext('2d'), fgC = document.createElement('canvas'), fgX = fgC.getContext('2d');
+  var bgC = document.createElement('canvas'), bgX = bgC.getContext('2d', { willReadFrequently: true }), fgC = document.createElement('canvas'), fgX = fgC.getContext('2d', { willReadFrequently: true });
   var bgNeu = true, emoCache = {}, emoCacheN = 0;
   var kunden = [], schlange = [], spots = [null, null, null], team = [], teile = [], flocken = [], gold = null;
   var spawnT = 0.6, goldT = 70 + Math.random() * 60, tisch = [null, null], tapPuls = [0, 0, 0, 0, 0], zeit = 0;
@@ -487,7 +487,7 @@ function start(container, opts) {
     var k = ch + '|' + px, c = emoCache[k]; if (c) return c;
     if (emoCacheN > 400) { emoCache = {}; emoCacheN = 0; }
     c = document.createElement('canvas'); var s = Math.ceil(px * 1.3); c.width = c.height = s;
-    var x = c.getContext('2d'); x.font = px + 'px ' + EMO; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, s / 2, s / 2 + px * 0.07);
+    var x = c.getContext('2d', { willReadFrequently: true }); x.font = px + 'px ' + EMO; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ch, s / 2, s / 2 + px * 0.07);
     emoCache[k] = c; emoCacheN++; return c;
   }
   function emo(c, ch, x, y, size, alpha) {

@@ -698,7 +698,7 @@ function rauschen(R, n, okt, start) {
 function rgb(h) { var n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 function css(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + (a == null ? 1 : a) + ')'; }
-function leinwand(n) { var c = document.createElement('canvas'); c.width = c.height = n || N; return c; }
+function leinwand(n) { var c = document.createElement('canvas'); c.width = c.height = n || N; c.getContext('2d', { willReadFrequently: true }); return c; }
 
 /* ───── Grund einer Seite ───── */
 var RAUSCH = {};
@@ -959,7 +959,7 @@ W.RAEUME = [
 W.raum = function (id) { for (var i = 0; i < W.RAEUME.length; i++) if (W.RAEUME[i].id === id) return W.RAEUME[i]; return W.RAEUME[0]; };
 
 /* ═════════ gemalte Texturen ═════════ */
-function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h || w; return c; }
+function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h || w; c.getContext('2d', { willReadFrequently: true }); return c; }
 function tex(c, wieder) { var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (wieder) { t.wrapS = t.wrapT = T.RepeatWrapping; } return t; }
 function wert2(R, g) { var a = new Float32Array(g * g); for (var i = 0; i < a.length; i++) a[i] = R(); return a; }
 function glatt(a, g, x, y) {   /* weiches Rauschen (x, y in Gitter-Einheiten, kachelbar) */
@@ -1254,6 +1254,7 @@ function Welt(huelle, opts) {
   this.huelle = huelle;
   this.handy = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600;
   var r = this.r = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: this.handy ? 'default' : 'high-performance' });
+  if (window.SpielBilder) SpielBilder.drei(T, r, (function (w) { return function () { w.malen(); }; })(this));   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
   r.setPixelRatio(Math.min(this.handy ? 1.75 : 2, window.devicePixelRatio || 1));
   r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
   r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.08;
@@ -3714,7 +3715,7 @@ function verkleinern(datei, fertig) {
     var img = new Image();
     img.onload = function () {
       var n = 320, c = document.createElement('canvas'); c.width = c.height = n;
-      var g = c.getContext('2d'), w = img.naturalWidth, h = img.naturalHeight, s = Math.max(n / w, n / h);
+      var g = c.getContext('2d', { willReadFrequently: true }), w = img.naturalWidth, h = img.naturalHeight, s = Math.max(n / w, n / h);
       g.drawImage(img, (n - w * s) / 2, (n - h * s) / 2, w * s, h * s);
       fertig(c.toDataURL('image/jpeg', 0.84));
     };

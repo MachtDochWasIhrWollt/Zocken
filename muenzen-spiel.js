@@ -6209,7 +6209,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
     var hintEl = q('.mt-hint span'), btnGeben = q('.mt-geben'), dreh = q('.mt-dreh');
     var elLvl = q('.mt-lvl'), elZiel = q('.mt-zielm'), elFill = q('.mt-fill'), elBarTxt = q('.mt-bartxt');
     var elWelt = q('.mt-welt'), elZielW = q('.mt-zielw'), elHud2 = q('.mt-hud2'), elBossB = q('.mt-bossb'), elBossZ = q('.mt-bossz'), bossCv = q('.mt-bosscv');
-    var kulCv = q('.mt-kul'), kulX = kulCv.getContext('2d'), kulKey = '', bossKey = '';
+    var kulCv = q('.mt-kul'), kulX = kulCv.getContext('2d', { willReadFrequently: true }), kulKey = '', bossKey = '';
     var turboBtns = root.querySelectorAll('.mt-turbo');
 
     /* ---------- Sichtbarer Zustand ---------- */
@@ -6254,7 +6254,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
       if (bossKey === bi.fig + bi.reise) return;
       bossKey = bi.fig + bi.reise;
       bossCv.style.background = bi.grund;
-      var x = bossCv.getContext('2d');
+      var x = bossCv.getContext('2d', { willReadFrequently: true });
       x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 88, 88);
       maleBossFigur(x, bi.fig, 88, bi.mal);
       elBossB.title = bi.name;
@@ -6354,7 +6354,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
       c = document.createElement('canvas');
       c.width = Math.max(1, Math.ceil(w * dpr)); c.height = Math.max(1, Math.ceil(hh * dpr));
       c.lw = w; c.lh = hh;
-      var x = c.getContext('2d');
+      var x = c.getContext('2d', { willReadFrequently: true });   // im normalen Speicher: geht am Handy im Hintergrund nicht verloren
       x.scale(dpr, dpr);
       fn(x);
       SPR[key] = c;
@@ -10195,7 +10195,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
       var b = fenster('boss', html);
       var c = b.querySelector('.mt-bossbild');
       c.style.background = bi.grund;
-      try { maleBossFigur(c.getContext('2d'), bi.fig, 240, bi.mal); } catch (e) { /* Bild ist nur Schmuck */ }
+      try { maleBossFigur(c.getContext('2d', { willReadFrequently: true }), bi.fig, 240, bi.mal); } catch (e) { /* Bild ist nur Schmuck */ }
       tonBoss();
       b._klick = function () { zu(); lage(); };
     }
@@ -10324,7 +10324,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
         var c = cs[i], rx = 17 * U, ry = rx * 0.8, th = ry * 0.26, w = 2 * rx, d = Math.min(3, window.devicePixelRatio || 1);
         var bw = (w + 4) * 3, bh = 2 * ry + th + 3;
         c.width = bw * d; c.height = bh * d; c.style.width = bw + 'px'; c.style.height = bh + 'px';
-        var x = c.getContext('2d'); x.scale(d, d);
+        var x = c.getContext('2d', { willReadFrequently: true }); x.scale(d, d);
         for (var k = 0; k < 3; k++) { x.save(); x.translate(1 + k * (w + 4), 1); maleFront(x, rx, ry, th, k + 1, c.getAttribute('data-sorte'), 0); x.restore(); }
       }
       b._klick = function (id) {
@@ -10460,7 +10460,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
       var info = weltInfo(w * WELT_LEN + 1), key = info.th.id + '_' + info.zeit + '_' + info.deko;
       if (kachelBilder[key]) return kachelBilder[key];
       var gw = 206, gh = 406, c = document.createElement('canvas'), x;
-      c.width = gw; c.height = gh; x = c.getContext('2d');
+      c.width = gw; c.height = gh; x = c.getContext('2d', { willReadFrequently: true });
       x.scale(0.5, 0.5);
       try { maleKulisse(x, 412, 812, info); } catch (e) { x.fillStyle = '#3a2a6a'; x.fillRect(0, 0, 412, 812); }
       return (kachelBilder[key] = c);
@@ -10513,7 +10513,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
       var b = fenster('karte', html);
       var cs = b.querySelectorAll('canvas[data-w]');
       for (var i = 0; i < cs.length; i++) {
-        var c = cs[i], src = kachelBild(+c.getAttribute('data-w')), x = c.getContext('2d');
+        var c = cs[i], src = kachelBild(+c.getAttribute('data-w')), x = c.getContext('2d', { willReadFrequently: true });
         x.drawImage(src, 0, src.height * 0.3, src.width, src.width * 116 / 184, 0, 0, 184, 116);   // Mittelstück der Welt
       }
       var akt = b.querySelector('.mt-wk.mt-gew'); if (akt && akt.scrollIntoView) akt.scrollIntoView({ block: 'nearest' });
@@ -10609,7 +10609,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
         '<p class="mt-klein">Jede Reise bringt neue Endgegner-Tiere. Wen du schon besiegt hast, siehst du hier in Farbe – die anderen warten noch als Schattenriss auf dich.</p>' +
         '<div class="mt-album mt-galerie">' + html + '</div>' + gb('ok', '', 'Schön!', '', '', 'mt-haupt'));
       [].forEach.call(b.querySelectorAll('canvas[data-f]'), function (c) {
-        var f = c.getAttribute('data-f'), x = c.getContext('2d');
+        var f = c.getAttribute('data-f'), x = c.getContext('2d', { willReadFrequently: true });
         try {
           maleBossFigur(x, f, 132);
           if (D.zahl[f]) c.style.background = BOSS_GRUND[D.erst[f].s ? 1 + (D.erst[f].s - 1) % 4 : 0];
@@ -11050,6 +11050,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
       }
     }
     document.addEventListener('visibilitychange', sichtbar);
+    if (window.SpielBilder) SpielBilder.wieder(root, function () { if (!tot) { male(); los(); } });   // nach einem Handy-Ausfall neu malen
     var RO = null;
     if (window.ResizeObserver) { RO = new ResizeObserver(function () { groesse(); los(); }); RO.observe(root); }
     window.addEventListener('resize', groesse);

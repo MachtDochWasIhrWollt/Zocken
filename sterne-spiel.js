@@ -27,7 +27,7 @@
   function glowTex() {
     if (glowTexCache) return glowTexCache;
     var c = document.createElement('canvas'); c.width = c.height = 128;
-    var x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    var x = c.getContext('2d', { willReadFrequently: true }), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,255,255,.75)'); g.addColorStop(0.45, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, 128, 128);
     glowTexCache = new T.CanvasTexture(c);
@@ -37,7 +37,7 @@
   function funkelTex() {
     if (funkelTexCache) return funkelTexCache;
     var c = document.createElement('canvas'); c.width = c.height = 256;
-    var x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    var x = c.getContext('2d', { willReadFrequently: true }), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.12, 'rgba(255,255,255,.8)'); g.addColorStop(0.35, 'rgba(255,255,255,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, 256, 256);
     x.globalCompositeOperation = 'lighter';
@@ -55,7 +55,7 @@
   /** Gitter-Bild für die Sonnensegel der Station */
   function segelTex() {
     var c = document.createElement('canvas'); c.width = 128; c.height = 64;
-    var x = c.getContext('2d');
+    var x = c.getContext('2d', { willReadFrequently: true });
     x.fillStyle = '#0a1b4a'; x.fillRect(0, 0, 128, 64);
     for (var i = 0; i < 8; i++) for (var j = 0; j < 4; j++) {
       var g = x.createLinearGradient(i * 16, j * 16, i * 16 + 16, j * 16 + 16);
@@ -423,6 +423,7 @@
     var r;
     try { r = new T.WebGLRenderer({ antialias: true, powerPreference: handy ? 'default' : 'high-performance' }); } catch (e) { return null; }
     if (!r || !r.getContext()) return null;
+    if (window.SpielBilder) SpielBilder.drei(T, r, null);   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
     var pr = Math.min(handy ? 1.6 : 2, window.devicePixelRatio || 1);
     r.setPixelRatio(pr);
     r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
@@ -814,7 +815,7 @@
       }
       if (w.galaxie) {   // Galaxienrand: eine Spiralgalaxie füllt den Himmel
         var c = document.createElement('canvas'); c.width = c.height = 512;
-        var x = c.getContext('2d'), gz = zufall(99 + runde);
+        var x = c.getContext('2d', { willReadFrequently: true }), gz = zufall(99 + runde);
         x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512);
         x.globalCompositeOperation = 'lighter';
         var kg2 = x.createRadialGradient(256, 256, 0, 256, 256, 90); kg2.addColorStop(0, 'rgba(255,240,210,.95)'); kg2.addColorStop(1, 'rgba(255,200,150,0)');
@@ -890,8 +891,12 @@
     cvs.addEventListener('wheel', rad, { passive: false });
     function zurueck() { soll.th = Math.round((soll.th - BLICK0.th) / (PI * 2)) * PI * 2 + BLICK0.th; soll.ph = BLICK0.ph; soll.z = BLICK0.z; }
     function veraendert() { var dth = ((soll.th - BLICK0.th) % (PI * 2) + PI * 3) % (PI * 2) - PI; return Math.abs(dth) > 0.08 || Math.abs(soll.ph - BLICK0.ph) > 0.06 || Math.abs(soll.z - BLICK0.z) > 0.05; }
-    var verloren = false;
-    cvs.addEventListener('webglcontextlost', function (e) { e.preventDefault(); if (weg) return; verloren = true; if (o.verloren) setTimeout(o.verloren, 0); });
+    /* Das Handy wirft das 3D-Bild im Hintergrund gern weg und gibt es beim Zurückkommen wieder her (19.12.): kurz warten und
+       weiterspielen; erst wenn es 6 Sekunden lang (bei sichtbarem Spiel) nicht wiederkommt, geht es im einfachen Bild weiter. */
+    var verloren = false, warteT = 0;
+    function warteAufBild() { clearTimeout(warteT); warteT = setTimeout(function () { if (weg || !verloren) return; if (document.hidden) { warteAufBild(); return; } if (o.verloren) o.verloren(); }, 6000); }
+    cvs.addEventListener('webglcontextlost', function (e) { e.preventDefault(); if (weg) return; verloren = true; warteAufBild(); });
+    cvs.addEventListener('webglcontextrestored', function () { clearTimeout(warteT); if (weg) return; verloren = false; if (weltNr >= 0) wuerfelKam.update(r, himmelSz); });
 
     // ── Rechnen: Gegner-Höhe, Bildschirm-Lage ──
     function neigung(id) { var f = (id * 0.6180339887) % 1; return (f - 0.5) * 0.62; }
@@ -3331,7 +3336,7 @@
     function baueBg(hue) {
       bg = bg || document.createElement('canvas');
       bg.width = cw; bg.height = ch;
-      var c = bg.getContext('2d'), g = c.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * 0.7);
+      var c = bg.getContext('2d', { willReadFrequently: true }), g = c.createRadialGradient(cw / 2, ch / 2, 0, cw / 2, ch / 2, Math.max(cw, ch) * 0.7);
       g.addColorStop(0, 'hsl(' + hue + ',45%,13%)'); g.addColorStop(1, 'hsl(' + hue + ',55%,4%)');
       c.fillStyle = g; c.fillRect(0, 0, cw, ch);
       var r = mulberry(7 + hue), n = Math.round(cw * ch / (4200 * dpr * dpr)), i;

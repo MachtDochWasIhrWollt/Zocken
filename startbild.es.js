@@ -4,6 +4,77 @@
    Hintergrund weiterlaufen (hintergrund: 'demo') oder es gibt einen eigenen bunten Hintergrund (hintergrund: 'voll').
    Akku: alle Bewegungen (Glanz, Wackeln, Schweben) hören nach einigen Durchgängen von selbst auf.
    Spielschrift „Lilita One“ von Juan Montoreano, frei unter der SIL Open Font License 1.1 (scripts.sil.org/OFL), eingebettet. */
+/* ═══ Bilderschutz (19.12.2026) ═══
+   Liegt das Spiel am Handy im Hintergrund, wirft das Gerät gern alles weg, was auf der Grafikkarte liegt: gemalte Bilder sind dann
+   leer, in 3D fehlen Licht und Spiegelungen. Darum: gemerkte Bilder liegen im normalen Speicher (getContext mit willReadFrequently),
+   alles andere wird hier beim Zurückkommen neu gemalt. */
+(function () {
+'use strict';
+if (window.SpielBilder) return;
+var SB = window.SpielBilder = {};
+/* ruft fn(), sobald das Spiel (el) wieder zu sehen ist oder ein Bild darin verloren war. Ist das Spiel gerade ausgehängt (in einer
+   App ein anderer Bereich gewählt), wird es nachgeholt, sobald es wieder da ist. weg() beendet das. */
+SB.wieder = function (el, fn) {
+  var tot = false, offen = false, uhren = [], ro = null;
+  function los() {
+    if (tot) return;
+    if (!el.isConnected) { offen = true; return; }
+    offen = false;
+    if (document.hidden) return;
+    try { fn(); } catch (e) { try { console.error(e); } catch (x) { /* egal */ } }
+  }
+  function plan() { uhren.forEach(clearTimeout); uhren = [40, 500, 2000].map(function (ms) { return setTimeout(los, ms); }); }
+  function sicht() { if (!document.hidden) plan(); }
+  function seite(e) { if (e.persisted) plan(); }
+  function zurueck() { if (offen && el.isConnected) { offen = false; plan(); } }
+  function weg() {
+    tot = true; uhren.forEach(clearTimeout);
+    document.removeEventListener('visibilitychange', sicht); window.removeEventListener('pageshow', seite); window.removeEventListener('resize', zurueck); if (ro) ro.disconnect();
+    el.removeEventListener('contextrestored', plan, true); el.removeEventListener('webglcontextrestored', plan, true);
+  }
+  document.addEventListener('visibilitychange', sicht); window.addEventListener('pageshow', seite); window.addEventListener('resize', zurueck);
+  if (window.ResizeObserver) { ro = new ResizeObserver(zurueck); ro.observe(el); }   // meldet sich auch, wenn el wieder eingehängt wird
+  el.addEventListener('contextrestored', plan, true); el.addEventListener('webglcontextrestored', plan, true);
+  return weg;
+};
+/* Ist das gemalte Bild ganz leer (durchsichtig)? */
+SB.leer = function (cv) {
+  try {
+    if (!cv || !cv.width || !cv.height) return false;
+    var p = document.createElement('canvas'), x, d, i; p.width = p.height = 8; x = p.getContext('2d', { willReadFrequently: true });
+    x.drawImage(cv, 0, 0, 8, 8); d = x.getImageData(0, 0, 8, 8).data;
+    for (i = 3; i < d.length; i += 4) if (d[i]) return false;
+    return true;
+  } catch (e) { return false; }
+};
+/* 3D: merkt sich, woraus das Licht (Spiegelungen) eines Renderers gemacht wurde, und macht es nach einem Ausfall neu –
+   gleich nach „new WebGLRenderer“ aufrufen; malen() zeichnet danach ein frisches Bild */
+SB.drei = function (T, r, malen) {
+  var P = T.PMREMGenerator && T.PMREMGenerator.prototype;
+  if (P && P.fromScene && !P.seAlt) {
+    P.seAlt = P.fromScene;
+    P.fromScene = function () {
+      var ziel = this.seAlt.apply(this, arguments), L = this._renderer && this._renderer.seLicht, e;
+      if (L && ziel && ziel.texture) {
+        e = { a: arguments, z: ziel }; L.push(e); if (L.length > 6) L.shift();
+        ziel.texture.addEventListener('dispose', function () { var i = L.indexOf(e); if (i >= 0) L.splice(i, 1); });
+      }
+      return ziel;
+    };
+  }
+  r.seLicht = [];
+  r.domElement.addEventListener('webglcontextrestored', function () {
+    r.seLicht.slice().forEach(function (e) {
+      try {
+        var pm = new T.PMREMGenerator(r); pm._allocateTarget = function () { return e.z; };
+        pm.seAlt.apply(pm, e.a); pm.dispose();
+      } catch (x) { try { console.error(x); } catch (y) { /* egal */ } }
+    });
+    if (r.shadowMap) r.shadowMap.needsUpdate = true;
+    if (malen) [0, 300, 1200].forEach(function (ms) { setTimeout(function () { if (r.shadowMap) r.shadowMap.needsUpdate = true; try { malen(); } catch (x) { /* Spiel ist schon zu */ } }, ms); });
+  });
+};
+})();
 (function () {
 'use strict';
 if (window.SpielStartbild) return;

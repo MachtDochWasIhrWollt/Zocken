@@ -26,7 +26,7 @@
   function federn(t) { var c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
   function zx(c) { return (c - (SP - 1) / 2) * ZB; }
   function zyB(r) { return ((ZE - 1) / 2 - r) * ZH - ZH / 2; }   // Oberkante des Bretts unter Reihe r
-  function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
   function tannenBild() {   // Tannennadeln für Girlanden und Kranz (Weihnachtsdorf)
     var c = leinwand(128, 32), x = c.getContext('2d'), R = zufall(77); x.fillStyle = '#163e24'; x.fillRect(0, 0, 128, 32);
     for (var q = 0; q < 260; q++) { var nx = R() * 128, ny = R() * 32, wn = (R() - 0.5) * 1.6 + (q % 2 ? 0.5 : -0.5); x.strokeStyle = ['#2a6a3a', '#3a8a4a', '#1e5a30', '#4a9a5a'][q % 4]; x.lineWidth = 1.6; x.beginPath(); x.moveTo(nx, ny); x.lineTo(nx + Math.cos(wn) * 7, ny + Math.sin(wn) * 7); x.stroke(); }
@@ -2649,6 +2649,7 @@
     this.huelle = huelle;
     this.handy = opt.handy != null ? opt.handy : (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600);
     var r = this.r = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: this.handy ? 'default' : 'high-performance', preserveDrawingBuffer: false });
+    if (window.SpielBilder) SpielBilder.drei(T, r, function () { W.dirty = true; W.zeichne(); });   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
     r.setPixelRatio(Math.min(this.handy ? 2 : 2, window.devicePixelRatio || 1));
     r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;   // (weiche Variante gibt es in three r187 nicht mehr – sah gleich aus)
     r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.0;
@@ -2657,6 +2658,7 @@
     this.ov = document.createElement('canvas'); this.ov.className = 'fb-2d'; this.buehne.appendChild(this.ov);
     this.oc = this.ov.getContext('2d');
     huelle.insertBefore(this.buehne, huelle.firstChild);
+    if (window.SpielBilder) SpielBilder.wieder(this.buehne, function () { if (!W.zerstoert) { W.dirty = true; W.zeichne(); } });
 
     var sz = this.szene = new T.Scene();
     this.cam = new T.PerspectiveCamera(22, 1, 0.5, 120);

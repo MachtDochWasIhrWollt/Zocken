@@ -786,7 +786,7 @@ var CSS = [
 /* ---- Bilder (einmal vorgezeichnet, dann nur noch kopiert – das hält das Spiel flüssig) ----
    Alles mit Licht und Schatten: Das Licht kommt von oben links, das Feuerwerk gibt einen warmen Schein von unten rechts. */
 var bilder = {}, gegnerFarbe = '';
-function leinwand(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+function leinwand(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); c.getContext('2d', { willReadFrequently: true }); return c; }   // im normalen Speicher: geht am Handy im Hintergrund nicht verloren
 function ellipse(x, cx, cy, rx, ry) { x.beginPath(); x.ellipse(cx, cy, Math.max(0.01, rx), Math.max(0.01, ry), 0, 0, 6.2832); x.fill(); }
 function h2(v) { v = Math.round(clamp(v, 0, 255)); return (v < 16 ? '0' : '') + v.toString(16); }
 function mx(a, b, t) { var p = hexRgb(a), q = hexRgb(b); return '#' + h2(p[0] + (q[0] - p[0]) * t) + h2(p[1] + (q[1] - p[1]) * t) + h2(p[2] + (q[2] - p[2]) * t); }

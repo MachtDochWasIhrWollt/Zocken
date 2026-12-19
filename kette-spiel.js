@@ -1165,14 +1165,14 @@ window.KK = window.KK || {};
   function texturen() {
     if (TEX) return TEX;
     function rund(innen, aussen, gr) {
-      var c = document.createElement('canvas'); c.width = c.height = gr; var g = c.getContext('2d');
+      var c = document.createElement('canvas'); c.width = c.height = gr; var g = c.getContext('2d', { willReadFrequently: true });
       var v = g.createRadialGradient(gr / 2, gr / 2, 0, gr / 2, gr / 2, gr / 2);
       v.addColorStop(0, innen); v.addColorStop(1, aussen); g.fillStyle = v; g.fillRect(0, 0, gr, gr);
       var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
     }
     // Staub als klumpige Wolke aus vielen weichen Flocken: ein glatter runder Verlauf sah aus wie ein Lichtkreis (Prüfer 18)
     function wolke(gr) {
-      var c = document.createElement('canvas'); c.width = c.height = gr; var g = c.getContext('2d'), z = 9;
+      var c = document.createElement('canvas'); c.width = c.height = gr; var g = c.getContext('2d', { willReadFrequently: true }), z = 9;
       function zf() { z = (z * 16807) % 2147483647; return z / 2147483647; }
       for (var i = 0; i < 22; i++) {
         var a = zf() * 6.283, r = Math.pow(zf(), 0.7) * gr * 0.26, x = gr / 2 + Math.cos(a) * r, y = gr / 2 + Math.sin(a) * r, rr = gr * (0.1 + zf() * 0.14);
@@ -1183,7 +1183,7 @@ window.KK = window.KK || {};
     }
     // Peitschenknall: heller Kern mit kurzen, unregelmäßigen Strahlen (zerrissene Luft)
     function knallStern(gr) {
-      var c = document.createElement('canvas'); c.width = c.height = gr; var g = c.getContext('2d'), m = gr / 2;
+      var c = document.createElement('canvas'); c.width = c.height = gr; var g = c.getContext('2d', { willReadFrequently: true }), m = gr / 2;
       var v = g.createRadialGradient(m, m, 0, m, m, m * 0.5);
       v.addColorStop(0, 'rgba(255,255,255,1)'); v.addColorStop(0.35, 'rgba(255,253,245,0.9)'); v.addColorStop(1, 'rgba(255,250,235,0)');
       g.fillStyle = v; g.fillRect(0, 0, gr, gr);
@@ -2204,7 +2204,7 @@ window.KK = window.KK || {};
         var wbk = this.puppe.wackel;
         if (!M.baske) {
           M.baske = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x1c1e26, roughness: 0.95 }), 'leder', 0.0012, 0.9, 0.3);
-          var scv = document.createElement('canvas'); scv.width = 8; scv.height = 64; var sgx = scv.getContext('2d');
+          var scv = document.createElement('canvas'); scv.width = 8; scv.height = 64; var sgx = scv.getContext('2d', { willReadFrequently: true });
           for (var si2 = 0; si2 < 8; si2++) { sgx.fillStyle = si2 % 2 ? '#f2efe6' : '#24387a'; sgx.fillRect(0, si2 * 8, 8, 8); }
           var stx = new T.CanvasTexture(scv); stx.magFilter = T.NearestFilter; stx.colorSpace = T.SRGBColorSpace;
           M.ringel = new T.MeshStandardMaterial({ map: stx, roughness: 0.9, side: T.DoubleSide });
@@ -2803,8 +2803,8 @@ window.KK = window.KK || {};
   /* Basalt-Bild mit Rissen – und dasselbe Bild nur mit den glühenden Rissen (leuchtet von selbst, auch nachts) */
   function bilder() {
     var W = KK.WELT, B = 256, H = 128;
-    var c = document.createElement('canvas'); c.width = B; c.height = H; var g = c.getContext('2d');
-    var e = document.createElement('canvas'); e.width = B; e.height = H; var h = e.getContext('2d');
+    var c = document.createElement('canvas'); c.width = B; c.height = H; var g = c.getContext('2d', { willReadFrequently: true });
+    var e = document.createElement('canvas'); e.width = B; e.height = H; var h = e.getContext('2d', { willReadFrequently: true });
     var bild = g.createImageData(B, H), d = bild.data;
     for (var y = 0; y < H; y++) for (var x = 0; x < B; x++) {
       var n = W.fbm(x / 20, y / 16, 3), k = W.vrausch(x / 4, y / 4), v = 24 + 44 * n + 16 * k, o = (y * B + x) * 4;
@@ -2897,7 +2897,7 @@ window.KK = window.KK || {};
       var horn = new T.Mesh(zackeG, m.glas); horn.scale.set(0.06, 0.32, 0.06); horn.position.set(s * 0.2, 0.22, -0.28); horn.rotation.set(-1.25, 0, s * 0.25); horn.castShadow = true; kopf.add(horn);
     });
     // glimmender Boden unter dem Wurm (wandert mit, auch wenn er unter der Erde ist)
-    var gc = document.createElement('canvas'); gc.width = gc.height = 64; var gg = gc.getContext('2d'), rg = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var gc = document.createElement('canvas'); gc.width = gc.height = 64; var gg = gc.getContext('2d', { willReadFrequently: true }), rg = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
     rg.addColorStop(0, 'rgba(255,120,30,0.55)'); rg.addColorStop(0.5, 'rgba(255,70,10,0.22)'); rg.addColorStop(1, 'rgba(255,60,0,0)'); gg.fillStyle = rg; gg.fillRect(0, 0, 64, 64);
     var gt = new T.CanvasTexture(gc); gt.colorSpace = T.SRGBColorSpace;
     var bodenGlut = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 }));
@@ -3563,7 +3563,7 @@ window.KK = window.KK || {};
   function bilder() {
     var B = 256, H = 512, c = document.createElement('canvas'); c.width = B; c.height = H;
     var e = document.createElement('canvas'); e.width = B; e.height = H;
-    var g = c.getContext('2d'), h = e.getContext('2d'), bild = g.createImageData(B, H), hb = h.createImageData(B, H), d = bild.data, hd = hb.data;
+    var g = c.getContext('2d', { willReadFrequently: true }), h = e.getContext('2d', { willReadFrequently: true }), bild = g.createImageData(B, H), hb = h.createImageData(B, H), d = bild.data, hd = hb.data;
     function fr(x) { return x - Math.floor(x); }
     for (var py = 0; py < H; py++) for (var px = 0; px < B; px++) {
       var uu = (px + 0.5) / B, vv = (py + 0.5) / H, th = uu * Math.PI * 2, s = Math.sin(th), o = (py * B + px) * 4;
@@ -3886,7 +3886,7 @@ window.KK = window.KK || {};
   function bilder() {
     var B = 256, H = 512, c = document.createElement('canvas'); c.width = B; c.height = H;
     var e = document.createElement('canvas'); e.width = B; e.height = H;
-    var g = c.getContext('2d'), h = e.getContext('2d'), bild = g.createImageData(B, H), hb = h.createImageData(B, H), d = bild.data, hd = hb.data;
+    var g = c.getContext('2d', { willReadFrequently: true }), h = e.getContext('2d', { willReadFrequently: true }), bild = g.createImageData(B, H), hb = h.createImageData(B, H), d = bild.data, hd = hb.data;
     for (var py = 0; py < H; py++) for (var px = 0; px < B; px++) {
       var uu = (px + 0.5) / B, vv = (py + 0.5) / H, th = uu * Math.PI * 2, s = Math.sin(th), o = (py * B + px) * 4;
       var bauch = clamp((-s - 0.42) / 0.22), rueck = clamp((s + 0.1) / 1.1), kammZ = clamp((Math.abs(uu - 0.25) - 0.03) / -0.025);
@@ -4426,7 +4426,7 @@ window.KK = window.KK || {};
       m.position.set(b[0], b[1], b[2]); m.lookAt(0, 0, 0); hs.add(m);
     });
     var pm = new T.PMREMGenerator(r); szene.environment = pm.fromScene(hs, 0.03).texture; szene.environmentIntensity = 0.55;
-    var cv = document.createElement('canvas'); cv.width = 4; cv.height = 256; var g = cv.getContext('2d');
+    var cv = document.createElement('canvas'); cv.width = 4; cv.height = 256; var g = cv.getContext('2d', { willReadFrequently: true });
     var gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#3d7fd4'); gr.addColorStop(0.6, '#9cc8ee'); gr.addColorStop(1, '#dcefff');
     g.fillStyle = gr; g.fillRect(0, 0, 4, 256); var bt = new T.CanvasTexture(cv); bt.colorSpace = T.SRGBColorSpace; szene.background = bt;
     szene.fog = new T.Fog(0xcfe4f2, 22, 60);
@@ -4590,7 +4590,7 @@ window.KK = window.KK || {};
   Welt.prototype.muehle = function (szene, zf) {
     var x = MUEHLE.x, z = MUEHLE.z, y0 = hoehe(x, z) - 0.15, g = new T.Group(); g.position.set(x, y0, z);
     g.rotation.y = Math.atan2(0 - x, -4 - z);   // Flügel schauen zur Inselmitte
-    function leinwand(w, h, mal) { var c = document.createElement('canvas'); c.width = w; c.height = h; mal(c.getContext('2d'), w, h); var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
+    function leinwand(w, h, mal) { var c = document.createElement('canvas'); c.width = w; c.height = h; mal(c.getContext('2d', { willReadFrequently: true }), w, h); var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
     // Bruchsteine: unregelmäßige Reihen, jeder Stein etwas anders, dunkle Fugen
     var steinT = leinwand(512, 512, function (c, w, h) {
       c.fillStyle = '#4a4238'; c.fillRect(0, 0, w, h);
@@ -4710,7 +4710,7 @@ window.KK = window.KK || {};
     var sch = farbig(new T.BoxGeometry(1.62, 0.07, 0.045), 0x9a8a70, 0.1); E.set(0, 0, Math.atan2(0.54, 1.5)); Q.setFromEuler(E); M4.compose(P.set(0.78, 0.52, 0.01), Q, S.set(1, 1, 1)); tf.push({ g: sch, m: M4.clone() });
     var tor = new T.Mesh(zusammen(tf), holzDunkel); tor.position.set(tx, hoehe(tx, tz), tz); tor.rotation.y = -0.55; tor.castShadow = true; szene.add(tor);
     // --- Heuballen (Rundballen, liegend): Stroh außen, Wickelspirale an den Stirnseiten, Bindegarn ---
-    var spCv = document.createElement('canvas'); spCv.width = spCv.height = 256; var sg = spCv.getContext('2d');
+    var spCv = document.createElement('canvas'); spCv.width = spCv.height = 256; var sg = spCv.getContext('2d', { willReadFrequently: true });
     sg.fillStyle = '#b39a5e'; sg.fillRect(0, 0, 256, 256);
     for (var rr = 4; rr < 128; rr += 2.2) { sg.strokeStyle = ['#8c7440', '#c9b276', '#a08654', '#d6c08a'][Math.floor(rr) % 4]; sg.globalAlpha = 0.7; sg.lineWidth = 1.6; sg.beginPath(); sg.arc(128 + Math.sin(rr) * 2, 128, rr, 0, 7); sg.stroke(); }
     sg.globalAlpha = 1;
@@ -4788,7 +4788,7 @@ window.KK = window.KK || {};
     tr.position.set(tx2, py_ - 0.04, tz2); tr.rotation.y = 0.35; szene.add(tr);
     HINDERNISSE.push({ x: tx2 - 0.35, z: tz2 + 0.12, r: 0.42 }, { x: tx2 + 0.35, z: tz2 - 0.12, r: 0.42 });
     // nasse, dunkle Erde rund um den Trog
-    var nc = document.createElement('canvas'); nc.width = nc.height = 64; var ng = nc.getContext('2d'), nv = ng.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var nc = document.createElement('canvas'); nc.width = nc.height = 64; var ng = nc.getContext('2d', { willReadFrequently: true }), nv = ng.createRadialGradient(32, 32, 0, 32, 32, 32);
     nv.addColorStop(0, 'rgba(30,26,12,0.55)'); nv.addColorStop(0.6, 'rgba(30,26,12,0.3)'); nv.addColorStop(1, 'rgba(30,26,12,0)'); ng.fillStyle = nv; ng.fillRect(0, 0, 64, 64);
     var nass = new T.Mesh(new T.PlaneGeometry(2.4, 1.5), new T.MeshBasicMaterial({ map: new T.CanvasTexture(nc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     nass.rotation.set(-Math.PI / 2, 0, 0.35); nass.position.set(tx2, py_ + 0.015, tz2); nass.renderOrder = 1; szene.add(nass);
@@ -5308,7 +5308,7 @@ window.KK = window.KK || {};
   Insel2.prototype.dinge = function (szene, zf) {
     var H = this.hindernisse, M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(), P = new T.Vector3();
     // umgestürzte Stämme im Kreis: Rinde mit Moos, Schnittflächen hell mit Jahresringen
-    var ringCv = document.createElement('canvas'); ringCv.width = ringCv.height = 128; var rg = ringCv.getContext('2d');
+    var ringCv = document.createElement('canvas'); ringCv.width = ringCv.height = 128; var rg = ringCv.getContext('2d', { willReadFrequently: true });
     rg.fillStyle = '#c9a874'; rg.fillRect(0, 0, 128, 128);
     for (var rr = 3; rr < 64; rr += 3.2) { rg.strokeStyle = rr % 2 < 1 ? '#9a7a4a' : '#b8925e'; rg.lineWidth = 1.4; rg.beginPath(); rg.arc(64 + Math.sin(rr) * 1.5, 64, rr, 0, 7); rg.stroke(); }
     rg.strokeStyle = '#4a3420'; rg.lineWidth = 7; rg.beginPath(); rg.arc(64, 64, 61, 0, 7); rg.stroke();
@@ -5411,7 +5411,7 @@ window.KK = window.KK || {};
       else { m.rotation.set(neig, Math.PI / 2, 0, 'XYZ'); m.scale.set(1.35, 1, 1); }
       m.castShadow = true; kette.add(m);
     }
-    var sc = document.createElement('canvas'); sc.width = 128; sc.height = 96; var sg = sc.getContext('2d');
+    var sc = document.createElement('canvas'); sc.width = 128; sc.height = 96; var sg = sc.getContext('2d', { willReadFrequently: true });
     var hg = sg.createLinearGradient(0, 0, 0, 96); hg.addColorStop(0, '#8a6038'); hg.addColorStop(1, '#5e3e20'); sg.fillStyle = hg; sg.fillRect(0, 0, 128, 96);
     sg.strokeStyle = '#3a2410'; sg.lineWidth = 6; sg.strokeRect(3, 3, 122, 90);
     sg.font = '58px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('🔒', 64, 52);
@@ -5460,7 +5460,7 @@ window.KK = window.KK || {};
     fo.forEach(function (p, i) { var gr = 0.8 + zf() * 0.6; E.set((zf() - 0.5) * 0.2, zf() * 6.283, (zf() - 0.5) * 0.2); Q.setFromEuler(E); M4.compose(P.set(p[0], grund(p[0], p[1]) - 0.02, p[1]), Q, S.set(gr, gr, gr)); farn.setMatrixAt(i, M4); var r_ = zf(); farn.setColorAt(i, c.setRGB(1 + r_ * 0.9, 1 - r_ * 0.25, 1 - r_ * 0.55)); });
     farn.receiveShadow = true; farn.computeBoundingSphere(); szene.add(farn);
     // buntes Laub obendrauf: echte Blätter (gelappte Form), unter Bäumen dicht
-    var lc = document.createElement('canvas'); lc.width = lc.height = 64; var lg = lc.getContext('2d');
+    var lc = document.createElement('canvas'); lc.width = lc.height = 64; var lg = lc.getContext('2d', { willReadFrequently: true });
     lg.fillStyle = '#fff'; lg.translate(32, 32); lg.rotate(0.6);
     for (var kk = 0; kk < 5; kk++) { var t = kk / 4, rad = 14 * 0.22 * (1 - Math.abs(t - 0.45) * 0.9) * 2.2; lg.beginPath(); lg.arc(-rad * 0.55, (t - 0.5) * 40, rad, 0, 7); lg.arc(rad * 0.55, (t - 0.5) * 40 + rad * 0.3, rad, 0, 7); lg.fill(); }
     lg.fillRect(-1.2, 16, 2.4, 10);
@@ -5616,7 +5616,7 @@ window.KK = window.KK || {};
       else { m.rotation.set(neig, Math.PI / 2, 0, 'XYZ'); m.scale.set(1.35, 1, 1); }
       m.castShadow = true; kette.add(m);
     }
-    var sc = document.createElement('canvas'); sc.width = 128; sc.height = 96; var sg = sc.getContext('2d');
+    var sc = document.createElement('canvas'); sc.width = 128; sc.height = 96; var sg = sc.getContext('2d', { willReadFrequently: true });
     var hg = sg.createLinearGradient(0, 0, 0, 96); hg.addColorStop(0, '#8a6038'); hg.addColorStop(1, '#5e3e20'); sg.fillStyle = hg; sg.fillRect(0, 0, 128, 96);
     sg.strokeStyle = '#3a2410'; sg.lineWidth = 6; sg.strokeRect(3, 3, 122, 90);
     sg.font = '58px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('🔒', 64, 52);
@@ -5746,7 +5746,7 @@ window.KK = window.KK || {};
   function dampfBauen(szene, x, y, z, r) {
     init();
     if (!DAMPF_TEX) {
-      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       v.addColorStop(0, 'rgba(255,255,255,0.75)'); v.addColorStop(0.5, 'rgba(240,248,255,0.32)'); v.addColorStop(1, 'rgba(240,248,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
       DAMPF_TEX = new T.CanvasTexture(c);
     }
@@ -6502,7 +6502,7 @@ window.KK = window.KK || {};
   var QUADER = null;
   function quaderBild() {   // Sandsteinquader mit Fugen, verwittert (kachelt)
     if (QUADER) return QUADER;
-    var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d'), z2 = W.zufall(777);
+    var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d', { willReadFrequently: true }), z2 = W.zufall(777);
     g.fillStyle = '#6a4a2a'; g.fillRect(0, 0, 256, 256);
     for (var reihe = 0; reihe < 4; reihe++) {
       var y = reihe * 64, x = (reihe % 2) * -48;
@@ -6701,7 +6701,7 @@ window.KK = window.KK || {};
       });
     });
     // Teppich mit Muster
-    var tc = document.createElement('canvas'); tc.width = 128; tc.height = 96; var tg = tc.getContext('2d');
+    var tc = document.createElement('canvas'); tc.width = 128; tc.height = 96; var tg = tc.getContext('2d', { willReadFrequently: true });
     tg.fillStyle = '#8a1a14'; tg.fillRect(0, 0, 128, 96); tg.strokeStyle = '#e0a840'; tg.lineWidth = 5; tg.strokeRect(6, 6, 116, 84);
     tg.strokeStyle = '#1e2a5a'; tg.lineWidth = 3; tg.strokeRect(14, 14, 100, 68);
     tg.fillStyle = '#e8b448'; tg.beginPath(); tg.moveTo(64, 26); tg.lineTo(90, 48); tg.lineTo(64, 70); tg.lineTo(38, 48); tg.closePath(); tg.fill();
@@ -7042,7 +7042,7 @@ window.KK = window.KK || {};
      und gelb, die Schollen klein (Zellen-Muster, nahtlos kachelbar) */
   function lavaBild() {
     if (LAVA) return LAVA;
-    var S = 256, c = document.createElement('canvas'); c.width = c.height = S; var g = c.getContext('2d'), bild = g.createImageData(S, S), d = bild.data;
+    var S = 256, c = document.createElement('canvas'); c.width = c.height = S; var g = c.getContext('2d', { willReadFrequently: true }), bild = g.createImageData(S, S), d = bild.data;
     function per(u, v, f, ph) { return Math.sin(6.283 * (u * f + 0.18 * Math.sin(6.283 * (v * 2 + ph)))) * Math.sin(6.283 * (v * f + 0.2 * Math.sin(6.283 * (u * 3 + ph * 1.3)) + ph)); }
     var Z = 9, pk = [], zz = W.zufall(9091);
     for (var i = 0; i < Z * Z; i++) pk.push([(i % Z + 0.15 + zz() * 0.7) / Z * S, (Math.floor(i / Z) + 0.15 + zz() * 0.7) / Z * S, zz()]);
@@ -7073,14 +7073,14 @@ window.KK = window.KK || {};
   }
   function glutTex() {
     if (GLUT_TEX) return GLUT_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     v.addColorStop(0, 'rgba(255,140,50,0.9)'); v.addColorStop(0.4, 'rgba(255,80,10,0.35)'); v.addColorStop(1, 'rgba(255,60,0,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
   /* Rauch: weiche graue Wolken steigen langsam auf, treiben mit dem Wind nach Osten und vergehen */
   function rauchBauen(szene, x, y, z, gr, anz, hoch, dauer, farbe, dicht) {
     if (!RAUCH_TEX) {
-      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       v.addColorStop(0, 'rgba(255,255,255,0.8)'); v.addColorStop(0.55, 'rgba(255,255,255,0.3)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
       RAUCH_TEX = new T.CanvasTexture(c);
     }
@@ -7364,7 +7364,7 @@ window.KK = window.KK || {};
   var STEIN_BILD = null;
   function steinBild() {
     if (STEIN_BILD) return STEIN_BILD;
-    var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d'), z2 = W.zufall(4242);
+    var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d', { willReadFrequently: true }), z2 = W.zufall(4242);
     g.fillStyle = '#2a2624'; g.fillRect(0, 0, 256, 256);
     for (var n = 0; n < 150; n++) {
       var x = z2() * 256, y = z2() * 256, rx = 12 + z2() * 16, ry = 8 + z2() * 9, hl = 0.75 + z2() * 0.5;
@@ -8214,7 +8214,7 @@ window.KK = window.KK || {};
   var NEBEL_TEX = null;
   Insel6.prototype.stimmung = function (szene, zf) {
     if (!NEBEL_TEX) {
-      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       v.addColorStop(0, 'rgba(255,255,255,0.7)'); v.addColorStop(0.5, 'rgba(255,255,255,0.28)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
       NEBEL_TEX = new T.CanvasTexture(c);
     }
@@ -8241,13 +8241,13 @@ window.KK = window.KK || {};
   var GLUT_TEX = null, RAUCH_TEX = null;
   function glutTex() {
     if (GLUT_TEX) return GLUT_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
   function rauchBauen(szene, x, y, z, gr, anz, hoch, dauer, farbe, dicht) {
     if (!RAUCH_TEX) {
-      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       v.addColorStop(0, 'rgba(255,255,255,0.8)'); v.addColorStop(0.55, 'rgba(255,255,255,0.3)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
       RAUCH_TEX = new T.CanvasTexture(c);
     }
@@ -8459,20 +8459,20 @@ window.KK = window.KK || {};
   var GLUT_TEX = null, FLAMME_TEX = null, RAUCH_TEX = null, FLAGGE_TEX = null;
   function glutTex() {
     if (GLUT_TEX) return GLUT_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
   function flammeTex() {   // Flammenzunge: unten breit und hell, oben spitz und rot
     if (FLAMME_TEX) return FLAMME_TEX;
-    var c = document.createElement('canvas'); c.width = 64; c.height = 128; var g = c.getContext('2d');
+    var c = document.createElement('canvas'); c.width = 64; c.height = 128; var g = c.getContext('2d', { willReadFrequently: true });
     var v = g.createLinearGradient(0, 128, 0, 0); v.addColorStop(0, 'rgba(255,250,210,1)'); v.addColorStop(0.3, 'rgba(255,200,80,0.95)'); v.addColorStop(0.65, 'rgba(255,110,30,0.7)'); v.addColorStop(1, 'rgba(200,40,10,0)');
     g.fillStyle = v; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(44, 40, 60, 70, 56, 100); g.bezierCurveTo(52, 122, 12, 122, 8, 100); g.bezierCurveTo(4, 70, 20, 40, 32, 2); g.fill();
     FLAMME_TEX = new T.CanvasTexture(c); FLAMME_TEX.colorSpace = T.SRGBColorSpace; return FLAMME_TEX;
   }
   function flaggeTex() {   // schwarze Piratenfahne: weißer Totenkopf mit gekreuzten Knochen, ausgefranst
     if (FLAGGE_TEX) return FLAGGE_TEX;
-    var c = document.createElement('canvas'); c.width = 192; c.height = 128; var g = c.getContext('2d');
+    var c = document.createElement('canvas'); c.width = 192; c.height = 128; var g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#121010'; g.fillRect(0, 0, 192, 128);
     g.fillStyle = 'rgba(60,50,45,0.5)'; for (var i = 0; i < 40; i++) g.fillRect((i * 53) % 192, (i * 37) % 128, 3, 1);
     g.strokeStyle = '#ece6d6'; g.lineCap = 'round'; g.lineWidth = 9;
@@ -8497,7 +8497,7 @@ window.KK = window.KK || {};
   }
   function rauchBauen(szene, x, y, z, gr, anz, hoch, dauer, farbe, dicht) {
     if (!RAUCH_TEX) {
-      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       v.addColorStop(0, 'rgba(255,255,255,0.8)'); v.addColorStop(0.55, 'rgba(255,255,255,0.3)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
       RAUCH_TEX = new T.CanvasTexture(c);
     }
@@ -9376,13 +9376,13 @@ window.KK = window.KK || {};
   var GLUT_TEX = null, FLAMME_TEX = null;
   function glutTex() {
     if (GLUT_TEX) return GLUT_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
   function flammeTex() {   // Flammenzunge: unten breit und hell, oben spitz und rot
     if (FLAMME_TEX) return FLAMME_TEX;
-    var c = document.createElement('canvas'); c.width = 64; c.height = 128; var g = c.getContext('2d');
+    var c = document.createElement('canvas'); c.width = 64; c.height = 128; var g = c.getContext('2d', { willReadFrequently: true });
     var v = g.createLinearGradient(0, 128, 0, 0); v.addColorStop(0, 'rgba(255,250,210,1)'); v.addColorStop(0.3, 'rgba(255,200,80,0.95)'); v.addColorStop(0.65, 'rgba(255,110,30,0.7)'); v.addColorStop(1, 'rgba(200,40,10,0)');
     g.fillStyle = v; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(44, 40, 60, 70, 56, 100); g.bezierCurveTo(52, 122, 12, 122, 8, 100); g.bezierCurveTo(4, 70, 20, 40, 32, 2); g.fill();
     FLAMME_TEX = new T.CanvasTexture(c); FLAMME_TEX.colorSpace = T.SRGBColorSpace; return FLAMME_TEX;
@@ -10274,7 +10274,7 @@ window.KK = window.KK || {};
   var GLUT_TEX = null;
   function glutTex() {
     if (GLUT_TEX) return GLUT_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
@@ -10586,7 +10586,7 @@ window.KK = window.KK || {};
     seite(0, false); seite(256, true);
     WAND_TEX = new T.CanvasTexture(cv); WAND_TEX.colorSpace = T.SRGBColorSpace; WAND_TEX.anisotropy = 4;
     WAND_LICHT = new T.CanvasTexture(cl); WAND_LICHT.colorSpace = T.SRGBColorSpace;
-    var cd = document.createElement('canvas'); cd.width = cd.height = 256; var gd = cd.getContext('2d');   // Dachziegel: 4 Reihen Hohlziegel auf 0,5 m
+    var cd = document.createElement('canvas'); cd.width = cd.height = 256; var gd = cd.getContext('2d', { willReadFrequently: true });   // Dachziegel: 4 Reihen Hohlziegel auf 0,5 m
     gd.fillStyle = '#101c1a'; gd.fillRect(0, 0, 256, 256);
     for (var c = 0; c < 4; c++) {
       var x0 = c * 64, v2 = gd.createLinearGradient(x0, 0, x0 + 64, 0);
@@ -11184,7 +11184,7 @@ window.KK = window.KK || {};
   var GLUT_TEX = null;
   function glutTex() {
     if (GLUT_TEX) return GLUT_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
@@ -11875,7 +11875,7 @@ window.KK = window.KK || {};
   var GLUT_TEX = null;
   function glutTex() {
     if (GLUT_TEX) return GLUT_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
@@ -12032,7 +12032,7 @@ window.KK = window.KK || {};
   /* ---------- Wasserfall: Felsen am Bergfuß, über die Kante stürzt ein heller Wasserschleier nach Süden in den Fjord,
      unten Gischt und weißer Schaum (nur zwei Bilder wandern nach unten – Akku) ---------- */
   function fallBild(dicht) {
-    var c = document.createElement('canvas'); c.width = 64; c.height = 256; var g = c.getContext('2d');
+    var c = document.createElement('canvas'); c.width = 64; c.height = 256; var g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = 'rgba(200,230,245,' + (dicht ? 0.55 : 0.0) + ')'; g.fillRect(0, 0, 64, 256);
     for (var i = 0; i < (dicht ? 90 : 60); i++) {
       var x = Math.random() * 64, l = 20 + Math.random() * 90, y = Math.random() * 256, w = 1 + Math.random() * (dicht ? 3 : 2);
@@ -12652,7 +12652,7 @@ window.KK = window.KK || {};
   var SCHEIN_TEX = null;
   function scheinTex() {
     if (SCHEIN_TEX) return SCHEIN_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true }), v = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     SCHEIN_TEX = new T.CanvasTexture(c); SCHEIN_TEX.colorSpace = T.SRGBColorSpace; return SCHEIN_TEX;
   }
@@ -12934,7 +12934,7 @@ window.KK = window.KK || {};
   var NETZ_TEX = null;
   function netzTex() {
     if (NETZ_TEX) return NETZ_TEX;
-    var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d');
+    var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d', { willReadFrequently: true });
     g.strokeStyle = 'rgba(120,104,72,1)'; g.lineWidth = 2;
     for (var i = -128; i < 256; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke(); g.beginPath(); g.moveTo(i + 128, 0); g.lineTo(i, 128); g.stroke(); }
     NETZ_TEX = new T.CanvasTexture(c); NETZ_TEX.wrapS = NETZ_TEX.wrapT = T.RepeatWrapping; NETZ_TEX.colorSpace = T.SRGBColorSpace; return NETZ_TEX;
@@ -15827,7 +15827,7 @@ window.KK = window.KK || {};
     W.baeumeBauen(szene, zf, baeume, { seed: 1313, blatt: ['#d8742a', '#e8a23a', '#c4522a', '#f0c048', '#b84a22', '#e07a30'] }, this.baumOrte, H, grund);
     this.baumKarte = baeume.map(function (b) { return [b[0], b[1], 1.6 * b[2]]; });
     // Heuballen (liegend) mit Wickel-Spirale
-    var spCv = document.createElement('canvas'); spCv.width = spCv.height = 128; var sg = spCv.getContext('2d');
+    var spCv = document.createElement('canvas'); spCv.width = spCv.height = 128; var sg = spCv.getContext('2d', { willReadFrequently: true });
     sg.fillStyle = '#b39a5e'; sg.fillRect(0, 0, 128, 128);
     for (var rr = 2; rr < 64; rr += 1.6) { sg.strokeStyle = ['#8c7440', '#c9b276', '#a08654', '#d6c08a'][Math.floor(rr) % 4]; sg.lineWidth = 1.2; sg.beginPath(); sg.arc(64, 64, rr, 0, 7); sg.stroke(); }
     var spT = new T.CanvasTexture(spCv); spT.colorSpace = T.SRGBColorSpace;
@@ -16610,6 +16610,7 @@ window.KK = window.KK || {};
     /* ---------- Bühne ---------- */
     var handy = matchMedia('(pointer: coarse)').matches;
     var r = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    if (window.SpielBilder) SpielBilder.drei(T, r, function () { wach(); });   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
     r.setPixelRatio(Math.min(devicePixelRatio || 1, handy ? 1.75 : 2));
     r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;   // (das weiche PCFSoft gibt es in dieser three-Fassung nicht mehr – war schon dasselbe)
     r.shadowMap.autoUpdate = false;   // Akku: die Hauptschleife sagt, wann die Schatten neu gezeichnet werden (schattenNeu)
@@ -16637,7 +16638,7 @@ window.KK = window.KK || {};
     var hp = held.gruppe.position;
     hp.set(welt.start.x, welt.hoehe(welt.start.x, welt.start.z), welt.start.z); held.gruppe.rotation.y = Math.PI;   // schaut zu Beginn nach Norden (ins Bild)
     var schattenTex = (function () {
-      var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d');
+      var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d', { willReadFrequently: true });
       var v = g.createRadialGradient(64, 64, 0, 64, 64, 64); v.addColorStop(0, 'rgba(10,14,4,0.62)'); v.addColorStop(0.5, 'rgba(10,14,4,0.32)'); v.addColorStop(1, 'rgba(10,14,4,0)');
       g.fillStyle = v; g.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c);
     })();
@@ -16647,7 +16648,7 @@ window.KK = window.KK || {};
     }
     kontaktSchatten(1.1, 0.9, held.gruppe, 0.01);
     (function () {   // Fußschatten wandern mit den Füßen
-      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d');
+      var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d', { willReadFrequently: true });
       var v = g.createRadialGradient(32, 32, 0, 32, 32, 32); v.addColorStop(0, 'rgba(6,8,2,0.85)'); v.addColorStop(0.45, 'rgba(8,10,3,0.5)'); v.addColorStop(1, 'rgba(10,12,4,0)');
       g.fillStyle = v; g.fillRect(0, 0, 64, 64); var tx = new T.CanvasTexture(c);
       ['beinL', 'beinR'].forEach(function (b) {
@@ -17108,7 +17109,7 @@ window.KK = window.KK || {};
        auf einer offenen Insel – gern auf einer anderen – ein Schatz vergraben, mit rotem ✖ auf dem Boden und auf der Karte.
        Wer draufsteht, gräbt ihn aus: eine große Truhe. Bleibt gespeichert, bis er gefunden ist. */
     function karteModell() {   // halb aufgerollte Pergament-Karte mit rotem ✖, Siegelband
-      var g = new T.Group(), cv = document.createElement('canvas'); cv.width = 128; cv.height = 96; var c = cv.getContext('2d');
+      var g = new T.Group(), cv = document.createElement('canvas'); cv.width = 128; cv.height = 96; var c = cv.getContext('2d', { willReadFrequently: true });
       c.fillStyle = '#e6cf96'; c.fillRect(0, 0, 128, 96);
       for (var i = 0; i < 60; i++) { c.fillStyle = 'rgba(150,110,50,' + (0.05 + Math.random() * 0.1) + ')'; c.beginPath(); c.arc(Math.random() * 128, Math.random() * 96, 2 + Math.random() * 9, 0, 7); c.fill(); }
       c.fillStyle = '#b8a468'; c.strokeStyle = '#6a4a22'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(18, 52); c.bezierCurveTo(20, 18, 64, 10, 92, 24); c.bezierCurveTo(118, 36, 112, 74, 80, 80); c.bezierCurveTo(50, 88, 16, 80, 18, 52); c.fill(); c.stroke();
@@ -17427,7 +17428,7 @@ window.KK = window.KK || {};
       var flaeche = new T.Mesh(new T.CircleGeometry(1, 56), M({ opacity: 0.28 })); flaeche.rotation.x = -Math.PI / 2; flaeche.renderOrder = 2; gr.add(flaeche);
       var rand = new T.Mesh(new T.RingGeometry(0.93, 1, 72), M({ opacity: 0.85 })); rand.rotation.x = -Math.PI / 2; rand.renderOrder = 2; gr.add(rand);
       // Ansturm-Streifen mit Pfeilen, wird nach vorn hin blasser
-      var c = document.createElement('canvas'); c.width = 64; c.height = 256; var g = c.getContext('2d');
+      var c = document.createElement('canvas'); c.width = 64; c.height = 256; var g = c.getContext('2d', { willReadFrequently: true });
       // oben im Bild = beim Endgegner, unten = Ende des Ansturms; Pfeile zeigen in Laufrichtung
       var v = g.createLinearGradient(0, 0, 0, 256); v.addColorStop(0, 'rgba(255,34,12,0.85)'); v.addColorStop(1, 'rgba(255,34,12,0.18)'); g.fillStyle = v; g.fillRect(0, 0, 64, 256);
       g.fillStyle = 'rgba(120,0,0,0.5)'; g.fillRect(0, 0, 5, 256); g.fillRect(59, 0, 5, 256);   // dunkle Ränder: hebt sich auch auf hellem Sand ab
@@ -18013,7 +18014,7 @@ window.KK = window.KK || {};
     var STRAHL_TEX = null;
     function strahlTex() {   // helle Wasserschlieren auf hellblauem Grund (läuft beim Strahl nach vorn)
       if (STRAHL_TEX) return STRAHL_TEX;
-      var c = document.createElement('canvas'); c.width = 128; c.height = 32; var g = c.getContext('2d');
+      var c = document.createElement('canvas'); c.width = 128; c.height = 32; var g = c.getContext('2d', { willReadFrequently: true });
       g.fillStyle = 'rgba(150,205,235,0.7)'; g.fillRect(0, 0, 128, 32);
       for (var i = 0; i < 46; i++) { var y = Math.random() * 32, x = Math.random() * 128, l = 18 + Math.random() * 54, h = 1 + Math.random() * 2.5; g.fillStyle = 'rgba(255,255,255,' + (0.45 + Math.random() * 0.5) + ')'; g.fillRect(x, y, l, h); if (x + l > 128) g.fillRect(x - 128, y, l, h); }
       STRAHL_TEX = new T.CanvasTexture(c); STRAHL_TEX.wrapS = STRAHL_TEX.wrapT = T.RepeatWrapping; STRAHL_TEX.colorSpace = T.SRGBColorSpace; STRAHL_TEX.repeat.set(3, 1);
@@ -18460,7 +18461,7 @@ window.KK = window.KK || {};
     var WIND_R = 0.65, windhosen = [], WIND_TEX = null, WIND_M = null, WIND_GEO = null;
     function windVorbereiten() {
       if (WIND_M) return;
-      var cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; var c = cv.getContext('2d'), i;
+      var cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; var c = cv.getContext('2d', { willReadFrequently: true }), i;
       c.fillStyle = 'rgba(190,120,70,0.35)'; c.fillRect(0, 0, 128, 128);
       for (i = 0; i < 70; i++) {   // schräge Staubschlieren (die Textur wiederholt sich rundum)
         var x = Math.random() * 128, w = 2 + Math.random() * 7, hell = Math.random();
@@ -19302,7 +19303,7 @@ window.KK = window.KK || {};
     var KOMBO_STUFEN = [[10, 0.1], [25, 0.25], [50, 0.5], [100, 1]];
     function komboBonus() { var b = 0; KOMBO_STUFEN.forEach(function (s) { if (kombo >= s[0]) b = s[1]; }); return b; }
     var aura = (function () {   // glühender Kreis unter Grollo, nur während der Raserei
-      var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d');
+      var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d', { willReadFrequently: true });
       // deckendes Orange statt „heller machen“: auf hellem Gras sah ein additiver Schein nur weißlich aus
       var v = g.createRadialGradient(64, 64, 16, 64, 64, 64); v.addColorStop(0, 'rgba(255,120,20,0)'); v.addColorStop(0.5, 'rgba(255,100,10,0.75)'); v.addColorStop(0.72, 'rgba(220,40,0,0.55)'); v.addColorStop(1, 'rgba(200,30,0,0)');
       g.fillStyle = v; g.fillRect(0, 0, 128, 128);
@@ -19662,7 +19663,7 @@ window.KK = window.KK || {};
       welt.inseln.forEach(function (i) { B.x0 = Math.min(B.x0, i.x0); B.z0 = Math.min(B.z0, i.z0); B.x1 = Math.max(B.x1, i.x0 + i.groesse); B.z1 = Math.max(B.z1, i.z0 + i.groesse); });
       B.x0 += 1; B.x1 -= 1; B.z0 += 1; B.z1 += 1.5;   // unten etwas mehr Wasser: Name und Stufe der untersten Insel stehen unter ihr und dürfen nicht unter der Legende verschwinden
       var PPM = Math.min(12, 2400 / Math.max(B.x1 - B.x0, B.z1 - B.z0)), bg = document.createElement('canvas'); bg.width = Math.round((B.x1 - B.x0) * PPM); bg.height = Math.round((B.z1 - B.z0) * PPM);   // bei vielen Inseln etwas gröber (Speicher am Handy)
-      var g = bg.getContext('2d');
+      var g = bg.getContext('2d', { willReadFrequently: true });
       function bx(x) { return (x - B.x0) * PPM; } function bz(z) { return (z - B.z0) * PPM; }
       var EMOJI = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
       (function hintergrund() {   // einmal malen: Wasser, Inseln aus dem echten Bodenbild, Bäume, Steg, Brücke, Gatter, Suhle

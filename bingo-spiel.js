@@ -760,7 +760,7 @@ var RAUSCH = null;
 function rauschen(c, w, h) {
   if (!RAUSCH) {
     RAUSCH = document.createElement('canvas'); RAUSCH.width = RAUSCH.height = 96;
-    var x = RAUSCH.getContext('2d'), d = x.createImageData(96, 96), r = rng(77);
+    var x = RAUSCH.getContext('2d', { willReadFrequently: true }), d = x.createImageData(96, 96), r = rng(77);
     for (var i = 0; i < d.data.length; i += 4) { var v = Math.floor(r() * 255); d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
     x.putImageData(d, 0, 0);
   }
@@ -4025,6 +4025,12 @@ function start(container, opts) {
     else { ton.weiter(); wecke(); }
   }
   document.addEventListener('visibilitychange', sichtbar);
+  /* nach einem Handy-Ausfall neu malen: Saal-Hintergrund (nur wenn er wirklich leer ist) und Trommel */
+  if (window.SpielBilder) SpielBilder.wieder(root, function () {
+    if (dead) return;
+    if (hgSchl && SpielBilder.leer(hgCv)) { hgSchl = ''; hgMalen(); }
+    if (ort === 'spiel' && sp && trommel) trommel.male();
+  });
   window.addEventListener('pagehide', speichern);
 
   /* ───── Los ───── */

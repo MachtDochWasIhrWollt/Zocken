@@ -19,7 +19,7 @@ function lrng(seed) {   /* fester Zufall: gleicher Startwert = gleiches Bild, au
   return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
 function hashText(t) { var h = 2166136261, i; for (i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-function mkCanvas(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+function mkCanvas(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); c.getContext('2d', { willReadFrequently: true }); return c; }
 function warte() { return new Promise(function (r) { setTimeout(r, 0); }); }
 function hexRgb(h) { var v = parseInt(h.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
 function rgbHex(r, g, b) { return '#' + ((1 << 24) | (clamp(Math.round(r), 0, 255) << 16) | (clamp(Math.round(g), 0, 255) << 8) | clamp(Math.round(b), 0, 255)).toString(16).slice(1); }
@@ -866,7 +866,7 @@ function vorschauMalen(sp, cv, fotoBild, gr) {
   for (var k in sp) spk[k] = sp[k];
   spk.gr = sp.gr || 'mittel';
   cv.width = w; cv.height = h;
-  var x = cv.getContext('2d'), Q = quelleMalen(spk, w, h, fotoBild), i, p;
+  var x = cv.getContext('2d', { willReadFrequently: true }), Q = quelleMalen(spk, w, h, fotoBild), i, p;
   if (Q.cv) { x.drawImage(Q.cv, 0, 0); return; }
   var img = x.createImageData(w, h), d = img.data, rgb = Q.pal.map(hexRgb);
   for (p = 0; p < w * h; p++) {
@@ -1748,7 +1748,7 @@ function start(container, opts) {
       '<div class="mz-reihe"><button type="button" class="mz-k" data-a="fzurueck">‹ Cambiar encuadre</button><button type="button" class="mz-k" data-a="bilder2">✕ Cancelar</button></div></div>';
     ov(h, 'foto2');
     var c = ovEl.querySelector('.mz-fvor'), vh = aspVerh(FZ.asp), w = 240, hh = Math.round(w * vh), x;
-    c.width = w; c.height = hh; x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    c.width = w; c.height = hh; x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
     x.drawImage(FZ.src, FZ.crop.sx, FZ.crop.sy, FZ.crop.sw, FZ.crop.sh, 0, 0, w, hh);
     try {
       var img = x.getImageData(0, 0, w, hh), km = quantKMeans(img.data, w * hh, FZ.K, 11), rgb = km.pal.map(hexRgb), i, o, cc;
@@ -1856,6 +1856,7 @@ function start(container, opts) {
   if (window.ResizeObserver) { ro = new ResizeObserver(beiGroesse); ro.observe(feld); } else window.addEventListener('resize', beiGroesse);
   function sichtbar() { if (document.visibilityState === 'visible') { if (G) wachBleiben(true); } else { if (G) sichernJetzt(); } }
   document.addEventListener('visibilitychange', sichtbar);
+  if (window.SpielBilder) SpielBilder.wieder(feld, function () { if (!dead) { neuZeichnen(); if (FZ && FZ.cv) fzMal(); } });   // nach einem Handy-Ausfall neu malen
   window.addEventListener('pagehide', function () { if (G && !dead) sichernJetzt(); });
 
   /* ---- Start: das zuletzt gemalte Bild öffnen, sonst die Bilderauswahl ---- */

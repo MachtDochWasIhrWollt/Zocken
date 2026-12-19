@@ -963,7 +963,7 @@ function hexRgb(h) { var n = parseInt(String(h).replace('#', ''), 16); return [(
 function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 function malTextur(n, fn) {
   var c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data;
+  var g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(n, n), d = img.data;
   for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) { var f = fn(x, y), i = (y * n + x) * 4; d[i] = f[0]; d[i + 1] = f[1]; d[i + 2] = f[2]; d[i + 3] = 255; }
   g.putImageData(img, 0, 0);
   var t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
@@ -1002,7 +1002,7 @@ function steinTextur(art, seed) {
 function samtTextur(farbe, seed) {
   /* Samt mit feinem Damast-Muster (Ranken-Rauten), nahtlos */
   var n = 256, c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'), A = hexRgb(farbe), R = K.zufall(seed || 5);
+  var g = c.getContext('2d', { willReadFrequently: true }), A = hexRgb(farbe), R = K.zufall(seed || 5);
   g.fillStyle = 'rgb(' + A.join(',') + ')'; g.fillRect(0, 0, n, n);
   var img = g.getImageData(0, 0, n, n), d = img.data, no = fbm(R, n, 4, 8);
   for (var i = 0; i < n * n; i++) { var v = 0.84 + (no[i] - 0.5) * 0.3 + (R() - 0.5) * 0.07; d[i * 4] *= v; d[i * 4 + 1] *= v; d[i * 4 + 2] *= v; }
@@ -1027,7 +1027,7 @@ function samtTextur(farbe, seed) {
 }
 function glutTextur() {
   var n = 128, c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  var g = c.getContext('2d', { willReadFrequently: true }), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, n, n);
   return new T.CanvasTexture(c);
@@ -1035,7 +1035,7 @@ function glutTextur() {
 var SCHRIFT = '"Georgia","Book Antiqua","Palatino Linotype","Times New Roman",serif';
 function buchstabeTextur(b, welt) {
   var n = 256, c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'), hell = !!welt.hellSchrift;
+  var g = c.getContext('2d', { willReadFrequently: true }), hell = !!welt.hellSchrift;
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   var gr = b.length > 1 ? 150 : 176;
   g.font = '700 ' + gr + 'px ' + SCHRIFT;
@@ -1071,7 +1071,7 @@ function buchstabeTextur(b, welt) {
 }
 function schildTextur(text, w, h) {
   var c = document.createElement('canvas'); c.width = w; c.height = h;
-  var g = c.getContext('2d');
+  var g = c.getContext('2d', { willReadFrequently: true });
   g.textAlign = 'center'; g.textBaseline = 'middle';
   var gr = Math.round(h * 0.56); g.font = '700 ' + gr + 'px ' + SCHRIFT;
   while (g.measureText(text).width > w * 0.9 && gr > 10) { gr -= 2; g.font = '700 ' + gr + 'px ' + SCHRIFT; }
@@ -1084,7 +1084,7 @@ function schl(z) { return z.id != null ? z.id : z; }
 /* Zahl auf dem Stein: klein unten rechts wie eine Fußnote (wie im Original Word Tiles) – wie oft er noch gebraucht wird */
 function zahlTextur(n, welt) {
   var s = 128, c = document.createElement('canvas'); c.width = c.height = s;
-  var g = c.getContext('2d'), t = String(n), hell = !!welt.hellSchrift;
+  var g = c.getContext('2d', { willReadFrequently: true }), t = String(n), hell = !!welt.hellSchrift;
   g.font = '800 ' + (t.length > 1 ? 76 : 100) + 'px "Segoe UI","Roboto","Helvetica Neue",Arial,sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   if (hell) {
@@ -1100,7 +1100,7 @@ function zahlTextur(n, welt) {
 /* Tischplatte unter der Vitrine: Holz, Marmor, Sand, Schiefer, Terrakotta oder Eis */
 function tischTextur(art, f) {
   var n = 256, c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'), R = K.zufall(art.length * 131 + 5), i, x, y;
+  var g = c.getContext('2d', { willReadFrequently: true }), R = K.zufall(art.length * 131 + 5), i, x, y;
   var gr = g.createLinearGradient(0, 0, 0, n); gr.addColorStop(0, f[0]); gr.addColorStop(1, f[1]); g.fillStyle = gr; g.fillRect(0, 0, n, n);
   if (art === 'holz' || art === 'eiche') {
     for (i = 0; i < 70; i++) { y = R() * n; g.globalAlpha = 0.12 + R() * 0.25; g.strokeStyle = i % 4 ? f[1] : '#ffffff'; g.lineWidth = 0.6 + R() * 2.6; g.beginPath(); g.moveTo(0, y); for (x = 0; x <= n; x += 16) g.lineTo(x, y + Math.sin(x / 37 + i) * 2.5); g.stroke(); }
@@ -1178,6 +1178,7 @@ function Welt(huelle) {
   this.huelle = huelle;
   this.handy = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600;
   var r = this.r = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: this.handy ? 'default' : 'high-performance' });
+  if (window.SpielBilder) SpielBilder.drei(T, r, (function (w) { return function () { if (!w.tot) w.malen(); }; })(this));   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
   r.setPixelRatio(Math.min(this.handy ? 1.75 : 2, window.devicePixelRatio || 1));
   r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
   r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.05;
@@ -3094,6 +3095,7 @@ WS.start = function (eltern, opts) {
   function groesse() { if (L) passendMachen(); else welt.groesse(); }
   document.addEventListener('keydown', taste);
   document.addEventListener('visibilitychange', sichtbar);
+  if (window.SpielBilder) SpielBilder.wieder(wurzel, function () { if (!dead && SpielBilder.leer(UI.kul)) { UI.kul._key = ''; kulisseMalen(); } });   // Hintergrund nach einem Handy-Ausfall neu malen
   window.addEventListener('pagehide', speichern);
   var speicherIv = setInterval(function () { if (speicherT > 0) { speicherT = 0; speichern(); } }, 1500);
   var ro = window.ResizeObserver ? new ResizeObserver(function () { groesse(); }) : null;

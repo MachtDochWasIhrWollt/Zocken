@@ -854,7 +854,7 @@ function fbm(R, n, okt, start) {
 function hexRgb(h) { var n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function malTextur(n, fn) {
   var c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'), img = g.createImageData(n, n), d = img.data;
+  var g = c.getContext('2d', { willReadFrequently: true }), img = g.createImageData(n, n), d = img.data;
   for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) { var f = fn(x, y), i = (y * n + x) * 4; d[i] = f[0]; d[i + 1] = f[1]; d[i + 2] = f[2]; d[i + 3] = 255; }
   g.putImageData(img, 0, 0);
   var t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
@@ -1087,6 +1087,7 @@ function Welt(huelle, opt) {
   this.huelle = huelle;
   this.handy = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600;
   var r = this.r = new T.WebGLRenderer({ antialias: true, powerPreference: this.handy ? 'default' : 'high-performance' });
+  if (window.SpielBilder) SpielBilder.drei(T, r, (function (w) { return function () { if (!w.tot) w.male(); }; })(this));   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
   r.setPixelRatio(Math.min(this.handy ? 1.75 : 2, window.devicePixelRatio || 1));
   r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
   r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.05;
@@ -1236,7 +1237,7 @@ function blattForm(l, w) {
 }
 function weichTextur(innen, aussen) {
   var c = document.createElement('canvas'); c.width = c.height = 64;
-  var x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  var x = c.getContext('2d', { willReadFrequently: true }), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   gr.addColorStop(0, innen); gr.addColorStop(1, aussen); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
 }
@@ -1960,7 +1961,7 @@ function rosettenBild(seed, th) {
   /* bemalter Porzellanteller: große Blüten-, Stern- oder Herzformen laufen über alle Ringe –
      so sieht man sofort, welcher Ring noch verdreht ist */
   var R = K.zufall(seed), n = 1024, c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'), m = n / 2;
+  var g = c.getContext('2d', { willReadFrequently: true }), m = n / 2;
   var LEUCHT = { gold: '#e2a21a', rose: '#e0577e', silber: '#5f7ea8', platin: '#4f6f9a', rubin: '#d0123a', smaragd: '#109c58', saphir: '#2153d8', amethyst: '#8b3fd8', tuerkis: '#15a9a2', bernstein: '#f08a0c', perle: '#c06a96' };
   var farben = th.ringe.map(function (x) { return LEUCHT[x] || '#d0123a'; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
   var ver = Math.floor(R() * farben.length);

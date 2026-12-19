@@ -24,7 +24,7 @@
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fmt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
-  function mkCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function mkCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
   function lrng(seed) {
     var s = seed >>> 0;
     return function () { s = (s + 0x6D2B79F5) >>> 0; var t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -517,6 +517,7 @@
     function sichtbar() { if (document.visibilityState === 'visible') { if (wachWunsch) wachHalten(true); } else speichernJetzt(); }
     function groesseSpaeter() { requestAnimationFrame(groesse); }
     document.addEventListener('visibilitychange', sichtbar);
+    if (window.SpielBilder) SpielBilder.wieder(root, function () { if (schirm === 'spiel') anfordern(); if (FZ && FZ.cv) fzMal(); });   // nach einem Handy-Ausfall neu malen
     window.addEventListener('pagehide', speichernJetzt);
     window.addEventListener('resize', groesseSpaeter);
 
@@ -609,7 +610,7 @@
       bar.addEventListener('click', klick2); gal.addEventListener('click', klick2);
       [].forEach.call(gal.querySelectorAll('canvas.pk-mv'), function (c) {
         var m = ALLE[+c.getAttribute('data-i')], x;
-        c.width = 300; c.height = Math.round(300 * m.h / m.w); x = c.getContext('2d'); x.scale(300 / m.w, 300 / m.w); m.mal(x);
+        c.width = 300; c.height = Math.round(300 * m.h / m.w); x = c.getContext('2d', { willReadFrequently: true }); x.scale(300 / m.w, 300 / m.w); m.mal(x);
       });
     }
     function weglegen(id) {
@@ -1306,7 +1307,7 @@
       zeitrafferStop();
       if (!vc || !B) return;
       var w = B.w, h = B.h, s = Math.max(1, Math.floor(440 / Math.max(w, h))), kl = mkCanvas(w, h), kx = kl.getContext('2d'), im = kx.createImageData(w, h), d = im.data, i, c, n = B.cnt, p = 0, vx, t0 = 0, dur = 5000;
-      vc.width = w * s; vc.height = h * s; vx = vc.getContext('2d');
+      vc.width = w * s; vc.height = h * s; vx = vc.getContext('2d', { willReadFrequently: true });
       for (i = 0; i < B.n; i++) { c = mix(B.rgb[B.g[i] - 1], WEISS, 0.72); d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; }
       function schritt(jetzt) {
         zr = 0;
@@ -1478,7 +1479,7 @@
       var vc = card.querySelector('canvas.pk-vor'), s = Math.max(1, Math.floor(480 / Math.max(r.w, r.h))), k = mkCanvas(r.w, r.h), kx = k.getContext('2d'), im = kx.createImageData(r.w, r.h), d = im.data, rgb = r.pal.map(hexRgb), i, c;
       for (i = 0; i < r.w * r.h; i++) { c = rgb[r.g[i] - 1]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255; }
       kx.putImageData(im, 0, 0);
-      vc.width = r.w * s; vc.height = r.h * s; var vx = vc.getContext('2d'); vx.imageSmoothingEnabled = false; vx.drawImage(k, 0, 0, vc.width, vc.height);
+      vc.width = r.w * s; vc.height = r.h * s; var vx = vc.getContext('2d', { willReadFrequently: true }); vx.imageSmoothingEnabled = false; vx.drawImage(k, 0, 0, vc.width, vc.height);
       var info = card.querySelector('.pk-info');
       if (info) info.textContent = r.pal.length + ' colores · ' + fmt(r.w * r.h) + ' gemas · ' + dauer(r.w * r.h);
     }

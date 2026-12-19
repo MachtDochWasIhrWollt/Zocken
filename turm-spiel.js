@@ -915,7 +915,7 @@ var GFARBE = { krabbler: 0x6ee07a, flitzer: 0xffd23f, panzer: 0x9a8f86, flieger:
 var GGROESSE = { krabbler: 1, flitzer: 0.82, panzer: 1.05, flieger: 0.85, teiler: 1.05, klein: 0.6, schild: 0.98, heiler: 1, riese: 1.65 };
 
 /* ================= Malen (Texturen, nichts geladen) ================= */
-function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
 function texAus(c, rep, srgb) {
   var t = new T.CanvasTexture(c);
   if (srgb !== false) t.colorSpace = T.SRGBColorSpace;
@@ -1321,6 +1321,7 @@ function Welt(huelle) {
   this.huelle = huelle;
   this.handy = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600;
   var r = this.r = new T.WebGLRenderer({ antialias: true, powerPreference: this.handy ? 'default' : 'high-performance' });
+  if (window.SpielBilder) SpielBilder.drei(T, r, null);   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
   r.setPixelRatio(Math.min(this.handy ? 1.75 : 2, window.devicePixelRatio || 1));
   r.shadowMap.enabled = true; r.shadowMap.type = this.handy ? T.PCFShadowMap : T.PCFSoftShadowMap;
   r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.2;

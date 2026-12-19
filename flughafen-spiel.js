@@ -58,7 +58,7 @@ function rundKiste(w, d, h, r, b) {   /* abgerundeter Klotz: Mitte bei x/z = 0, 
   g.rotateX(-PI / 2); g.translate(0, b, 0); g.deleteAttribute('uv');
   return g;
 }
-function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
 function texAus(c, aniso) { var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = aniso || 4; return t; }
 function rrPfad(x, X, Y, w, h, r) { r = Math.min(r, w / 2, h / 2); x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
 
@@ -294,6 +294,7 @@ function Welt3D(feld, Q) {
   var R = this, K0 = Q.K, TT = K0.T_TIEFE, YP = K0.Y_PROM, YS0 = K0.Y_STR0, YS1 = K0.Y_STR1;
   var handy = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600;
   var r = new T.WebGLRenderer({ antialias: true, powerPreference: handy ? 'default' : 'high-performance' });
+  if (window.SpielBilder) SpielBilder.drei(T, r, null);   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
   r.setPixelRatio(Math.min(handy ? 1.6 : 2, window.devicePixelRatio || 1));
   r.shadowMap.enabled = true; r.shadowMap.type = handy ? T.PCFShadowMap : T.PCFSoftShadowMap;
   r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.1; r.localClippingEnabled = true;
@@ -391,7 +392,7 @@ function Welt3D(feld, Q) {
     /* --- Boden: gemalt (Gras, Startbahn, Straße, Fußböden) --- */
     var X0 = WB.x0 - 70, Y0 = WB.y0 - 60, XE = WB.x1 + 70, YE = WB.y1 + 60;
     var kpx = Math.min(handy ? 8 : 10, maxTex / (XE - X0), maxTex / (YE - Y0));
-    var bc = leinwand(Math.ceil((XE - X0) * kpx), Math.ceil((YE - Y0) * kpx)), bx = bc.getContext('2d');
+    var bc = document.createElement('canvas'), bx; bc.width = Math.ceil((XE - X0) * kpx); bc.height = Math.ceil((YE - Y0) * kpx); bx = bc.getContext('2d');   // (wird nach einem Ausfall ganz neu gemalt)
     bx.setTransform(kpx, 0, 0, kpx, -X0 * kpx, -Y0 * kpx);
     Q.malBoden(bx, kpx, X0, Y0, XE, YE);
     var btex = texAus(bc, Math.min(8, r.capabilities.getMaxAnisotropy())); texturen.push(btex);
@@ -1751,7 +1752,7 @@ function start(container, opts) {
     [-3, [3, 7, 10, 14]], [2, [3, 7, 10, 14]], [5, [4, 7, 11, 14]], [7, [5, 7, 10, 14]]];
   var MZ_PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19];
   var MZ_TONART = [0, 2, -2, 3, -4, 5, 1, -1];
-  function musikDarf() { return S.ton && S.musik !== false && !dead && sichtbar; }
+  function musikDarf() { return S.ton && S.musik !== false && !dead && sichtbar && root.isConnected; }
   function musikStart() {
     if (MZ || !musikDarf()) return;
     try {
@@ -1820,6 +1821,7 @@ function start(container, opts) {
   }
   function musikTakt() {
     if (!MZ || !AC) return;
+    if (!root.isConnected) { musikStop(); return; }   /* in einer App ein anderer Bereich gewählt: Musik aus, resume() startet sie wieder */
     if (AC.state !== 'running') return;
     if (MZ.t < AC.currentTime - 0.2) MZ.t = AC.currentTime + 0.08;
     while (MZ.t < AC.currentTime + 0.6) { var sw = MZ.s % 2 ? MZ_ACHTEL * 0.12 : 0; mzSchritt(MZ.s, MZ.t + sw); MZ.s++; MZ.t += MZ_ACHTEL; }
@@ -2549,7 +2551,7 @@ function start(container, opts) {
     var key = ch + '|' + groesse + '|' + dpr, b = emoCache[key]; if (b) return b;
     if (emoAnz > 300) { emoCache = {}; emoAnz = 0; }
     var e = document.createElement('canvas'), n = Math.ceil(groesse * 1.3 * dpr); e.width = e.height = n;
-    var x2 = e.getContext('2d'); x2.font = Math.round(groesse * dpr) + 'px ' + EMO; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.fillText(ch, n / 2, n / 2 + groesse * dpr * 0.07);
+    var x2 = e.getContext('2d', { willReadFrequently: true }); x2.font = Math.round(groesse * dpr) + 'px ' + EMO; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.fillText(ch, n / 2, n / 2 + groesse * dpr * 0.07);
     b = { c: e, n: n / dpr }; emoCache[key] = b; emoAnz++; return b;
   }
   function emo(c, ch, x, y, groesse) { var b = emoBild(ch, groesse); c.drawImage(b.c, x - b.n / 2, y - b.n / 2, b.n, b.n); }
@@ -4410,7 +4412,7 @@ function start(container, opts) {
   }
   function schleife(now) {
     raf = 0; if (dead) return;
-    if (!root.isConnected) { sichern(); return; }
+    if (!root.isConnected) { sichern(); musikStop(); return; }
     if (akkuRuhe(now)) { if (sichtbar) raf = requestAnimationFrame(schleife); return; }
     var dt = letzt ? Math.min(0.1, (now - letzt) / 1000) : 0.016; letzt = now;
     var fak = turboAn() ? 2 : 1;

@@ -978,7 +978,7 @@ GFX.mix = function (a, b, t) { return a + (b - a) * t; };
 
 /* ======================= Bildchen (Canvas) ======================= */
 var texCache = {};
-function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
 function alsTex(c, farbig, wdh) {
   var t = new T.CanvasTexture(c);
   t.colorSpace = farbig ? T.SRGBColorSpace : T.NoColorSpace;
@@ -1773,6 +1773,7 @@ GFX.wasser = function (B, def) {
 GFX.handy = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 GFX.buehne = function (platz, schoen) {
   var r = new T.WebGLRenderer({ antialias: true, powerPreference: GFX.handy ? 'default' : 'high-performance', preserveDrawingBuffer: false });
+  if (window.SpielBilder) SpielBilder.drei(T, r, function () { if (GFX.nachAusfall) GFX.nachAusfall(); });   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, schoen ? (GFX.handy ? 1.75 : 2) : 1.25));
   r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.shadowMap.autoUpdate = false;
   r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
@@ -15548,6 +15549,8 @@ window.Adlerauge = {
     vs.licht = new T.DirectionalLight(0xfff0dc, 2.4); vs.licht.position.set(0.6, 1, 0.4); vs.szene.add(vs.licht);
     vs.fuell = new T.DirectionalLight(0xbcd4ff, 0.8); vs.fuell.position.set(-1, 0.3, -0.5); vs.szene.add(vs.fuell);
     S.vs = vs;
+    /* Pause-Fenster offen: da steht die Bildschleife – nach einem Handy-Ausfall trotzdem einmal frisch zeichnen */
+    GFX.nachAusfall = function () { if (!wurzel.isConnected || !(S.runde && S.runde.pause)) return; S.B.r.clear(); S.B.r.render(S.B.szene, S.B.kamera); S.B.r.clearDepth(); S.B.r.render(vs.szene, vs.kamera); };
     S.W = null; S.fx = null;
     S.welt = function (id) {
       if (S.W && S.W.id === id) return S.W;

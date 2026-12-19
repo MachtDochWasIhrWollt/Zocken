@@ -781,7 +781,7 @@ var FESTFARBE = { moos: 0xa8b89a, bombe: 0xe03a3a, teiler: 0xff8ad8, panzer: 0x9
 var ICON = { krist: '💎', gold: '🪙', bombe: '💣', teiler: '➗', panzer: '🛡️', wander: '👣', geist: '👻', geschenk: '🎁' };
 
 /* ================= Texturen (gemalt, nichts geladen) ================= */
-function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function leinwand(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
 function texAus(c, rep, srgb) {
   var t = new T.CanvasTexture(c);
   if (srgb !== false) t.colorSpace = T.SRGBColorSpace;
@@ -980,6 +980,7 @@ function Welt(huelle) {
   this.huelle = huelle;
   this.handy = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || Math.min(screen.width, screen.height) < 600;
   var r = this.r = new T.WebGLRenderer({ antialias: true, powerPreference: this.handy ? 'default' : 'high-performance' });
+  if (window.SpielBilder) SpielBilder.drei(T, r, null);   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
   r.setPixelRatio(Math.min(this.handy ? 1.75 : 2, window.devicePixelRatio || 1));
   r.shadowMap.enabled = true; r.shadowMap.type = this.handy ? T.PCFShadowMap : T.PCFSoftShadowMap;
   r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.25;
@@ -1974,7 +1975,7 @@ function Dorf(W) {
   var sz = this.szene = new T.Scene();
   /* Himmel: weicher Verlauf */
   var c = document.createElement('canvas'); c.width = 4; c.height = 256;
-  var x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
+  var x = c.getContext('2d', { willReadFrequently: true }), g = x.createLinearGradient(0, 0, 0, 256);
   g.addColorStop(0, '#5aa8f0'); g.addColorStop(0.55, '#a8dcff'); g.addColorStop(1, '#fff0d6');
   x.fillStyle = g; x.fillRect(0, 0, 4, 256);
   var bt = new T.CanvasTexture(c); bt.colorSpace = T.SRGBColorSpace; sz.background = bt;
@@ -2046,7 +2047,7 @@ function Dorf(W) {
 
 Dorf.prototype.grasTex = function () {
   var c = document.createElement('canvas'); c.width = c.height = 256;
-  var x = c.getContext('2d'), R = KW.zufallsQuelle(3);
+  var x = c.getContext('2d', { willReadFrequently: true }), R = KW.zufallsQuelle(3);
   x.fillStyle = '#d6f0c4'; x.fillRect(0, 0, 256, 256);
   for (var i = 0; i < 2600; i++) { x.fillStyle = R() < 0.5 ? 'rgba(255,255,255,.25)' : 'rgba(40,90,20,.18)'; x.fillRect(R() * 256, R() * 256, 2, 3); }
   var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(5, 5); return t;

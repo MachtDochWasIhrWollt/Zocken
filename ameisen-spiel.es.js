@@ -6168,7 +6168,7 @@ function mix(h, to, f) { var a = hex2rgb(h); return 'rgb(' + Math.round(a[0] + (
 function rgba(a, al) { return 'rgba(' + a[0] + ',' + a[1] + ',' + a[2] + ',' + al + ')'; }
 function lum(h) { var a = hex2rgb(h); return (0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]) / 255; }
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
-function mkCanvas(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; }
+function mkCanvas(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); c.getContext('2d', { willReadFrequently: true }); return c; }
 var seed = (Date.now() % 2147483646) + 1;
 function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
 function mkCol(hex) {
@@ -8706,7 +8706,7 @@ function vorschauMalen(cv, n) {
   var fw = farbWahl(order, used, FP, K, minCnt);   /* 14.12. abends: dieselbe Farbwahl wie im Spiel */
   for (i = 1; i <= KEYS.length; i++) if (fw.map[i]) col[i] = fw.hx[fw.map[i] - 1];
   z = Math.max(2, Math.round(104 * Math.min(3, window.devicePixelRatio || 1) / gw));   /* Bildpunkte je Klötzchen */
-  cv.width = gw * z; cv.height = gh * z; ctx = cv.getContext('2d');
+  cv.width = gw * z; cv.height = gh * z; ctx = cv.getContext('2d', { willReadFrequently: true });
   for (y = 0; y < gh; y++) for (x = 0; x < gw; x++) { ctx.fillStyle = col[P.grid[y * gw + x]] || '#fff'; ctx.fillRect(x * z, y * z, z, z); }
   if (z >= 4) {   /* feine Fugen wie im Spiel */
     ctx.fillStyle = 'rgba(0,0,0,.09)';
@@ -8791,7 +8791,7 @@ function fotoAuspacken(f) {
 function malRaster(cv, w, g, ph, z) {
   var h = w * 3 / 4, x, y, ctx;
   if (!cv) return;
-  cv.width = w * z; cv.height = h * z; ctx = cv.getContext('2d');
+  cv.width = w * z; cv.height = h * z; ctx = cv.getContext('2d', { willReadFrequently: true });
   for (y = 0; y < h; y++) for (x = 0; x < w; x++) { ctx.fillStyle = ph[g[y * w + x] - 1] || '#fff'; ctx.fillRect(x * z, y * z, z, z); }
   if (z >= 4) { ctx.fillStyle = 'rgba(0,0,0,.12)'; for (x = 1; x < w; x++) ctx.fillRect(x * z, 0, 1, h * z); for (y = 1; y < h; y++) ctx.fillRect(0, y * z, w * z, 1); }
 }
@@ -10219,6 +10219,7 @@ var ro = null;
 if (window.ResizeObserver) { ro = new window.ResizeObserver(relayout); ro.observe(root); }
 else window.addEventListener('resize', relayout);
 document.addEventListener('visibilitychange', onVis);
+if (window.SpielBilder) SpielBilder.wieder(root, function () { if (dead) return; boardDirty = posDirty = true; startLoop(); if (FZ && FZ.cv) fzMal(); });   /* nach einem Handy-Ausfall neu malen */
 startLevel(store.level || 1);
 startLoop();
 zeigeStartbild();
