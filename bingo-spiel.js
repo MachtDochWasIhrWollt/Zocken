@@ -2479,6 +2479,7 @@ function start(container, opts) {
     return s;
   }
   function speichern() {
+    if (dead) return;
     if (L && !L.R.ende) S.lauf = { R: L.R, meta: L.meta }; else S.lauf = null;
     var si = K.saalInfo(aktSaal());
     S.kurz = 'Level ' + S.level + ' · ' + si.s.sym + ' ' + si.s.n;
@@ -3633,7 +3634,9 @@ function start(container, opts) {
       zeile('🎉', 'Rutsch-Omas', 'Bei deinem Bingo sausen fröhliche Omas über die Rutsche', schalter(E.omas !== false, function (v) { E.omas = v; speichern(); })),
       zeile('✨', 'Leuchten', 'Gezogene Zahlen auf deiner Karte leuchten golden', schalter(E.leuchten, function (v) { E.leuchten = v; speichern(); hinweiseAuffrischen(); })),
       zeile('🤖', 'Auto-Stempeln', 'Das Spiel stempelt und ruft BINGO für dich', schalter(E.auto, function (v) { E.auto = v; if (sp) sp.autoB.classList.toggle('bg-aktiv', v); if (v && L) autoAb = L.R.z + 0.3; speichern(); })),
-      h('div', { class: 'bg-karte-b' }, h('h3', null, 'Tempo der Kugeln'), tempo));
+      h('div', { class: 'bg-karte-b' }, h('h3', null, 'Tempo der Kugeln'), tempo),
+      vonVorn ? vonVorn.fuelle(h('div', { class: 'bg-schritte' }), function (sym, titel, unter) {
+        return h('button', { type: 'button', class: 'bg-zeile', style: { width: '100%', textAlign: 'left', cursor: 'pointer' } }, emo(sym), h('div', { class: 'bg-zt' }, h('b', null, titel), h('small', null, unter))); }) : null);
   }
 
   /* ═════════════ Ende der Runde ═════════════ */
@@ -4033,6 +4036,15 @@ function start(container, opts) {
   });
   window.addEventListener('pagehide', speichern);
 
+  /* 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht bei den Einstellungen) */
+  var vonVorn = window.SpielStand ? window.SpielStand.fuer({
+    platz: container, opts: opts, key: SPEICHER, welt: function () { var f = W.FARBWELT[K.saalInfo(aktSaal()).s.id] || {}; return { a: f.a, b: f.b, c: f.c, l: ['#fff3c4', '#f0a822', '#8a5608'] }; },
+    behalten: ['einst', 'stimmeAus', 'name'], bleibt: 'dein Name und alle Einstellungen',
+    kurz: function () { return 'Level ' + S.level + ' · ⭐ ' + sterneGesamt(); },
+    weg: function () { return [['🗺️', 'Dein Weg bis Level ' + S.level], ['⭐', 'Sterne: ' + sterneGesamt()], ['🪙', 'Münzen: ' + zahl(S.muenzen)], ['🏆', 'Pokale, Andenken und Kochbuch']]; },
+    leer: function () { return S.level <= 1 && !S.runden && !S.bingos; }
+  }) : null;
+
   /* ───── Los ───── */
   setzeSaal(L ? L.R.cfg.saal : aktSaal());
   groesse();
@@ -4088,5 +4100,5 @@ function start(container, opts) {
   return api;
 }
 
-BG.start = start;
+BG.start = function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(start) : start)(platz, opts); };
 })();

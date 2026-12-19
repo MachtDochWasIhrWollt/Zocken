@@ -2454,6 +2454,7 @@ function start(container, opts) {
   function kurzText() { return '💍 Level ' + S.lv[S.d] + ' · ' + K.STUFEN[S.d].name; }
   var speicherT = 0;
   function speichern() {
+    if (dead) return;
     try {
       S.lauf = (modus === 'spiel' && L && !fertig && (zuege > 0 || weg)) ? { n: L.n, d: L.d, tag: L.tag || 0, rot: rot.slice(), weg: weg, z: zuege, t: tipps } : (modus === 'spiel' ? null : S.lauf);
       S.kurz = kurzText();
@@ -2891,12 +2892,14 @@ function start(container, opts) {
   function zeigeMehr() {
     ov('mehr', '<h2>Settings</h2><div class="rz-reihe">' +
       schalter('ton', '🔔', 'Sounds', S.ton) + schalter('musik', '🎶', 'Music box tunes', S.musik) + schalter('vib', '📳', 'Vibrate while turning', S.vib) +
-      '<button type="button" class="rz-wk rz-3 rz-klein" data-k="stufe"><i>🎚️</i>Change difficulty</button></div>', {
+      '<button type="button" class="rz-wk rz-3 rz-klein" data-k="stufe"><i>🎚️</i>Change difficulty</button></div><div class="rz-reihe rz-stand"></div>', {
       ton: function (b) { S.ton = !S.ton; ton.an = S.ton; b.classList.toggle('an', S.ton); if (S.ton) { ton.spiel('knopf'); ton.musikAn(S.musik); } else ton.musikAn(false); speichern(); },
       musik: function (b) { S.musik = !S.musik; b.classList.toggle('an', S.musik); ton.musikAn(S.musik); speichern(); },
       vib: function (b) { S.vib = !S.vib; ton.vib = S.vib; b.classList.toggle('an', S.vib); if (S.vib) ton.ruck('frei'); speichern(); },
       stufe: function () { ton.spiel('knopf'); zeigeStufen(); }
     });
+    if (vonVorn) vonVorn.fuelle(UI.ov.querySelector('.rz-stand'), function (sym, titel, unter) {
+      return '<button type="button" class="rz-wk rz-3 rz-klein" style="justify-content:flex-start;text-align:left"><i>' + sym + '</i><span>' + titel + '<small style="display:block;font:700 13px/1.25 ui-rounded,system-ui,sans-serif;letter-spacing:0;opacity:.9">' + unter + '</small></span></button>'; });
   }
   function zeigeNeu(e) {
     ton.spiel('neu');
@@ -2986,6 +2989,20 @@ function start(container, opts) {
   /* Musik startet erst nach dem ersten Fingertipp (so wollen es die Browser) */
   wurzel.addEventListener('pointerdown', function einmal() { wurzel.removeEventListener('pointerdown', einmal); ton.beruehrt = true; if (S.musik && S.ton) ton.musikAn(true); }, true);
 
+  /* 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht unter „Einstellen“) */
+  var vonVorn = window.SpielStand ? window.SpielStand.fuer({
+    platz: container, opts: opts, key: KEY, welt: { a: '#8a1636', b: '#2a0612', c: '#ffcf6a', g: ['#fff2b8', '#e9a81f'], l: ['#ff8fb0', '#d62f62', '#8a0f36'] },
+    frisch: { v: 1 }, behalten: ['d', 'ton', 'musik', 'vib'], bleibt: 'difficulty, sounds and vibration',
+    kurz: function () { return 'Level ' + S.lv[S.d] + ' · ⭐ ' + alleSterne(); },
+    weg: function () {
+      var l = []; K.STUFEN.forEach(function (st, i) { if (S.lv[i] > 1) l.push([st.sym, st.name + ': level ' + S.lv[i]]); });
+      l.push(['⭐', 'Stars: ' + alleSterne()]);
+      if (window.SpielStand.zaehle(S.tag)) l.push(['📅', 'Daily puzzles solved: ' + window.SpielStand.zaehle(S.tag)]);
+      return l;
+    },
+    leer: function () { return !alleSterne() && !window.SpielStand.zaehle(S.tag) && S.lv.every(function (n) { return n <= 1; }); }
+  }) : null;
+
   /* ===== Los ===== */
   groesse();
   if (startDa()) zeigeStartbild(); else weiterSpielen();
@@ -3025,5 +3042,5 @@ function start(container, opts) {
     }
   };
 }
-RZ.start = start;
+RZ.start = function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(start) : start)(platz, opts); };
 })();

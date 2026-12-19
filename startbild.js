@@ -343,3 +343,211 @@ function zeige(wurzel, cfg) {
 
 window.SpielStartbild = { zeige: zeige, schriftLaden: schriftLaden, version: 1 };
 })();
+
+/* ═══ Spielstand zurücksetzen (19.12.2026) ═══
+   Für alle Spiele gleich: klare Rückfrage (was ist weg, was bleibt), der alte Stand wird vorher aufgehoben, gleich danach gibt es
+   „↩ Rückgängig“ – und später noch in den Einstellungen. Aufgehoben werden die letzten zwei Stände (Eintrag <Schlüssel>-vorher).
+   1) Anmelden:       window.MeinSpiel = { start: SpielStand.huelle(start) }   → das Spiel kann an Ort und Stelle neu anfangen
+   2) Im Spiel:       var stand = SpielStand.fuer({ platz, opts, key, welt, kurz(), weg(), bleibt, behalten, frisch, leer(), beende() })
+   3) Einstellungen:  stand.fuelle(element, function (sym, titel, unter) { return '<button …>' oder ein Element; })
+   Ohne huelle (Kettenkrach) wird die Seite kurz neu geladen; beende() sichert vorher und sperrt das Speichern. */
+(function () {
+'use strict';
+if (window.SpielStand) return;
+var SP = window.SpielStand = { version: 1 }, offen = null, nach = null, NACH = 'se-stand-nach', MAX = 2;
+var SCHRIFT = 'ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif', TITEL = '"SpielSchrift",' + SCHRIFT;
+var EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+var CSS = '' +
+  '.sst,.sst-band{font-family:' + SCHRIFT + ';font-size:16px;line-height:1.3;color:#fff;text-align:left;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}' +
+  '.sst *,.sst-band *{box-sizing:border-box}' +
+  '.sst button,.sst-band button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;border:0;margin:0;width:auto}' +
+  '.sst{position:absolute;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));background:radial-gradient(90% 60% at 50% 42%,rgba(var(--scr),.26),rgba(0,0,0,0) 70%),rgba(6,3,10,.76);animation:sstRein .18s ease-out}' +
+  '@keyframes sstRein{from{opacity:0}}' +
+  '@keyframes sstPlopp{from{transform:scale(.8) translateY(14px);opacity:0}}' +
+  '.sst-karte{position:relative;display:flex;flex-direction:column;width:min(440px,100%);max-height:100%;border-radius:28px;overflow:hidden;background:linear-gradient(var(--sa),var(--sb) 82%);box-shadow:inset 0 0 0 2px rgba(255,255,255,.2),inset 0 3px 0 rgba(255,255,255,.35),0 0 0 3px var(--sb),0 22px 60px rgba(0,0,0,.65);animation:sstPlopp .32s cubic-bezier(.2,1.4,.4,1)}' +
+  '.sst-text{flex:1 1 auto;min-height:0;overflow-y:auto;padding:20px 18px 4px}' +
+  '.sst-ring{width:68px;height:68px;margin:0 auto 10px;border-radius:50%;background:linear-gradient(var(--sg1),var(--sg2));box-shadow:0 4px 0 rgba(0,0,0,.35),0 10px 18px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center}' +
+  '.sst-ring svg{width:40px;height:40px;display:block}' +
+  '.sst h2{margin:0;padding:0;font-family:' + TITEL + ';font-weight:400;font-size:27px;line-height:1.1;letter-spacing:.01em;text-align:center;color:#fff;text-shadow:0 2px 0 var(--sb),0 3px 8px rgba(0,0,0,.4)}' +
+  '.sst p{margin:10px 0 0;padding:0;font-size:15.5px;font-weight:700;text-align:center;color:rgba(255,255,255,.94)}' +
+  '.sst ul{list-style:none;margin:8px 0 0;padding:3px 14px;border-radius:18px;background:rgba(0,0,0,.3);box-shadow:inset 0 2px 6px rgba(0,0,0,.3),0 1px 0 rgba(255,255,255,.1)}' +
+  '.sst li{display:flex;align-items:center;gap:12px;margin:0;padding:9px 0;font-size:16.5px;font-weight:800;border-top:1px solid rgba(255,255,255,.12)}' +
+  '.sst li:first-child{border-top:0}' +
+  '.sst li i{flex:none;width:28px;text-align:center;font-style:normal;font-size:22px;line-height:1.1;font-family:' + EMO + '}' +
+  '.sst-knoepfe{flex:none;display:flex;flex-direction:column;gap:11px;padding:14px 18px 20px}' +
+  '.sst .sst-k{min-height:56px;padding:8px 14px 10px;border-radius:20px;font-family:' + TITEL + ';font-weight:400;font-size:21px;line-height:1.1;letter-spacing:.02em;text-align:center;color:var(--st);background:linear-gradient(var(--sl1),var(--sl2));box-shadow:0 4px 0 var(--sl3),0 10px 18px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.5)}' +
+  '.sst .sst-k:active{transform:translateY(3px);box-shadow:0 1px 0 var(--sl3),inset 0 2px 0 rgba(255,255,255,.4)}' +
+  '.sst .sst-ja{min-height:50px;font-size:18px;color:#fff;background:linear-gradient(#f07a6c,#c5332b);box-shadow:0 4px 0 #7d1611,0 10px 18px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.35)}' +
+  '.sst .sst-ja:active{box-shadow:0 1px 0 #7d1611,inset 0 2px 0 rgba(255,255,255,.3)}' +
+  '.sst button:focus-visible,.sst-band button:focus-visible{outline:3px solid #fff;outline-offset:2px}' +
+  '@media (max-height:620px){.sst-ring{display:none}.sst-text{padding-top:16px}.sst h2{font-size:23px}.sst li{padding:6px 0;font-size:15.5px}.sst p{font-size:14.5px;margin-top:8px}}' +
+  '@media (max-height:480px){.sst-karte{width:min(600px,100%)}.sst-knoepfe{flex-direction:row;padding:10px 16px 16px}.sst .sst-k{flex:1 1 0;min-height:50px;font-size:18px}}' +
+  '.sst-band{position:absolute;left:10px;right:10px;top:calc(58px + env(safe-area-inset-top));z-index:8999;display:flex;align-items:center;gap:10px;max-width:430px;margin:0 auto;padding:10px 10px 10px 16px;border-radius:22px;background:linear-gradient(var(--sa),var(--sb));box-shadow:inset 0 0 0 2px rgba(255,255,255,.24),inset 0 2px 0 rgba(255,255,255,.35),0 0 0 2px var(--sb),0 12px 28px rgba(0,0,0,.5);animation:sstPlopp .32s cubic-bezier(.2,1.4,.4,1)}' +
+  '.sst-band>b{flex:1 1 auto;min-width:0;font-weight:800;font-size:16px}' +
+  '.sst-band .sst-zur{flex:none;min-height:46px;padding:6px 14px 8px;border-radius:16px;font-family:' + TITEL + ';font-weight:400;font-size:17px;letter-spacing:.02em;white-space:nowrap;color:var(--st);background:linear-gradient(var(--sl1),var(--sl2));box-shadow:0 3px 0 var(--sl3),inset 0 2px 0 rgba(255,255,255,.5)}' +
+  '.sst-band .sst-zur:active{transform:translateY(2px);box-shadow:0 1px 0 var(--sl3)}' +
+  '.sst-band .sst-x{flex:none;width:40px;height:44px;padding:0;border-radius:14px;background:rgba(255,255,255,.14);font-size:17px;font-weight:900;text-align:center}' +
+    '@media (max-height:480px) and (orientation:landscape){.sst-band{top:auto;bottom:calc(6px + env(safe-area-inset-bottom));left:calc(10px + env(safe-area-inset-left));right:auto;max-width:52%;padding:6px 8px 6px 14px}}';   /* quer: unten links, damit es keinen Knopf verdeckt */
+var PFEIL = '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13.5 15.5A15 15 0 1 1 9 26" fill="none" stroke="var(--sb)" stroke-width="5.6" stroke-linecap="round"/><path d="M6.5 8.5l1.2 13 12.2-4.6z" fill="var(--sb)" stroke="var(--sb)" stroke-width="2.4" stroke-linejoin="round"/></svg>';
+
+function stil() {
+  if (window.SpielStartbild && window.SpielStartbild.schriftLaden) window.SpielStartbild.schriftLaden();
+  if (document.getElementById('se-stand-stil')) return;
+  var s = document.createElement('style'); s.id = 'se-stand-stil'; s.textContent = CSS; document.head.appendChild(s);
+}
+function zahlen(h) { h = String(h || '#000').replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); var n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function hell(h) { var z = zahlen(h); return (z[0] * 0.3 + z[1] * 0.59 + z[2] * 0.11) / 255; }
+function farben(el, cfg) {
+  var w = typeof cfg.welt === 'function' ? cfg.welt() : cfg.welt || {}, s = el.style, g = w.g || ['#ffe680', '#ffa41b'], l = w.l || ['#9bf06a', '#3fae2c', '#257218'];
+  s.setProperty('--sa', w.a || '#2a63d6'); s.setProperty('--sb', w.b || '#0c1f55'); s.setProperty('--scr', zahlen(w.c || '#6fd0ff').join(','));
+  s.setProperty('--sg1', g[0]); s.setProperty('--sg2', g[1]);
+  s.setProperty('--sl1', l[0]); s.setProperty('--sl2', l[1]); s.setProperty('--sl3', l[2]);
+  s.setProperty('--st', (hell(l[0]) + hell(l[1])) / 2 > 0.72 ? w.b || '#222' : '#fff');
+}
+function elem(tag, kl, text) { var e = document.createElement(tag); if (kl) e.className = kl; if (text != null) e.textContent = text; return e; }
+function knopf(kl, text, fn) { var b = elem('button', kl, text); b.type = 'button'; b.addEventListener('click', function (e) { e.stopPropagation(); fn(); }); return b; }
+function platzVon(cfg) { var p = cfg.platz; if (getComputedStyle(p).position === 'static') p.style.position = 'relative'; return p; }
+/* im Fenster bleibt alles im Fenster: das Spiel dahinter bekommt weder Tipper noch Tasten */
+function abschirmen(el) { ['click', 'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'wheel', 'keydown', 'keyup'].forEach(function (n) { el.addEventListener(n, function (e) { e.stopPropagation(); }, { passive: true }); }); }
+
+/* ---- aufgehobene Stände ---- */
+function lies(t) { try { var o = JSON.parse(t || 'null'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function liste(key) {
+  var l = null; try { l = JSON.parse(localStorage.getItem(key + '-vorher') || 'null'); } catch (e) { /* leer */ }
+  return Array.isArray(l) ? l.filter(function (x) { return x && typeof x.d === 'string'; }) : [];
+}
+/* passen nicht alle in den Speicher, fällt der älteste weg – false, wenn nicht einmal einer passt */
+function merke(key, l) {
+  l = l.slice(0, MAX);
+  while (l.length) { try { localStorage.setItem(key + '-vorher', JSON.stringify(l)); return true; } catch (e) { l.pop(); } }
+  return false;
+}
+function wann(z) { try { return new Date(z).toLocaleString(document.documentElement.lang || 'de', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+
+/* nr = null: alles auf Anfang · sonst: den aufgehobenen Stand nr zurückholen (der jetzige wird dafür aufgehoben) */
+function wechsel(cfg, nr) {
+  var kurz = '', istLeer = false;
+  try { kurz = String(cfg.kurz()); istLeer = !!cfg.leer(); } catch (e) { /* dann eben ohne */ }
+  function mitte() {
+    var art = 'platz', l = liste(cfg.key), alt = null, ist, ziel;
+    try {
+      alt = localStorage.getItem(cfg.key); ist = lies(alt);
+      ziel = nr == null ? Object.assign({}, cfg.frisch || {}) : l[nr] ? lies(l.splice(nr, 1)[0].d) : ist;
+      (cfg.behalten || []).forEach(function (k) { if (k in ist) ziel[k] = ist[k]; });
+      if (alt && !istLeer) l.unshift({ z: Date.now(), k: kurz, d: alt });
+      if (nr == null) {
+        if (l.length && !merke(cfg.key, l)) throw new Error('voll');
+        localStorage.setItem(cfg.key, JSON.stringify(ziel)); art = 'weg';
+      } else {
+        localStorage.setItem(cfg.key, JSON.stringify(ziel)); art = 'da';
+        if (l.length) merke(cfg.key, l); else localStorage.removeItem(cfg.key + '-vorher');
+      }
+    } catch (e) { /* kein Platz: es bleibt alles, wie es war */ }
+    nach = { key: cfg.key, art: art };
+  }
+  if (cfg.beende) cfg.beende();
+  if (cfg.opts && cfg.opts.spielNeu) { cfg.opts.spielNeu(mitte); return; }
+  mitte();
+  try { sessionStorage.setItem(NACH, JSON.stringify(nach)); } catch (e) { /* dann ohne Meldung */ }
+  if (cfg.opts && cfg.opts.neuLaden) cfg.opts.neuLaden(); else location.reload();
+}
+
+/* ---- Rückfrage ---- */
+function taste(e) { if (offen && offen.isConnected && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); SP.zu(); } }
+SP.zu = function () {
+  if (!offen) return false;
+  var o = offen, da = o.isConnected; offen = null; window.removeEventListener('keydown', taste, true);
+  o.remove(); return da;
+};
+function frage(cfg) {
+  SP.zu();
+  var leer = false; try { leer = cfg.leer(); } catch (e) { /* lieber fragen */ }
+  if (leer) { band(cfg, 'leer'); return; }
+  stil();
+  var v = elem('div', 'sst'), k = elem('div', 'sst-karte'), t = elem('div', 'sst-text'), ring = elem('div', 'sst-ring'), ul = elem('ul'), kn = elem('div', 'sst-knoepfe');
+  farben(v, cfg); abschirmen(v);
+  k.setAttribute('role', 'alertdialog'); k.setAttribute('aria-modal', 'true'); k.setAttribute('aria-label', 'Spielstand zurücksetzen?');
+  ring.innerHTML = PFEIL;
+  cfg.weg().forEach(function (x) { var li = elem('li'); li.append(elem('i', '', x[0]), elem('span', '', x[1])); ul.appendChild(li); });
+  t.append(ring, elem('h2', '', 'Spielstand zurücksetzen?'), elem('p', '', 'Dann ist das hier weg:'), ul);
+  if (cfg.bleibt) t.appendChild(elem('p', '', '✔ Das bleibt: ' + cfg.bleibt));
+  t.appendChild(elem('p', '', 'Keine Sorge: Dein alter Stand wird aufgehoben. Mit „↩ Rückgängig“ ist er gleich wieder da – und auch später noch in den Einstellungen.'.replace('↩ ', '↩\u00a0')));
+  var nein = knopf('sst-k', 'Nein, behalten', function () { SP.zu(); });
+  kn.append(nein, knopf('sst-k sst-ja', '↺ Ja, zurücksetzen', function () { SP.zu(); wechsel(cfg, null); }));
+  k.append(t, kn); v.appendChild(k);
+  v.addEventListener('click', function (e) { if (e.target === v) SP.zu(); });
+  platzVon(cfg).appendChild(v); offen = v;
+  window.addEventListener('keydown', taste, true);
+  try { nein.focus({ preventScroll: true }); } catch (e) { /* egal */ }
+}
+
+/* ---- kurze Meldung danach, mit „↩ Rückgängig“ ---- */
+function band(cfg, art) {
+  stil();
+  var platz = platzVon(cfg), alt = platz.querySelector('.sst-band'); if (alt) alt.remove();
+  var b = elem('div', 'sst-band'), uhr = 0;
+  function zu() { clearTimeout(uhr); window.removeEventListener('pointerdown', weiter, true); b.remove(); }
+  function weiter(e) { if (b.contains(e.target)) return; window.removeEventListener('pointerdown', weiter, true); clearTimeout(uhr); uhr = setTimeout(zu, 5000); }   /* wer weiterspielt, hat das Feld bald wieder frei – zurück geht es auch in den Einstellungen */
+  farben(b, cfg); abschirmen(b); b.setAttribute('role', 'status');
+  b.appendChild(elem('b', '', art === 'weg' ? 'Alles auf Anfang!' : art === 'da' ? 'Dein Spielstand ist wieder da!' :
+    art === 'leer' ? 'Hier gibt es noch nichts zurückzusetzen – du fängst gerade erst an.' : 'Auf dem Gerät ist kein Platz zum Aufheben. Darum bleibt alles, wie es ist.'));
+  if (art === 'weg' && liste(cfg.key).length) b.appendChild(knopf('sst-zur', '↩ Rückgängig', function () { zu(); wechsel(cfg, 0); }));
+  var x = knopf('sst-x', '✕', zu); x.title = 'Schließen'; x.setAttribute('aria-label', 'Schließen'); b.appendChild(x);
+  platz.appendChild(b);
+  uhr = setTimeout(zu, art === 'weg' ? 20000 : 6000); if (art === 'weg') setTimeout(function () { if (b.isConnected) window.addEventListener('pointerdown', weiter, true); }, 600);
+}
+
+SP.zaehle = function (o) { var n = 0, k; for (k in o || {}) if (o[k]) n++; return n; };
+SP.summe = function (o) { var n = 0, k; for (k in o || {}) n += +o[k] || 0; return n; };
+
+/* ---- für das Spiel ---- */
+SP.fuer = function (cfg) {
+  var n = nach;
+  if (!n) { try { n = JSON.parse(sessionStorage.getItem(NACH) || 'null'); } catch (e) { n = null; } }
+  if (n && n.key === cfg.key) {
+    nach = null; try { sessionStorage.removeItem(NACH); } catch (e) { /* egal */ }
+    setTimeout(function () { if (cfg.platz.isConnected) band(cfg, n.art); }, 450);
+  }
+  function zeile(el, mach, sym, titel, unter, fn) {
+    var z = mach(sym, titel, unter), h;
+    if (typeof z === 'string') { h = document.createElement('div'); h.innerHTML = z; z = h.firstElementChild; }
+    z.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); fn(); });
+    el.appendChild(z);
+  }
+  return {
+    fuelle: function (el, mach) {
+      if (!el) return null;
+      el.textContent = '';
+      zeile(el, mach, '↺', 'Spielstand zurücksetzen', 'Ganz von vorn – fragt vorher nach', function () { frage(cfg); });
+      liste(cfg.key).forEach(function (x, i) { zeile(el, mach, '↩', 'Alten Spielstand zurückholen', (x.k ? x.k + ' · ' : '') + wann(x.z), function () { wechsel(cfg, i); }); });
+      return el;
+    },
+    frage: function () { frage(cfg); }
+  };
+};
+/* start so verpacken, dass das Spiel an Ort und Stelle neu anfangen kann; wer das Spiel gestartet hat, merkt davon nichts */
+SP.huelle = function (innen) {
+  return function (platz, opts) {
+    var o = opts || {}, api = {}, k;
+    o.spielNeu = function (mitte) {
+      var ende = k && (k.destroy || k.stop);
+      try { if (ende) ende.call(k); } catch (e) { try { console.error(e); } catch (x) { /* egal */ } }
+      mitte();
+      k = innen(platz, o);
+    };
+    k = innen(platz, o);
+    if (!k || typeof k !== 'object') return k;
+    Object.keys(k).forEach(function (n) {
+      Object.defineProperty(api, n, { enumerable: true, get: function () {
+        var v = k[n]; if (typeof v !== 'function') return v;
+        return function () {
+          if ((n === 'back' || n === 'zurueck') && SP.zu()) return true;
+          if (n === 'destroy' || n === 'stop') { SP.zu(); var b = platz.querySelector('.sst-band'); if (b) b.remove(); }
+          return v.apply(k, arguments);
+        };
+      } });
+    });
+    return api;
+  };
+};
+})();

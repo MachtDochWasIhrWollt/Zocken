@@ -6205,7 +6205,7 @@ if (!store.fav || typeof store.fav !== 'object') store.fav = {};
 if (!store.pure || typeof store.pure !== 'object') store.pure = {};
 if (!store.tips || typeof store.tips !== 'object') store.tips = {};
 if (!Array.isArray(store.fotos)) store.fotos = [];   /* 09.12.: eigene Foto-Puzzles (nur das kleine Klötzchen-Raster, nie das Foto) */
-function save() { try { window.localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+function save() { if (dead) return; try { window.localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
 /* 08.12.: Normal = Tempo wie bei Food Hunt (0,47 statt 0,6) - wer noch auf dem alten Normal stand, rutscht einmal mit */
 if (!store.t47) { if (+store.speed === 0.6) store.speed = 0.47; store.t47 = 1; }
 /* 08.12. abends: er möchte Geräusche – Ton ist jetzt von Haus aus an (einmalig; ausschalten geht unter „☰ Mehr“) */
@@ -8760,10 +8760,12 @@ function showMehr(keep) {
     '<button type="button" class="ag-mzeile" data-a="plast"><span class="ag-mi" style="--k1:#ddfff1;--k2:#4fd6a0;--k3:#169768">' + ({ d: '💎', v: '🧩', f: '🟦', p: '🧊' }[S.stil] || '💎') + '</span><span class="ag-mt">' +
       ({ d: 'Picture: 3D mosaic', v: 'Picture: joined', f: 'Picture: flat', p: 'Picture: raised' }[S.stil] || 'Picture: 3D mosaic') +
       /* Nachtschicht 08.12.: in einfachen Worten dazu, wie es gerade aussieht */
-      '<small>' + ({ d: 'thick stones with edges', v: 'colors as areas', f: 'single blocks', p: 'little cubes' }[S.stil] || 'thick stones with edges') + ' · tap = switch</small></span><b class="ag-mpf">›</b></button>' +
+      '<small>' + ({ d: 'thick stones with edges', v: 'colors as areas', f: 'single blocks', p: 'little cubes' }[S.stil] || 'thick stones with edges') + ' · tap = switch</small></span><b class="ag-mpf">›</b></button><div class="ag-stand"></div>' +
     '<div class="ag-row" style="margin:10px 0 0"><button type="button" class="ag-btn ag-b2" data-a="again">↻ Restart level</button><button type="button" class="ag-btn ag-b2" data-a="close">✕ Close</button></div>' +
     (startDa() ? '<button type="button" class="ag-btn ag-big ag-b1" data-a="zumstart" style="margin-top:10px">🏠 Start screen</button>' : '') + '</div>';
   S.ov = 'mehr'; ovEl.className = 'ag-ov'; ovEl.innerHTML = h; ovEl.hidden = false;
+  if (vonVorn) vonVorn.fuelle(ovEl.querySelector('.ag-stand'), function (sym, titel, unter) {
+    return '<button type="button" class="ag-mzeile" style="margin-top:8px"><span class="ag-mi" style="--k1:#ffe0e6;--k2:#f0788e;--k3:#a82a48">' + sym + '</span><span class="ag-mt">' + titel + '<small>' + unter + '</small></span><b class="ag-mpf">›</b></button>'; });
 }
 /* ===== 09.12.: 📷 Eigenes Foto als Puzzle (sein Wunsch „inkl. Fotos aus der eigenen Mediathek“) =====
    Ablauf: Foto auswählen → Ausschnitt mit dem Finger schieben/zoomen → Größe + Farben, Vorschau „So wird dein Puzzle“ → spielen.
@@ -10214,6 +10216,21 @@ var START_CSS = '' +
   '.sb-quer.sb-ameisen .sb-figur svg{width:80px;height:75px}' +
   '.sb-quer.sb-ameisen .sb-maskott{width:84px;height:78px}';
 
+/* 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht unter „☰ Mehr“) */
+var vonVorn = window.SpielStand ? window.SpielStand.fuer({
+  platz: container, opts: opts, key: KEY, welt: { a: '#4a3596', b: '#1a1236', c: '#ffd36e', g: ['#ffe680', '#ffae1b'], l: ['#62de82', '#25a654', '#146b33'] },
+  behalten: ['speed', 'vib', 'ton', 'ton2', 't47', 'd3', 'stil', 'plast', 'fotoW', 'fotoK', 'fotos'],
+  bleibt: 'your photo puzzles and all settings',
+  kurz: function () { return 'Level ' + store.max; },
+  weg: function () {
+    var z = window.SpielStand.zaehle, l = [['⛳', 'Your journey up to level ' + store.max]];
+    if (z(store.pure)) l.push(['🏅', 'Done without power-ups: ' + z(store.pure)]);
+    if (z(store.fav)) l.push(['❤️', 'Saved levels: ' + z(store.fav)]);
+    return l;
+  },
+  leer: function () { return store.max <= 1 && !S.moves && !window.SpielStand.zaehle(store.pure) && !window.SpielStand.zaehle(store.fav); }
+}) : null;
+
 /* ---- Start ---- */
 var ro = null;
 if (window.ResizeObserver) { ro = new window.ResizeObserver(relayout); ro.observe(root); }
@@ -10265,6 +10282,6 @@ return {
 };
 
   }
-  window.AmeisenSpiel = { start: start };
+  window.AmeisenSpiel = { start: function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(start) : start)(platz, opts); } };
 })();
 })();

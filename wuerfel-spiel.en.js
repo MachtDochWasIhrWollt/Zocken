@@ -2551,6 +2551,16 @@ function Spiel(platz, opts) {
   if (window.ResizeObserver) { this.ro = new ResizeObserver(function () { self.anpassen(); }); this.ro.observe(this.unten); this.ro.observe(root); }
   this.schuettelLauscher();
   this.modus = null;
+  /* 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht in den Einstellungen) */
+  var D = this.S.d;
+  function geschafft() { return window.SpielStand.zaehle(D.reise && D.reise.geschafft); }
+  this.vonVorn = window.SpielStand ? window.SpielStand.fuer({
+    platz: platz, opts: this.opts, key: this.S.key, welt: { a: '#a0521e', b: '#2a1206', c: '#ffb347', g: ['#fff1b8', '#ffc94a'], l: ['#9bf06a', '#3fae2c', '#257218'] },
+    behalten: ['ton', 'flott', 'extra', 'schuetteln', 'vib', 'gegner', 'stufe', 'mx', 'party', 'eigene'], bleibt: 'settings, names and the dice you built yourself',
+    kurz: function () { return '⭐ ' + D.sterne + ' · 🗺️ ' + geschafft() + '/10'; },
+    weg: function () { return [['⭐', 'Stars: ' + D.sterne], ['🎲', 'Unlocked dice and taverns'], ['🗺️', 'Hosts beaten on the tour: ' + geschafft()], ['🏆', 'Games won: ' + (D.siege.fuenf + D.siege.mx)]]; },
+    leer: function () { return !D.sterne && !D.partien && !D.fuenfLauf && !geschafft() && !D.siege.fuenf && !D.siege.mx; }
+  }) : null;
   if (this.opts.ohneStartbild) this.fuenfEinrichten(); else this.zumStart();
 }
 W.Spiel = Spiel;
@@ -2944,13 +2954,15 @@ Spiel.prototype.einstellungen = function () {
       '<button type="button" class="ww-k" data-a="test"><em>🔧</em>Test shake & vibration</button>' +
       sw('extra', '🎉 Bonus Five of a Kind', 'Each extra Five of a Kind gives +50 and counts as a joker') +
       '<h3>📊 Luck check – everyone rolls with the same odds</h3><p style="font-size:13px;text-align:left">You (' + sd + ' rolls): ' + pz(st.du, sd) + '<br>The guests (' + ss + '): ' + pz(st.sie, ss) + '</p>' +
-      '<p style="font-size:13px">🏆 Five of a Kind wins: ' + S.siege.fuenf + ' · Mia wins: ' + S.siege.mx + ' · Best score: ' + S.bester + '</p>' +
+      '<p style="font-size:13px">🏆 Five of a Kind wins: ' + S.siege.fuenf + ' · Mia wins: ' + S.siege.mx + ' · Best score: ' + S.bester + '</p><div class="ww-stand"></div>' +
       '<button type="button" class="ww-k haupt" data-a="zu"><em>✔</em>Done</button>',
       {
         sw: function (k) { S[k] = !S[k]; self.S.sichern(); TON.an(S.ton); if (k === 'schuetteln' && S[k]) self.bewegungErlauben(); if (k === 'vib' && S[k]) self.vib(80); zeigen(); },
         test: function () { self.bewegungErlauben(); self.schuettelTest(); },
         zu: function () { self.fensterZu(); self.zumStart(); }
       }, { zurueck: function () { self.zumStart(); } });
+    if (self.vonVorn) self.vonVorn.fuelle(self.$('.ww-stand'), function (sym, titel, unter) {
+      return '<button type="button" class="ww-k" style="width:100%;margin:8px 0;justify-content:flex-start;text-align:left;gap:12px;padding:8px 14px"><em>' + sym + '</em><span>' + titel + '<small style="display:block;font-size:13px;font-weight:700;opacity:.8;margin-top:3px">' + unter + '</small></span></button>'; });
   }
   zeigen();
 };
@@ -3053,6 +3065,7 @@ Spiel.prototype.zurueck = function () {
   return false;
 };
 Spiel.prototype.zerstoeren = function () {
+  this.startZu(); this.S.sichern(); this.S.sichern = function () {};
   this.tot = true; this.timerWeg();
   window.removeEventListener('resize', this.beimResize);
   window.removeEventListener('devicemotion', this.beiBewegung);
@@ -3062,11 +3075,12 @@ Spiel.prototype.zerstoeren = function () {
 };
 
 window.WuerfelWirtshaus = {
-  start: function (platz, opts) {
+  start: function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(los) : los)(platz, opts); }
+};
+function los(platz, opts) {
     var s = new Spiel(platz, opts);
     return { zurueck: function () { return s.zurueck(); }, back: function () { return s.zurueck(); }, destroy: function () { s.zerstoeren(); }, spiel: s };
-  }
-};
+}
 })();
 /* 🎲 Würfel-Wirtshaus – Teil 8: Mäxchen
    Zwei Würfel unter dem Becher auf dem Bierdeckel. Wer dran ist, schüttelt, schaut heimlich drunter und sagt eine Zahl an –

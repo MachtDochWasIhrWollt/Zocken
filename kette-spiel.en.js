@@ -16549,7 +16549,8 @@ window.KK = window.KK || {};
     function verb(id) { for (var i = 0; i < VERB.length; i++) if (VERB[i].id === id) { var L = stufe(id), v = VERB[i]; return v.wert(Math.min(L, v.max), Math.max(0, L - v.max)); } }
     function sterne(id) { for (var i = 0; i < VERB.length; i++) if (VERB[i].id === id) return Math.max(0, stufe(id) - VERB[i].max); return 0; }   // ⭐ Meister-Sterne über der letzten Stufe
     function kraft() { return Math.round(stand.S * verb('kraft')); }   // gezeigte Stärke = gegessene Stärke × Wucht aus der Werkstatt
-    function speichern() { try { localStorage.setItem(SCHLUESSEL, JSON.stringify(stand)); } catch (e) {} }
+    var zuEnde = false;   // nach „Spielstand zurücksetzen“: nichts mehr speichern, die Seite lädt gleich neu
+    function speichern() { if (zuEnde) return; try { localStorage.setItem(SCHLUESSEL, JSON.stringify(stand)); } catch (e) {} }
     if (stand.bal !== 2) {   // Spielstand von vor den Stufen: Stufen so setzen, dass beide Endgegner gerade eben zu schaffen sind – die Stärke bleibt
       var kJetzt = Math.max(1, kraft());
       stand.runde = Math.max(0, Math.floor(Math.log(kJetzt / 30) / Math.log(STUFE_F)));
@@ -17250,13 +17251,23 @@ window.KK = window.KK || {};
           '<button id="kkNacht" title="Day or night: at night the ground is dark, and Grollo, the enemies and everything on it light up"><b>🌙</b><span>Night view<small>Tap: day view</small></span></button>' +
           '<button id="kkLos" class="kk-los" title="Grollo can’t get any further? This button puts him next to the well (💧) of the island he’s on."><b>🆘</b><span>I’m stuck!<small>Grollo back to this island’s well 💧</small></span></button>' +          // Spiele-Seite: von hier zurück zum Startbildschirm (dort geht es zu allen Spielen)
           (startDa() ? '<button id="kkStart" title="Pause the game and go to the start screen – from there you can reach all games"><b>🏠</b><span>Start screen<small>Pause – and all games</small></span></button>' : '') +
-        '</div>' +
+        '</div><div class="kk-einst" id="kkVonVorn"></div>' +
         '<p class="kk-brett-tipp kk-zahlen">🔢 <b>Big numbers:</b> K = thousand · M = million · B = billion · T = trillion – after that it goes on with aa, ab, ac … (each step ×1000).</p>' +
         '<button class="kk-zu" id="kkMehrZu">⚔️ Keep fighting</button></div></div>';
     box.appendChild(hud);
     // eigene Ebene ganz unten im HUD: Gegner-Schilder und Zahlen liegen nie über Knöpfen, Tafel oder dem Abblenden
     var ebene = document.createElement('div'); ebene.className = 'kk-hud'; hud.insertBefore(ebene, hud.firstChild);
     var $ = function (id) { return document.getElementById(id); };
+    // 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht in den Einstellungen)
+    var vonVorn = window.SpielStand ? window.SpielStand.fuer({
+      platz: box, opts: opts, key: SCHLUESSEL, welt: { a: '#6a3c18', b: '#1e1006', c: '#ffb347', g: ['#fff1b8', '#ffc94a'], l: ['#ffb070', '#d8641c', '#8a3a0c'] },
+      frisch: { S: 5, runde: 0, stierBesiegt: 0, ton: true, neu: true, taler: 0, upg: {} }, behalten: ['ton', 'nacht'], bleibt: 'sound and day/night view',
+      kurz: function () { return '💪 ' + kurz(kraft()) + ' · 🪙 ' + kurz(stand.taler); },
+      weg: function () { return [['💪', 'Grollo’s strength: ' + kurz(kraft())], ['🪙', 'Coins: ' + kurz(stand.taler)], ['🔨', 'Everything from the workshop'], ['🏝️', 'Your journey across the islands']]; },
+      leer: function () { return !!stand.neu && !stand.taler; },
+      beende: function () { stand.zuletzt = Date.now(); speichern(); zuEnde = true; }
+    }) : null;
+    if (vonVorn) vonVorn.fuelle($('kkVonVorn'), function (sym, titel, unter) { return '<button type="button"><b>' + sym + '</b><span>' + titel + '<small>' + unter + '</small></span></button>'; });
     var schilder = gegner.map(function (g) {
       var d = document.createElement('div'); d.className = 'kk-schild' + (g.boss ? ' boss' : '') + (g.gold ? ' gold' : '');
       d.innerHTML = (g.boss ? '<em>' + g.texte.schild + '</em>' : (g.gold ? '<em>✨ Golden Gnome</em>' : '<em class="kk-anf">👑 Leader</em>')) + '<span>💪 <b></b></span><i><u></u></i>'; d.style.display = 'none'; ebene.appendChild(d);
@@ -20773,6 +20784,7 @@ window.KK = window.KK || {};
         schlaeft = false; vor = performance.now(); akkuT = 0; groesse(); wach(); requestAnimationFrame(bild);
       },
       back: function () {   // Zurück-Taste am Handy: erst Fenster bzw. große Karte schließen, dann (Spiele-Seite) zum Startbildschirm
+        if (window.SpielStand && window.SpielStand.zu()) return true;
         if (startBild) return false;
         if (offenesFenster) { fensterZu(); return true; }
         if (karte.istGross()) { karte.umschalten(); return true; }

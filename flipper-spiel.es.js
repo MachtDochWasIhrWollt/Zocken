@@ -2595,7 +2595,7 @@
     var S = lade(KEY);
     S.ein = S.ein || {}; ['ton', 'musik', 'ansage', 'vib'].forEach(function (k) { if (S.ein[k] == null) S.ein[k] = 1; });
     S.hs = S.hs || {}; S.st = S.st || {}; S.tipps = S.tipps || {}; S.letzte = S.letzte || {};
-    function speichern() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+    function speichern() { if (tot) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
     function vib(ms) {
       if (!S.ein.vib || !navigator.vibrate) return;
       if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;   // erst nach dem ersten Antippen
@@ -2890,6 +2890,27 @@
       box.appendChild(ul);
       return box;
     }
+    /* 19.12.: ⚙️ Einstellungen auch vom Startbildschirm aus, mit „↺ Spielstand zurücksetzen“ (gemeinsamer Baustein SpielStand) */
+    var vonVorn = window.SpielStand ? window.SpielStand.fuer({
+      platz: host, opts: opts, key: KEY, welt: { a: '#5a1a7a', b: '#0b0612', c: '#ff7a1a', g: ['#fff', '#ffd0f0'], l: ['#ffb04a', '#ff6a1a', '#b83a0a'] },
+      behalten: ['ein', 'tisch'], bleibt: 'sonido, música y vibración',
+      kurz: function () { return '🏆 ' + fmt(bestes()); },
+      weg: function () { return [['🏆', 'Tu mejor récord: ' + fmt(bestes())], ['🎰', 'Mesas con récords: ' + window.SpielStand.zaehle(S.hs)], ['🎱', 'Partidas jugadas: ' + spielZahl()]]; },
+      leer: function () { return !bestes(); }
+    }) : null;
+    function bestes() { var m = 0, k; for (k in S.hs) (S.hs[k] || []).forEach(function (x) { if (x.p > m) m = x.p; }); return m; }
+    function spielZahl() { var n = 0, k; for (k in S.st) n += (S.st[k] && S.st[k].spiele) || 0; return n; }
+    function vonVornZeilen() {
+      return vonVorn ? vonVorn.fuelle(el('div'), function (sym, titel, unter) {
+        var b = knopf('fl-gk', sym, titel, function () {}), s = txt('small', '', unter);
+        s.style.cssText = 'display:block;font-size:13px;font-weight:600;opacity:.7'; b.querySelector('span').appendChild(s); return b;
+      }) : null;
+    }
+    function einstellPanel() {
+      var vier = el('div', 'fl-zwei');
+      vier.append(schalter('🔊', 'Sonido', 'ton'), schalter('🎵', 'Música', 'musik'), schalter('🗣️', 'Locutor', 'ansage'), schalter('📳', 'Vibración', 'vib'));
+      zeigeOv([txt('div', 'fl-titel', '⚙️ Ajustes'), vier, vonVornZeilen(), knopf('fl-gk haupt', '⬅', 'Atrás', zurueckPanel)], 'einst');
+    }
     function pausePanel() {
       var neu = knopf('fl-gk', '🔄', 'Nuevo juego', function () {
         if (!neu.dataset.sicher) { neu.dataset.sicher = 1; neu.classList.add('warn'); neu.querySelector('span').textContent = '¿Seguro? Toca otra vez'; return; }
@@ -2904,7 +2925,7 @@
         zwei,
         knopf('fl-gk', '📜', 'Reglas de esta mesa', function () { regelPanel('pause'); }),
         knopf('fl-gk', '🕹️', 'Controles', function () { steuerPanel(false); }),
-        neu, halleKnopf(), heimKnopf()
+        neu, halleKnopf(), heimKnopf(), vonVornZeilen()
       ], 'pause');
     }
     function endePanel(p, platz, e) {
@@ -3164,7 +3185,8 @@
         kacheln: demo ? [
           { sym: '🎰', text: 'Otra mesa', unter: FH.tische.length + ' mesas', fn: function () { zeigeHalle(); }, farbe: ['#5ae0ff', '#1ab0ff', '#0a5a8a'], titel: 'Elegir otra mesa de pinball' },
           { sym: '❓', text: 'Cómo se juega', unter: 'Reglas y consejos', fn: function () { regelPanel('start'); }, farbe: ['#ff7ad8', '#ff3dbb', '#8a0a5a'], titel: 'Reglas de esta mesa' },
-          { sym: '🕹️', text: 'Controles', unter: 'cómo usar los flippers', fn: function () { steuerPanel(false); }, farbe: ['#9cff7a', '#3fe04a', '#1a7a20'], titel: 'Cómo se usan los flippers' }
+          { sym: '🕹️', text: 'Controles', unter: 'cómo usar los flippers', fn: function () { steuerPanel(false); }, farbe: ['#9cff7a', '#3fe04a', '#1a7a20'], titel: 'Cómo se usan los flippers' },
+          { sym: '⚙️', text: 'Ajustes', unter: 'Sonido, música, vibración', fn: function () { einstellPanel(); }, farbe: ['#ffd24a', '#ffa01a', '#8a5000'], titel: 'Sonido, música y vibración, y empezar desde cero' }
         ] : [],
         beimZu: function () { startBild = null; wurzel.classList.remove('fl-imstart'); passe(); if (sitz && !ovArt && sitz.zustand !== 'spiel' && sitz.zustand !== 'bonus') startPanel(); }
       });
@@ -3214,7 +3236,7 @@
 
     function back() {
       if (startBild) return false;   // Startbildschirm: die Seite darf gehen
-      if (ovArt === 'regeln' || ovArt === 'steuer') { zurueckPanel(); return true; }
+      if (ovArt === 'regeln' || ovArt === 'steuer' || ovArt === 'einst') { zurueckPanel(); return true; }
       if (zumStart()) return true;
       if (ovArt === 'pause') { weiter(); return true; }
       if (sitz && (sitz.zustand === 'spiel' || sitz.zustand === 'bonus')) { pause(); return true; }
@@ -3223,7 +3245,7 @@
       return false;
     }
     function destroy() {
-      tot = true; cancelAnimationFrame(raf);
+      speichern(); tot = true; cancelAnimationFrame(raf);
       if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
       if (sitz) sitz.weg();
       ton.musikStop(); ton.still();
@@ -3232,7 +3254,7 @@
       window.removeEventListener('keyup', tasteHoch);
       document.removeEventListener('visibilitychange', sichtbarkeit);
       if (ro) ro.disconnect();
-      speichern();
+      if (ton.ac) { try { ton.ac.close(); } catch (e) {} ton.ac = null; }
       if (wurzel.parentNode) wurzel.parentNode.removeChild(wurzel);
     }
     return {
@@ -3244,6 +3266,8 @@
       }
     };
   };
+  var spielStart = FH.start;
+  FH.start = function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(spielStart) : spielStart)(platz, opts); };
 })(window.FlipperHalle = window.FlipperHalle || {});
 /* Flipper-Halle – Tisch 1: 👻 Spukvilla (eigener Tisch: Villa mit Treppe, Kamin, Dachboden, Gruft und Kürbis-Bumpern). */
 (function (FH) {

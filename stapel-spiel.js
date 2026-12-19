@@ -1734,7 +1734,10 @@
         h('div', { class: 'sf-schalter' }, h('div', null, h('b', null, 'Wie schnell spielen die Gegner?'), h('small', null, 'Während sie dran sind, kannst du auch „⏩ Schneller“ tippen.'), tempo)),
         schalter('ton', 'Töne', 'Leise Klänge beim Legen, bei Kombos und Türmen.', function () { A.klang.an = e.ton; }),
         schalter('leuchten', 'Hilfe-Leuchten', 'Zeigt, auf welchen Turm eine gewählte Karte passt.'),
-        schalter('fieber', 'Fieber im freien Spiel', 'Viele Karten hintereinander füllen den 🔥 Balken – voll gibt es einen Stern. (In der Arcade-Reise immer an.)'));
+        schalter('fieber', 'Fieber im freien Spiel', 'Viele Karten hintereinander füllen den 🔥 Balken – voll gibt es einen Stern. (In der Arcade-Reise immer an.)'),
+        A.vonVorn ? A.vonVorn.fuelle(h('div', { style: { display: 'grid', gap: '12px', 'margin-top': '18px' } }), function (sym, titel, unter) {
+          return h('button', { type: 'button', class: 'sf-k', style: { 'justify-content': 'flex-start', 'text-align': 'left', gap: '12px' } }, h('b', { class: 'sf-sym' }, sym),
+            h('span', null, titel, h('small', { style: { display: 'block', 'font-size': '13.5px', 'font-weight': '600', opacity: '.75' } }, unter))); }) : '');
     }
     zeichne();
     unterseite(A, '⚙ Einstellungen', inhalt);
@@ -1808,9 +1811,10 @@
       T.__app = A;   // für die Testseite (Prüfungen)
       A.klang.an = d.einst.ton;
       T.setzeLook(wurzel, d);
-      var bald = null;
+      var bald = null, tot = false;
       A.speichere = function () {
         clearTimeout(bald); bald = null;
+        if (tot) return;
         d.kurz = kurzText(d);
         try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { /* voll: nichts zu machen */ }
       };
@@ -1833,7 +1837,7 @@
         A.spiel = T.Spiel(A, d.lauf);
         A.spiel.beginne(false);
       };
-      function zurSeite(baue) { return function () { A.zurueckZu = A.ort === 'spiel' ? 'spiel' : 'start'; baue.apply(null, arguments); }; }
+      function zurSeite(baue) { return function (App) { App.zurueckZu = App.ort === 'spiel' ? 'spiel' : 'start'; baue.apply(null, arguments); }; }
       ['zeigeRegeln', 'zeigeEinstellungen', 'zeigeLook', 'zeigeAbzeichen', 'zeigeStatistik', 'zeigeWeg'].forEach(function (n) {
         var alt = T[n]; if (alt && !alt.__sf) { T[n] = zurSeite(alt); T[n].__sf = true; }
       });
@@ -1915,6 +1919,7 @@
           if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
           A.speichere();
           if (A.spiel) A.spiel.stop();
+          tot = true;
           if (ro) ro.disconnect();
           document.removeEventListener('visibilitychange', sichtbar);
           document.removeEventListener('keydown', taste);
@@ -1986,9 +1991,20 @@
         '.sb-quer.sb-stapel .sb-maskott{width:84px;height:78px}';
 
       A.mitStart = startDa(); A.zumStart = zumStart;
+      /* 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht in den Einstellungen) */
+      function sterneZahl() { return window.SpielStand.summe(d.arcade.sterne); }
+      A.vonVorn = window.SpielStand ? window.SpielStand.fuer({
+        platz: platz, opts: opts, key: KEY, welt: { a: '#1d7a4f', b: '#0a2a1b', c: '#58c98a', g: ['#ffe680', '#ffae1b'], l: ['#ffe27a', '#f5b31b', '#a8690a'] },
+        behalten: ['einst'], bleibt: 'alle Einstellungen',
+        kurz: function () { return 'Level ' + (d.arcade.jetzt || 1) + ' · ⭐ ' + sterneZahl(); },
+        weg: function () { return [['🗺️', 'Dein Weg bis Level ' + (d.arcade.jetzt || 1)], ['⭐', 'Sterne: ' + T.zahl(sterneZahl())], ['🏆', 'Gewonnene Spiele: ' + T.zahl(d.statistik.siege)], ['🏅', 'Abzeichen, Tischdecken und Kartenrücken']]; },
+        leer: function () { return (d.arcade.jetzt || 1) <= 1 && !d.statistik.spiele; }
+      }) : null;
       A.startseite();
       zeigeStartbild();
       return api;
     }
   };
+  var spielStart = window.StapelSpiel.start;
+  window.StapelSpiel.start = function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(spielStart) : spielStart)(platz, opts); };
 })();

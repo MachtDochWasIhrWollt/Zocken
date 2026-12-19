@@ -6064,6 +6064,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
     }
     var sumCache = -1;
     function sichern() {
+      if (tot) return;
       S.g = G; S.h = hist.slice(-12);
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll oder gesperrt – Spiel läuft trotzdem */ }
     }
@@ -10290,7 +10291,8 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
         gb('sorte', IK.muenze, 'Münz-Sorte', sorte.name, '›') +
         gb('bg', symHTML(bg), 'Hintergrund', bg.name, '›') +
         gb('hilfe', '❓', 'So geht’s', '', '›') +
-        gb('neu', '🔄', 'Level neu starten', 'Dieses Level noch einmal von vorn'));
+        gb('neu', '🔄', 'Level neu starten', 'Dieses Level noch einmal von vorn') + '<div class="mt-stand"></div>');
+      if (vonVorn) vonVorn.fuelle(b.querySelector('.mt-stand'), function (sym, titel, unter) { return gb('stand', sym, titel, unter, '›'); });
       b._klick = function (a, n) {
         if (a === 'heim') { if (!zumStart()) { flush(); sichern(); if (typeof opts.heim === 'function') opts.heim(); } }
         else if (a === 'level') zeigeLevel();
@@ -11130,6 +11132,15 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
       '.sb-quer.sb-muenzen .sb-figur svg{width:80px;height:75px}' +
       '.sb-quer.sb-muenzen .sb-maskott{width:84px;height:78px}';
 
+    /* 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht im Zahnrad-Menü) */
+    var vonVorn = window.SpielStand ? window.SpielStand.fuer({
+      platz: container, opts: opts, key: KEY, welt: { a: '#7a4214', b: '#2e1503', c: '#ffcf5a', g: ['#fff3b0', '#ffbf1b'], l: ['#8ef06a', '#3aae2c', '#21721a'] },
+      behalten: ['df', 'ton', 'vib', 'nv'], bleibt: 'Schwierigkeit, Ton und Vibration',
+      kurz: function () { return 'Level ' + zahlText(S.max) + ' · ⭐ ' + zahlText(sterneGesamt()); },
+      weg: function () { return [['🗺️', 'Dein Weg bis Level ' + zahlText(S.max)], ['⭐', 'Sterne: ' + zahlText(sterneGesamt())], ['🗼', 'Dein Türmchen: ' + meterText(turmMeter())], ['📖', 'Album, Erfolge und alles Freigeschaltete']]; },
+      leer: function () { return S.df == null || (S.max <= 1 && !sterneGesamt() && !(G && G.zg)); }
+    }) : null;
+
     /* ---------- Los geht’s ---------- */
     if (S.g && S.df != null) {
       G = ergaenze(S.g); hist = S.h || [];
@@ -11209,7 +11220,7 @@ var NUR_WORT = 'nur '.trim();   /* Schild-Wort (eigener Text, damit es übersetz
   }
 
   window.MuenzTuermchen = {
-    start: start,
+    start: function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(start) : start)(platz, opts); },
     _sim: sim,
     _simReihe: simReihe,
     _welt: { male: maleKulisse, THEMEN: THEMEN, ALLE: ALLE_THEMEN, themaNr: themaNr, info: weltInfo, boss: bossInfo, figur: maleBossFigur },

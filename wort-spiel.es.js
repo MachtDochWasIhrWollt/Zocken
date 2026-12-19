@@ -2361,6 +2361,8 @@ var CSS = '' +
   '.ws-karte p{margin:6px 0;font-size:15.5px;line-height:1.4;color:#fbefd6}' +
   /* lange Listen scrollen in sich – Überschrift und Knöpfe bleiben immer sichtbar */
   '.ws-karte>*{flex-shrink:0}.ws-karte>.ws-liste,.ws-karte>.ws-worteliste,.ws-karte>.ws-hilfe,.ws-karte>.ws-gitter{flex-shrink:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,214,120,.45) transparent;padding-right:4px}' +
+    '.ws-karte.ws-ganz{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,214,120,.45) transparent}.ws-ganz>.ws-liste{flex-shrink:0;overflow:visible;padding-right:0}.ws-stand{display:contents}' +
+    '@media (max-height:480px){.ws-karte.ws-ganz{width:min(100%,680px)}.ws-ganz>.ws-liste{display:grid;grid-template-columns:1fr 1fr}}' +
   '.ws-karte ::-webkit-scrollbar{width:6px}.ws-karte ::-webkit-scrollbar-thumb{background:rgba(255,214,120,.45);border-radius:3px}.ws-karte ::-webkit-scrollbar-track{background:transparent}' +
   '.ws-karte .ws-gross{font-family:' + EMO + ';font-size:64px;line-height:1.1}' +
   '.ws-reihe{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px}' +
@@ -2970,8 +2972,11 @@ WS.start = function (eltern, opts) {
       '<p class="ws-zwi">¿Qué dificultad quieres?</p>' +
       '<div class="ws-stufen">' + K.STUFEN.map(function (x) { return '<button type="button" class="ws-stufe' + (S.stufe === x.k ? ' an' : '') + '" data-k="st_' + x.k + '" title="' + esc(x.text) + '"><i>' + x.sym + '</i><b>' + esc(x.name) + '</b></button>'; }).join('') + '</div>' +
       '<p class="ws-stufetext">' + esc(info0 ? info0.text : '') + '</p>' +
-      '<div class="ws-liste">' + schalter('ton', '🔔', 'Sonidos', S.ton) + schalter('musik', '🎶', 'Melodía de cajita', S.musik) + schalter('vib', '📳', 'Vibración', S.vib) + '</div>' +
+      '<div class="ws-liste">' + schalter('ton', '🔔', 'Sonidos', S.ton) + schalter('musik', '🎶', 'Melodía de cajita', S.musik) + schalter('vib', '📳', 'Vibración', S.vib) + '<div class="ws-stand"></div></div>' +
       '<div class="ws-reihe"><button type="button" class="ws-wk" data-k="ok"><i>👍</i>Listo</button></div>', fns);
+    UI.ov.querySelector('.ws-karte').classList.add('ws-ganz');   /* kleiner Schirm: der ganze Kasten rollt, statt die Zeilen zu quetschen */
+    if (vonVorn) vonVorn.fuelle(UI.ov.querySelector('.ws-stand'), function (sym, titel, unter) {
+      return '<button type="button" class="ws-zeile"><i>' + sym + '</i><div><b>' + titel + '</b><small>' + unter + '</small></div></button>'; });
   }
   function sterneSumme(von, bis) { var s = 0; for (var n = von; n <= bis; n++) s += S.st[n] || 0; return s; }
   function zeigeWelten() {
@@ -3102,6 +3107,15 @@ WS.start = function (eltern, opts) {
   if (ro) ro.observe(wurzel); else window.addEventListener('resize', groesse);
   wurzel.addEventListener('pointerdown', function einmal() { wurzel.removeEventListener('pointerdown', einmal, true); ton.beruehrt = true; if (S.musik && S.ton) ton.musikAn(true); }, true);
 
+  /* 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht unter „Einstellen“) */
+  var vonVorn = window.SpielStand ? window.SpielStand.fuer({
+    platz: eltern, opts: opts, key: KEY, welt: { a: '#7a4a1e', b: '#1e0f05', c: '#ffcf6a', g: ['#fff2b8', '#e9a81f'], l: ['#f7c34a', '#d88a12', '#8a4f06'] },
+    frisch: { v: 1 }, behalten: ['ton', 'musik', 'vib', 'stufe'], bleibt: 'dificultad, sonidos y vibración',
+    kurz: function () { return 'Nivel ' + zahl(S.lv) + ' · ⭐ ' + zahl(window.SpielStand.summe(S.st)); },
+    weg: function () { return [['🗺️', 'Tu camino hasta el nivel ' + zahl(S.lv)], ['⭐', 'Estrellas: ' + zahl(window.SpielStand.summe(S.st))], ['🪙', 'Monedas: ' + zahl(S.m)], ['💎', 'Gemas: ' + zahl(S.edel)], ['📖', 'Tu Álbum de Palabras']]; },
+    leer: function () { return S.lv <= 1 && !S.worteGes; }
+  }) : null;
+
   /* ===== Los ===== */
   if (startDa()) zeigeStartbild(); else weiterSpielen();
 
@@ -3133,4 +3147,6 @@ WS.start = function (eltern, opts) {
   };
   return api;
 };
+var spielStart = WS.start;
+WS.start = function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(spielStart) : spielStart)(platz, opts); };
 })();
