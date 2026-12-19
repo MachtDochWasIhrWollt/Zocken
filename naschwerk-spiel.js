@@ -1774,7 +1774,27 @@ function teilBild(f, x, groesse) {
   if (x === K.HUMMEL) return bild('hummel', f, groesse);
   return bild('teil', f, groesse);
 }
-function vorratLeeren() { vorrat = {}; }
+function vorratLeeren() { vorrat = {}; bossVar = {}; symbolCache = {}; }
+/* 19.12.: Handys werfen gemalte Bilder manchmal weg (App im Hintergrund, Grafik-Speicher knapp) – das Bild ist dann noch da,
+   aber leer. So verschwanden die Naschereien. Geprüft wird ein kleines Stück aus der Mitte: alles durchsichtig = verloren. */
+var probe = null;
+function leer(cv) {
+  if (!cv || !cv.width || !cv.height) return false;
+  try {
+    if (!probe) { var pc = leinwand(4, 4); probe = pc.getContext('2d', { willReadFrequently: true }); }
+    var g = Math.max(4, Math.round(Math.min(cv.width, cv.height) * 0.2));
+    probe.clearRect(0, 0, 4, 4);
+    probe.drawImage(cv, (cv.width - g) / 2, (cv.height - g) / 2, g, g, 0, 0, 4, 4);
+    var d = probe.getImageData(0, 0, 4, 4).data;
+    for (var k = 3; k < d.length; k += 4) if (d[k]) return false;
+    return true;
+  } catch (e) { return false; }
+}
+function vorratLeer() {
+  var n = 0;
+  for (var k in vorrat) { if (k.indexOf('teil:') !== 0) continue; if (leer(vorrat[k])) return true; if (++n >= 3) break; }
+  return false;
+}
 
 /* kleines Bild als Daten-Adresse (für Ziel-Anzeigen in HTML) */
 var symbolCache = {}, urlSchluessel = {};
@@ -1918,7 +1938,7 @@ function summsiSvg(groesse, stimmung) {
 
 steineLaden(); bossLaden();
 NT.bild = { maleBoss: maleBoss, bossUrl: bossUrl, bossDa: bossDa, SORTEN: SORTEN, REGENBOGEN: REGENBOGEN, bild: bild, steineDa: function () { return !!steinBild; }, sym: sym, symUrl: symUrl, symDa: symDa, teilBild: teilBild, maleSirup: maleSirup, maleNascherei: maleNascherei,
-  vorratLeeren: vorratLeeren, symbolUrl: symbolUrl, sirupUrl: sirupUrl, summsiSvg: summsiSvg, hummelkindSvg: hummelkindSvg, leinwand: leinwand, rundeck: rundeck, stern4: stern4, pfadForm: pfadForm,
+  vorratLeeren: vorratLeeren, vorratLeer: vorratLeer, leer: leer, symbolUrl: symbolUrl, sirupUrl: sirupUrl, summsiSvg: summsiSvg, hummelkindSvg: hummelkindSvg, leinwand: leinwand, rundeck: rundeck, stern4: stern4, pfadForm: pfadForm,
   rgba: rgba, mische: mische };
 })();
 /* Naschwerk – die Landschaft hinter dem Spielfeld: jede Welt hat ihren eigenen Himmel, Hügel und Dinge darauf
@@ -2881,7 +2901,7 @@ CSS += '' +
 '@keyframes nwWzWipp{40%{transform:scale(1.05,.95)}70%{transform:scale(.98,1.03)}}' +
 '@keyframes nwWzJubel{0%{transform:none}30%{transform:translateY(-7%) scale(1.04);filter:drop-shadow(0 0 14px rgba(255,220,120,.95)) brightness(1.18)}55%{transform:scale(1.07,.93)}75%{transform:translateY(-2%)}100%{transform:none}}' +
 /* die ganze Welt leuchtet beim Sieg einmal warm auf */
-'.nw-wurzel.nw-glanz .nw-hg canvas{animation:nwWeltGlanz 1.8s ease-out}' +
+'.nw-wurzel.nw-weltglanz .nw-hg canvas{animation:nwWeltGlanz 1.8s ease-out}' +
 '@keyframes nwWeltGlanz{25%{filter:brightness(1.25) saturate(1.2)}}' +
 /* Summsi am Feldrand: steht still; hüpft nur kurz (nw-hops) – beim Sieg mehrmals (nw-feier) */
 '.nw-su-rand{position:absolute;z-index:3;padding:0;margin:0;border:0;background:none;line-height:0;cursor:pointer;transform-origin:50% 95%;filter:drop-shadow(0 4px 5px rgba(20,8,40,.4));-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
@@ -3504,7 +3524,7 @@ function Brett(A, lauf, cb) {
         for (var k = 0; k < 30; k++) funke(x0 + Math.random() * bx, -fxY - Math.random() * Z * 0.5, B.REGENBOGEN, 1, k % 4 ? 'konfetti' : 'stern', { v: 0.9, winkel: Math.PI / 2, streu: 1.2, l: 3.2 + Math.random() * 1.2, schwer: 0.7 + welle * 0.08, hoch: 0, g: 2.3 });
       });
     });
-    if (A.wurzel) { A.wurzel.classList.remove('nw-glanz'); void A.wurzel.offsetWidth; A.wurzel.classList.add('nw-glanz'); }
+    if (A.wurzel) { A.wurzel.classList.remove('nw-weltglanz'); void A.wurzel.offsetWidth; A.wurzel.classList.add('nw-weltglanz'); }
   }
   /* Das Wahrzeichen der Welt (3D-Bild aus Blender) steht über dem Spielfeld, sein Fuß verschwindet hinter dem Rahmen.
      Ist dort kein Platz (Handy quer, Tablet), steht es in der freien Lücke der Seitenleiste – oder gar nicht. */
@@ -4657,11 +4677,13 @@ function Brett(A, lauf, cb) {
   }
   function ruhig() { ruheSeit = performance.now(); hinweisZug = null; planeTipp(); }
   /* ab und zu blitzt ein Teil kurz auf – das Feld wirkt lebendig, kostet kaum Akku */
-  var funkelUhr = 0;
+  var funkelUhr = 0, funkelNr = 0;
   function planeFunkeln() {
     clearTimeout(funkelUhr);
     funkelUhr = setTimeout(function () {
       if (tot) return;
+      /* etwa alle neun Sekunden nachsehen, ob das Handy die gemalten Bilder weggeworfen hat */
+      if (!busy && !document.hidden && ++funkelNr % 3 === 0 && A.bilderPruefen) A.bilderPruefen();
       if (!busy && !pausiert && !S.ende && !document.hidden) {
         var ids = Object.keys(teile), t = teile[ids[(Math.random() * ids.length) | 0]];
         /* Sonderteile bekommen öfter ein Glanzlicht – sie sollen kostbar aussehen */
@@ -4680,6 +4702,7 @@ function Brett(A, lauf, cb) {
     var warte = L.nr <= 3 ? 3500 : L.nr <= 15 ? 6000 : 9000;
     tippUhr = setTimeout(function () { if (busy || S.ende || tot || modus) return planeTipp(); hinweisZug = K.tipp(S); hinweisAb = performance.now(); weck(); }, warte);
   }
+  cv.addEventListener('contextrestored', function () { if (!tot && A.bilderNeu) A.bilderNeu(); });
   cv.addEventListener('pointerdown', function (ev) {
     klang.entsperren();
     if (busy || S.ende || pausiert) return;
@@ -4818,6 +4841,8 @@ function Brett(A, lauf, cb) {
 
   /* ───────── Start ───────── */
   hilfAnzeigen();
+  /* Größe neu berechnen und gleich malen (nicht erst beim nächsten Bild – sonst blitzt ein leeres Feld auf) */
+  function sofortNeu() { if (tot) return; layout(); if (testUhr === null) { jetzt = uhr() - versatz; zeichne(); } }
   var ro = window.ResizeObserver ? new ResizeObserver(function () { layout(); }) : null;
   if (ro) ro.observe(feld); else window.addEventListener('resize', layout);
   setTimeout(layout, 0);
@@ -4843,12 +4868,14 @@ function Brett(A, lauf, cb) {
   return {
     el: el,
     layout: layout,
+    /* alles neu zeichnen, auch wenn das Feld gerade auf Pause steht (z. B. hinter dem Pause-Fenster) */
+    neuMalen: sofortNeu,
     S: function () { return S; },
     busy: function () { return busy; },
     /* nach „Weiterspielen mit 5 Zügen“ */
     plusZuege: function (n) { S.zuege += n; S.ende = ''; lauf.S = S; syncZuZustand(); planeTipp(); A.speichereBald(); summsiStimmung(grundStimmung()); },
     pause: function () { pausiert = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } clearTimeout(tippUhr); },
-    weiter: function () { pausiert = false; letzt = 0; layout(); planeTipp(); weck(); },
+    weiter: function () { pausiert = false; letzt = 0; sofortNeu(); planeTipp(); weck(); },
     zurueck: function () {
       if (modus) { modus = null; hinweisWeg(); hilfAnzeigen(); return true; }
       if (auswahl >= 0) { auswahl = -1; weck(); return true; }
@@ -5492,6 +5519,24 @@ window.Naschwerk = {
       }
       try { NT.kulisse.male(kulisseCv, welt, wi % Wt.WELTEN.length + 1); } catch (e) { /* Landschaft ist nur Schmuck */ }
     }
+    /* 19.12.: alles Gemerkte frisch malen (Naschereien, Landschaft, Spielfeld) – nach dem Zurückkommen aus dem Hintergrund
+       können die alten Bilder leer sein. Kurz danach wird noch dreimal nachgeschaut, weil manche Handys erst verspätet löschen. */
+    var heilUhren = [];
+    A.bilderNeu = function () {
+      if (!wurzel.isConnected) return;
+      B.vorratLeeren(); kulisseSchl = ''; kulisse();
+      if (A.brett) A.brett.neuMalen();
+    };
+    A.bilderPruefen = function () {
+      if (!wurzel.isConnected || document.hidden || !(B.vorratLeer() || (kulisseSchl && B.leer(kulisseCv)))) return false;
+      A.bilderNeu(); return true;
+    };
+    function bilderAuffrischen() {
+      A.bilderNeu();
+      heilUhren.forEach(clearTimeout);
+      heilUhren = [250, 1000, 3000].map(function (ms) { return setTimeout(A.bilderPruefen, ms); });
+    }
+    kulisseCv.addEventListener('contextrestored', function () { A.bilderNeu(); });
     function zufallsSeed() { return (Math.random() * 4294967296) >>> 0; }
 
     A.starteLevel = function (n, wahl) {
@@ -5514,6 +5559,7 @@ window.Naschwerk = {
     };
     function spielSeite(lauf, LH) {
       if (A.brett) { A.brett.stop(); A.brett = null; }
+      B.vorratLeeren(); if (B.leer(kulisseCv)) kulisseSchl = '';   /* jedes Level fängt mit frischen Bildern an */
       farben(lauf.n);
       var br = NT.Brett(A, { S: lauf.S, L: LH, n: lauf.n, get uebrig() { return lauf.uebrig; }, set uebrig(v) { lauf.uebrig = v; } }, {
         ende: function (art, uebrig) { levelEnde(lauf, LH, art, uebrig); },
@@ -5524,7 +5570,7 @@ window.Naschwerk = {
       klangEinst();
     }
     A.neuAnfangen = function () { if (!d.lauf) return; var n = d.lauf.n; d.lauf = null; A.zeigeInfo(n); };
-    A.plusZuege = function (n) { ueberZu(); A.ort = 'spiel'; wurzel.setAttribute('data-ort', 'spiel'); if (A.brett) A.brett.plusZuege(n); klangEinst(); };
+    A.plusZuege = function (n) { ueberZu(); A.ort = 'spiel'; wurzel.setAttribute('data-ort', 'spiel'); if (A.brett) { A.brett.weiter(); A.brett.plusZuege(n); } klangEinst(); };   /* weiter(): war die App am Level-Ende im Hintergrund, steht das Feld noch auf Pause */
 
     /* ───── Ende eines Levels ───── */
     function levelEnde(lauf, LH, art, uebrig) {
@@ -5621,9 +5667,11 @@ window.Naschwerk = {
     if (ro) ro.observe(wurzel); else window.addEventListener('resize', groesse);
     function sichtbar() {
       if (document.hidden) { A.speichere(); if (A.brett) A.brett.pause(); A.klang.musikStop(); A.klang.pause(); }
-      else { A.klang.weiter(); if (A.brett && A.ort === 'spiel') A.brett.weiter(); klangEinst(); }
+      else { A.klang.weiter(); bilderAuffrischen(); if (A.brett && A.ort === 'spiel') A.brett.weiter(); klangEinst(); }
     }
     document.addEventListener('visibilitychange', sichtbar);
+    function wiederDa(ev) { if (ev.persisted) bilderAuffrischen(); }
+    window.addEventListener('pageshow', wiederDa);
     window.addEventListener('pagehide', A.speichere);
     /* eingebettet in eine App mit mehreren Bereichen: ist das Spiel nicht mehr zu sehen, schweigt die Musik */
     var wacht = setInterval(function () { if (!wurzel.isConnected && A.klang.musikLaeuft()) { A.speichere(); A.klang.musikStop(); } }, 1500);
@@ -5749,14 +5797,14 @@ window.Naschwerk = {
         return zumStart();
       },
       stand: function () { return d.kurz || kurzText(); },
-      weiter: function () { groesse(); if (A.brett && A.ort === 'spiel') A.brett.weiter(); klangEinst(); },
+      weiter: function () { groesse(); bilderAuffrischen(); if (A.brett && A.ort === 'spiel') A.brett.weiter(); klangEinst(); },
       stop: function () {
         if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
         A.speichere();
         if (A.brett) A.brett.stop();
         A.klang.musikStop(); clearInterval(wacht);
         if (ro) ro.disconnect(); else window.removeEventListener('resize', groesse);
-        document.removeEventListener('visibilitychange', sichtbar);
+        document.removeEventListener('visibilitychange', sichtbar); window.removeEventListener('pageshow', wiederDa); heilUhren.forEach(clearTimeout);
         document.removeEventListener('keydown', taste);
         window.removeEventListener('pagehide', A.speichere);
         window.removeEventListener('nw-weltbilder', bilderDa);

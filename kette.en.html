@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=85">
+<link rel="stylesheet" href="schale.css?v=86">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt mit Grollo, den Gegnern und allen Inseln – danach liegt sie auf dem Gerät */
   #spiel.kk-hg { background: radial-gradient(130% 90% at 50% 0%, #7a5226 0%, #3a2410 55%, #160c04 100%); }
@@ -381,8 +381,8 @@
   </div>
   <div class="se-spiel kk-hg" id="spiel"><div class="se-laden" id="laden"><b>⛓️</b><span id="laden-text">Grollo is strapping on his chains …</span><div class="kk-lbalken"><i id="laden-balken"></i></div><span class="kk-lade-klein" id="laden-klein">The first time, the 3D world loads (about 10 MB, best on Wi-Fi) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=85"></script>
-<script src="startbild.en.js?v=85"></script>
+<script src="schale.en.js?v=86"></script>
+<script src="startbild.en.js?v=86"></script>
 <script>
 (function () {
   'use strict';
@@ -458,7 +458,7 @@
     text.textContent = 'Building the islands …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     TEILE.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + b.v); }); });
-    return kette.then(function () { return skript('kette-spiel.en.js?v=85'); });
+    return kette.then(function () { return skript('kette-spiel.en.js?v=86'); });
   }).then(function () { setTimeout(los, 30); }, function () {
     fehler(navigator.onLine === false ? 'The first time needs internet – the 3D world has to load once.'
                                       : 'The 3D world couldn\'t load. Please try again.');
