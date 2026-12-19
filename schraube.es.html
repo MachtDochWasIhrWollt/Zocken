@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es" class="se-spielseite-html">
+<head>
+<script>(function(){try{var h='es',l=localStorage.getItem('spiele-ecke-sprache');if(!l&&h==='de'){var a=false,i,k;for(i=0;i<localStorage.length;i++)if((localStorage.key(i)||'').indexOf('spiele-ecke-')===0){a=true;break}if(!a){var g=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'de'];for(i=0;i<g.length;i++){k=String(g[i]).slice(0,2).toLowerCase();if(k==='de'||k==='en'||k==='es'){l=k;break}}if(!l)l='en'}}if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#12343a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Juegos">
+<title>Tornillín – Rincón de Juegos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=83">
+<style>
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
+  #spiel.dwp-lade-hg { background: radial-gradient(130% 90% at 50% 0%, #2c6a6c 0%, #194649 50%, #0a2226 100%); }
+  .dwp-balken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(255, 255, 255, .16); overflow: hidden; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); }
+  .dwp-balken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #ffe2b0, #ffa41b); transition: width .2s; }
+  .dwp-lade-klein { font-size: 15px; font-weight: 600; opacity: .8; max-width: 320px; }
+  .dwp-lade-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #3b2012; background: #ffd77a; border: 0; border-radius: 14px; padding: 12px 22px; box-shadow: 0 4px 0 #b8860b; cursor: pointer; }
+</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Drehwurm nutzt die ganze Breite (die Werkbank füllt den ganzen Bildschirm) -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='index.es.html'">🏠 Todos los juegos</button>
+    <div class="se-titel">🔩 Tornillín</div>
+  </div>
+  <div class="se-spiel dwp-lade-hg" id="spiel"><div class="se-laden" id="laden"><b>🔩</b><span id="laden-text">Preparando el banco de trabajo …</span><div class="dwp-balken"><i id="laden-balken"></i></div><span class="dwp-lade-klein" id="laden-klein">La primera vez se carga el mundo 3D (unos 2 MB) – después empieza al instante, incluso sin internet.</span></div></div>
+</div>
+<script src="schale.es.js?v=83"></script>
+<script src="startbild.es.js?v=83"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* von den großen Bibliotheken braucht der Drehwurm nur das 3D-Bild (dieselbe Datei wie Loch Nimmersatt – liegt sie schon da, geht es sofort) */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < BIB.length; i++) gesamt += BIB[i].g;
+
+  function fehler(was) {
+    laden.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '😕'; laden.appendChild(b);
+    var t = document.createElement('span'); t.textContent = was; laden.appendChild(t);
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'dwp-lade-knopf'; k.textContent = '🔄 Intentar de nuevo';
+    k.onclick = function () { location.reload(); }; laden.appendChild(k);
+  }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'Cargando el mundo 3D … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { nein(new Error(src)); };
+      document.body.appendChild(s);
+    });
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + V;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.Drehwurm || !window.Drehwurm.start || !window.THREE) return fehler('El juego no pudo empezar. Vuelve a abrir la página.');
+      laden.parentNode.removeChild(laden); platz.classList.remove('dwp-lade-hg');
+      spiel = window.Drehwurm.start(platz, {
+        /* dieselbe Datei noch einmal als stiller Nebenrechner: er baut die nächsten Level, ohne dass etwas ruckelt */
+        rechner: 'schraube-spiel.es.js?v=83',
+        heim: function () { location.href = 'index.es.html'; },
+        /* nach jedem Level kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler('El juego no pudo empezar. Vuelve a abrir la página.'); }
+    /* Zurück-Taste am Handy: erst Fenster/Runde – erst auf dem Startbildschirm des Spiels die Seite verlassen */
+    try {
+      history.pushState({ schraube: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.zurueck && spiel.zurueck()); } catch (e) {}
+        if (genommen) history.pushState({ schraube: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  Promise.all(BIB.map(hole)).then(function () {
+    text.textContent = 'Preparando el banco de trabajo …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
+    return kette.then(function () { return skript('schraube-spiel.es.js?v=83'); });
+  }).then(los, function () {
+    fehler(navigator.onLine === false ? 'La primera vez necesita internet – el mundo 3D debe cargarse una vez.'
+                                      : 'No se pudo cargar el mundo 3D. Inténtalo otra vez.');
+  });
+})();
+</script>
+</body>
+</html>

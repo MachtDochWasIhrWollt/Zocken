@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=82">
+<link rel="stylesheet" href="schale.css?v=83">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
   #spiel.wwp-lade-hg { background: radial-gradient(130% 90% at 50% 0%, #8a4a1c 0%, #3b2012 55%, #120904 100%); }
@@ -31,8 +31,8 @@
   </div>
   <div class="se-spiel wwp-lade-hg" id="spiel"><div class="se-laden" id="laden"><b>🎲</b><span id="laden-text">Polishing the dice …</span><div class="wwp-balken"><i id="laden-balken"></i></div><span class="wwp-lade-klein" id="laden-klein">The first time, the 3D world loads (about 2 MB) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=82"></script>
-<script src="startbild.en.js?v=82"></script>
+<script src="schale.en.js?v=83"></script>
+<script src="startbild.en.js?v=83"></script>
 <script>
 (function () {
   'use strict';
@@ -104,8 +104,8 @@
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
     /* erst die Aufgaben-Karten (in der Sprache der Seite), dann das Spiel */
-    return kette.then(function () { return skript('wuerfel-aufgaben.en.js?v=82'); })
-                .then(function () { return skript('wuerfel-spiel.en.js?v=82'); });
+    return kette.then(function () { return skript('wuerfel-aufgaben.en.js?v=83'); })
+                .then(function () { return skript('wuerfel-spiel.en.js?v=83'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'The first time needs internet – the 3D world has to load once.'
                                       : 'The 3D world didn’t load. Please try again.');
