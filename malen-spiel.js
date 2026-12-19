@@ -1035,6 +1035,7 @@ function start(container, opts) {
   if (!store.finger) store.finger = 'schiebt';
   if (!store.sorte) store.sorte = 'mandala';
   function sichern() {
+    if (dead) return;   /* Spiel ist zu: nichts mehr speichern – sonst käme ein zurückgesetzter Stand wieder */
     /* der Name steht mit drin, damit die Startseite „Zuletzt: …“ zeigen kann, ohne das Spiel zu laden */
     for (var i = 0; i < store.werke.length; i++) if (!store.werke[i].name) store.werke[i].name = bildName(store.werke[i].spec);
     try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { toast('Der Speicher ist voll – lösche ein altes Bild unter „Meine Werke“.', 3500); } }
@@ -1088,7 +1089,7 @@ function start(container, opts) {
       }
       await warte();
       if (!Q) Q = quelleMalen(sp, m.w, m.h, fotoBild);
-      var B = await flaechenBauen(Q, { K: Q.K || gr.K, amin: Math.max(6, m.w * m.h / (gr.felder * 8)), rmin: gr.rmin, seed: sp.seed || 7 }, function (a, t) { if (ticket === ladeTicket) zeigeLaden(t, a); });
+      var B = await flaechenBauen(Q, { K: Q.K || gr.K, amin: Math.max(6, m.w * m.h / (gr.felder * 8)), rmin: gr.rmin, seed: sp.seed || 7 }, function (a, t) { if (ticket === ladeTicket && (!ovArt || ovArt === 'laden')) zeigeLaden(t, a); });   /* hat man inzwischen etwas anderes offen, bleibt das stehen */
       if (ticket !== ladeTicket || dead) return;
       if (!Q.fertigeKarte) fotoAblegen('k' + werk.id, karteVerpacken(B));   /* ab jetzt bleibt dieses Bild genau so */
       oeffne(werk, B);
@@ -1114,8 +1115,9 @@ function start(container, opts) {
     allesMalen();
     farbenBauen(); fortschritt();
     nameEl.textContent = bildName(werk.spec);
-    pfadNeu = true; hideOv(); groesseAnpassen(); ganzesBild(false);
+    pfadNeu = true; if (!ovArt || ovArt === 'laden') hideOv(); groesseAnpassen(); ganzesBild(false);
     wachBleiben(true);
+    if (ovArt) return;
     if (!store.hilfeGesehen) { store.hilfeGesehen = true; sichern(); zeigeHilfe(); }
     else if (fertigAlle()) setTimeout(function () { if (G && fertigAlle()) zeigeFertig(false); }, 300);
   }
@@ -1546,20 +1548,25 @@ function start(container, opts) {
   }
   function endgueltigWeg(w) {   /* Karte und (wenn sonst keiner es braucht) Foto aus der Geräte-Datenbank nehmen */
     fotoLoeschen('k' + w.id);
-    if (w.spec.typ === 'foto' && !store.werke.some(function (x) { return x.spec.fid === w.spec.fid; })) fotoLoeschen(w.spec.fid);
+    if (w.spec.typ === 'foto' && !store.werke.concat(aufgehoben() || [w]).some(function (x) { return x.spec.fid === w.spec.fid; })) fotoLoeschen(w.spec.fid);
+  }
+  /* Bilder aus aufgehobenen Spielständen (nach „Spielstand zurücksetzen“) – ihre Karten und Fotos müssen liegen bleiben */
+  function aufgehoben() {
+    var r = []; try { (JSON.parse(localStorage.getItem(KEY + '-vorher') || 'null') || []).forEach(function (x) { r = r.concat(JSON.parse(x.d).werke || []); }); } catch (e) { return null; }
+    return r;
   }
   function aufraeumen() {   /* Reste von gelöschten Bildern (z. B. Seite zu, bevor „Zurückholen“ verfiel) */
     idbSchluessel().then(function (keys) {
       if (!keys || dead) return;
-      var ids = {}, fids = {};
-      store.werke.forEach(function (w) { ids['k' + w.id] = 1; if (w.spec.fid) fids[w.spec.fid] = 1; });
+      var ids = {}, fids = {}, alt = aufgehoben(); if (!alt) return;   /* nicht lesbar: lieber nichts wegräumen */
+      store.werke.concat(alt).forEach(function (w) { ids['k' + w.id] = 1; if (w.spec.fid) fids[w.spec.fid] = 1; });
       if (wegL) { ids['k' + wegL.w.id] = 1; if (wegL.w.spec.fid) fids[wegL.w.spec.fid] = 1; }
       keys.forEach(function (k) { k = String(k); if ((k.charAt(0) === 'k' && !ids[k]) || (k.charAt(0) === 'f' && !fids[k])) fotoLoeschen(k); });
     });
   }
   var wegL = null;
   function ovAktion(a, t) {
-    if (a === 'zu') { hideOv(); return; }
+    if (a === 'zu') { hideOv(); if (!G) zeigeBilder(); return; }
     if (a === 'heim') { if (!zumStart() && typeof opts.heim === 'function') { if (G) sichernJetzt(); opts.heim(); } return; }
     if (a === 'sorte') { store.sorte = t.getAttribute('data-s'); sichern(); [].forEach.call(ovEl.querySelectorAll('.mz-sorte'), function (b) { b.classList.toggle('mz-an', b === t); }); bilderZahl = BILD_SEITE; inhaltZeigen(); return; }
     if (a === 'mehrbilder') { bilderZahl += BILD_SEITE; var y = ovEl.scrollTop; inhaltZeigen(); ovEl.scrollTop = y; return; }
@@ -1598,10 +1605,26 @@ function start(container, opts) {
       '<button type="button" data-a="zahl">' + (store.zahl === 'gross' ? '🔢 Zahlen: groß' : '🔢 Zahlen: normal') + '<small>groß = besser lesbar</small></button>' +
       '<button type="button" data-a="finger">' + (store.finger === 'malt' ? '🖌️ Wischen malt' : '✋ Wischen schiebt') + '<small>' + (store.finger === 'malt' ? 'mit einem Finger über die Felder wischen = malen; schieben mit zwei Fingern' : 'ein Finger schiebt das Bild; malen = antippen') + '</small></button>' +
       (G && G.reihe.length ? '<button type="button" data-a="raffer">🎞️ Zeitraffer<small>so ist dein Bild bisher entstanden</small></button>' : '') +
-      '</div><p class="mz-leg" style="text-align:center;font-size:15px">Mit einem Eingabestift gilt immer: Stift malt, Finger schiebt.</p>' +
+      '</div><p class="mz-leg" style="text-align:center;font-size:15px">Mit einem Eingabestift gilt immer: Stift malt, Finger schiebt.</p><div class="mz-wahl mz-eins mz-stand"></div>' +
       '<div class="mz-reihe">' + (startDa() ? '<button type="button" class="mz-k" data-a="heim">🏠 Startbildschirm</button>' : typeof opts.heim === 'function' ? '<button type="button" class="mz-k" data-a="heim">🏠 Alle Spiele</button>' : '') + '<button type="button" class="mz-k mz-gruen" data-a="zu">✕ Schließen</button></div></div>';
     ov(h, 'mehr');
+    if (stand) stand.fuelle(ovEl.querySelector('.mz-stand'), function (sym, titel, unter) { return '<button type="button"><span>' + sym + ' ' + esc(titel) + '</span><small>' + esc(unter) + '</small></button>'; });
   }
+  /* ↺ Spielstand zurücksetzen (gemeinsamer Baustein in startbild.js) */
+  var stand = window.SpielStand ? window.SpielStand.fuer({
+    platz: root, opts: opts, key: KEY,
+    welt: { a: '#c9702a', b: '#4a1f08', c: '#ffd9a0', g: ['#ffd84a', '#ff8a2b'], l: ['#ff8ac8', '#e8379a', '#9a1660'] },
+    behalten: ['ton', 'vib', 'zahl', 'finger', 'hilfeGesehen'], bleibt: 'alle Einstellungen und die Fotos in deiner Galerie',
+    kurz: function () { return 'Bilder: ' + store.werke.length; },
+    weg: function () {
+      var f = store.werke.filter(function (w) { return w.fertig; }).length, o = store.werke.length - f, p = store.werke.filter(function (w) { return w.spec.typ === 'foto'; }).length, r = [];
+      if (f) r.push(['🏅', 'Fertige Bilder: ' + f]);
+      if (o) r.push(['🎨', 'Angefangene Bilder: ' + o]);
+      if (p) r.push(['📷', 'Malbilder aus eigenen Fotos: ' + p]);
+      return r;
+    },
+    leer: function () { return !store.werke.length; }
+  }) : null;
   function zeigeHilfe() {
     ov('<div class="mz-karte mz-schmal mz-hilfe"><h2>❓ So geht’s</h2><ol style="padding-left:24px;margin:0">' +
       '<li>Tippe unten einen <b>Farbtopf</b> an. Alle Felder mit seiner Zahl werden zart <b>gestreift</b> – dort gehört die Farbe hin.</li>' +
@@ -1784,7 +1807,8 @@ function start(container, opts) {
       { sym: '🖼️', text: 'Neues Bild', unter: 'viele Motive', fn: function () { if (!store.sorte || store.sorte === 'foto' || store.sorte === 'werke') store.sorte = SORTEN[0].id; zeigeBilder(); }, farbe: ['#ff5d5d', '#ff5d5d', '#9a1a1a'], titel: 'Ein neues Bild zum Ausmalen aussuchen' },
       { sym: '📷', text: 'Eigenes Foto', unter: 'wird zum Malbild', fn: function () { store.sorte = 'foto'; zeigeBilder(); }, farbe: ['#ffc83a', '#ffc83a', '#8a5a00'], titel: 'Aus einem eigenen Foto ein Bild zum Ausmalen machen' },
       { sym: '🏅', text: 'Meine Werke', unter: fertig ? fertig + ' fertig' : 'alle deine Bilder', fn: function () { store.sorte = 'werke'; zeigeBilder(); }, farbe: ['#3ac06a', '#3ac06a', '#16602e'], titel: 'Deine angefangenen und fertigen Bilder' },
-      { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { zeigeHilfe(); }, farbe: ['#3a8cff', '#3a8cff', '#14306a'], titel: 'So funktioniert Malen nach Zahlen' }
+      { sym: '❓', text: 'So geht\'s', unter: 'kurz erklärt', fn: function () { zeigeHilfe(); }, farbe: ['#3a8cff', '#3a8cff', '#14306a'], titel: 'So funktioniert Malen nach Zahlen' },
+      { sym: '⚙️', text: 'Einstellungen', unter: 'Töne, Zahlen, Wischen', fn: function () { zeigeMehr(); }, farbe: ['#b86aff', '#b86aff', '#4a1a8a'], titel: 'Töne, Zahlen, Wischen – und ganz von vorn anfangen' }
     ];
     startBild = window.SpielStartbild.zeige(root, {
       hintergrund: 'voll', z: 30, klasse: 'sb-malen', css: START_CSS,
@@ -1812,6 +1836,7 @@ function start(container, opts) {
     zeigeStartbild(w && !w.fertig ? w : null); return !!startBild;
   }
   var START_CSS = '' +
+    '@media (max-height:610px) and (orientation:portrait){.sb-malen .sb-unter{display:none}}' +   /* ganz kleine Handys: Platz für die Knöpfe */
     /* Leinwand mit Farbklecksen in den Ecken */
     '.sb-malen.sb-voll .sb-grund{background:radial-gradient(circle at 6% 8%,#ff5d5d 0 34px,rgba(255,93,93,0) 35px),radial-gradient(circle at 12% 15%,#ff5d5d 0 12px,rgba(255,93,93,0) 13px),' +
       'radial-gradient(circle at 96% 20%,#3a8cff 0 40px,rgba(58,140,255,0) 41px),radial-gradient(circle at 88% 27%,#3a8cff 0 10px,rgba(58,140,255,0) 11px),' +
@@ -1849,7 +1874,7 @@ function start(container, opts) {
     if (ovArt === 'foto3' && FZ) { zeigeFotoFarben(); return true; }
     if (ovArt === 'foto1' || ovArt === 'groesse') { zeigeBilder(); return true; }
     if (ovArt === 'bilder' && !G) return zumStart();
-    hideOv(); return true;
+    hideOv(); if (!G) zeigeBilder(); return true;
   }
   var ro = null;
   function beiGroesse() { var war = W0; groesseAnpassen(); if (G && war && W0 && war !== W0) ganzesBild(false); neuZeichnen(); }
@@ -1870,9 +1895,11 @@ function start(container, opts) {
 
   return {
     destroy: function () {
+      if (dead) return;
       if (G) sichernJetzt();
+      dead = true; ladeTicket++; clearTimeout(sichernT);
       if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
-      dead = true; wachBleiben(false); if (raf) cancelAnimationFrame(raf);
+      wachBleiben(false); if (raf) cancelAnimationFrame(raf);
       if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtbar);
       if (root.parentNode) root.parentNode.removeChild(root);
     },
@@ -1888,5 +1915,5 @@ function start(container, opts) {
   };
 }
 
-window.MalenSpiel = { start: start, _kern: { flaechenBauen: flaechenBauen, quelleMalen: quelleMalen, bildSpec: bildSpec, masse: masse, groesse: groesse } };
+window.MalenSpiel = { start: window.SpielStand ? window.SpielStand.huelle(start) : start, _kern: { flaechenBauen: flaechenBauen, quelleMalen: quelleMalen, bildSpec: bildSpec, masse: masse, groesse: groesse } };
 })();

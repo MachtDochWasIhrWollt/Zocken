@@ -1855,7 +1855,7 @@ Ton.prototype.ac = function () {
     for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     this.rausch = b;
   }
-  if (this.A.state === 'suspended') try { this.A.resume(); } catch (e) {}
+  if (this.A.state === 'suspended') try { var p = this.A.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
   return this.A;
 };
 /* höchstens alle „ab“ Sekunden derselbe Ton */
@@ -2380,6 +2380,7 @@ var CSS = '' +
 '.ks-doben{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 10px 8px;pointer-events:auto}' +
 '.ks.ks-dorfquer .ks-doben{right:var(--ks-blatt,360px)}' +
 '.ks-dtitel{flex:1;min-width:0;font-size:22px;color:#fff;text-shadow:0 2px 0 rgba(30,60,120,.6),0 0 10px rgba(0,40,100,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+'@media (max-width:430px){.ks-dtitel{visibility:hidden}}' +   /* schmales Handy: lieber keine abgeschnittene Überschrift */
 '.ks-pillen{display:flex;gap:6px}' +
 '.ks-pillen span{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:13px;background:rgba(20,10,50,.66);font-size:16px;white-space:nowrap}' +
 '.ks-blatt{position:absolute;left:0;right:0;bottom:0;max-height:54%;display:flex;flex-direction:column;padding:12px 12px calc(10px + env(safe-area-inset-bottom,0px));border-radius:24px 24px 0 0;background:linear-gradient(rgba(46,28,96,.96),rgba(26,14,56,.98));box-shadow:0 -6px 24px rgba(0,0,0,.35),inset 0 2px 0 rgba(255,255,255,.18);pointer-events:auto}' +
@@ -2406,7 +2407,7 @@ var CSS = '' +
 '.ks-labor{margin-top:8px;min-height:48px;border:0;border-radius:15px;background:linear-gradient(#c08aff,#7a3ad6);font-size:17px;box-shadow:inset 0 2px 0 rgba(255,255,255,.3),0 4px 0 #3e1a7a}' +
 '.ks-labor small{font-size:13px;opacity:.85}' +
 '.ks-punkt{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff4a5a;box-shadow:0 0 0 2px #fff;vertical-align:middle;margin-left:4px}' +
-'.ks-toast{position:absolute;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:40;padding:10px 16px;border-radius:16px;background:linear-gradient(#ffe27a,#ffb83a);color:#4a2600;font-size:16px;box-shadow:0 5px 0 #9a5a08,0 10px 24px rgba(0,0,0,.4);text-align:center;max-width:92%;animation:ksBanner 4s both;pointer-events:none}' +
+'.ks-toast{position:absolute;left:0;right:0;width:fit-content;margin:0 auto;top:calc(70px + env(safe-area-inset-top,0px));z-index:40;padding:10px 16px;border-radius:16px;background:linear-gradient(#ffe27a,#ffb83a);color:#4a2600;font-size:16px;box-shadow:0 5px 0 #9a5a08,0 10px 24px rgba(0,0,0,.4);text-align:center;max-width:92%;animation:ksBanner 4s both;pointer-events:none}' +
 /* Querformat (PC): Anzeigen an die Seiten, damit das Spielfeld die ganze Höhe bekommt */
 '.ks.ks-spielquer .ks-oben{right:auto;width:clamp(170px,19vw,250px);flex-direction:column;align-items:flex-start;gap:12px;background:none;padding-left:14px}' +
 '.ks.ks-spielquer .ks-info{flex:none;width:100%;text-align:left}' +
@@ -2431,6 +2432,29 @@ var CSS = '' +
 '.ks-tipp2{margin-top:8px;padding:9px 12px;border-radius:14px;background:rgba(150,255,120,.12);font-family:ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;font-size:14px;color:#d8ffcc}' +
 '.ks-z2.ks-zu2{opacity:.55}' +
 '.ks-z2 .ks-lv{font-style:normal;color:#ffd25a}' +
+/* Schacht-Übersicht */
+'.ks-box.ks-weit{max-width:760px}.ks-box.ks-weit .ks-zu{position:sticky;float:right;top:-8px;right:auto;z-index:3;margin:-6px -4px 0 8px;background:#5a3fa8;box-shadow:0 3px 8px rgba(0,0,0,.4)}' +
+'.ks-skg{clear:both;display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px;margin-top:12px}' +
+'@media (min-width:700px){.ks-skg{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}}' +
+'.ks-sk{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:5px 5px 8px;border:0;border-radius:18px;background:linear-gradient(#fff8e8,#ffe2b0);color:#4a2a08;box-shadow:0 4px 0 #b07a2a,0 8px 14px rgba(0,0,0,.35)}' +
+'.ks-sk:active{transform:translateY(3px);box-shadow:0 1px 0 #b07a2a}' +
+'.ks-skb{position:relative;display:block;width:100%;aspect-ratio:100/62;border-radius:14px;overflow:hidden;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15)}' +
+'.ks-skb svg{display:block;width:100%;height:100%}.ks-skb .ks-grau2{filter:grayscale(.85) brightness(.62)}' +
+'.ks-skb i{position:absolute;left:5px;top:5px;min-width:26px;padding:2px 6px;border-radius:10px;background:rgba(28,15,62,.82);color:#fff;font-style:normal;font-size:14px;line-height:1.3;text-align:center}' +
+'.ks-skb em{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:26px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}' +
+'.ks-sk b{max-width:100%;margin-top:3px;font-size:15px;font-weight:400;line-height:1.1;overflow-wrap:anywhere}' +
+'.ks-sk small{font-family:ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;font-size:12px;font-weight:700;line-height:1.2;color:#7a5220}' +
+'.ks-sks{margin-top:auto;padding-top:2px;font-family:ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;font-size:12.5px;font-weight:800;line-height:1.25;color:#8a4a08}' +
+'.ks-sks u{text-decoration:none;filter:grayscale(1);opacity:.35}' +
+'.ks-skhier{background:linear-gradient(#f2ffd8,#b8f08a);box-shadow:0 4px 0 #3f8a2a,0 0 0 3px #ffd25a,0 8px 16px rgba(0,0,0,.35)}' +
+'.ks-skzu{background:linear-gradient(#8f82ac,#6a5c8a);color:#f2ecff;box-shadow:0 4px 0 #3a2e5a}.ks-skzu small,.ks-skzu .ks-sks{color:#ddd2f2}' +
+/* unterste Reihe im Dorf: Labor + Schächte */
+'.ks-dunten{flex:none;display:flex;gap:8px;margin-top:8px}.ks-dunten .ks-labor{flex:1 1 0;min-width:0;margin-top:0;padding:0 8px}' +
+'.ks-dunten .ks-alle{background:linear-gradient(#ffb35a,#e0762a);box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 4px 0 #8a3e0e}' +
+/* Spielstand zurücksetzen */
+'.ks-stand button{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 14px;border:0;border-radius:14px;background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.16);text-align:left;font-size:17px;line-height:1.2}' +
+'.ks-stand i{flex:none;width:26px;font-style:normal;font-size:23px;text-align:center}' +
+'.ks-stand small{display:block;margin-top:2px;font-family:ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;font-size:13px;color:#d8ccf2}' +
 '@media (max-width:370px){.ks-kn{padding:0 9px;font-size:13px;gap:4px}.ks-kn i{font-size:16px}.ks-slot{width:40px;height:40px;font-size:18px}.ks-karte b{font-size:14px}.ks-karte .ks-ksym{width:46px;height:46px;font-size:24px}}';
 
 function cssLaden() { if (document.getElementById('ks-css')) return; var s = document.createElement('style'); s.id = 'ks-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -2456,6 +2480,7 @@ function start(container, opts) {
   }
   var S = laden(), L = null, dead = false;
   function speichern() {
+    if (dead) return;   /* Spiel ist zu: nichts mehr speichern – sonst käme ein zurückgesetzter Stand wieder */
     try {
       S.zuletzt = Date.now();
       S.lauf = L && L.phase !== 'aus' ? K.zumSpeicher(L) : null;
@@ -2485,11 +2510,12 @@ function start(container, opts) {
       '<div class="ks-blatt"><div class="ks-losr"><button type="button" class="ks-pfeil" data-a="sch-" title="Mina anterior">◀</button>' +
         '<button type="button" class="ks-los" data-a="los"><b>▶ ¡Vamos!</b><small></small></button>' +
         '<button type="button" class="ks-pfeil" data-a="sch+" title="Mina siguiente">▶</button></div>' +
-        '<div class="ks-dliste"></div><button type="button" class="ks-labor" data-a="labor">🧪 Laboratorio: bolas nuevas <small></small></button></div></div>');
+        '<div class="ks-dliste"></div><div class="ks-dunten"><button type="button" class="ks-labor" data-a="labor" title="Inventa bolas nuevas y entrena las tuyas">🧪 Labo <small></small></button>' +
+         '<button type="button" class="ks-labor ks-alle" data-a="schaechte" title="Todas las minas: elige la que quieras">⛏️ Minas</button></div></div></div>');
   function q(s) { return wurzel.querySelector(s); }
   var R = { oben: q('.ks-oben'), unten: q('.ks-unten'), schacht: q('.ks-schacht'), welle: q('.ks-welle'), balken: q('.ks-balken'), herz: q('.ks-herz'), geld: q('.ks-geld'), rw: q('.ks-rw'),
     slots: q('.ks-slots'), holen: q('[data-a=holen]'), tempo: q('[data-a=tempo]'), tipp: q('.ks-tipp'), blitz: q('.ks-blitz'), banner: q('.ks-banner'),
-    pillen: q('.ks-pillen'), los: q('.ks-los small'), dliste: q('.ks-dliste'), blatt: q('.ks-blatt'), labor: q('.ks-labor small'), schM: q('[data-a="sch-"]'), schP: q('[data-a="sch+"]') };
+    pillen: q('.ks-pillen'), los: q('.ks-los small'), dliste: q('.ks-dliste'), blatt: q('.ks-blatt'), labor: q('[data-a=labor] small'), schM: q('[data-a="sch-"]'), schP: q('[data-a="sch+"]') };
 
   /* ===== Größe ===== */
   var quer = false;
@@ -2829,14 +2855,27 @@ function start(container, opts) {
   }
 
   /* Einstellen */
-  var loeschT = 0;
   function zeigeMehr() {
-    loeschT = 0;
     function sch(k, t, an) { return '<div class="ks-schalter"><span>' + t + '</span><button type="button" data-schalter="' + k + '" class="' + (an ? 'ks-an' : '') + '">' + (an ? '✓ Sí' : 'No') + '</button></div>'; }
     ov('mehr', '<h2>⚙️ Ajustes</h2>' + sch('ton', '🔊 Sonidos', S.ton) + sch('vib', '📳 Vibración', S.vib) + sch('tempo2', '⏩ Siempre rápido', S.tempo2) +
-      '<div class="ks-reihe"><button type="button" class="ks-gk ks-grau" data-o="loeschen">🗑️ Borrar progreso</button></div>' +
+      '<div class="ks-liste2 ks-stand"></div>' +
       '<p style="font-size:13px;opacity:.75">Partidas: ' + S.laeufe + ' · Minas superadas: ' + S.siege + ' · ⭐ ' + K.sterneGesamt(S) + ' estrellas · Piedras rotas: ' + fmt(S.zerlegt) + '</p>', true);
+    if (stand) stand.fuelle(ovEl.querySelector('.ks-stand'), function (sym, titel, unter) { return '<button type="button"><i>' + sym + '</i><span>' + esc(titel) + '<small>' + esc(unter) + '</small></span></button>'; });
   }
+  /* ↺ Spielstand zurücksetzen (gemeinsamer Baustein in startbild.es.js) */
+  var stand = window.SpielStand ? window.SpielStand.fuer({
+    platz: wurzel, opts: opts, key: KEY,
+    welt: { a: '#6a3ad6', b: '#170b30', c: '#ffb84a', g: ['#ffe680', '#ff8a1b'], l: ['#9bf06a', '#3fae2c', '#257218'] },
+    behalten: ['ton', 'vib', 'tempo2', 'willkommen', 'tipps'], bleibt: 'sonidos, vibración y velocidad', frisch: { v: 1 },
+    kurz: function () { return 'Mina ' + S.offen; },
+    weg: function () {
+      var r = [['⛏️', 'Tu camino hasta la mina ' + S.offen]];
+      if (K.sterneGesamt(S)) r.push(['⭐', 'Estrellas: ' + K.sterneGesamt(S)]);
+      r.push(['🪙', 'Monedas: ' + fmt(S.muenzen)], ['💎', 'Cristales: ' + fmt(S.krist)], ['🏘️', 'Tu aldea y tu laboratorio']);
+      return r;
+    },
+    leer: function () { return !S.laeufe && !(L && L.welle > 1); }
+  }) : null;
 
   /* Willkommen beim ersten Mal */
   function zeigeWillkommen() {
@@ -2855,6 +2894,7 @@ function start(container, opts) {
     if (b.hasAttribute('data-karte')) { karteWaehlen(+b.getAttribute('data-karte')); return; }
     if (b.hasAttribute('data-labor')) { if (K.laborKaufen(S, b.getAttribute('data-labor'))) { ton.spiel('bau'); speichern(); zeigeLabor(); dorfUiKey = ''; ui(); } else ton.spiel('nein'); return; }
     if (b.hasAttribute('data-meister')) { if (K.meisterKaufen(S, b.getAttribute('data-meister'))) { ton.spiel('bau'); vib(20); speichern(); zeigeLabor(); dorfUiKey = ''; ui(); } else ton.spiel('nein'); return; }
+    if (b.hasAttribute('data-schacht')) { schachtWahl(+b.getAttribute('data-schacht')); return; }
     if (b.hasAttribute('data-kauf')) { dorfKauf(b.getAttribute('data-kauf')); return; }
     if (b.hasAttribute('data-schalter')) {
       var k = b.getAttribute('data-schalter'); S[k] = S[k] ? 0 : 1; if (k === 'ton') ton.an = !!S.ton; speichern(); zeigeMehr(); ton.spiel('klick'); return;
@@ -2866,6 +2906,7 @@ function start(container, opts) {
     if (a === 'los') { losAusDorf(); return; }
     if (a === 'sch-' || a === 'sch+') { S.wahl = Math.max(1, Math.min(S.offen, S.wahl + (a === 'sch+' ? 1 : -1))); ton.spiel('klick'); dorfUiKey = ''; ui(); return; }
     if (a === 'labor') { zeigeLabor(); return; }
+    if (a === 'schaechte') { ton.spiel('klick'); zeigeSchaechte(); return; }
     switch (o) {
       case 'zu': ovZu(); break;
       case 'weiter': schliesseOv(); pauseAn = false; ui(); break;
@@ -2879,9 +2920,8 @@ function start(container, opts) {
       case 'mischen': if (L && !L.gemischt) { L.gemischt = 1; kartenJetzt = K.karten(S, L); ton.spiel('karte'); zeigeTruhe(true); } break;
       case 'nochmal': schliesseOv(); neuerLauf(S.wahl); break;
       case 'los1': S.willkommen = 1; schliesseOv(); neuerLauf(1); break;
-      case 'loeschen':
-        if (!loeschT) { loeschT = 1; b.textContent = '🗑️ ¿Borrar todo? Toca otra vez'; return; }
-        S = K.neuS(); L = null; S.willkommen = 1; speichern(); schliesseOv(); if (D) D.aktualisiere(S, false); toast('Progreso borrado: ¡a empezar de cero!'); zumStart(); break;
+      case 'bleiben': schliesseOv(); pauseAn = false; weiterSpielen(); break;
+      case 'wechseln': if (L && wechselZu) { K.laufEnde(S, L, false); L = null; zielBahn = null; S.wahl = wechselZu; schliesseOv(); pauseAn = false; neuerLauf(wechselZu); } break;
     }
   });
 
@@ -2927,6 +2967,50 @@ function start(container, opts) {
     var z = e.target.closest('.ks-dz'); if (!z || !D) return;
     D.wahl = z.getAttribute('data-id'); dorfUiKey = ''; dorfUi();
   });
+
+  /* ===== Alle Schächte: frei wählen (Sterne und Rekord je Schacht, die nächsten sind zu sehen, aber noch zu) ===== */
+  var SB = [   /* kleines Bild je Schacht-Welt: Himmel oben/unten, Fels, Licht im Eingang, Schmuck davor */
+    ['#ffdf9e', '#c98a4a', '#7a5638', '#ffb050', '<path d="M18 50v-13M82 50v-13" stroke="#5a3418" stroke-width="3" stroke-linecap="round"/><path d="M18 25q6 7 0 12q-6-5 0-12zM82 25q6 7 0 12q-6-5 0-12z" fill="#ffd23c"/>'],
+    ['#b6f0a8', '#4a9a6a', '#2e5c40', '#9affc0', '<path d="M15 52v-9M25 53v-6M84 52v-10" stroke="#f3ecd2" stroke-width="4" stroke-linecap="round"/><path d="M7 44q8-13 16 0zM20 48q5-8 10 0zM75 43q9-14 18 0z" fill="#ff6a5c"/><circle cx="13" cy="40" r="1.7" fill="#fff"/><circle cx="85" cy="38.500" r="1.9" fill="#fff"/>'],
+    ['#e2f6ff', '#7ab8e8', '#4a7ab0', '#b8f2ff', '<path d="M34 12l4 15l4-15zM47 10l3 19l3-19zM58 12l4 13l4-13z" fill="#f2fcff"/><path d="M10 54l6-20l7 20zM77 54l6-15l7 15z" fill="#d2f0ff"/><path d="M16 34l7 20h-6zM83 39l7 15h-6z" fill="#8accf2"/>'],
+    ['#ffb46a', '#c2402a', '#4e2018', '#ffd04a', '<path d="M0 55q14-7 26 0t26 0t26 0t22 0v9H0z" fill="#ff7a1e"/><path d="M0 59q14-5 26 0t26 0t26 0t22 0v5H0z" fill="#ffd23c"/><circle cx="20" cy="41" r="2.600" fill="#ffb03a"/><circle cx="82" cy="36" r="2" fill="#ffd23c"/>'],
+    ['#e8c8ff', '#8a5ad0', '#46307a', '#f0b0ff', '<path d="M11 55l5-22l6 22zM20 55l6-13l5 13zM74 55l6-17l5 17zM83 55l5-11l5 11z" fill="#f08cff"/><path d="M16 33l6 22h-5zM80 38l5 17h-4z" fill="#b04ae8"/>'],
+    ['#fff0a8', '#d09a2a', '#6a4c18', '#ffe27a', '<ellipse cx="19" cy="55" rx="15" ry="6" fill="#e8a41a"/><circle cx="13" cy="49" r="5" fill="#ffd23c"/><circle cx="23" cy="48" r="5.500" fill="#ffe27a"/><circle cx="82" cy="51" r="5.500" fill="#ffd23c"/><circle cx="90" cy="54" r="4.500" fill="#ffe27a"/>'],
+    ['#b8ccf6', '#4a64a0', '#2a3a60', '#a8d8ff', '<path d="M22 8l-9 18h7l-6 16l15-21h-8l8-13zM86 12l-7 14h6l-5 12l12-16h-6l6-10z" fill="#ffe86a"/>'],
+    ['#d8c4ee', '#5e4a80', '#332a48', '#c8a0ff', '<path d="M12 55v-21h8v21zM80 55v-15h8v15z" fill="#a89cc0"/><path d="M9 34h14v-4H9zM77 40h14v-4H77z" fill="#cfc4e2"/><path d="M14 41h4M14 46h4M82 46h4" stroke="#8affea" stroke-width="2" stroke-linecap="round"/>']
+  ];
+  function schachtBild(nr, zu) {
+    var w = SB[(nr - 1) % SB.length], g = 'ksb' + nr;
+    return '<svg viewBox="0 0 100 62" preserveAspectRatio="xMidYMid slice" aria-hidden="true"' + (zu ? ' class="ks-grau2"' : '') + '><defs><linearGradient id="' + g + 'a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + w[0] + '"/><stop offset="1" stop-color="' + w[1] + '"/></linearGradient>' +
+      '<radialGradient id="' + g + 'b" cx=".5" cy=".8" r=".75"><stop offset="0" stop-color="#fffbe8"/><stop offset=".35" stop-color="' + w[3] + '"/><stop offset="1" stop-color="#1a0c1e"/></radialGradient></defs>' +
+      '<rect width="100" height="62" fill="url(#' + g + 'a)"/><path d="M0 62V33l13-10l12 5l11-15l15-6l14 8l10 13l13-5l12 11v28z" fill="' + w[2] + '"/><path d="M36 13l15-6l14 8l-10 1l-9 7zM13 23l12 5l-9 5zM75 28l13-5l-5 9z" fill="#fff" opacity=".2"/>' +
+      '<path d="M31 62V45q0-20 19-20t19 20v17z" fill="#2a1a22"/><path d="M36 62V46q0-15 14-15t14 15v16z" fill="url(#' + g + 'b)"/><path d="M31 62V45q0-20 19-20t19 20v17" fill="none" stroke="#e0b070" stroke-width="3.500"/>' + w[4] + '</svg>';
+  }
+  function zeigeSchaechte() {
+    var bis = Math.max(16, Math.ceil((S.offen + 3) / 8) * 8), h = '', nr;
+    for (nr = 1; nr <= bis; nr++) {
+      var sh = K.schacht(nr), zu = nr > S.offen, v = S.sterne[nr] || 0, n = (v & 1 ? 1 : 0) + (v & 2 ? 1 : 0) + (v & 4 ? 1 : 0), hier = L ? L.nr === nr : S.wahl === nr;
+      h += '<button type="button" class="ks-sk' + (zu ? ' ks-skzu' : '') + (hier ? ' ks-skhier' : '') + '" data-schacht="' + nr + '"><span class="ks-skb">' + schachtBild(nr, zu) + '<i>' + nr + '</i>' + (zu ? '<em>🔒</em>' : '') + '</span><b>' + esc(sh.n) + '</b>' +
+        (sh.bes ? '<small>' + esc(sh.bes.n) + '</small>' : '') +
+        '<span class="ks-sks">' + (zu ? 'cerrada' : L && L.nr === nr ? '▶ Oleada ' + Math.min(L.welle, K.WELLEN) : S.geschafft[nr] ? '⭐'.repeat(n) + '<u>' + '⭐'.repeat(3 - n) + '</u>' : S.rekord[nr] ? ('Récord: oleada ' + S.rekord[nr]).replace(/ (\d+)$/, '\u00a0$1') : '✨ Nueva') + '</span></button>';
+    }
+    var o = ov('schaechte', '<h2>⛏️ Todas las minas</h2><p>Elige dónde quieres cavar. Las minas superadas puedes repetirlas cuando quieras.</p><div class="ks-skg">' + h + '</div>', true);
+    o.querySelector('.ks-box').classList.add('ks-weit');
+    var j = o.querySelector('.ks-skhier'); if (j && (L ? L.nr : S.wahl) > 4) j.scrollIntoView({ block: 'center' });
+  }
+  var wechselZu = 0;
+  function schachtWahl(nr) {
+    if (nr > S.offen) { ton.spiel('nein'); toast('🔒 Supera primero “' + K.schacht(S.offen).n + '” y luego podrás seguir aquí.'); return; }
+    ton.spiel('klick');
+    if (L && L.nr === nr) { schliesseOv(); pauseAn = false; weiterSpielen(); return; }
+    if (L) {
+      wechselZu = nr;
+      ov('wechsel', '<div class="ks-gross">⛏️</div><h2>¿Cavar en otro sitio?</h2><p>Ahora mismo estás cavando aquí: <b>' + esc(K.schacht(L.nr).n) + '</b>, oleada ' + Math.min(L.welle, K.WELLEN) + '.</p><p>Si cambias, esta partida termina. Conservas tus monedas y cristales.</p>' +
+        '<div class="ks-reihe"><button type="button" class="ks-gk" data-o="bleiben">▶ Seguir cavando aquí</button></div><div class="ks-reihe"><button type="button" class="ks-gk ks-blau" data-o="wechseln">⛏️ Cambiar: ' + esc(K.schacht(nr).n) + '</button></div>', true);
+      return;
+    }
+    S.wahl = nr; schliesseOv(); pauseAn = false; neuerLauf(nr);
+  }
 
   /* ===== Vorführung hinter dem Startbildschirm ===== */
   function demoNeu() {
@@ -2979,6 +3063,8 @@ function start(container, opts) {
     '<g fill="#ffcf4a">' + [30, 50, 70, 90, 110].map(function (x) { return '<circle cx="' + (x + 5) + '" cy="116" r="3"/>'; }).join('') + '</g>' +
     '<ellipse cx="75" cy="108" rx="49" ry="3" fill="none" stroke="#ffcf4a" stroke-width="3"/></svg>';
   var START_CSS = '' +
+    '@media (max-width:340px){.sb-kugel .sb-pille{padding-left:7px;padding-right:7px;font-size:13px}}' +
+    '@media (max-height:610px) and (orientation:portrait){.sb-kugel .sb-unter{display:none}}' +   /* ganz kleine Handys: Platz für die Knöpfe */
     '.sb-kugel .sb-figur svg{width:170px;height:148px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.5))}' +
     '.sb-kurz.sb-kugel .sb-figur svg{width:118px;height:102px}' +
     '.sb-quer.sb-kugel .sb-figur svg{width:92px;height:80px}' +
@@ -2988,6 +3074,7 @@ function start(container, opts) {
     if (!S.willkommen) return [];
     return [
       { sym: '🏘️', text: 'Aldea', unter: K.ausbauMoeglich(S) ? K.ausbauMoeglich(S) + '× por mejorar' : 'hazte más fuerte', punkt: K.ausbauMoeglich(S) > 0, fn: function () { insDorf(); }, farbe: ['#9bf06a', '#3fae2c', '#257218'], titel: 'Mejora la aldea con monedas' },
+      { sym: '⛏️', text: 'Minas', unter: 'elige · ' + S.offen + ' abiertas', fn: function () { zeigeSchaechte(); }, farbe: ['#ffb35a', '#e0762a', '#8a3e0e'], titel: 'Todas las minas: elige dónde quieres cavar' },
       { sym: '🧪', text: 'Laboratorio', unter: '💎 ' + fmt(S.krist) + ' cristales', punkt: laborNeu(), fn: function () { zeigeLabor(); }, farbe: ['#d8a8ff', '#9a5ae0', '#5a2aa8'], titel: 'Inventa bolas nuevas y entrénalas' },
       { sym: '❓', text: 'Cómo jugar', unter: 'guía rápida', fn: function () { zeigeHilfe(); }, farbe: ['#7ad0ff', '#2a8ae0', '#174a9a'], titel: 'Reglas del juego' },
       { sym: '⚙️', text: 'Ajustes', unter: 'Sonido, velocidad', fn: function () { zeigeMehr(); }, farbe: ['#ffd65c', '#f4a21f', '#b56c10'], titel: 'Sonido, vibración, velocidad' }
@@ -3086,12 +3173,12 @@ function start(container, opts) {
       /* spielt sek Sekunden schnell vor (ohne Bild) */
       vor: function (sek) { var t = 0; while (L && L.phase === 'flug' && t < sek) { K.schritt(S, L, 1 / 120, ev); verarbeite(L); t += 1 / 120; if (L.phase === 'ende') welleFertig(); } ui(); },
       karte: function (i) { if (ovArt === 'truhe') karteWaehlen(i || 0); },
-      dorf: insDorf, labor: zeigeLabor, hilfe: zeigeHilfe, mehr: zeigeMehr, pause: zeigePause, start: zumStart,
+      dorf: insDorf, labor: zeigeLabor, schaechte: zeigeSchaechte, hilfe: zeigeHilfe, mehr: zeigeMehr, pause: zeigePause, start: zumStart,
       geld: function (m, k) { S.muenzen += m || 0; S.krist += k || 0; dorfUiKey = ''; ui(); },
       kaufe: dorfKauf, ende: function (sieg) { if (L) laufVorbei(!!sieg); }
     }
   };
 }
 
-window.KugelSturm = { start: start };
+window.KugelSturm = { start: window.SpielStand ? window.SpielStand.huelle(start) : start };
 })();

@@ -589,6 +589,8 @@ var CSS = [
 '.sd-blatt h3{margin:16px 0 8px;font-size:17px}',
 '.sd-liste{display:flex;flex-direction:column;gap:10px}',
 '.sd-liste .sd-k{justify-content:flex-start;width:100%;text-align:left}',
+'.sd-stand{margin-top:10px}',
+'.sd-stand .sd-k small{display:block;margin-top:2px;font-size:13.5px;font-weight:600;opacity:.78}',
 '.sd-schalter{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid rgba(127,127,127,.22);font-size:17px;line-height:1.3}',
 '.sd-schalter small{display:block;font-size:13px;opacity:.7}',
 'button.sd-kipp{min-width:86px;min-height:46px;font-size:15px}',
@@ -1485,7 +1487,7 @@ T.Spiel = function (S) {
       st.anz++; st.summe += erg.zeit;
       if (!st.best || erg.zeit < st.best) st.best = erg.zeit;
     }
-    if (L.art === 'tag' && L.tag) d.tage[L.tag] = { zeit: erg.zeit, tipps: erg.tipps };
+    if (L.art === 'tag' && L.tag && !(d.tage[L.tag] && d.tage[L.tag].zeit <= erg.zeit)) d.tage[L.tag] = { zeit: erg.zeit, tipps: erg.tipps };   /* nochmal gespielt: die bessere Zeit zählt */
     d.zahlen.spiele++; d.zahlen.tipps += erg.tipps;
     if (!erg.fehler && d.set.fehler) d.zahlen.ohneFehler++;
     if (L.art === 'zeitung') d.zahlen.zeitung++;
@@ -1768,7 +1770,7 @@ T.zeigeKalender = function (S, jahr, monat) {
       var k = h('button', { class: 'sd-tag' + (hat ? ' sd-hat' : '') + (key === heute ? ' sd-heute' : ''), type: 'button', text: String(t),
         'aria-label': t + '. ' + (hat ? 'geschafft' : 'offen'),
         onclick: function () {
-          if (hat) { S.toast('⭐ Am ' + t + '. geschafft – in ' + T.zeitText(hat.zeit) + '.'); return; }
+          if (hat) { S.toast('⭐ Am ' + t + '. geschafft – in ' + T.zeitText(hat.zeit) + '.', '🔁 Nochmal', function () { S.blattZu(); S.tagSpielen(key); }); return; }
           S.blattZu(); S.tagSpielen(key);
         } });
       if (key > heute) k.disabled = true;
@@ -1781,7 +1783,7 @@ T.zeigeKalender = function (S, jahr, monat) {
   else if (anz >= 20) text = '🏆 Monats-Pokal geholt – ' + anz + ' Tage!';
   else text = anz + (anz === 1 ? ' Tag' : ' Tage') + ' geschafft' + (istJetzt || naechsterGeht ? ' · noch ' + (20 - anz) + ' bis zum Monats-Pokal 🏆' : '');
   box.appendChild(h('p', { style: { 'margin-top': '12px', 'font-weight': '700' }, text: text }));
-  box.appendChild(h('p', { class: 'sd-klein', text: '🔥 Serie: ' + S.serie() + (S.serie() === 1 ? ' Tag' : ' Tage') + ' am Stück (beste: ' + Math.max(d.serie.beste || 0, S.serie()) + '). Verpasste Tage kannst du antippen und nachholen.' }));
+  box.appendChild(h('p', { class: 'sd-klein', text: '🔥 Serie: ' + S.serie() + (S.serie() === 1 ? ' Tag' : ' Tage') + ' am Stück (beste: ' + Math.max(d.serie.beste || 0, S.serie()) + '). Tippe auf einen Tag: Verpasste kannst du nachholen, geschaffte nochmal spielen.' }));
   var m = {}, pokale = h('div', { class: 'sd-pokale' }), hatPokal = false;
   for (var k2 in d.tage) { var mm = k2.slice(0, 7); m[mm] = (m[mm] || 0) + 1; }
   Object.keys(m).sort().forEach(function (mm) {
@@ -1850,6 +1852,11 @@ T.zeigeEinstellungen = function (S) {
   schalter('gross', '🔠 Extra große Zahlen', null);
   schalter('autoNotiz', '✏️ Notizen gleich am Anfang', 'Für Profis: In jedem leeren Feld stehen dann klein die Zahlen, die noch passen');
   box.appendChild(h('div', { class: 'sd-reihe', style: { 'margin-top': '14px' } }, T.knopf('🎨', 'Farben & Bild', function () { T.zeigeFarben(S); })));
+  if (S.stand) {
+    var st = h('div', { class: 'sd-liste sd-stand' });
+    S.stand.fuelle(st, function (sym, titel, unter) { return h('button', { class: 'sd-k', type: 'button' }, h('b', { class: 'sd-sym', text: sym }), h('span', null, titel, h('small', { text: unter }))); });
+    box.appendChild(st);
+  }
   S.blatt('⚙ Einstellungen', box);
 };
 
@@ -2008,7 +2015,9 @@ window.SudokuSpiel = {
       if (d.zahlen.spiele) return d.zahlen.spiele + ' gelöst' + (d.tage[T.heute()] ? ' · Heute ✓' : '');
       return '';
     }
+    var tot = false;   /* nach stop(): nichts mehr speichern – sonst käme ein zurückgesetzter Stand wieder */
     S.speichere = function () {
+      if (tot) return;
       S.daten.kurz = kurzText();
       try { localStorage.setItem(key, JSON.stringify(S.daten)); } catch (e) { /* voll – dann eben nicht */ }
     };
@@ -2105,6 +2114,30 @@ window.SudokuSpiel = {
 
     S.spiel = T.Spiel(S);
 
+    /* ↺ Spielstand zurücksetzen (gemeinsamer Baustein in startbild.js) */
+    S.stand = window.SpielStand ? window.SpielStand.fuer({
+      platz: wurzel, opts: opts, key: key,
+      welt: { a: '#3f6fd8', b: '#1d2f66', c: '#cfe0ff', g: ['#ffffff', '#d7e4ff'], l: ['#6fb3ff', '#2a6fe0', '#173f8f'] },
+      behalten: ['set', 'wahl', 'wechsel'], bleibt: 'deine Farben, dein eigenes Bild und alle Einstellungen',
+      kurz: function () { return 'Gelöste Rätsel: ' + (S.daten.zahlen.spiele || 0); },
+      weg: function () {
+        var d = S.daten, SP = window.SpielStand, r = [], beste = Math.max(d.serie.beste || 0, S.serie());
+        if (d.zahlen.spiele) r.push(['✅', 'Gelöste Rätsel: ' + d.zahlen.spiele]);
+        if (SP.zaehle(d.tage)) r.push(['📅', 'Stempel im Kalender: ' + SP.zaehle(d.tage)]);
+        if (beste > 1) r.push(['🔥', 'Tage am Stück: ' + beste]);
+        if (SP.zaehle(d.abz)) r.push(['🏅', 'Abzeichen: ' + SP.zaehle(d.abz)]);
+        if (d.zahlen.spiele) r.push(['⏱', 'Deine Bestzeiten']);
+        if (angefangen()) r.push(['🧩', 'Dein angefangenes Rätsel']);
+        return r;
+      },
+      leer: function () { var d = S.daten; return !d.zahlen.spiele && !window.SpielStand.zaehle(d.tage) && !angefangen(); }
+    }) : null;
+    function angefangen() {
+      S.spiel.sichern();
+      var d = S.daten, L = d.lauf;
+      return !!(d.vorher || d.entwurf || (L && L.w && L.w !== L.r));
+    }
+
     // ── Startbildschirm (12.12.2026): gemeinsamer Baukasten im Rechenpapier-Look
     var startBild = null;
     var BLOCK_SVG = '<svg viewBox="0 0 150 140" aria-hidden="true"><g transform="rotate(-5 75 62)"><rect x="27" y="17" width="96" height="94" rx="13" fill="#1d2f66"/><rect x="30" y="14" width="90" height="90" rx="11" fill="#fff" stroke="#1d2f66" stroke-width="3"/><path d="M60 16v86M90 16v86M32 44h86M32 74h86" stroke="#9fb6e6" stroke-width="2"/><text x="75" y="42" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#2a5bd7">3</text><text x="46" y="71" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#2a5bd7">7</text><text x="104" y="71" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#2a5bd7">1</text><text x="46" y="100" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#1d2f66">9</text><text x="104" y="100" text-anchor="middle" font-family="SpielSchrift,Arial Black,sans-serif" font-size="19" fill="#1d2f66">4</text><circle cx="46" cy="32" r="7.5" fill="#fff" stroke="#1d2f66" stroke-width="2.2"/><circle cx="47.5" cy="33" r="3.6" fill="#1d2f66"/><circle cx="48.6" cy="31.6" r="1.2" fill="#fff"/><circle cx="104" cy="32" r="7.5" fill="#fff" stroke="#1d2f66" stroke-width="2.2"/><circle cx="105.5" cy="33" r="3.6" fill="#1d2f66"/><circle cx="106.6" cy="31.6" r="1.2" fill="#fff"/><circle cx="66" cy="62" r="4" fill="#ff9db0" opacity=".75"/><circle cx="84" cy="62" r="4" fill="#ff9db0" opacity=".75"/><path d="M66 54q9 9 18 0" fill="#e2475d" stroke="#1d2f66" stroke-width="2.4" stroke-linejoin="round"/></g><g transform="translate(14 116)"><rect x="12" y="0" width="94" height="13" rx="2" fill="#ffc83a" stroke="#6b4a06" stroke-width="2"/><path d="M12 4.3h94M12 8.7h94" stroke="#e8a414" stroke-width="1.4"/><rect x="0" y="0" width="14" height="13" rx="3" fill="#ff8fa3" stroke="#6b4a06" stroke-width="2"/><rect x="10" y="-1" width="6" height="15" fill="#c9ced8" stroke="#6b4a06" stroke-width="1.6"/><path d="M106 0l16 6.5-16 6.5z" fill="#f3d6a8" stroke="#6b4a06" stroke-width="2" stroke-linejoin="round"/><path d="M117 4.4l5 2.1-5 2.1z" fill="#2b2b2b"/></g></svg>';
@@ -2132,6 +2165,7 @@ window.SudokuSpiel = {
       kacheln.push({ sym: '✳️', text: 'Neues Rätsel', unter: 'Größe & Stufe', fn: function () { var b = [].filter.call(wurzel.querySelectorAll('.sd-karte h2'), function (x) { return x.textContent.indexOf('🧩') >= 0; })[0];   /* am Zeichen erkennen – klappt in jeder Sprache */ if (b) b.scrollIntoView({ block: 'start' }); }, farbe: ['#ffb8c8', '#ffb8c8', '#a0213e'], titel: 'Größe und Schwierigkeit selbst aussuchen' });
       kacheln.push({ sym: '🎨', text: 'Farben', unter: 'oder eigenes Foto', fn: function () { T.zeigeFarben(S); }, farbe: ['#b2e2ff', '#b2e2ff', '#1d5a8f'], titel: 'Farbwelt oder eigenes Bild aussuchen' });
       kacheln.push({ sym: '📖', text: 'So geht\'s', unter: 'die Regeln', fn: function () { T.zeigeRegeln(S); }, farbe: ['#c4f0a8', '#c4f0a8', '#2f6b14'], titel: 'So spielt man Sudoku' });
+      kacheln.push({ sym: '⚙️', text: 'Einstellungen', unter: 'Töne, Uhr, große Zahlen', fn: function () { T.zeigeEinstellungen(S); }, farbe: ['#e0d2ff', '#e0d2ff', '#4a2f8f'], titel: 'Töne, Uhr, große Zahlen – und ganz von vorn anfangen' });
       startBild = window.SpielStartbild.zeige(wurzel, {
         hintergrund: 'voll', z: 30, klasse: 'sb-sudoku', css: START_CSS,
         welt: { a: '#f6f1e3', b: '#1d2f66', c: '#cfe0ff', h: '#d7e4ff', g: ['#ffffff', '#d7e4ff'], l: ['#6fb3ff', '#2a6fe0', '#173f8f'] },
@@ -2153,6 +2187,7 @@ window.SudokuSpiel = {
       S.speichere(); zeigeStartbild(); return !!startBild;
     }
     var START_CSS = '' +
+      '@media (max-height:610px) and (orientation:portrait){.sb-sudoku .sb-unter{display:none}}' +   /* ganz kleine Handys: Platz für die Knöpfe */
       /* Rechenpapier mit rotem Rand */
       '.sb-sudoku.sb-voll .sb-grund{background:linear-gradient(90deg,rgba(0,0,0,0) 30px,rgba(226,71,93,.55) 30px,rgba(226,71,93,.55) 32px,rgba(0,0,0,0) 32px),' +
         'linear-gradient(rgba(70,110,200,.16) 1px,rgba(0,0,0,0) 1px) 0 0/22px 22px,linear-gradient(90deg,rgba(70,110,200,.16) 1px,rgba(0,0,0,0) 1px) 0 0/22px 22px,' +
@@ -2172,6 +2207,7 @@ window.SudokuSpiel = {
       '.sb-sudoku .sb-kachel:nth-child(2){transform:rotate(1.3deg)}' +
       '.sb-sudoku .sb-kachel:nth-child(3){transform:rotate(.9deg)}' +
       '.sb-sudoku .sb-kachel:nth-child(4){transform:rotate(-1.1deg)}' +
+      '.sb-sudoku .sb-kachel:nth-child(5){transform:rotate(.3deg)}' +
       '.sb-sudoku .sb-ks{background:rgba(255,255,255,.6);border-radius:50%}' +
       '.sb-sudoku .sb-kt b{color:var(--k3);text-shadow:none}' +
       '.sb-sudoku .sb-kt small{color:#4a4436;text-shadow:none;opacity:1}' +
@@ -2220,8 +2256,9 @@ window.SudokuSpiel = {
       zumStart: zumStart,
       stand: function () { return kurzText(); },
       weiter: function () { groesse(); },
-      stop: function () { if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); } wegSpeichern(); if (S.spiel) S.spiel.stopp(); }
+      stop: function () { if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); } wegSpeichern(); tot = true; if (S.spiel) S.spiel.stopp(); }
     };
   }
 };
+if (window.SpielStand) window.SudokuSpiel.start = window.SpielStand.huelle(window.SudokuSpiel.start);   /* kann an Ort und Stelle neu anfangen */
 })(window.SudokuTeile = window.SudokuTeile || {});
