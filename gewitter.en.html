@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en" class="se-spielseite-html">
+<head>
+<script>(function(){try{var h='en',l=localStorage.getItem('spiele-ecke-sprache');if(!l&&h==='de'){var a=false,i,k;for(i=0;i<localStorage.length;i++)if((localStorage.key(i)||'').indexOf('spiele-ecke-')===0){a=true;break}if(!a){var g=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'de'];for(i=0;i<g.length;i++){k=String(g[i]).slice(0,2).toLowerCase();if(k==='de'||k==='en'||k==='es'){l=k;break}}if(!l)l='en'}}if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a2128">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Games">
+<title>Tank Thunder – Game Corner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=91">
+<style>
+  /* Das Spiel hält den Rand für Kamera und Wisch-Leiste selbst frei – die Seite darf ihn nicht noch einmal abziehen */
+  .se-ohne-kopf .se-rahmen { padding: 0 0 var(--se-nav, 0px) !important; }
+  #spiel { background: #1a2128; color: #f3ead6; isolation: isolate; }
+  /* Ladebalken: beim ersten Öffnen kommen Landschaft, Panzer und Bilder – danach liegt alles auf dem Gerät */
+  #spiel.gwl-hg { background: radial-gradient(120% 80% at 50% 20%, #35424d, #141a20 75%); }
+  #spiel.gwl-hg .se-laden { color: #f3ead6; }
+  .gwl-bild { width: 168px; height: 168px; border-radius: 36px; overflow: hidden; box-shadow: 0 12px 34px rgba(0, 0, 0, .55), 0 0 0 1.5px rgba(234, 184, 92, .55); }
+  .gwl-bild img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .gwl-balken { width: min(280px, 72%); height: 12px; border-radius: 7px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+  .gwl-balken i { display: block; height: 100%; width: 0; border-radius: 7px; background: linear-gradient(90deg, #c98a2e, #ffd98a); transition: width .2s; }
+  .gwl-klein { font-size: 15px; font-weight: 600; opacity: .86; max-width: 330px; line-height: 1.4; }
+  .gwl-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #2a1c08; background: linear-gradient(#ffe0a0, #e2a445); border: 0; border-radius: 14px; padding: 12px 22px; cursor: pointer; }
+  @media (max-height: 420px) { .gwl-bild { width: 112px; height: 112px; border-radius: 26px; } }
+</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Blechgewitter nutzt die ganze Breite (die Schlacht füllt den ganzen Bildschirm) -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='index.en.html'">🏠 All games</button>
+    <div class="se-titel">⛈️ Tank Thunder</div>
+  </div>
+  <div class="se-spiel gwl-hg" id="spiel"><div class="se-laden" id="laden"><div class="gwl-bild"><img src="gewitter-bild.webp" alt=""></div><span id="laden-text">The engines are warming up …</span><div class="gwl-balken"><i id="laden-balken"></i></div><span class="gwl-klein" id="laden-klein">The first time, tanks, landscapes and pictures are loaded (about 20 MB, best on Wi-Fi). After that it starts right away.</span></div></div>
+</div>
+<script src="schale.en.js?v=91"></script>
+<script src="startbild.en.js?v=91"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* 3D-Bild: dieselbe Datei wie Loch Nimmersatt – liegt sie schon da, kommt sie sofort */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  /* eigene Dateien: a = start (gleich), still (danach im Hintergrund), nach (holt das Spiel, sobald es sie braucht); v = Kennung des Inhalts */
+  var GW = [{"n": "gewitter-boden.js", "g": 3555062, "v": "f9667d00b1", "a": "start"}, {"n": "gewitter-stoffe.js", "g": 1464817, "v": "96cfc4e245", "a": "start"}, {"n": "gewitter-koepfe.js", "g": 407849, "v": "68c45996ae", "a": "start"}, {"n": "gewitter-bilder.js", "g": 3906100, "v": "330391e99f", "a": "start"}, {"n": "gewitter-modelle.js", "g": 3886231, "v": "ce4ab7c8ce", "a": "start"}, {"n": "gewitter-missionsbilder.js", "g": 3227684, "v": "9c49d8beb5", "a": "still"}, {"n": "gewitter-ost.js", "g": 2961530, "v": "aac6180c3e", "a": "nach"}, {"n": "gewitter-china.js", "g": 3353504, "v": "4aef998280", "a": "nach"}, {"n": "gewitter-wueste.js", "g": 3343116, "v": "564cb0790b", "a": "nach"}, {"n": "gewitter-kueste.js", "g": 427020, "v": "eae338be05", "a": "nach"}, {"n": "gewitter-taiga.js", "g": 313089, "v": "4cb6fe4d95", "a": "nach"}, {"n": "gewitter-flusstal.js", "g": 677429, "v": "4530d78eb2", "a": "nach"}, {"n": "gewitter-duenen.js", "g": 220135, "v": "dec7f0d268", "a": "nach"}, {"n": "gewitter-riese-hagel.js", "g": 239050, "v": "6dfa2fe2cc", "a": "nach"}, {"n": "gewitter-riese-donner.js", "g": 232531, "v": "2b03e90da3", "a": "nach"}, {"n": "gewitter-riese-blitz.js", "g": 204463, "v": "7d433df2c5", "a": "nach"}, {"n": "gewitter-riese-flut.js", "g": 377961, "v": "bf623fa3d5", "a": "nach"}, {"n": "gewitter-requisiten.js", "g": 795125, "v": "79ca96801d", "a": "nach"}, {"n": "gewitter-klaenge.js", "g": 2572321, "v": "a355fee059", "a": "nach"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d", "a": "nach"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d", "a": "nach"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9", "a": "nach"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9", "a": "nach"}], VON = {};
+  GW.forEach(function (b) { VON[b.n] = b.n + '?v=' + b.v; });
+  var NOETIG = BIB.map(function (b) { return { n: b.n, g: b.g, u: b.n + '?v=' + V }; })
+    .concat(GW.filter(function (b) { return b.a === 'start'; }).map(function (b) { return { n: b.n, g: b.g, u: VON[b.n] }; }));
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < NOETIG.length; i++) gesamt += NOETIG[i].g;
+
+  function fehler(was) {
+    laden.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '😕'; laden.appendChild(b);
+    var t = document.createElement('span'); t.textContent = was; laden.appendChild(t);
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'gwl-knopf'; k.textContent = '🔄 Try again';
+    k.onclick = function () { location.reload(); }; laden.appendChild(k);
+  }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'The tanks are rolling in … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { s.parentNode.removeChild(s); nein(new Error(src)); };
+      document.body.appendChild(s);
+    });
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(b.u).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  /* Kürzel im Spiel → Datei (gleiche Liste wie DATEI in gewitter-spiel.en.js) */
+  var NACH = { o_: 'gewitter-ost.js', c_: 'gewitter-china.js', a_: 'gewitter-wueste.js', k_: 'gewitter-kueste.js', t_: 'gewitter-taiga.js', b_: 'gewitter-flusstal.js',
+    d_: 'gewitter-duenen.js', r_h: 'gewitter-riese-hagel.js', r_d: 'gewitter-riese-donner.js', r_b: 'gewitter-riese-blitz.js', r_f: 'gewitter-riese-flut.js', q_: 'gewitter-requisiten.js' };
+  function los() {
+    try {
+      if (!window.GewitterSpiel || !window.THREE) return fehler('The game could not start. Please open the page again.');
+      laden.parentNode.removeChild(laden); platz.classList.remove('gwl-hg');
+      spiel = window.GewitterSpiel.start(platz, {
+        key: 'spiele-ecke-gewitter',
+        modelle: function (v) { return VON[NACH[v]]; },
+        heim: function () { location.href = 'index.en.html'; },
+        /* nach jeder Schlacht kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler('The game could not start. Please open the page again.'); }
+    /* die Bilder zu den 40 Missionen kommen still hinterher, das Spiel läuft schon */
+    setTimeout(function () { GW.forEach(function (b) { if (b.a === 'still') skript(VON[b.n]).catch(function () {}); }); }, 2500);
+    /* Zurück-Taste am Handy: erst Fenster/Schlacht – erst auf dem Startbild des Spiels die Seite verlassen */
+    try {
+      history.pushState({ gewitter: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.zurueck && spiel.zurueck()); } catch (e) {}
+        if (genommen) history.pushState({ gewitter: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  Promise.all(NOETIG.map(hole)).then(function () {
+    text.textContent = 'The engines are warming up …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    NOETIG.forEach(function (b) { kette = kette.then(function () { return skript(b.u); }); });
+    return kette.then(function () { return skript('gewitter-spiel.en.js?v=91'); });
+  }).then(los, function () {
+    fehler(navigator.onLine === false ? 'The first time doesn\'t work without internet. The game has to be loaded once.'
+                                      : 'The game could not be loaded. Please try again.');
+  });
+})();
+</script>
+</body>
+</html>
