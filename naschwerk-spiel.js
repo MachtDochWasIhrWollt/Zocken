@@ -74,8 +74,20 @@ function alsDaten(S) { return JSON.parse(JSON.stringify(S)); }
 function farbeNeu(S) { return zz(S, S.farben); }
 function teilNeu(S) {
   var p = S.pk;
-  if (p.gespawnt < p.gesamt && p.wartet <= 0 && zaehle(S, PAECK) < p.max) { p.gespawnt++; p.wartet = p.abstand; return PAECK; }
+  if ((p.gespawnt < p.gesamt || paeckFehlt(S)) && p.wartet <= 0 && zaehle(S, PAECK) < p.max) { p.gespawnt++; p.wartet = p.abstand; return PAECK; }
   return farbeNeu(S);
+}
+/* Sicherheitsnetz (20.12.): verlangt das Ziel mehr Päckchen, als noch auf dem Feld liegen, kommt immer Nachschub –
+   ein Level darf nie unlösbar werden. Im normalen Ablauf ändert das nichts. */
+function paeckFehlt(S) {
+  for (var k = 0; k < S.ziele.length; k++) if (S.ziele[k].a === 'paeckchen') return rest(S, S.ziele[k]) > zaehle(S, PAECK);
+  return false;
+}
+/* Spielstände von vor dem 20.12.: nach „+5 Züge“ stand der Päckchen-Zähler wieder auf 0, es kam aber keins mehr.
+   Was erschienen ist und nicht mehr auf dem Feld liegt, wurde geliefert – das zählt jetzt wieder. */
+function heile(S) {
+  if (S.pk && S.pk.gesamt) S.z.paeckchen = Math.max(S.z.paeckchen || 0, S.pk.gespawnt - zaehle(S, PAECK));
+  return S;
 }
 function zaehle(S, f) { var n = 0; for (var i = 0; i < S.F.length; i++) if (S.F[i] === f) n++; return n; }
 
@@ -741,7 +753,7 @@ function spieleDurch(L, seed, art) {
 
 NT.kern = {
   LEER: LEER, PAECK: PAECK, BUNT: BUNT, KAR: KAR, BOSS: BOSS, TUETE: TUETE, GLAS: GLAS, WAAG: WAAG, SENK: SENK, KNALL: KNALL, REGEN: REGEN, HUMMEL: HUMMEL,
-  neuerZustand: neuerZustand, kopie: kopie, alsDaten: alsDaten, zugArt: zugArt, alleZuege: alleZuege, zug: zug,
+  neuerZustand: neuerZustand, heile: heile, kopie: kopie, alsDaten: alsDaten, zugArt: zugArt, alleZuege: alleZuege, zug: zug,
   loeffel: loeffel, besen: besen, freiTausch: freiTausch, naschfest: naschfest, mischen: mischen, tipp: tipp,
   rest: rest, geschafft: geschafft, fortschritt: fortschritt, setzeSonder: setzeSonder, findeGruppen: findeGruppen,
   botZug: botZug, spieleDurch: spieleDurch, schnappschuss: schnappschuss, zufall: zufall, nachbarn: nachbarn, beweglich: beweglich
@@ -1091,6 +1103,15 @@ function schaetzeSterne(L) {
   return [Math.round(basis / 500) * 500, Math.round(basis * 1.5 / 500) * 500];
 }
 
+/* Sterne (20.12.): für viele Punkte ODER für übrige Züge – wer schnell fertig ist, sammelt weniger Punkte und stand sonst mit
+   einem Stern da. Ein Viertel der Züge übrig = 2 Sterne, die Hälfte übrig = 3 Sterne. Gekaufte Züge zählen nicht als übrig. */
+function zuegeFuer(stern, gesamt) { return Math.max(1, Math.ceil(gesamt * (stern >= 3 ? 0.5 : 0.25))); }
+function sterneFuer(L, gesamt, punkte, uebrig) {
+  var p = punkte >= L.sterne[1] ? 3 : punkte >= L.sterne[0] ? 2 : 1;
+  var z = uebrig >= zuegeFuer(3, gesamt) ? 3 : uebrig >= zuegeFuer(2, gesamt) ? 2 : 1;
+  return { n: Math.max(p, z), punkte: p, zuege: z };
+}
+
 /* Für Level hinter der Tabelle: kurz selbst ausmessen (Autopilot spielt ein paar Runden, dauert unter einer Sekunde) */
 function autoBalance(n, def) {
   var knifflig = !!def.knifflig, hi = knifflig ? 30 : 27, f = 1, spiele = 8;
@@ -1155,7 +1176,7 @@ function mitHilfe(L, versuche) {
 }
 
 NT.welten = { istBoss: istBoss, SORTEN: SORTEN, WELTEN: WELTEN, JE_WELT: JE_WELT, FORMEN: FORMEN, level: level, mitHilfe: mitHilfe, weltVon: weltVon, welt: welt, weltRunde: weltRunde,
-  schaetzeZuege: schaetzeZuege, SCHAETZ: SCHAETZ, _cacheLeeren: function () { cache = {}; },
+  sterneFuer: sterneFuer, zuegeFuer: zuegeFuer, schaetzeZuege: schaetzeZuege, SCHAETZ: SCHAETZ, _cacheLeeren: function () { cache = {}; },
   /* schnell, ohne das Level zu bauen (für die Karte) */
   knifflig: function (n) { return n <= ERSTE.length ? !!ERSTE[n - 1].knifflig : (n - 1) % JE_WELT % 5 === 4; },
   neueArt: neueArt,
@@ -3136,6 +3157,14 @@ CSS += '' +
 '.nw-sieg .nw-sterne-gross span.nw-an{animation:nwSternFlug .7s cubic-bezier(.2,1.6,.4,1) both}' +
 '@keyframes nwSternFlug{0%{transform:translateY(-120px) scale(2.2) rotate(-40deg);opacity:0}60%{opacity:1}100%{transform:none}}' +
 '.nw-sieg .nw-zahlen b{color:' + GOLD + '}' +
+/* wofür es die Sterne gab / was zum nächsten fehlt (20.12.) – Teile brechen nur als Ganzes um */
+'.nw-sternweg{font-size:15px;font-weight:800;line-height:1.3;color:rgba(255,244,230,.88);text-align:center}.nw-sternweg b{color:' + GOLD + '}.nw-sternweg span,.nw-sternweg b{display:inline-block}' +
+/* Ende-Seiten: oben immer Platz für die Banderole (war auf kleinen Handys und quer abgeschnitten), quer alles nebeneinander */
+'.nw-ende-seite .nw-spalte{padding-top:26px}' +
+'.nw-quer .nw-ende-seite .nw-spalte{max-width:740px;gap:4px}.nw-quer .nw-ende:not(.nw-sieg)>.nw-band+*{display:none!important}' +
+'.nw-quer .nw-ende-seite .nw-fuss{flex-direction:row;align-items:stretch;padding:6px 0 calc(6px + env(safe-area-inset-bottom))}.nw-quer .nw-ende-seite .nw-fuss>*{flex:1 1 0;min-width:0;margin:0}.nw-quer .nw-ende-seite .nw-fuss .nw-riesig{font-size:20px;min-height:52px;padding-top:8px;padding-bottom:10px}' +
+'.nw-quer .nw-sieg{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);column-gap:16px;align-items:center;justify-items:center}.nw-quer .nw-sieg>*{grid-column:2}.nw-quer .nw-sieg>.nw-band,.nw-quer .nw-sieg>.nw-strahlen{grid-column:auto}' +
+'.nw-quer .nw-sieg>:nth-child(3){grid-area:1/1}.nw-quer .nw-sieg>:nth-child(4){grid-area:2/1}.nw-quer .nw-sieg>:nth-child(5){grid-area:3/1}.nw-quer .nw-sieg>.nw-zahlen{grid-row:1}.nw-quer .nw-sieg>.nw-sternweg{grid-row:2}.nw-quer .nw-sieg>.nw-belohnung{grid-row:3}' +
 '.nw-sieg .nw-sterne-gross span.nw-an,.nw-schatz-sterne span.nw-an{filter:brightness(1.2) saturate(1.4) drop-shadow(0 0 12px rgba(255,210,80,.95))}' +
 '.nw-ende.nw-schatulle{gap:6px}' +
 '@media (max-height:760px){.nw-schatulle{margin-top:28px;padding:34px 12px 11px}.nw-band>b{height:48px;line-height:48px;font-size:min(25px,7vw)}.nw-band{top:-26px}.nw-band>i{top:11px;height:40px}' +
@@ -4290,6 +4319,7 @@ function Brett(A, lauf, cb) {
 
   /* ───────── Anzeige oben ───────── */
   var fuenfGesagt = S.zuege <= 5;
+  var flottSterne = 0;   /* beim Sieg: Sterne für übrige Züge (siehe Wt.sterneFuer) – die Sterne oben gehen dann auch ohne volle Leiste an */
   function anzeigeAus(p) {
     zuegeB.textContent = String(p.zuege);
     if (p.zuege === 5 && !fuenfGesagt && !S.ende) { fuenfGesagt = true; spaeter(500, function () { if (!S.ende && !modus) hinweis('⏳ Nur noch 5 Züge!', 1800); }); }
@@ -4307,7 +4337,7 @@ function Brett(A, lauf, cb) {
     pFuell.style.width = Math.min(100, p.punkte / pMax * 100) + '%';
     pText.textContent = St.zahl(p.punkte);
     pSterne.forEach(function (s, k) {
-      var an = k === 0 ? K.geschafft(S) || S.ende === 'sieg' : p.punkte >= sterneGrenze[k];
+      var an = k === 0 ? K.geschafft(S) || S.ende === 'sieg' : p.punkte >= sterneGrenze[k] || flottSterne > k;
       if (an && !s.classList.contains('nw-an')) { s.classList.add('nw-an'); if (k) klang.spiele('stern', { nr: k }); }
     });
   }
@@ -4822,6 +4852,7 @@ function Brett(A, lauf, cb) {
     lauf.uebrig = uebrig;
     setTimeout(function () {
       if (tot) return;
+      flottSterne = Wt.sterneFuer(L, S.zuegeStart || L.zuege, 0, uebrig - (lauf.gekauft || 0)).zuege;
       var ph = []; K.naschfest(S, ph);
       tempo = 0.62;
       spieleAb(ph, function () { lauf.S = S; setTimeout(function () { if (!tot) cb.ende('sieg', uebrig); }, 500); });
@@ -5160,6 +5191,9 @@ function gewonnen(A, n, erg) {
       h('div', null, punkteB, h('small', null, 'Punkte')),
       h('div', null, h('b', null, String(erg.uebrig)), h('small', null, erg.uebrig === 1 ? 'Zug übrig' : 'Züge übrig')),
       erg.besteKaskade >= 3 ? h('div', null, h('b', null, erg.besteKaskade + '×'), h('small', null, 'beste Kette')) : null),
+    /* 20.12.: sagen, wofür es die Sterne gab und was zum nächsten fehlt (Punkte oder übrige Züge) */
+    erg.flott && !erg.naechster ? h('div', { class: 'nw-sternweg' }, h('b', null, '⚡ Flott geschafft!'), ' ', h('span', null, 'Übrige Züge bringen Sterne.')) : null,
+    erg.naechster ? h('div', { class: 'nw-sternweg' }, h('span', null, `Für ${erg.naechster.stern} Sterne: ${zahl(erg.naechster.punkte)} Punkte`), ' ', h('span', null, erg.naechster.gekauft ? `oder ${erg.naechster.zuege} Züge übrig, ohne Extra-Züge` : `oder ${erg.naechster.zuege} Züge übrig`)) : null,
     belohnung);
   erg.belohnung.forEach(function (b, k) { var s = h('span', { style: { animationDelay: (0.9 + k * 0.15) + 's' } }, b); belohnung.appendChild(s); });
   sterneEls.forEach(function (s, k) { if (k < erg.sterne) setTimeout(function () { s.classList.add('nw-an'); A.klang.spiele('stern', { nr: k }); }, 350 + k * 380); });
@@ -5184,7 +5218,6 @@ function gewonnen(A, n, erg) {
   }
   el.appendChild(kf);
   setTimeout(function () { kf.remove(); }, 5200);
-  el.firstChild.style.justifyContent = 'center';
   karte.style.marginTop = 'auto';
   weltFarben(el, n);
   return el;
@@ -5320,6 +5353,8 @@ function soGehts(A) {
     erkl('karamell', 0, 'Karamell', 'Wächst, wenn du in einem Zug keins wegmachst. Reihen daneben putzen es weg.'),
     erkl('paeck', 0, 'Päckchen', 'Bring sie ganz nach unten zu den grünen Pfeilen.'),
     erkl('glas', 0, 'Hummelkind im Honigglas', 'Mach direkt daneben eine Reihe – dann ist das Hummelkind frei und fliegt zu Summsi.'),
+    h('h3', null, 'Sterne'),
+    h('p', { class: 'nw-tipp-zeile' }, h('b', null, '⭐ Viele Punkte oder flott sein'), ' – Sterne gibt es für Punkte und für übrige Züge: Ein Viertel der Züge übrig sind 2 Sterne, die Hälfte übrig sind 3 Sterne.'),
     h('h3', null, 'Hilfen'),
     h('p', { class: 'nw-tipp-zeile' }, h('b', null, '🍀 Glücks-Level'), ' – einmal je Welt: das Feld ist voller Sonderteile und Wundertüten. Lass es krachen!'),
     h('p', { class: 'nw-tipp-zeile' }, h('b', null, 'Hilfsmittel: '), '🥄 Löffel nimmt ein Teil weg, 🧹 Besen fegt eine Reihe, 🔄 Tauschen geht auch ohne Reihe. Klappt ein Level ein paar Mal nicht, hilft Summsi von selbst mit Extra-Zügen.'),
@@ -5555,13 +5590,14 @@ window.Naschwerk = {
     A.weiterspielen = function () {
       if (!d.lauf) return A.zeigeInfo(d.level);
       var LH = Wt.mitHilfe(Wt.level(d.lauf.n), d.lauf.hilfe || 0);
+      K.heile(d.lauf.S);
       spielSeite(d.lauf, LH);
     };
     function spielSeite(lauf, LH) {
       if (A.brett) { A.brett.stop(); A.brett = null; }
       B.vorratLeeren(); if (B.leer(kulisseCv)) kulisseSchl = '';   /* jedes Level fängt mit frischen Bildern an */
       farben(lauf.n);
-      var br = NT.Brett(A, { S: lauf.S, L: LH, n: lauf.n, get uebrig() { return lauf.uebrig; }, set uebrig(v) { lauf.uebrig = v; } }, {
+      var br = NT.Brett(A, { S: lauf.S, L: LH, n: lauf.n, get uebrig() { return lauf.uebrig; }, set uebrig(v) { lauf.uebrig = v; }, get gekauft() { return 5 * (lauf.plusGekauft || 0); } }, {
         ende: function (art, uebrig) { levelEnde(lauf, LH, art, uebrig); },
         menue: function () { Se.pause(A); }
       });
@@ -5575,11 +5611,15 @@ window.Naschwerk = {
     /* ───── Ende eines Levels ───── */
     function levelEnde(lauf, LH, art, uebrig) {
       var n = lauf.n, S = lauf.S;
-      d.stat.zuege += S.gemacht; d.stat.sonder += S.z.sonder; d.stat.kombis += S.z.kombis; d.stat.paeckchen += S.z.paeckchen;
+      /* Nicht doppelt zählen, falls mit +5 weitergespielt wird: merken, was schon gutgeschrieben ist. Die Zähler selbst bleiben
+         stehen – an S.z.paeckchen hängt das Level-Ziel (bis 20.12. stand es danach auf 0, und das Level war unlösbar). */
+      var schon = S.gebucht || { zuege: 0, sonder: 0, kombis: 0, paeckchen: 0 };
+      S.gebucht = { zuege: S.gemacht, sonder: S.z.sonder, kombis: S.z.kombis, paeckchen: S.z.paeckchen };
+      for (var was in S.gebucht) d.stat[was] += Math.max(0, S.gebucht[was] - schon[was]);
       d.stat.besteKaskade = Math.max(d.stat.besteKaskade, S.z.besteKaskade);
-      S.gemacht = 0; S.z.sonder = 0; S.z.kombis = 0; S.z.paeckchen = 0;   /* nicht doppelt zählen, falls mit +5 weitergespielt wird */
       if (art === 'sieg') {
-        var st = S.punkte >= LH.sterne[1] ? 3 : S.punkte >= LH.sterne[0] ? 2 : 1, alt = d.sterne[n] || 0, erst = n >= d.level;
+        var gesamt = S.zuegeStart || LH.zuege, wert = Wt.sterneFuer(LH, gesamt, S.punkte, (uebrig || 0) - 5 * (lauf.plusGekauft || 0));
+        var st = wert.n, alt = d.sterne[n] || 0, altPunkte = d.punkte[n] || 0, erst = n >= d.level;
         var belohnung = [], muenzen = erst ? 20 + 10 * st : 5 + 10 * Math.max(0, st - alt);
         d.sterne[n] = Math.max(alt, st); d.punkte[n] = Math.max(d.punkte[n] || 0, S.punkte);
         d.stat.besterPunkte = Math.max(d.stat.besterPunkte, S.punkte); d.stat.siege++;
@@ -5593,7 +5633,8 @@ window.Naschwerk = {
         else if (st > alt) { var bisTruhe = 25 - ges % 25; belohnung.push('⭐ +' + (st - alt) + ' · noch ' + bisTruhe + ' bis zur Sterne-Truhe'); }
         d.lauf = null;
         A.speichere();
-        A.ueber(Se.gewonnen(A, n, { sterne: st, punkte: S.punkte, uebrig: uebrig || 0, besteKaskade: S.z.besteKaskade, neuRekord: S.punkte > (d.punkte[n] || 0) && alt, vorher: alt, belohnung: belohnung }), 'ende');
+        A.ueber(Se.gewonnen(A, n, { sterne: st, punkte: S.punkte, uebrig: uebrig || 0, besteKaskade: S.z.besteKaskade, neuRekord: S.punkte > altPunkte && alt, vorher: alt, belohnung: belohnung,
+          flott: wert.zuege > wert.punkte, naechster: st < 3 ? { stern: st + 1, punkte: LH.sterne[st - 1], zuege: Wt.zuegeFuer(st + 1, gesamt), gekauft: lauf.plusGekauft > 0 } : null }), 'ende');
         if (opts.onNext) try { opts.onNext(); } catch (e) {}
       } else {
         d.versuche[n] = (d.versuche[n] || 0) + 1;
