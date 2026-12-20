@@ -12,9 +12,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=89">
+<link rel="stylesheet" href="schale.css?v=90">
 </head>
-<body class="se-spielseite">
+<body class="se-spielseite se-ohne-kopf">
 <div class="se-rahmen">
   <div class="se-kopf">
     <button type="button" class="se-heim" onclick="location.href='index.es.html'">🏠 Todos los juegos</button>
@@ -22,9 +22,9 @@
   </div>
   <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🐜</b>Las hormigas ya vienen …</div></div>
 </div>
-<script src="schale.es.js?v=89"></script>
-<script src="startbild.es.js?v=89"></script>
-<script src="ameisen-spiel.es.js?v=89"></script>
+<script src="schale.es.js?v=90"></script>
+<script src="startbild.es.js?v=90"></script>
+<script src="ameisen-spiel.es.js?v=90"></script>
 <script>
 (function () {
   'use strict';
@@ -34,6 +34,7 @@
     if (!window.AmeisenSpiel) return fehler();
     laden.parentNode.removeChild(laden);
     spiel = window.AmeisenSpiel.start(platz, {
+      heim: function () { location.href = 'index.es.html'; },   /* „🏠 Alle Spiele“ steht oben auf dem Startbildschirm */
       /* nach „Weiter“ kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
       onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
     });

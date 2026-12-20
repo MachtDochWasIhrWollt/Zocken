@@ -10168,6 +10168,7 @@ function zeigeStartbild() {
   root.classList.add('ag-imstart');
   startBild = window.SpielStartbild.zeige(root, {
     hintergrund: 'demo', z: 30, klasse: 'sb-ameisen', css: START_CSS,
+    heim: opts && typeof opts.heim === 'function' ? function () { opts.heim(); } : null,   /* „Alle Spiele“ (nur auf der Spiele-Seite) */
     /* 14.12. Optik „Glas & Gold“: tiefes Königsblau statt Wiesengrün, goldener Schein, smaragdgrüner Spielen-Knopf */
     welt: { a: '#4a3596', b: '#1a1236', c: '#ffd36e', h: '#fff1c4', g: ['#ffe680', '#ffae1b'], l: ['#62de82', '#25a654', '#146b33'] },
     titel: 'Ant|Feast'.split('|'), titelGroesse: [56, 60],

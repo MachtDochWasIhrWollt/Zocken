@@ -3014,11 +3014,14 @@
     function passe() {
       var W = wurzel.clientWidth, H = wurzel.clientHeight;
       if (W < 60 || H < 60) return;
-      var frei = W - 2 * 60 - 26;
+      /* Vollbild: links Platz für die Eck-Knöpfe, oben für die Kamera (kommt beides aus dem CSS der Seite) */
+      var eck = parseFloat(getComputedStyle(bMenue).marginLeft) || 0, obenR = parseFloat(getComputedStyle(kopf).paddingTop) || 5;
+      var frei = W - 2 * 60 - 26 - eck;
       var dh = Math.round(Math.max(30, Math.min(frei / 4, H * 0.12, 110)));
-      kopf.style.height = (dh + 10) + 'px';
+      var kh = Math.round(dh + 5 + obenR);
+      kopf.style.height = kh + 'px';
       dmd.groesse(dh * 4, dh);
-      var fh = H - (dh + 10) - 1;
+      var fh = H - kh - 1;
       feld.style.height = fh + 'px';
       if (sitz && (sitz.bw !== W || sitz.bh !== fh)) { sitz.bw = W; sitz.bh = fh; sitz.bild.groesse(W, fh); seitenPassen(); }
     }

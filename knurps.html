@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=89">
+<link rel="stylesheet" href="schale.css?v=90">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
   #spiel.knp-lade-hg { background: linear-gradient(#4fb4f8 0%, #d6f3ff 58%, #8fd85a 58.5%, #4fa52e 100%); color: #23263a; }
@@ -32,8 +32,8 @@
   </div>
   <div class="se-spiel knp-lade-hg" id="spiel"><div class="se-laden" id="laden"><b>🟪</b><span id="laden-text">Die Knurpse wachen auf …</span><div class="knp-balken"><i id="laden-balken"></i></div><span class="knp-lade-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 2 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
 </div>
-<script src="schale.js?v=89"></script>
-<script src="startbild.js?v=89"></script>
+<script src="schale.js?v=90"></script>
+<script src="startbild.js?v=90"></script>
 <script>
 (function () {
   'use strict';
@@ -85,7 +85,7 @@
       laden.parentNode.removeChild(laden); platz.classList.remove('knp-lade-hg');
       spiel = window.Knurps.start(platz, {
         /* dieselbe Datei noch einmal als stiller Nebenrechner: er baut die nächsten Level, ohne dass etwas ruckelt */
-        rechner: 'knurps-spiel.js?v=89',
+        rechner: 'knurps-spiel.js?v=90',
         heim: function () { location.href = './'; },
         /* nach jedem Level kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
         onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
@@ -106,7 +106,7 @@
     text.textContent = 'Die Knurpse wachen auf …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
-    return kette.then(function () { return skript('knurps-spiel.js?v=89'); });
+    return kette.then(function () { return skript('knurps-spiel.js?v=90'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – die 3D-Welt muss einmal geladen werden.'
                                       : 'Die 3D-Welt ließ sich nicht laden. Bitte nochmal versuchen.');

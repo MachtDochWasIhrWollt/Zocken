@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '89 (19.12.2026)';
+  var FASSUNG = '90 (20.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -136,7 +136,7 @@
       /* Notbremse: hochkant in der App reicht die sichtbare Fläche bis an den Bildschirmrand (nur die Uhr-Leiste oben
          fehlt), ohne dass das Gerät einen sicheren Rand meldet → alles Untere um die Leiste nach oben rücken (--se-nav) */
       var schirm = Math.max(screen.height || 0, screen.width || 0);
-      if (ALS_APP && hoch > breit && schirm && schirm - hoch < 40 && unten < 1) nav = 48;
+      if (ALS_APP && hoch > breit && schirm && schirm - hoch < 40 && unten < 1 && !document.fullscreenElement) nav = 48;   /* im Vollbild ist die Leiste weg */
       de.style.setProperty('--se-nav', nav + 'px');
       de.classList.toggle('se-navleiste', nav > 0);
     }
@@ -152,6 +152,43 @@
   });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { hoehePruefen('vv'); });
   [100, 500, 1500, 3000, 6000].forEach(function (ms) { setTimeout(function () { hoehePruefen('t' + ms); }, ms); });
+
+  /* ---------- Vollbild in den Spielen (Wunsch 20.12.2026: ungestört spielen, ohne Uhr- und Tastenleiste) ----------
+     Der Browser erlaubt Vollbild nur beim Antippen – darum beginnt es mit dem ersten Tipp im Spiel (meist „Spielen“).
+     Nur auf Android-Handys und -Tablets; iPhone und iPad können es im Browser nicht (oder nur mit störendem ✕).
+     Abschalten: Startseite → ⚙️ Einstellungen (merkt sich das Gerät unter „se-vollbild“). */
+  var wurzel = document.documentElement;
+  var VOLL_GEHT = !APFEL && !!wurzel.requestFullscreen && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  var vollAn = function () { try { return localStorage.getItem('se-vollbild') !== 'aus'; } catch (e) { return true; } };
+  var ruheBis = 0;   /* bis dahin zählt das Ende des Vollbilds nicht als „Zurück“ */
+  var ruhe = function () { ruheBis = Date.now() + 1500; };
+  if (VOLL_GEHT && document.body && document.body.classList.contains('se-spielseite')) {
+    var insVollbild = function (e) {
+      if (document.fullscreenElement || !vollAn()) return;
+      var t = e.target;
+      if (t && t.closest && t.closest('[data-sb="heim"], .se-heim, .se-update, .se-sprachwahl, a[href], input[type=file], label')) return;
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      try { var p = wurzel.requestFullscreen({ navigationUI: 'hide' }); if (p && p.catch) p.catch(function () {}); } catch (x) {}
+    };
+    document.addEventListener('click', insVollbild, true);
+    /* auf dem Spielfeld selbst gibt es oft keinen Klick (nur Wischen) */
+    document.addEventListener('pointerup', function (e) { if (e.target && e.target.tagName === 'CANVAS') insVollbild(e); }, true);
+    /* Die Foto-Auswahl und ein Seitenwechsel beenden das Vollbild von selbst – das ist kein „Zurück“ */
+    var dateiAuf = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () { if (this.type === 'file') ruhe(); return dateiAuf.call(this); };
+    document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('input[type=file], label')) ruhe(); }, true);
+    document.addEventListener('visibilitychange', ruhe);
+    window.addEventListener('beforeunload', ruhe);
+    window.addEventListener('pageshow', ruhe);
+    document.addEventListener('fullscreenchange', function () {
+      var an = !!document.fullscreenElement;
+      wurzel.classList.toggle('se-voll', an);
+      [0, 300].forEach(function (ms) { setTimeout(function () { window.dispatchEvent(new Event('resize')); }, ms); });
+      if (an || Date.now() < ruheBis) return;
+      /* Android nimmt die Zurück-Taste im Vollbild selbst und beendet nur das Vollbild → hier das tun, was „Zurück“ sonst tut */
+      setTimeout(function () { if (!document.hidden && Date.now() >= ruheBis && !document.fullscreenElement) history.back(); }, 250);
+    });
+  }
 
   /* Speicher möglichst festhalten (Safari und installierte Apps fragen dabei nicht nach) */
   try { if ((APFEL || ALS_APP) && !/Firefox/.test(ua) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
@@ -327,6 +364,8 @@
   window.SpieleEcke = {
     fassung: FASSUNG, pruefeUpdate: pruefe, sprache: HIER_SPRACHE,
     spracheWahl: function () { spracheWahl(false); }, spracheSetzen: spracheSetzen,
+    vollbildGeht: VOLL_GEHT, vollbildAn: vollAn,
+    vollbildSetzen: function (an) { try { if (an) localStorage.removeItem('se-vollbild'); else localStorage.setItem('se-vollbild', 'aus'); } catch (e) {} },
     spracheName: function () { for (var i = 0; i < SPRACHEN.length; i++) if (SPRACHEN[i][0] === HIER_SPRACHE) return SPRACHEN[i][1]; return 'Deutsch'; }
   };
 })();
