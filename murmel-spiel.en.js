@@ -579,7 +579,14 @@ Welt.prototype.groesse = function (zwingen) {
     if (ok) hi = mid; else lo = mid;
   }
   setze(hi, dx, dy);
-  this.basis = { w: w, h: h, dx: dx, dy: dy };
+  /* wo das ganze Brett im normalen Bild liegt – weiter als bis dahin lässt sich im Zoom nicht schieben */
+  var box = { l: 1e9, r: -1e9, o: 1e9, u: -1e9 };
+  for (k = 0; k < 6; k++) for (var yy = 0; yy < 2; yy++) {
+    a = k * Math.PI / 3; v.set(Math.cos(a) * RO, yy ? -0.55 : 0.5, Math.sin(a) * RO).project(c);
+    var bx = (v.x + 1) / 2 * w, by = (1 - v.y) / 2 * h;
+    box.l = Math.min(box.l, bx - 6); box.r = Math.max(box.r, bx + 6); box.o = Math.min(box.o, by - 6); box.u = Math.max(box.u, by + 6);
+  }
+  this.basis = { w: w, h: h, dx: dx, dy: dy, box: box };
   this.zoomAnwenden(); return true;
 };
 /* ───── Zoom: Ausschnitt des normalen Bildes vergrößern (Zwei-Finger-Zoom, Mausrad). Tippen und Pfeile passen automatisch. ─────
@@ -587,9 +594,17 @@ Welt.prototype.groesse = function (zwingen) {
 var ZMAX = 3;
 Welt.prototype.zoomAnwenden = function () {
   var b = this.basis; if (!b) return;
-  var z = this.zoom, ra = this.raender, f = 1 - 1 / z.z;
-  z.px = clamp(z.px, ra.links * f, (b.w - ra.rechts) * f);
-  z.py = clamp(z.py, ra.oben * f, (b.h - ra.unten) * f);
+  var z = this.zoom, ra = this.raender, bx = b.box;
+  /* Der sichtbare Teil (zwischen den Leisten) bleibt im Brett – oder, solange das Brett kleiner ist, bleibt das Brett ganz drin */
+  var grenze = function (p, a0, a1, rand0, rand1, voll) {
+    var x0 = a0 - rand0 / z.z, x1 = a1 - (voll - rand1) / z.z;
+    return clamp(p, Math.min(x0, x1), Math.max(x0, x1));
+  };
+  if (z.z <= 1.001) { z.z = 1; z.px = 0; z.py = 0; }
+  else {
+    z.px = grenze(z.px, bx.l, bx.r, ra.links, ra.rechts, b.w);
+    z.py = grenze(z.py, bx.o, bx.u, ra.oben, ra.unten, b.h);
+  }
   this.cam.setViewOffset(b.w, b.h, b.dx + z.px, b.dy + z.py, b.w / z.z, b.h / z.z);
   this.male();
   var an = z.z > 1.01;
