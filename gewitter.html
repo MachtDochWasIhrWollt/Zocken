@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=94">
+<link rel="stylesheet" href="schale.css?v=95">
 <style>
   /* Das Spiel hält den Rand für Kamera und Wisch-Leiste selbst frei – die Seite darf ihn nicht noch einmal abziehen */
   .se-ohne-kopf .se-rahmen { padding: 0 0 var(--se-nav, 0px) !important; }
@@ -38,8 +38,8 @@
   </div>
   <div class="se-spiel gwl-hg" id="spiel"><div class="se-laden" id="laden"><div class="gwl-bild"><img src="gewitter-bild.webp" alt=""></div><span id="laden-text">Die Motoren laufen warm …</span><div class="gwl-balken"><i id="laden-balken"></i></div><span class="gwl-klein" id="laden-klein">Beim ersten Mal kommen Panzer, Landschaft und Bilder (rund 20 MB, am besten im WLAN). Danach geht es sofort los.</span></div></div>
 </div>
-<script src="schale.js?v=94"></script>
-<script src="startbild.js?v=94"></script>
+<script src="schale.js?v=95"></script>
+<script src="startbild.js?v=95"></script>
 <script>
 (function () {
   'use strict';
@@ -48,7 +48,7 @@
   /* 3D-Bild: dieselbe Datei wie Loch Nimmersatt – liegt sie schon da, kommt sie sofort */
   var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
   /* eigene Dateien: a = start (gleich), still (danach im Hintergrund), nach (holt das Spiel, sobald es sie braucht); v = Kennung des Inhalts */
-  var GW = [{"n": "gewitter-boden.js", "g": 3555062, "v": "f9667d00b1", "a": "start"}, {"n": "gewitter-stoffe.js", "g": 1464817, "v": "96cfc4e245", "a": "start"}, {"n": "gewitter-koepfe.js", "g": 407849, "v": "68c45996ae", "a": "start"}, {"n": "gewitter-bilder.js", "g": 3906100, "v": "330391e99f", "a": "start"}, {"n": "gewitter-modelle.js", "g": 3886231, "v": "ce4ab7c8ce", "a": "start"}, {"n": "gewitter-missionsbilder.js", "g": 3227684, "v": "9c49d8beb5", "a": "still"}, {"n": "gewitter-ost.js", "g": 2961530, "v": "aac6180c3e", "a": "nach"}, {"n": "gewitter-china.js", "g": 3353504, "v": "4aef998280", "a": "nach"}, {"n": "gewitter-wueste.js", "g": 3343116, "v": "564cb0790b", "a": "nach"}, {"n": "gewitter-kueste.js", "g": 427020, "v": "eae338be05", "a": "nach"}, {"n": "gewitter-taiga.js", "g": 313089, "v": "4cb6fe4d95", "a": "nach"}, {"n": "gewitter-flusstal.js", "g": 677429, "v": "4530d78eb2", "a": "nach"}, {"n": "gewitter-duenen.js", "g": 220135, "v": "dec7f0d268", "a": "nach"}, {"n": "gewitter-riese-hagel.js", "g": 239050, "v": "6dfa2fe2cc", "a": "nach"}, {"n": "gewitter-riese-donner.js", "g": 232531, "v": "2b03e90da3", "a": "nach"}, {"n": "gewitter-riese-blitz.js", "g": 204463, "v": "7d433df2c5", "a": "nach"}, {"n": "gewitter-riese-flut.js", "g": 377961, "v": "bf623fa3d5", "a": "nach"}, {"n": "gewitter-requisiten.js", "g": 795125, "v": "79ca96801d", "a": "nach"}, {"n": "gewitter-klaenge.js", "g": 2572321, "v": "a355fee059", "a": "nach"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d", "a": "nach"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d", "a": "nach"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9", "a": "nach"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9", "a": "nach"}], VON = {};
+  var GW = [{"n": "gewitter-boden.js", "g": 3555062, "v": "f9667d00b1", "a": "start"}, {"n": "gewitter-stoffe.js", "g": 1464817, "v": "96cfc4e245", "a": "start"}, {"n": "gewitter-koepfe.js", "g": 407849, "v": "68c45996ae", "a": "start"}, {"n": "gewitter-bilder.js", "g": 3906100, "v": "330391e99f", "a": "start"}, {"n": "gewitter-modelle.js", "g": 3886231, "v": "ce4ab7c8ce", "a": "start"}, {"n": "gewitter-missionsbilder.js", "g": 3227684, "v": "9c49d8beb5", "a": "still"}, {"n": "gewitter-ost.js", "g": 2961530, "v": "aac6180c3e", "a": "nach"}, {"n": "gewitter-china.js", "g": 3353504, "v": "4aef998280", "a": "nach"}, {"n": "gewitter-wueste.js", "g": 3343116, "v": "564cb0790b", "a": "nach"}, {"n": "gewitter-kueste.js", "g": 427020, "v": "eae338be05", "a": "nach"}, {"n": "gewitter-taiga.js", "g": 313089, "v": "4cb6fe4d95", "a": "nach"}, {"n": "gewitter-flusstal.js", "g": 677429, "v": "4530d78eb2", "a": "nach"}, {"n": "gewitter-duenen.js", "g": 220135, "v": "dec7f0d268", "a": "nach"}, {"n": "gewitter-riese-hagel.js", "g": 239050, "v": "6dfa2fe2cc", "a": "nach"}, {"n": "gewitter-riese-donner.js", "g": 232531, "v": "2b03e90da3", "a": "nach"}, {"n": "gewitter-riese-blitz.js", "g": 204463, "v": "7d433df2c5", "a": "nach"}, {"n": "gewitter-riese-flut.js", "g": 377961, "v": "bf623fa3d5", "a": "nach"}, {"n": "gewitter-requisiten.js", "g": 795125, "v": "79ca96801d", "a": "nach"}, {"n": "gewitter-klaenge.js", "g": 2572313, "v": "3cde93944c", "a": "nach"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d", "a": "nach"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d", "a": "nach"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9", "a": "nach"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9", "a": "nach"}], VON = {};
   GW.forEach(function (b) { VON[b.n] = b.n + '?v=' + b.v; });
   var NOETIG = BIB.map(function (b) { return { n: b.n, g: b.g, u: b.n + '?v=' + V }; })
     .concat(GW.filter(function (b) { return b.a === 'start'; }).map(function (b) { return { n: b.n, g: b.g, u: VON[b.n] }; }));
@@ -121,7 +121,7 @@
     text.textContent = 'Die Motoren laufen warm …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     NOETIG.forEach(function (b) { kette = kette.then(function () { return skript(b.u); }); });
-    return kette.then(function () { return skript('gewitter-spiel.js?v=94'); });
+    return kette.then(function () { return skript('gewitter-spiel.js?v=95'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht. Das Spiel muss einmal geladen werden.'
                                       : 'Das Spiel ließ sich nicht laden. Bitte nochmal versuchen.');
