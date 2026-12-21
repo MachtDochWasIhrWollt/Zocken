@@ -5795,6 +5795,16 @@ var NUR_WORT = 'only '.trim();   /* Schild-Wort (eigener Text, damit es überset
     '.mt-hmitte{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:calc(2px*var(--u))}',
     '.mt-welt{font-size:calc(12px*var(--u));line-height:1.15;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.mt-zeile{display:flex;align-items:center;gap:calc(5px*var(--u));min-width:0}',
+    /* 21.12. (sein Wunsch „die Aufgabe oben kann man nicht lesen“): am Handy bekommt die Aufgabe eine eigene breite Zeile unter dem Kopf,
+       mit großer Schrift; oben bleiben Level und Welt (jetzt auch größer, notfalls zweizeilig) */
+    '.mt-zielreihe{display:none;flex:none;position:relative;z-index:1;padding:calc(6px*var(--u)) calc(8px*var(--u)) 0;cursor:pointer}',
+    '.mt-schmal .mt-zielreihe{display:block}',
+    '.mt-zielreihe .mt-zeile{height:calc(40px*var(--u));padding:0 calc(6px*var(--u)) 0 calc(9px*var(--u));gap:calc(8px*var(--u));border:1px solid rgba(255,255,255,.42);border-radius:99px;color:#fff;font-size:calc(16px*var(--u));font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.6);' +
+      'background:linear-gradient(rgba(255,255,255,.24),rgba(255,255,255,.05) 55%,rgba(255,255,255,.08)),rgba(16,10,32,.46);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.2),0 6px 14px rgba(6,3,18,.32)}',
+    '.mt-glas .mt-zielreihe .mt-bar{height:calc(28px*var(--u))}',
+    '.mt-glas .mt-zielreihe .mt-bartxt{font-size:calc(16px*var(--u));font-weight:800}',
+    '.mt-zielreihe .mt-zielw{font-size:calc(20px*var(--u))}',
+    '.mt-schmal .mt-welt{font-size:calc(14px*var(--u));line-height:1.2;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}',
     '.mt-glas .mt-bar{height:calc(19px*var(--u));background:rgba(0,0,0,.42);box-shadow:inset 0 2px 3px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.25)}',
     '.mt-glas .mt-bartxt{font-size:calc(12.5px*var(--u))}',
     '.mt-zielw{display:inline-flex;align-items:center}',
@@ -5897,7 +5907,10 @@ var NUR_WORT = 'only '.trim();   /* Schild-Wort (eigener Text, damit es überset
     '.mt-siegbox .mt-siegin{max-height:100%;overflow:auto;-webkit-overflow-scrolling:touch}',
     '.mt-glas .mt-box.mt-siegbox{display:flex;flex-direction:column}',
     '.mt-glas .mt-siegbox .mt-siegin{flex:1 1 auto;min-height:0;max-height:none;margin-bottom:calc(-4px*var(--u))}',
-    '.mt-siegbox .mt-siegfuss{position:sticky;bottom:0;z-index:3;margin:0 -2px;padding:calc(14px*var(--u)) 2px 2px;background:linear-gradient(rgba(35,24,66,0),#231842 calc(16px*var(--u)))}',
+    '.mt-siegbox .mt-siegfuss{position:sticky;bottom:0;z-index:3;margin:0 -2px;padding:calc(14px*var(--u)) 2px calc(10px*var(--u));background:linear-gradient(rgba(35,24,66,0),#231842 calc(16px*var(--u)))}',
+    /* 21.12. (sein Bild): die zwei Knöpfe klebten aneinander, der Schatten von „Weiter“ lag auf „Nochmal spielen“, unten war er abgeschnitten */
+    '.mt-glas .mt-siegbox .mt-siegfuss .mt-gb+.mt-gb{margin-top:calc(14px*var(--u))}',
+    '.mt-siegbox .mt-siegin{overflow-x:hidden}',   // der graue Strich darunter war ein Quer-Rollbalken (Fußzeile 2 px zu breit)
     '.mt-glas .mt-siegbox h2.mt-band{position:absolute;top:calc(-25px*var(--u));left:0;right:0;width:fit-content;max-width:calc(100% - 40px);margin:0 auto;padding:calc(9px*var(--u)) calc(28px*var(--u)) calc(11px*var(--u));border:0;border-radius:14px;font-size:calc(27px*var(--u));line-height:1;white-space:nowrap;color:#fff;' +
       'text-shadow:2px 0 0 #8a4a00,-2px 0 0 #8a4a00,0 2px 0 #8a4a00,0 -2px 0 #8a4a00,1.4px 1.4px 0 #8a4a00,-1.4px 1.4px 0 #8a4a00,1.4px -1.4px 0 #8a4a00,-1.4px -1.4px 0 #8a4a00,0 4px 0 #6a3600;' +
       'background:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,0) 48%),linear-gradient(#ffe48a,#f8bb2e 58%,#e39417);box-shadow:inset 0 2px 0 rgba(255,251,226,.95),inset 0 -3px 0 rgba(150,80,0,.32),0 0 0 1.5px #8a5410,0 5px 0 #8a5410,0 14px 22px rgba(30,15,0,.5);animation:mt-bandein .5s cubic-bezier(.2,1.5,.4,1) backwards}',
@@ -6191,6 +6204,7 @@ var NUR_WORT = 'only '.trim();   /* Schild-Wort (eigener Text, damit es überset
           '<div class="mt-zeile"><span class="mt-zielw">🎯</span><span class="mt-zielm"></span><div class="mt-bar"><div class="mt-fill"></div><div class="mt-bartxt"></div></div></div></div>' +
           '<span class="mt-bossb"><canvas class="mt-bosscv" width="88" height="88"></canvas><i class="mt-bossz"></i></span></div>' +
       '</div>' +
+      '<div class="mt-zielreihe"></div>' +   // 21.12.: am Handy steht die Aufgabe hier (groesse() hängt .mt-zeile um)
       '<div class="mt-brett"><canvas class="mt-cv"></canvas><div class="mt-hint" role="status" aria-live="polite"><span></span></div></div>' +
       '<div class="mt-unten">' +
         '<button class="mt-geben" type="button">' + IK.muenze + '<span>More coins</span></button>' +
@@ -6212,6 +6226,7 @@ var NUR_WORT = 'only '.trim();   /* Schild-Wort (eigener Text, damit es überset
     var elWelt = q('.mt-welt'), elZielW = q('.mt-zielw'), elHud2 = q('.mt-hud2'), elBossB = q('.mt-bossb'), elBossZ = q('.mt-bossz'), bossCv = q('.mt-bosscv');
     var kulCv = q('.mt-kul'), kulX = kulCv.getContext('2d', { willReadFrequently: true }), kulKey = '', bossKey = '';
     var turboBtns = root.querySelectorAll('.mt-turbo');
+    var elZielR = q('.mt-zielreihe'), elZeile = q('.mt-zeile'), elHmitte = q('.mt-hmitte');
 
     /* ---------- Sichtbarer Zustand ---------- */
     // (Seifenblasen heißen hier sb – V.bl sind die Lichtblitze)
@@ -6284,6 +6299,11 @@ var NUR_WORT = 'only '.trim();   /* Schild-Wort (eigener Text, damit es überset
       root.style.setProperty('--u', U.toFixed(3));
       // Tablet: Turbos neben dem großen Knopf – mehr Platz für die Münzen
       if (root.classList.contains('mt-breit') !== breit) { if (breit) root.classList.add('mt-breit'); else root.classList.remove('mt-breit'); }
+      // 21.12.: Handy (schmal) – die Aufgabe bekommt eine eigene Zeile unter dem Kopf, breit genug zum Lesen
+      if (root.classList.contains('mt-schmal') === breit) {
+        if (breit) root.classList.remove('mt-schmal'); else root.classList.add('mt-schmal');
+        (breit ? elHmitte : elZielR).appendChild(elZeile);
+      }
       var grob = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
       dreh.style.display = (grob && W > H && H < 480) ? 'flex' : 'none';
       BW = brett.clientWidth; BH = brett.clientHeight;
@@ -8840,7 +8860,15 @@ var NUR_WORT = 'only '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r * 0.26); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
       ctx.restore();
     }
+    // 21.12.: die eigene Aufgaben-Zeile (Handy) bekommt dieselben Farben wie der Kopf (Endgegner rot, Kristalle blau …)
+    var ZIEL_KL = ['mt-boss', 'mt-kris', 'mt-fleiss', 'mt-sparen', 'mt-liefern', 'mt-auftrag', 'mt-rettung', 'mt-sortier'];
     function hud() {
+      hudFuellen();
+      var k = 'mt-zielreihe';
+      for (var i = 0; i < ZIEL_KL.length; i++) if (elHud2.classList.contains(ZIEL_KL[i])) k += ' ' + ZIEL_KL[i];
+      if (elZielR.className !== k) elZielR.className = k;
+    }
+    function hudFuellen() {
       elLvl.textContent = 'Level ' + zahlText(G.lv);
       var W = welt(), kris = G.auf === 'kristall', boss = !!G.boss, fr, i, j;
       bossBild();
@@ -11032,6 +11060,7 @@ var NUR_WORT = 'only '.trim();   /* Schild-Wort (eigener Text, damit es überset
     btnGeben.addEventListener('click', gebenKlick);
     for (var ti = 0; ti < turboBtns.length; ti++) (function (i) { turboBtns[i].addEventListener('click', function () { if (!DLG) turbo(i); }); })(ti);
     q('.mt-hud2').addEventListener('click', function () { flush(); audioAn(); zeigeLevel(); });
+    elZielR.addEventListener('click', function () { flush(); audioAn(); zeigeLevel(); });
     q('.mt-mehr').addEventListener('click', function () { flush(); audioAn(); zeigeMehr(); });
     // kein Doppeltipp-Zoom, kein Markieren
     var letzterTouch = 0;
