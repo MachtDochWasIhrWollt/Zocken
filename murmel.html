@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<script>(function(){try{var h='de',l=localStorage.getItem('spiele-ecke-sprache');if(!l&&h==='de'){var a=false,i,k;for(i=0;i<localStorage.length;i++)if((localStorage.key(i)||'').indexOf('spiele-ecke-')===0){a=true;break}if(!a){var g=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'de'];for(i=0;i<g.length;i++){k=String(g[i]).slice(0,2).toLowerCase();if(k==='de'||k==='en'||k==='es'){l=k;break}}if(!l)l='en'}}if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a0c04">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Murmel-Duell – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=96">
+<style>
+  /* Das Spiel hält den Rand für Kamera und Wisch-Leiste selbst frei – die Seite darf ihn nicht noch einmal abziehen */
+  .se-ohne-kopf .se-rahmen { padding: 0 0 var(--se-nav, 0px) !important; }
+  #spiel { background: radial-gradient(ellipse at 50% 0%, #7a4620 0%, #3b2414 50%, #120904 100%); color: #fff3d6; isolation: isolate; }
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
+  #spiel .se-laden { color: #fff3d6; }
+  .mds-bild { width: 150px; height: 150px; border-radius: 34px; overflow: hidden; box-shadow: 0 10px 26px rgba(0, 0, 0, .45), 0 0 0 2px rgba(255, 214, 140, .35); }
+  .mds-bild svg { display: block; width: 100%; height: 100%; }
+  .mds-balken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(0, 0, 0, .4); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5); }
+  .mds-balken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #ffe08a, #f0a52a, #a8650e); transition: width .2s; }
+  .mds-klein { font-size: 15px; font-weight: 700; max-width: 320px; opacity: .9; }
+  .mds-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #3a1800; background: linear-gradient(180deg, #fff0b8, #ffc23d 55%, #e8901a); border: 0; border-radius: 14px; padding: 12px 22px; cursor: pointer; }
+  @media (max-height: 420px) { .mds-bild { width: 100px; height: 100px; border-radius: 24px; } }
+</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Murmel-Duell nutzt die ganze Breite (die 3D-Welt füllt den ganzen Bildschirm) -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">⚫ Murmel-Duell</div>
+  </div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><div class="mds-bild"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="mdlH" cx=".5" cy=".08" r="1"><stop offset="0" stop-color="#d89a5a"/><stop offset=".42" stop-color="#7a4620"/><stop offset=".8" stop-color="#2e1608"/><stop offset="1" stop-color="#1a0c04"/></radialGradient><linearGradient id="mdlB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a5e2e"/><stop offset=".5" stop-color="#6e3c18"/><stop offset="1" stop-color="#43230c"/></linearGradient><linearGradient id="mdlF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7e4820"/><stop offset="1" stop-color="#633616"/></linearGradient><radialGradient id="mdlS" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="#a0a0ac"/><stop offset=".2" stop-color="#2c2c33"/><stop offset=".72" stop-color="#070708"/><stop offset="1" stop-color="#000"/></radialGradient><radialGradient id="mdlW" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#eee8dc"/><stop offset=".88" stop-color="#b6ae9e"/><stop offset="1" stop-color="#8a8274"/></radialGradient></defs><rect width="100" height="100" fill="url(#mdlH)"/><ellipse cx="50" cy="91" rx="44" ry="5.5" fill="#0e0602" opacity=".45"/><path d="M4 52 27 12h46l23 40-23 40H27z" fill="url(#mdlB)"/><path d="M5.5 52 27.8 13.400h44.400L94.500 52 72.200 90.600H27.800z" fill="none" stroke="#e8b878" stroke-width=".6" opacity=".55"/><path d="M10 52 30 17.400h40L90 52 70 86.600H30z" fill="#241006"/><path d="M15.500 52 32.700 22.200h34.600L84.500 52 67.300 81.800H32.700z" fill="url(#mdlF)"/><path d="M15.500 52 32.700 22.200h34.600" fill="none" stroke="#a8683a" stroke-width=".7" opacity=".7"/><ellipse cx="38.9" cy="33.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="46.3" cy="33.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="53.7" cy="33.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="61.1" cy="33.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="35.2" cy="39.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="42.6" cy="39.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="50.0" cy="39.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="57.4" cy="39.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="64.8" cy="39.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="31.5" cy="45.9" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="38.9" cy="45.9" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="46.3" cy="45.9" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="53.7" cy="45.9" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="61.1" cy="45.9" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="68.5" cy="45.9" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="27.8" cy="52.3" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="35.2" cy="52.3" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="42.6" cy="52.3" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="50.0" cy="52.3" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="57.4" cy="52.3" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="64.8" cy="52.3" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="72.2" cy="52.3" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="31.5" cy="58.7" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="38.9" cy="58.7" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="46.3" cy="58.7" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="53.7" cy="58.7" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="61.1" cy="58.7" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="68.5" cy="58.7" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="35.2" cy="65.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="42.6" cy="65.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="50.0" cy="65.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="57.4" cy="65.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="64.8" cy="65.1" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="38.9" cy="71.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="46.3" cy="71.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="53.7" cy="71.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="61.1" cy="71.5" rx="2.6" ry="2.3" fill="#2a1406" opacity=".55"/><ellipse cx="39.7" cy="35.9" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="38.9" cy="32.8" r="3.4" fill="url(#mdlW)"/><ellipse cx="37.7" cy="31.4" rx="1.1" ry=".75" fill="#fff" opacity=".95" transform="rotate(-30 37.7 31.4)"/><ellipse cx="36.0" cy="42.3" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="35.2" cy="39.2" r="3.4" fill="url(#mdlW)"/><ellipse cx="34.0" cy="37.8" rx="1.1" ry=".75" fill="#fff" opacity=".95" transform="rotate(-30 34.0 37.8)"/><ellipse cx="43.4" cy="42.3" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="42.6" cy="39.2" r="3.4" fill="url(#mdlW)"/><ellipse cx="41.4" cy="37.8" rx="1.1" ry=".75" fill="#fff" opacity=".95" transform="rotate(-30 41.4 37.8)"/><ellipse cx="50.8" cy="42.3" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="50.0" cy="39.2" r="3.4" fill="url(#mdlW)"/><ellipse cx="48.8" cy="37.8" rx="1.1" ry=".75" fill="#fff" opacity=".95" transform="rotate(-30 48.8 37.8)"/><ellipse cx="58.2" cy="42.3" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="57.4" cy="39.2" r="3.4" fill="url(#mdlW)"/><ellipse cx="56.2" cy="37.8" rx="1.1" ry=".75" fill="#fff" opacity=".95" transform="rotate(-30 56.2 37.8)"/><ellipse cx="43.4" cy="55.1" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="42.6" cy="52.0" r="3.4" fill="url(#mdlS)"/><ellipse cx="41.4" cy="50.6" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 41.4 50.6)"/><ellipse cx="50.8" cy="55.1" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="50.0" cy="52.0" r="3.4" fill="url(#mdlS)"/><ellipse cx="48.8" cy="50.6" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 48.8 50.6)"/><ellipse cx="58.2" cy="55.1" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="57.4" cy="52.0" r="3.4" fill="url(#mdlS)"/><ellipse cx="56.2" cy="50.6" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 56.2 50.6)"/><ellipse cx="65.6" cy="55.1" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="64.8" cy="52.0" r="3.4" fill="url(#mdlW)"/><ellipse cx="63.6" cy="50.6" rx="1.1" ry=".75" fill="#fff" opacity=".95" transform="rotate(-30 63.6 50.6)"/><ellipse cx="73.0" cy="55.1" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="72.2" cy="52.0" r="3.4" fill="url(#mdlW)"/><ellipse cx="71.0" cy="50.6" rx="1.1" ry=".75" fill="#fff" opacity=".95" transform="rotate(-30 71.0 50.6)"/><ellipse cx="92.0" cy="56.6" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="91.2" cy="53.5" r="3.4" fill="url(#mdlW)"/><ellipse cx="90.0" cy="52.1" rx="1.1" ry=".75" fill="#fff" opacity=".95" transform="rotate(-30 90.0 52.1)"/><ellipse cx="43.4" cy="67.9" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="42.6" cy="64.8" r="3.4" fill="url(#mdlS)"/><ellipse cx="41.4" cy="63.4" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 41.4 63.4)"/><ellipse cx="50.8" cy="67.9" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="50.0" cy="64.8" r="3.4" fill="url(#mdlS)"/><ellipse cx="48.8" cy="63.4" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 48.8 63.4)"/><ellipse cx="58.2" cy="67.9" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="57.4" cy="64.8" r="3.4" fill="url(#mdlS)"/><ellipse cx="56.2" cy="63.4" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 56.2 63.4)"/><ellipse cx="65.6" cy="67.9" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="64.8" cy="64.8" r="3.4" fill="url(#mdlS)"/><ellipse cx="63.6" cy="63.4" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 63.6 63.4)"/><ellipse cx="39.7" cy="74.3" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="38.9" cy="71.2" r="3.4" fill="url(#mdlS)"/><ellipse cx="37.7" cy="69.8" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 37.7 69.8)"/><ellipse cx="47.1" cy="74.3" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="46.3" cy="71.2" r="3.4" fill="url(#mdlS)"/><ellipse cx="45.1" cy="69.8" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 45.1 69.8)"/><ellipse cx="54.5" cy="74.3" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="53.7" cy="71.2" r="3.4" fill="url(#mdlS)"/><ellipse cx="52.5" cy="69.8" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 52.5 69.8)"/><ellipse cx="61.9" cy="74.3" rx="3.3" ry="1.4" fill="#1a0a02" opacity=".45"/><circle cx="61.1" cy="71.2" r="3.4" fill="url(#mdlS)"/><ellipse cx="59.9" cy="69.8" rx="1.1" ry=".75" fill="#fff" opacity=".7" transform="rotate(-30 59.9 69.8)"/></svg></div><span id="laden-text">Die Kugeln werden poliert …</span><div class="mds-balken"><i id="laden-balken"></i></div><span class="mds-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 2 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
+</div>
+<script src="schale.js?v=96"></script>
+<script src="startbild.js?v=96"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* von den großen Bibliotheken braucht Murmel-Duell nur das 3D-Bild (dieselbe Datei wie Loch Nimmersatt – liegt sie schon da, geht es sofort) */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < BIB.length; i++) gesamt += BIB[i].g;
+
+  function fehler(was) {
+    laden.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '😕'; laden.appendChild(b);
+    var t = document.createElement('span'); t.textContent = was; laden.appendChild(t);
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'mds-knopf'; k.textContent = '🔄 Nochmal versuchen';
+    k.onclick = function () { location.reload(); }; laden.appendChild(k);
+  }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'Die 3D-Welt kommt … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { s.parentNode.removeChild(s); nein(new Error(src)); };
+      document.body.appendChild(s);
+    });
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + V;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.MurmelDuell || !window.MurmelDuell.start || !window.THREE) return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.');
+      laden.parentNode.removeChild(laden);
+      spiel = window.MurmelDuell.start(platz, {
+        heim: function () { location.href = './'; },
+        /* nach jeder Partie kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.'); }
+    /* Zurück-Taste am Handy: erst Fenster/Partie – erst auf dem Startbildschirm des Spiels die Seite verlassen */
+    try {
+      history.pushState({ murmel: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ murmel: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  Promise.all(BIB.map(hole)).then(function () {
+    text.textContent = 'Die Kugeln werden poliert …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
+    return kette.then(function () { return skript('murmel-spiel.js?v=96'); });
+  }).then(los, function () {
+    fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – die 3D-Welt muss einmal geladen werden.'
+                                      : 'Die 3D-Welt ließ sich nicht laden. Bitte nochmal versuchen.');
+  });
+})();
+</script>
+</body>
+</html>

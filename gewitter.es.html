@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=95">
+<link rel="stylesheet" href="schale.css?v=96">
 <style>
   /* Das Spiel hält den Rand für Kamera und Wisch-Leiste selbst frei – die Seite darf ihn nicht noch einmal abziehen */
   .se-ohne-kopf .se-rahmen { padding: 0 0 var(--se-nav, 0px) !important; }
@@ -38,8 +38,8 @@
   </div>
   <div class="se-spiel gwl-hg" id="spiel"><div class="se-laden" id="laden"><div class="gwl-bild"><img src="gewitter-bild.webp" alt=""></div><span id="laden-text">Los motores se calientan …</span><div class="gwl-balken"><i id="laden-balken"></i></div><span class="gwl-klein" id="laden-klein">La primera vez se cargan tanques, paisajes e imágenes (unos 20 MB, mejor con wifi). Después empieza enseguida.</span></div></div>
 </div>
-<script src="schale.es.js?v=95"></script>
-<script src="startbild.es.js?v=95"></script>
+<script src="schale.es.js?v=96"></script>
+<script src="startbild.es.js?v=96"></script>
 <script>
 (function () {
   'use strict';
@@ -121,7 +121,7 @@
     text.textContent = 'Los motores se calientan …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     NOETIG.forEach(function (b) { kette = kette.then(function () { return skript(b.u); }); });
-    return kette.then(function () { return skript('gewitter-spiel.es.js?v=95'); });
+    return kette.then(function () { return skript('gewitter-spiel.es.js?v=96'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'La primera vez no funciona sin internet. El juego tiene que cargarse una vez.'
                                       : 'No se pudo cargar el juego. Inténtalo de nuevo, por favor.');
