@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de" class="se-spielseite-html">
+<head>
+<script>(function(){try{var h='de',l=localStorage.getItem('spiele-ecke-sprache');if(!l&&h==='de'){var a=false,i,k;for(i=0;i<localStorage.length;i++)if((localStorage.key(i)||'').indexOf('spiele-ecke-')===0){a=true;break}if(!a){var g=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'de'];for(i=0;i<g.length;i++){k=String(g[i]).slice(0,2).toLowerCase();if(k==='de'||k==='en'||k==='es'){l=k;break}}if(!l)l='en'}}if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2a0e04">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spiele">
+<title>Kristallbruch – Spiele-Ecke</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="spiele-kiste-192.png">
+<link rel="apple-touch-icon" href="spiele-kiste-180.png">
+<link rel="stylesheet" href="schale.css?v=94">
+<style>
+  /* Das Spiel hält den Rand für Kamera und Wisch-Leiste selbst frei – die Seite darf ihn nicht noch einmal abziehen */
+  .se-ohne-kopf .se-rahmen { padding: 0 0 var(--se-nav, 0px) !important; }
+  #spiel { background: radial-gradient(ellipse at 50% 0%, #8a3a14 0%, #4a1a08 50%, #1e0a03 100%); color: #fff4dc; isolation: isolate; }
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
+  #spiel .se-laden { color: #fff4dc; }
+  .kxs-bild { width: 150px; height: 150px; border-radius: 34px; overflow: hidden; box-shadow: 0 10px 26px rgba(0, 0, 0, .45), 0 0 0 2px rgba(255, 214, 140, .35); }
+  .kxs-bild svg { display: block; width: 100%; height: 100%; }
+  .kxs-balken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(0, 0, 0, .4); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5); }
+  .kxs-balken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #ffe08a, #f0a020, #c46a0a); transition: width .2s; }
+  .kxs-klein { font-size: 15px; font-weight: 700; max-width: 320px; opacity: .9; }
+  .kxs-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #3a1800; background: linear-gradient(180deg, #fff0b8, #ffc23d 55%, #e8901a); border: 0; border-radius: 14px; padding: 12px 22px; cursor: pointer; }
+  @media (max-height: 420px) { .kxs-bild { width: 100px; height: 100px; border-radius: 24px; } }
+</style>
+</head>
+<body class="se-spielseite se-ohne-kopf">
+<!-- Kristallbruch nutzt die ganze Breite (die 3D-Welt füllt den ganzen Bildschirm) -->
+<div class="se-rahmen" style="max-width:none">
+  <div class="se-kopf">
+    <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
+    <div class="se-titel">💎 Kristallbruch</div>
+  </div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><div class="kxs-bild"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="kxlH" cx=".5" cy=".05" r="1"><stop offset="0" stop-color="#ffcf7a"/><stop offset=".3" stop-color="#b8521c"/><stop offset=".75" stop-color="#4a1a08"/><stop offset="1" stop-color="#2a0e04"/></radialGradient><linearGradient id="kxlT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a1e12"/><stop offset="1" stop-color="#6a2c18"/></linearGradient><linearGradient id="kxlG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b0"/><stop offset=".5" stop-color="#f0b030"/><stop offset="1" stop-color="#a8620a"/></linearGradient><radialGradient id="kxlK" cx=".35" cy=".3" r=".7"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#ffeab0"/><stop offset="1" stop-color="#d89a2a"/></radialGradient><radialGradient id="kxlL" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe6a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffb040" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#kxlH)"/><path d="M20 15h60l14 85H6z" fill="#efe2cc"/><path d="M23.500 17.500h53l12.500 82.500H11z" fill="url(#kxlT)"/><path d="M26 20.500h48l11 79.500H15z" fill="none" stroke="#e8b04a" stroke-width=".9" opacity=".85"/><g fill="none" stroke="#c9874a" stroke-width=".5" opacity=".35"><ellipse cx="50" cy="62" rx="22" ry="12"/><ellipse cx="50" cy="62" rx="11" ry="6"/></g><rect x="25.0" y="22.5" width="6.2" height="4.6" rx="1.3" fill="#d6173a"/><rect x="25.5" y="22.9" width="5.2" height="2.1" rx="1.1" fill="#ff6a7c"/><rect x="32.3" y="22.5" width="6.2" height="4.6" rx="1.3" fill="#d6173a"/><rect x="32.8" y="22.9" width="5.2" height="2.1" rx="1.1" fill="#ff6a7c"/><rect x="39.6" y="22.5" width="6.2" height="4.6" rx="1.3" fill="#d6173a"/><rect x="40.1" y="22.9" width="5.2" height="2.1" rx="1.1" fill="#ff6a7c"/><rect x="46.9" y="22.5" width="6.2" height="4.6" rx="1.3" fill="#d6173a"/><rect x="47.4" y="22.9" width="5.2" height="2.1" rx="1.1" fill="#ff6a7c"/><rect x="54.2" y="22.5" width="6.2" height="4.6" rx="1.3" fill="#d6173a"/><rect x="54.7" y="22.9" width="5.2" height="2.1" rx="1.1" fill="#ff6a7c"/><rect x="61.5" y="22.5" width="6.2" height="4.6" rx="1.3" fill="#d6173a"/><rect x="62.0" y="22.9" width="5.2" height="2.1" rx="1.1" fill="#ff6a7c"/><rect x="68.8" y="22.5" width="6.2" height="4.6" rx="1.3" fill="#d6173a"/><rect x="69.3" y="22.9" width="5.2" height="2.1" rx="1.1" fill="#ff6a7c"/><rect x="22.9" y="29.0" width="6.8" height="4.9" rx="1.3" fill="#ff9612"/><rect x="23.4" y="29.4" width="5.8" height="2.2" rx="1.1" fill="#ffc266"/><rect x="30.8" y="29.0" width="6.8" height="4.9" rx="1.3" fill="#ff9612"/><rect x="31.3" y="29.4" width="5.8" height="2.2" rx="1.1" fill="#ffc266"/><rect x="38.7" y="29.0" width="6.8" height="4.9" rx="1.3" fill="#ff9612"/><rect x="39.2" y="29.4" width="5.8" height="2.2" rx="1.1" fill="#ffc266"/><rect x="46.6" y="29.0" width="6.8" height="4.9" rx="1.3" fill="#ff9612"/><rect x="47.1" y="29.4" width="5.8" height="2.2" rx="1.1" fill="#ffc266"/><rect x="54.5" y="29.0" width="6.8" height="4.9" rx="1.3" fill="#ff9612"/><rect x="55.0" y="29.4" width="5.8" height="2.2" rx="1.1" fill="#ffc266"/><rect x="62.4" y="29.0" width="6.8" height="4.9" rx="1.3" fill="#ff9612"/><rect x="62.9" y="29.4" width="5.8" height="2.2" rx="1.1" fill="#ffc266"/><rect x="70.3" y="29.0" width="6.8" height="4.9" rx="1.3" fill="#ff9612"/><rect x="70.8" y="29.4" width="5.8" height="2.2" rx="1.1" fill="#ffc266"/><rect x="20.8" y="35.8" width="7.4" height="5.3" rx="1.3" fill="#e8a80c"/><rect x="21.3" y="36.2" width="6.4" height="2.4" rx="1.1" fill="#ffe27a"/><rect x="29.3" y="35.8" width="7.4" height="5.3" rx="1.3" fill="#0fa865"/><rect x="29.8" y="36.2" width="6.4" height="2.4" rx="1.1" fill="#5fe0a4"/><rect x="37.8" y="35.8" width="7.4" height="5.3" rx="1.3" fill="#1c5fd4"/><rect x="38.3" y="36.2" width="6.4" height="2.4" rx="1.1" fill="#7fb0ff"/><rect x="46.3" y="35.8" width="7.4" height="5.3" rx="1.3" fill="#d6173a"/><rect x="46.8" y="36.2" width="6.4" height="2.4" rx="1.1" fill="#ff6a7c"/><rect x="54.8" y="35.8" width="7.4" height="5.3" rx="1.3" fill="#ff9612"/><rect x="55.3" y="36.2" width="6.4" height="2.4" rx="1.1" fill="#ffc266"/><rect x="63.3" y="35.8" width="7.4" height="5.3" rx="1.3" fill="#e8a80c"/><rect x="63.8" y="36.2" width="6.4" height="2.4" rx="1.1" fill="#ffe27a"/><rect x="71.8" y="35.8" width="7.4" height="5.3" rx="1.3" fill="#0fa865"/><rect x="72.3" y="36.2" width="6.4" height="2.4" rx="1.1" fill="#5fe0a4"/><rect x="18.7" y="42.8" width="8.0" height="5.6" rx="1.3" fill="#0fa865"/><rect x="19.2" y="43.2" width="7.0" height="2.5" rx="1.1" fill="#5fe0a4"/><rect x="27.8" y="42.8" width="8.0" height="5.6" rx="1.3" fill="#1c5fd4"/><rect x="28.3" y="43.2" width="7.0" height="2.5" rx="1.1" fill="#7fb0ff"/><rect x="36.9" y="42.8" width="8.0" height="5.6" rx="1.3" fill="#d6173a"/><rect x="37.4" y="43.2" width="7.0" height="2.5" rx="1.1" fill="#ff6a7c"/><rect x="46.0" y="42.8" width="8.0" height="5.6" rx="1.3" fill="#ff9612"/><rect x="46.5" y="43.2" width="7.0" height="2.5" rx="1.1" fill="#ffc266"/><rect x="73.3" y="42.8" width="8.0" height="5.6" rx="1.3" fill="#1c5fd4"/><rect x="73.8" y="43.2" width="7.0" height="2.5" rx="1.1" fill="#7fb0ff"/><g fill="#5fe0a4"><path d="M71 50l3 1.500-1 3z"/><path d="M76 46l2.400.8-1.600 2z"/><path d="M67 45.500l2 .4-.8 1.800z"/></g><circle cx="62" cy="58" r="10" fill="url(#kxlL)"/><g fill="#ffe6a8"><circle cx="56.500" cy="70" r="1.400" opacity=".35"/><circle cx="58.300" cy="66" r="1.800" opacity=".55"/><circle cx="60.200" cy="62" r="2.300" opacity=".75"/></g><circle cx="62" cy="58" r="4.300" fill="url(#kxlK)"/><circle cx="60.600" cy="56.600" r="1.300" fill="#fff"/><ellipse cx="50" cy="90.500" rx="19" ry="2.200" fill="#1a0602" opacity=".45"/><rect x="32" y="82" width="36" height="7" rx="3.500" fill="url(#kxlG)" stroke="#7a4006" stroke-width=".6"/><rect x="34" y="82.800" width="32" height="1.800" rx=".9" fill="#fff6d0" opacity=".7"/><circle cx="50" cy="85.500" r="2.300" fill="#ff9a20" stroke="#fff0c0" stroke-width=".6"/></svg></div><span id="laden-text">Der Tempel öffnet sich …</span><div class="kxs-balken"><i id="laden-balken"></i></div><span class="kxs-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 2 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
+</div>
+<script src="schale.js?v=94"></script>
+<script src="startbild.js?v=94"></script>
+<script>
+(function () {
+  'use strict';
+  var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* von den großen Bibliotheken braucht Kristallbruch nur das 3D-Bild (dieselbe Datei wie Loch Nimmersatt – liegt sie schon da, geht es sofort) */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < BIB.length; i++) gesamt += BIB[i].g;
+
+  function fehler(was) {
+    laden.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '😕'; laden.appendChild(b);
+    var t = document.createElement('span'); t.textContent = was; laden.appendChild(t);
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'kxs-knopf'; k.textContent = '🔄 Nochmal versuchen';
+    k.onclick = function () { location.reload(); }; laden.appendChild(k);
+  }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'Die 3D-Welt kommt … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { s.parentNode.removeChild(s); nein(new Error(src)); };
+      document.body.appendChild(s);
+    });
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + V;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.Kristall || !window.Kristall.start || !window.THREE) return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.');
+      laden.parentNode.removeChild(laden);
+      spiel = window.Kristall.start(platz, {
+        heim: function () { location.href = './'; },
+        /* nach jedem Level kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.'); }
+    /* Zurück-Taste am Handy: erst Fenster/Level – erst auf dem Startbildschirm des Spiels die Seite verlassen */
+    try {
+      history.pushState({ kristall: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ kristall: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  Promise.all(BIB.map(hole)).then(function () {
+    text.textContent = 'Der Tempel öffnet sich …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
+    return kette.then(function () { return skript('kristall-spiel.js?v=94'); });
+  }).then(los, function () {
+    fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – die 3D-Welt muss einmal geladen werden.'
+                                      : 'Die 3D-Welt ließ sich nicht laden. Bitte nochmal versuchen.');
+  });
+})();
+</script>
+</body>
+</html>
