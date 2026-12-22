@@ -418,7 +418,7 @@ function muster(art, farben, gr, seed) {
       var pl = art === 'dielen' ? 6 : 1, vb = v * pl, bi = Math.floor(vb), fv = vb - bi, uu = u + bi * 0.37;
       var ring = fv * (art === 'dielen' ? 4.5 : 13) + N(uu * 2.2 + bi * 7, fv * 2 + bi * 3, 3) * 1.5 + uu * 0.5;
       var gg = ring - Math.floor(ring);
-      t = Math.pow(gg, 3) * 0.5 + (N(uu * 7, fv * 110 / pl * (art === 'dielen' ? 6 : 1) + bi * 13, 2) * 0.5 + 0.5) * 0.32 + (N(uu * 0.9 + bi * 3, bi * 1.7, 2) * 0.5 + 0.5) * 0.3;
+      t = Math.pow(gg, 3) * 0.5 * Math.min(1, (1 - gg) * 7) + (N(uu * 7, fv * 110 / pl * (art === 'dielen' ? 6 : 1) + bi * 13, 2) * 0.5 + 0.5) * 0.32 + (N(uu * 0.9 + bi * 3, bi * 1.7, 2) * 0.5 + 0.5) * 0.3;
       col = mische(a, b, clamp(t, 0, 1));
       if (art === 'dielen' && (fv < 0.012 || fv > 0.988)) col = [col[0] * 0.45, col[1] * 0.45, col[2] * 0.45];
     } else if (art === 'marmor') {
@@ -444,30 +444,31 @@ function leinwand(gr, px) {
 
 /* ───── Welten: Tisch, Brett, Licht, Farben ───── */
 var THEMEN = {
-  stube: { name: 'Sala acogedora', himmel: ['#3b2414', '#120904'], tisch: ['dielen', ['#9a6a3e', '#5a361a']], brett: '#626b7b', rinne: '#161a20', licht: 0xffe0b5, hemi: [0xfff0dc, 0x3a2414], st: 2.6, env: [[1, 0.93, 0.82], [0.18, 0.12, 0.08]] },
-  marmor: { name: 'Salón de mármol', himmel: ['#e9e4dc', '#8f8a84'], tisch: ['marmor', ['#f3f0ea', '#d8d3cb', '#7f7a74']], brett: '#6a6562', rinne: '#1c1a19', licht: 0xfff6ea, hemi: [0xffffff, 0x8a8580], st: 2.3, env: [[1, 1, 1], [0.55, 0.53, 0.5]] },
-  garten: { name: 'Pabellón del jardín', himmel: ['#cfe8c0', '#4d7a3a'], tisch: ['dielen', ['#d2b484', '#a0804f']], brett: '#46705c', rinne: '#10201a', licht: 0xfff3d6, hemi: [0xe8f6ff, 0x4a6a2a], st: 2.5, env: [[0.92, 1, 0.9], [0.3, 0.42, 0.22]] },
+  stube: { name: 'Sala acogedora', himmel: ['#3b2414', '#120904'], tisch: ['dielen', ['#9a6a3e', '#5a361a']], brett: '#626b7b', rinne: '#161a20', licht: 0xffebd0, hemi: [0xfff0dc, 0x3a2414], st: 2.6, env: [[1, 0.93, 0.82], [0.18, 0.12, 0.08]] },
+  marmor: { name: 'Salón de mármol', himmel: ['#e9e4dc', '#8f8a84'], tisch: ['marmor', ['#dedad2', '#bdb7ae', '#6f6a64']], brett: '#6a6562', rinne: '#1c1a19', licht: 0xfff6ea, hemi: [0xffffff, 0x6a6560], st: 1.95, env: [[0.82, 0.82, 0.84], [0.3, 0.29, 0.28]] },
+  garten: { name: 'Pabellón del jardín', himmel: ['#cfe8c0', '#4d7a3a'], tisch: ['dielen', ['#d2b484', '#a0804f']], brett: '#46705c', rinne: '#10201a', licht: 0xfff3d6, hemi: [0xe8f6ff, 0x4a6a2a], st: 2.2, env: [[0.92, 1, 0.9], [0.3, 0.42, 0.22]] },
   bibliothek: { name: 'Biblioteca', himmel: ['#2a3a2a', '#0b120b'], tisch: ['filz', ['#2f6a3e', '#1b4426']], brett: '#7a3a30', rinne: '#200d09', licht: 0xffd9a0, hemi: [0xffe6c0, 0x1a2a18], st: 2.7, env: [[1, 0.9, 0.72], [0.1, 0.16, 0.1]] },
-  strand: { name: 'Terraza de playa', himmel: ['#ffbe7a', '#b8506a'], tisch: ['stein', ['#e8d6b4', '#c9b089', '#8a7660']], brett: '#3d7489', rinne: '#0d2530', licht: 0xffc890, hemi: [0xffd6b0, 0x6a3a40], st: 2.6, env: [[1, 0.8, 0.62], [0.5, 0.25, 0.3]] },
+  strand: { name: 'Terraza de playa', himmel: ['#ffbe7a', '#b8506a'], tisch: ['stein', ['#e8d6b4', '#c9b089', '#8a7660']], brett: '#3d7489', rinne: '#0d2530', licht: 0xffd9b0, hemi: [0xffe2c8, 0x6a3a40], st: 2.3, env: [[1, 0.9, 0.8], [0.26, 0.19, 0.2]] },
   huette: { name: 'Cabaña de invierno', himmel: ['#2b3c5a', '#0b1222'], tisch: ['dielen', ['#7a5434', '#3e2614']], brett: '#53637e', rinne: '#121826', licht: 0xffc98a, hemi: [0xc8dcff, 0x2a1a10], st: 2.7, env: [[1, 0.85, 0.7], [0.12, 0.16, 0.28]] },
   sternwarte: { name: 'Observatorio', himmel: ['#1a2350', '#03050e'], tisch: ['stein', ['#3a3f4c', '#22262f', '#6a7080']], brett: '#4a5480', rinne: '#0a0d1a', licht: 0xdfe8ff, hemi: [0xb8c8ff, 0x10121c], st: 2.5, env: [[0.85, 0.9, 1], [0.06, 0.08, 0.16]] },
-  goldsaal: { name: 'Salón dorado', himmel: ['#4a3410', '#120c02'], tisch: ['marmor', ['#2a2a2c', '#151517', '#c9a24a']], brett: '#8a2a24', rinne: '#1e0705', licht: 0xffe6b0, hemi: [0xfff0d0, 0x2a1e08], st: 2.6, env: [[1, 0.88, 0.62], [0.2, 0.14, 0.05]] }
+  goldsaal: { name: 'Salón dorado', himmel: ['#4a3410', '#120c02'], tisch: ['marmor', ['#2a2a2c', '#151517', '#c9a24a']], brett: '#74221e', rinne: '#1e0705', licht: 0xffe6b0, hemi: [0xfff0d0, 0x2a1e08], st: 2.6, env: [[1, 0.88, 0.62], [0.2, 0.14, 0.05]] }
 };
 
 /* ───── Kugel-Sätze: [Seite-1-Kugel, Seite-2-Kugel]; klassisch zuerst ───── */
 var SAETZE = {
-  klassisch: { name: 'Clásico', farben: ['#0b0b0d', '#f2efe8'], k: [{ c: 0x060607, r: 0.07, cc: 1 }, { c: 0xd9d3c6, r: 0.2, cc: 1, env: 0.6 }] },
-  perle: { name: 'Ónix y perla', farben: ['#1a1a24', '#f6efe6'], k: [{ c: 0x15151d, r: 0.05, cc: 1, iri: 0.25 }, { c: 0xe2d8ca, r: 0.2, cc: 1, iri: 1, env: 0.7 }] },
-  glas: { name: 'Vidrio ahumado y cristal', farben: ['#3a3b40', '#e6f2ff'], k: [{ c: 0x2a2b30, r: 0.03, cc: 1, glas: 1 }, { c: 0xdcefff, r: 0.02, cc: 1, glas: 1 }] },
+  klassisch: { name: 'Clásico', farben: ['#0b0b0d', '#f2efe8'], k: [{ c: 0x040405, r: 0.04, cc: 1, env: 0.8 }, { c: 0xbfbebc, r: 0.09, cc: 1, env: 0.95 }] },
+  perle: { name: 'Ónix y perla', farben: ['#1a1a24', '#f6efe6'], k: [{ c: 0x15151d, r: 0.05, cc: 1, iri: 0.25 }, { c: 0xb8aea2, r: 0.12, cc: 1, iri: 1, env: 0.9 }] },
+  glas: { name: 'Vidrio ahumado y cristal', farben: ['#3a3b40', '#e6f2ff'], k: [{ c: 0x2a2b30, r: 0.03, cc: 1, glas: 1 }, { c: 0xe6f4ff, hc: 0xa6bac9, r: 0.02, cc: 1, glas: 1 }] },
   bernstein: { name: 'Ámbar y jade', farben: ['#c06a12', '#3f9a6a'], k: [{ c: 0xb35d0c, r: 0.08, cc: 1, glas: 0.5 }, { c: 0x2f8a5a, r: 0.1, cc: 1, glas: 0.4 }] },
   metall: { name: 'Oro y plata', farben: ['#d4a63a', '#d8dde4'], k: [{ c: 0xe0b54e, r: 0.16, m: 1 }, { c: 0xdfe4ea, r: 0.12, m: 1 }] },
   rubin: { name: 'Rubí y zafiro', farben: ['#a3122e', '#1c4bb0'], k: [{ c: 0x9a0f28, r: 0.05, cc: 1, glas: 0.6 }, { c: 0x173fa0, r: 0.05, cc: 1, glas: 0.6 }] },
-  holz: { name: 'Ébano y arce', farben: ['#2a1a10', '#e8d2a8'], k: [{ c: 0x2a170c, r: 0.32, cc: 0.6 }, { c: 0xe6cfa0, r: 0.35, cc: 0.6 }] },
-  lava: { name: 'Lava y hielo', farben: ['#3a1208', '#bfe8ff'], k: [{ c: 0x2a0c06, r: 0.3, em: 0xff4a10, emI: 0.35 }, { c: 0xc8ecff, r: 0.04, cc: 1, glas: 0.8 }] }
+  holz: { name: 'Ébano y arce', farben: ['#2a1a10', '#e8d2a8'], k: [{ c: 0x2a170c, r: 0.32, cc: 0.6 }, { c: 0xbda679, r: 0.3, cc: 0.7 }] },
+  lava: { name: 'Lava y hielo', farben: ['#3a1208', '#bfe8ff'], k: [{ c: 0x2a0c06, r: 0.3, em: 0xff4a10, emI: 0.35 }, { c: 0xc8ecff, hc: 0x97c0d5, r: 0.04, cc: 1, glas: 0.8 }] }
 };
 
 function kugelStoff(def, handy) {
-  var o = { color: def.c, roughness: def.r, metalness: def.m || 0 };
+  /* hc = Farbton fürs Handy: dort ist Glas nicht wirklich durchsichtig und würde sonst überstrahlen */
+  var o = { color: handy && def.hc !== undefined ? def.hc : def.c, roughness: def.r, metalness: def.m || 0 };
   if (def.cc) { o.clearcoat = def.cc; o.clearcoatRoughness = 0.04; }
   if (def.iri) { o.iridescence = def.iri; o.iridescenceIOR = 1.6; o.iridescenceThicknessRange = [180, 520]; }
   if (def.env) o.envMapIntensity = def.env;
@@ -498,7 +499,7 @@ function Welt(huelle, opt) {
   if (window.SpielBilder) SpielBilder.drei(T, r, function () { if (!W.tot) { W.texNeu(); W.male(); } });
   r.setPixelRatio(Math.min(this.handy ? 1.75 : 2, window.devicePixelRatio || 1));
   r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;
-  r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.0;
+  r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.1;
   r.domElement.className = 'md-3d';
   huelle.appendChild(r.domElement);
   this.raender = { oben: 70, unten: 90, links: 8, rechts: 8 };
@@ -506,7 +507,7 @@ function Welt(huelle, opt) {
   this.cam = new T.PerspectiveCamera(32, 1, 0.5, 300);
 
   /* Licht */
-  this.hemi = new T.HemisphereLight(0xffffff, 0x333333, 0.32); sz.add(this.hemi);
+  this.hemi = new T.HemisphereLight(0xffffff, 0x333333, 0.42); sz.add(this.hemi);
   var sl = this.sonne = new T.DirectionalLight(0xffffff, 2.5);
   sl.position.set(-6, 14, 7); sl.castShadow = true;
   sl.shadow.mapSize.set(this.handy ? 1024 : 2048, this.handy ? 1024 : 2048);
@@ -578,7 +579,7 @@ Welt.prototype.groesse = function (zwingen) {
     }
     if (ok) hi = mid; else lo = mid;
   }
-  setze(hi, dx, dy);
+  setze(hi, dx, dy); this.abst = hi; this.nebelStellen();
   /* wo das ganze Brett im normalen Bild liegt – weiter als bis dahin lässt sich im Zoom nicht schieben */
   var box = { l: 1e9, r: -1e9, o: 1e9, u: -1e9 };
   for (k = 0; k < 6; k++) for (var yy = 0; yy < 2; yy++) {
@@ -631,25 +632,28 @@ Welt.prototype.thema = function (name) {
   var th = THEMEN[name] || THEMEN.stube; this.th = th; this.themaName = name;
   var sz = this.szene, k;
   var h0 = new T.Color(th.himmel[0]), h1 = new T.Color(th.himmel[1]);
-  sz.background = h1.clone(); sz.fog = new T.Fog(h1.clone(), 26, 60);
+  sz.background = h1.clone(); sz.fog = new T.Fog(h1.clone(), 26, 60); this.nebelStellen();
   this.huelle.style.background = 'radial-gradient(120% 90% at 50% 30%,' + th.himmel[0] + ',' + th.himmel[1] + ')';
   this.hemi.color.set(th.hemi[0]); this.hemi.groundColor.set(th.hemi[1]);
-  this.sonne.color.set(th.licht); this.sonne.intensity = th.st;
+  this.sonne.color.set(th.licht); this.sonne.intensity = th.st * 0.88;
   /* Spiegelungen: weiches Studio in den Farben der Welt */
   var es = new T.Scene(), kup = new T.Mesh(new T.SphereGeometry(20, 32, 16), new T.MeshBasicMaterial({ side: T.BackSide, vertexColors: true }));
   var kp = kup.geometry.attributes.position, kc = new Float32Array(kp.count * 3), o = th.env[0], u = th.env[1];
   for (k = 0; k < kp.count; k++) { var hy = clamp(kp.getY(k) / 20 * 0.5 + 0.5, 0, 1); kc[k * 3] = u[0] + (o[0] - u[0]) * hy; kc[k * 3 + 1] = u[1] + (o[1] - u[1]) * hy; kc[k * 3 + 2] = u[2] + (o[2] - u[2]) * hy; }
   kup.geometry.setAttribute('color', new T.BufferAttribute(kc, 3)); es.add(kup);
   var lf = function (x, y, z, w, h, st) { var m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(st, st, st), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); };
-  lf(-7, 12, 6, 9, 5, 6); lf(8, 9, -6, 7, 3, 2.2); lf(0, 6, 14, 14, 2, 1.4); lf(-12, 3, -4, 3, 8, 1.2);
+  lf(-7, 12, 6, 9, 5, 15);   /* helles Fenster: der scharfe Glanzpunkt auf jeder Kugel */ lf(8, 9, -6, 7, 3, 2.2); lf(0, 6, 14, 14, 2, 1.4); lf(-12, 3, -4, 3, 8, 1.2);
   var pm = new T.PMREMGenerator(this.r);
   if (this.umgebung) this.umgebung.dispose();
   this.umgebung = pm.fromScene(es, 0.03).texture; pm.dispose();
   es.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
-  sz.environment = this.umgebung; sz.environmentIntensity = 0.9;
+  sz.environment = this.umgebung; sz.environmentIntensity = 0.95;
   this.baueBrett();
   this.male();
 };
+/* Der Nebel beginnt immer erst HINTER dem Brett. Hochkant steht die Kamera viel weiter weg – mit festen Werten lag das
+   ganze Brett samt Kugeln im dunklen Nebel (sein Handy-Bild vom 22.12.). */
+Welt.prototype.nebelStellen = function () { var f = this.szene.fog; if (f) { f.near = (this.abst || 26) + 12; f.far = (this.abst || 26) + 60; } };
 Welt.prototype.texNeu = function () { this.baueBrett(); };
 
 /* Holz- oder Steintextur als Bild (einmal je Welt) */
@@ -1510,7 +1514,7 @@ var CSS = '' +
   '.md *{box-sizing:border-box}' +
   '.md :where(button){font:inherit;color:inherit;cursor:pointer;border:0;margin:0;padding:0;background:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
   '.md-welt{position:absolute;inset:0}.md-3d{position:absolute;left:0;top:0;display:block;touch-action:none}' +
-  '.md-vign{position:absolute;inset:0;pointer-events:none;background:radial-gradient(130% 95% at 50% 50%,rgba(0,0,0,0) 58%,rgba(0,0,0,.38) 100%)}' +
+  '.md-vign{position:absolute;inset:0;pointer-events:none;background:radial-gradient(130% 95% at 50% 50%,rgba(0,0,0,0) 66%,rgba(0,0,0,.2) 100%)}' +
   /* oben: Duell-Leiste */
   '.md-oben{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left) + var(--eckb,0px));pointer-events:none}' +
   '.md-oben>*{pointer-events:auto}' +
