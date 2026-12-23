@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '98 (22.12.2026)';
+  var FASSUNG = '99 (23.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -368,4 +368,47 @@
     vollbildSetzen: function (an) { try { if (an) localStorage.removeItem('se-vollbild'); else localStorage.setItem('se-vollbild', 'aus'); } catch (e) {} },
     spracheName: function () { for (var i = 0; i < SPRACHEN.length; i++) if (SPRACHEN[i][0] === HIER_SPRACHE) return SPRACHEN[i][1]; return 'Deutsch'; }
   };
+})();
+
+/* ═══ Vibration spürbar machen (23.12.2026) ═══
+   Viele Spiele rucken nur 6 bis 25 Tausendstel – so kurz läuft der Motor in vielen Handys gar nicht an. Hier wird jeder Ruck auf
+   eine spürbare Länge gebracht; ein starker Ruck wird nicht mehr vom nächsten kleinen abgewürgt. Wer Vibration (Wackeln, Rütteln)
+   einschaltet, spürt sofort eine Probe. */
+(function () {
+  try {
+    var n = window.navigator; if (!n || !n.vibrate || n.ruckSpuerbar) return;
+    var alt = n.vibrate.bind(n), bis = 0;
+    var ruck = function (m) {
+      var a = Array.isArray(m) ? m.slice() : [m], jetzt = performance.now(), ganz = 0, i, klein = true;
+      for (i = 0; i < a.length; i++) {
+        a[i] = Math.max(0, +a[i] || 0);
+        if (i % 2) { if (a[i] < 45) a[i] = 45; } else if (a[i] > 0) { if (a[i] >= 30) klein = false; if (a[i] < 50) a[i] = Math.round(28 + a[i] * 0.44); }
+        ganz += a[i];
+      }
+      if (!ganz) { bis = 0; return alt(m); }
+      if (jetzt < bis && ganz < bis - jetzt) return true;          /* der stärkere Ruck läuft zu Ende */
+      if (klein && a.length < 2 && jetzt < bis + 40) return true;   /* viele kleine hintereinander: einzelne Ticks statt Dauerbrummen */
+      bis = jetzt + ganz; return alt(a.length > 1 ? a : a[0]);
+    };
+    Object.defineProperty(n, 'vibrate', { configurable: true, writable: true, value: ruck });
+    Object.defineProperty(n, 'ruckSpuerbar', { value: true });
+    /* Probe beim Einschalten: Schalter vor und nach dem Tippen vergleichen (nach dem Tippen baut mancher sein Fenster neu) */
+    var WORT = /vibr|wackel|r(ü|ue)ttel|shak|rumble|sacud|temblor/i, AN = /(^|[-_ ])(an|on)( |$)/, wahl = 'button,[role=switch],[role=button]';
+    var roh = function (p) { return (p && p.innerHTML || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); };
+    var text = function (b) { var t = roh(b), p = b.parentNode; return !WORT.test(t) && p && p.querySelectorAll && p.querySelectorAll(wahl).length === 1 ? roh(p) : t; };   /* Beschriftung steht manchmal neben dem Schalter */
+    var stand = function (b) {
+      var t = text(b); if (t.length > 110 || !WORT.test(t)) return null;
+      if (AN.test(b.className || '') || b.getAttribute('aria-checked') === 'true' || b.getAttribute('aria-pressed') === 'true') return 1;
+      for (var k = b.querySelectorAll('*'), i = 0; i < k.length; i++) if (typeof k[i].className === 'string' && AN.test(k[i].className)) return 1;
+      return /(^|[ :✔])(an|on|activad[ao]|encendid[ao]|sí)( |$|[^a-zäöü ])/i.test(t.replace(/^\S+ /, '')) && !/(^|[ :])(aus|off|no|apagad[ao])( |$|[^a-zäöü ])/i.test(t) ? 1 : 0;
+    };
+    var schluessel = function (b) { return (b.getAttribute('data-a') || '') + '|' + (b.getAttribute('data-k') || '') + '|' + (b.getAttribute('data-s') || '') + '|' + (b.getAttribute('data-w') || '') + '|' + (b.getAttribute('data-schalter') || ''); };
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest && e.target.closest(wahl), vor = b ? stand(b) : null; if (vor !== 0) return; var s = schluessel(b);
+      setTimeout(function () {
+        var l = document.body.contains(b) ? [b] : [].slice.call(document.querySelectorAll(wahl)).filter(function (x) { return stand(x) != null && schluessel(x) === s; });
+        if (l.some(function (x) { return stand(x) === 1; })) { bis = 0; ruck([90, 60, 90]); }
+      }, 60);
+    }, true);
+  } catch (e) { /* ohne Vibration geht alles weiter */ }
 })();

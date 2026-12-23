@@ -961,7 +961,7 @@ function featureChanged() {}
     background: var(--accent); border: 4px solid var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.45); }
   .jbx-regler:disabled::-webkit-slider-thumb { background: var(--card2); border-color: var(--line); }
   .jbx-stumm { width: 100%; min-height: 52px; margin-top: 10px; font-size: 17px; }
-  .jbx-stumm.an { background: var(--warn); color: #1b130c; font-weight: 700; }
+  .jbx-stumm.an { background: var(--warn); color: #0f1318; font-weight: 700; }
   .jbx button:disabled { opacity: .45; }
   .jbx-mitz { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin-top: 14px; font-size: 14.5px; line-height: 1.4; color: var(--dim); }
   .jbx-mitz input { width: 26px; height: 26px; flex: none; accent-color: var(--accent); margin: 0; }
