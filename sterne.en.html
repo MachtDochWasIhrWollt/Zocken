@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=100">
+<link rel="stylesheet" href="schale.css?v=101">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB, dieselbe Datei wie Loch Nimmersatt) – danach liegt sie auf dem Gerät */
   #spiel.st-hg { background: radial-gradient(130% 90% at 50% 0%, #1c2a6e 0%, #0b1236 55%, #050816 100%); color: #eef2ff; }
@@ -30,8 +30,8 @@
   </div>
   <div class="se-spiel st-hg" id="spiel"><div class="se-laden" id="laden"><b>🚀</b><span id="laden-text">Powering up the station …</span><div class="st-balken"><i id="laden-balken"></i></div><span class="st-lade-klein" id="laden-klein">The first time, the 3D world loads (about 2 MB) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=100"></script>
-<script src="startbild.en.js?v=100"></script>
+<script src="schale.en.js?v=101"></script>
+<script src="startbild.en.js?v=101"></script>
 <script>
 (function () {
   'use strict';
@@ -99,7 +99,7 @@
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
     return kette;
   }).catch(function () { /* ohne 3D weiter */ });
-  dreiD.then(function () { return skript('sterne-spiel.en.js?v=100'); }).then(los, fehler);
+  dreiD.then(function () { return skript('sterne-spiel.en.js?v=101'); }).then(los, fehler);
 })();
 </script>
 </body>

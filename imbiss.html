@@ -4,7 +4,7 @@
 <script>(function(){try{var h='de',l=localStorage.getItem('spiele-ecke-sprache');if(!l&&h==='de'){var a=false,i,k;for(i=0;i<localStorage.length;i++)if((localStorage.key(i)||'').indexOf('spiele-ecke-')===0){a=true;break}if(!a){var g=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'de'];for(i=0;i<g.length;i++){k=String(g[i]).slice(0,2).toLowerCase();if(k==='de'||k==='en'||k==='es'){l=k;break}}if(!l)l='en'}}if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#4a3524">
+<meta name="theme-color" content="#151b30">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Spiele">
@@ -12,43 +12,111 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=100">
+<link rel="stylesheet" href="schale.css?v=101">
+<style>
+  /* Das Spiel hält den Rand für Kamera und Wisch-Leiste selbst frei – die Seite darf ihn nicht noch einmal abziehen */
+  .se-ohne-kopf .se-rahmen { padding: 0 0 var(--se-nav, 0px) !important; }
+  #spiel { background: radial-gradient(130% 90% at 50% 0%, #3b4872 0%, #232a43 55%, #151b30 100%); color: #f2f4fb; isolation: isolate; }
+  /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
+  #spiel .se-laden { color: #f2f4fb; }
+  .mms-bild { width: 150px; height: 150px; border-radius: 34px; overflow: hidden; box-shadow: 0 10px 26px rgba(0, 0, 0, .45), 0 0 0 1.5px rgba(255, 255, 255, .22); }
+  .mms-bild svg { display: block; width: 100%; height: 100%; }
+  .mms-balken { width: min(280px, 72%); height: 16px; border-radius: 9px; background: rgba(0, 0, 0, .4); overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5); }
+  .mms-balken i { display: block; height: 100%; width: 0; border-radius: 9px; background: linear-gradient(90deg, #e0a93f, #f6d784); transition: width .2s; }
+  .mms-klein { font-size: 15px; font-weight: 700; max-width: 320px; opacity: .9; }
+  .mms-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #fff; background: linear-gradient(#2dbb85, #168a61); border: 0; border-radius: 14px; padding: 12px 22px; cursor: pointer; }
+  @media (max-height: 420px) { .mms-bild { width: 100px; height: 100px; border-radius: 24px; } }
+</style>
 </head>
 <body class="se-spielseite se-ohne-kopf">
-<!-- Die Imbiss-Meile nutzt die ganze Breite (am PC und Tablet quer: Bude links, Liste rechts) -->
+<!-- Die Imbiss-Meile nutzt die ganze Breite (am PC: Laden links, Liste rechts) -->
 <div class="se-rahmen" style="max-width:none">
   <div class="se-kopf">
     <button type="button" class="se-heim" onclick="location.href='./'">🏠 Alle Spiele</button>
     <div class="se-titel">🍟 Imbiss-Meile</div>
   </div>
-  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🍟</b>Die Fritteuse wird angeheizt …</div></div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><div class="mms-bild"><svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="imlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc98a"></stop><stop offset="1" stop-color="#ffecc9"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#imlH)"></rect><rect y="86" width="100" height="14" fill="#d8d1c5"></rect> <rect x="14" y="38" width="72" height="50" fill="#fbe7c2"></rect> <rect x="10" y="28" width="6" height="60" fill="#7a4426"></rect><rect x="84" y="28" width="6" height="60" fill="#7a4426"></rect> <rect x="7" y="23" width="86" height="7" rx="2" fill="#3b2a1e"></rect> <g fill="#d9372b"><rect x="8" y="29" width="12" height="11"></rect><circle cx="14" cy="40" r="6"></circle><rect x="32" y="29" width="12" height="11"></rect><circle cx="38" cy="40" r="6"></circle><rect x="56" y="29" width="12" height="11"></rect><circle cx="62" cy="40" r="6"></circle><rect x="80" y="29" width="12" height="11"></rect><circle cx="86" cy="40" r="6"></circle></g> <g fill="#fff4e6"><rect x="20" y="29" width="12" height="11"></rect><circle cx="26" cy="40" r="6"></circle><rect x="44" y="29" width="12" height="11"></rect><circle cx="50" cy="40" r="6"></circle><rect x="68" y="29" width="12" height="11"></rect><circle cx="74" cy="40" r="6"></circle></g> <rect x="29" y="7" width="42" height="15" rx="3.5" fill="#7a4426" stroke="#f6c445" stroke-width="1.6"></rect> <path d="M36 14.5h28" stroke="#ffe9b0" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 3"></path> <g><circle cx="20" cy="49" r="1.8" fill="#ff5a5a"></circle><circle cx="32" cy="50" r="1.8" fill="#ffd84a"></circle><circle cx="44" cy="49" r="1.8" fill="#5ad1ff"></circle><circle cx="56" cy="50" r="1.8" fill="#7dff7a"></circle><circle cx="68" cy="49" r="1.8" fill="#ff8ef0"></circle><circle cx="80" cy="50" r="1.8" fill="#ff5a5a"></circle></g> <g fill="#ffcf3d" stroke="#d9a21c" stroke-width=".6"><rect x="42.5" y="49" width="3.2" height="16" rx="1" transform="rotate(-10 44 57)"></rect><rect x="46.5" y="47" width="3.2" height="17" rx="1"></rect><rect x="50.5" y="48" width="3.2" height="17" rx="1" transform="rotate(6 52 56)"></rect><rect x="54.5" y="50" width="3.2" height="15" rx="1" transform="rotate(14 56 57)"></rect></g> <path d="M41 58 h18 l-2.5 12 h-13 z" fill="#e0453a"></path> <rect x="12" y="70" width="76" height="18" fill="#c0392b"></rect> <rect x="18" y="74" width="28" height="10" rx="2" fill="#dc5446"></rect><rect x="54" y="74" width="28" height="10" rx="2" fill="#dc5446"></rect> <rect x="9" y="67" width="82" height="4.5" rx="2" fill="#efe6d8"></rect> <circle cx="83" cy="12" r="6.5" fill="#f6c445" stroke="#c98a12" stroke-width="1.4"></circle> <path d="M85.2 9.6a3.3 3.3 0 1 0 0 4.8M79.6 11.3h4.2M79.6 13h4.2" fill="none" stroke="#8a5a08" stroke-width="1.2" stroke-linecap="round"></path></svg></div><span id="laden-text">Der Grill wird angeheizt …</span><div class="mms-balken"><i id="laden-balken"></i></div><span class="mms-klein" id="laden-klein">Beim ersten Mal lädt das Spiel kurz. Danach geht es sofort los.</span></div></div>
 </div>
-<script src="schale.js?v=100"></script>
-<script src="startbild.js?v=100"></script>
-<script src="imbiss-spiel.js?v=100"></script>
+<script src="schale.js?v=101"></script>
+<script src="startbild.js?v=101"></script>
 <script>
 (function () {
   'use strict';
   var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
-  function fehler() { laden.innerHTML = '<b>😕</b>Das Spiel konnte nicht starten.<br>Bitte die Seite neu öffnen.'; }
-  try {
-    if (!window.ImbissMeile) return fehler();
-    laden.parentNode.removeChild(laden);
-    spiel = window.ImbissMeile.start(platz, {
-      heim: function () { location.href = './'; },
-      /* nach einer neuen Bude kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
-      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+  var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
+  /* 3D-Bild: dieselbe Datei wie Loch Nimmersatt – liegt sie schon da, geht es sofort. Lieder: jedes hat seine eigene Kennung */
+  var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
+  var LIED = {}; [{"n": "gewitter-boden.js", "g": 3555062, "v": "f9667d00b1", "a": "start"}, {"n": "gewitter-stoffe.js", "g": 1464817, "v": "96cfc4e245", "a": "start"}, {"n": "gewitter-koepfe.js", "g": 407849, "v": "68c45996ae", "a": "start"}, {"n": "gewitter-bilder.js", "g": 3906100, "v": "330391e99f", "a": "start"}, {"n": "gewitter-modelle.js", "g": 3886231, "v": "ce4ab7c8ce", "a": "start"}, {"n": "gewitter-missionsbilder.js", "g": 3227684, "v": "9c49d8beb5", "a": "still"}, {"n": "gewitter-ost.js", "g": 2961530, "v": "aac6180c3e", "a": "nach"}, {"n": "gewitter-china.js", "g": 3353504, "v": "4aef998280", "a": "nach"}, {"n": "gewitter-wueste.js", "g": 3343116, "v": "564cb0790b", "a": "nach"}, {"n": "gewitter-kueste.js", "g": 427020, "v": "eae338be05", "a": "nach"}, {"n": "gewitter-taiga.js", "g": 313089, "v": "4cb6fe4d95", "a": "nach"}, {"n": "gewitter-flusstal.js", "g": 677429, "v": "4530d78eb2", "a": "nach"}, {"n": "gewitter-duenen.js", "g": 220135, "v": "dec7f0d268", "a": "nach"}, {"n": "gewitter-riese-hagel.js", "g": 239050, "v": "6dfa2fe2cc", "a": "nach"}, {"n": "gewitter-riese-donner.js", "g": 232531, "v": "2b03e90da3", "a": "nach"}, {"n": "gewitter-riese-blitz.js", "g": 204463, "v": "7d433df2c5", "a": "nach"}, {"n": "gewitter-riese-flut.js", "g": 377961, "v": "bf623fa3d5", "a": "nach"}, {"n": "gewitter-requisiten.js", "g": 795125, "v": "79ca96801d", "a": "nach"}, {"n": "gewitter-titel.js", "g": 435642, "v": "21449667ae", "a": "titel"}, {"n": "gewitter-klaenge.js", "g": 2572313, "v": "3cde93944c", "a": "nach"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d", "a": "nach"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d", "a": "nach"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9", "a": "nach"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9", "a": "nach"}, {"n": "imbiss-musik-0.js", "g": 1274214, "v": "0a07f4436a", "a": "nach"}, {"n": "imbiss-musik-1.js", "g": 1250813, "v": "71a37819bb", "a": "nach"}, {"n": "imbiss-musik-2.js", "g": 1237784, "v": "5ee6d2c3b4", "a": "nach"}, {"n": "imbiss-musik-3.js", "g": 1192798, "v": "48843d20fb", "a": "nach"}, {"n": "imbiss-musik-4.js", "g": 1266878, "v": "656ea16b73", "a": "nach"}, {"n": "imbiss-musik-5.js", "g": 1276429, "v": "580553e22e", "a": "nach"}, {"n": "imbiss-musik-6.js", "g": 1171088, "v": "d50b6d4256", "a": "nach"}].forEach(function (b) { LIED[b.n] = b.n + '?v=' + b.v; });
+  var gesamt = 0, geladen = {}, i;
+  for (i = 0; i < BIB.length; i++) gesamt += BIB[i].g;
+
+  function fehler(was) {
+    laden.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = '😕'; laden.appendChild(b);
+    var t = document.createElement('span'); t.textContent = was; laden.appendChild(t);
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'mms-knopf'; k.textContent = '🔄 Nochmal versuchen';
+    k.onclick = function () { location.reload(); }; laden.appendChild(k);
+  }
+  function zeige() {
+    var s = 0, n; for (n in geladen) s += geladen[n];
+    var p = Math.min(100, Math.floor(s * 100 / Math.max(1, gesamt)));
+    balken.style.width = p + '%'; text.textContent = 'Das Spiel kommt … ' + p + ' %';
+  }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { ok(); }; s.onerror = function () { s.parentNode.removeChild(s); nein(new Error(src)); };
+      document.body.appendChild(s);
     });
-  } catch (e) { return fehler(); }
-  /* Zurück-Taste am Handy: erst ein offenes Fenster schließen – erst danach die Seite verlassen */
-  try {
-    history.pushState({ imbiss: 1 }, '');
-    window.addEventListener('popstate', function () {
-      var genommen = false;
-      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
-      if (genommen) history.pushState({ imbiss: 1 }, ''); else history.back();
-    });
-  } catch (e) {}
+  }
+  /* erst mit Fortschritt herunterladen (landet in der Ablage des Geräts), danach als Skript einbinden (kommt dann aus der Ablage) */
+  function hole(b) {
+    var url = b.n + '?v=' + V;
+    if (!window.fetch || !window.ReadableStream) return Promise.resolve();
+    return fetch(url).then(function (r) {
+      if (!r.ok || !r.body) return;
+      var leser = r.body.getReader();
+      function weiter() {
+        return leser.read().then(function (x) {
+          if (x.done) { geladen[b.n] = b.g; zeige(); return; }
+          geladen[b.n] = (geladen[b.n] || 0) + x.value.length; zeige(); return weiter();
+        });
+      }
+      return weiter();
+    }).catch(function () { /* dann eben gleich als Skript */ });
+  }
+  function los() {
+    try {
+      if (!window.MeineMeile || !window.MeineMeile.start || !window.THREE) return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.');
+      laden.parentNode.removeChild(laden);
+      spiel = window.MeineMeile.start(platz, {
+        speicher: 'spiele-ecke-meile',
+        musikPfad: function (n) { return LIED['imbiss-musik-' + n + '.js']; },
+        heim: function () { location.href = './'; },
+        /* nach dem Umzug in den nächsten Laden kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler('Das Spiel konnte nicht starten. Bitte die Seite neu öffnen.'); }
+    /* Zurück-Taste am Handy: erst Fenster/Event – erst auf dem Startbildschirm des Spiels die Seite verlassen */
+    try {
+      history.pushState({ imbiss: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ imbiss: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+
+  Promise.all(BIB.map(hole)).then(function () {
+    text.textContent = 'Der Grill wird angeheizt …'; balken.style.width = '100%'; klein.textContent = '';
+    var kette = Promise.resolve();
+    BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
+    return kette.then(function () { return skript('imbiss-spiel.js?v=101'); });
+  }).then(los, function () {
+    fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – das Spiel muss einmal geladen werden.'
+                                      : 'Das Spiel ließ sich nicht laden. Bitte nochmal versuchen.');
+  });
 })();
 </script>
 </body>
