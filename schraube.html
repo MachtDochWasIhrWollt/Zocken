@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=101">
+<link rel="stylesheet" href="schale.css?v=102">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
   #spiel.dwp-lade-hg { background: radial-gradient(130% 90% at 50% 0%, #2c6a6c 0%, #194649 50%, #0a2226 100%); }
@@ -31,8 +31,8 @@
   </div>
   <div class="se-spiel dwp-lade-hg" id="spiel"><div class="se-laden" id="laden"><b>🔩</b><span id="laden-text">Die Werkbank wird aufgebaut …</span><div class="dwp-balken"><i id="laden-balken"></i></div><span class="dwp-lade-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 2 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
 </div>
-<script src="schale.js?v=101"></script>
-<script src="startbild.js?v=101"></script>
+<script src="schale.js?v=102"></script>
+<script src="startbild.js?v=102"></script>
 <script>
 (function () {
   'use strict';
@@ -84,7 +84,7 @@
       laden.parentNode.removeChild(laden); platz.classList.remove('dwp-lade-hg');
       spiel = window.Drehwurm.start(platz, {
         /* dieselbe Datei noch einmal als stiller Nebenrechner: er baut die nächsten Level, ohne dass etwas ruckelt */
-        rechner: 'schraube-spiel.js?v=101',
+        rechner: 'schraube-spiel.js?v=102',
         heim: function () { location.href = './'; },
         /* nach jedem Level kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
         onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
@@ -105,7 +105,7 @@
     text.textContent = 'Die Werkbank wird aufgebaut …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
-    return kette.then(function () { return skript('schraube-spiel.js?v=101'); });
+    return kette.then(function () { return skript('schraube-spiel.js?v=102'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – die 3D-Welt muss einmal geladen werden.'
                                       : 'Die 3D-Welt ließ sich nicht laden. Bitte nochmal versuchen.');
