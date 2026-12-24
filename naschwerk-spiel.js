@@ -113,6 +113,12 @@ function setzeSonder(S, x) {
   var kand = [];
   for (var i = 0; i < S.F.length; i++) if (S.F[i] >= 0 && !S.X[i] && !S.L[i]) kand.push(i);
   if (!kand.length) return -1;
+  /* Endgegner auf dem Feld (24.12.): das mitgebrachte Extra liegt da, wo es ihn auch erreicht –
+     Streifen senkrecht über ihm, Knallbonbon höchstens zwei Felder entfernt */
+  var b = S.boss && S.boss.hp > 0 ? S.boss : null, nah = [];
+  if (b && x === 'streifen') nah = kand.filter(function (q) { var qx = q % S.W; return qx >= b.x && qx < b.x + b.g; });
+  if (b && x === KNALL) nah = kand.filter(function (q) { var qx = q % S.W, qy = (q / S.W) | 0; return Math.max(b.x - qx, qx - (b.x + b.g - 1), b.y - qy, qy - (b.y + b.g - 1)) === 1; });
+  if (nah.length) { kand = nah; if (x === 'streifen') x = SENK; }
   var c = kand[zz(S, kand.length)];
   if (x === 'streifen') x = zz(S, 2) ? WAAG : SENK;
   S.X[c] = x; if (x === REGEN) S.F[c] = BUNT;
@@ -266,6 +272,25 @@ function bossTreffer(S, i, C, n) {
   C.p += 3000; S.z.boss++;
   C.eff.push({ a: 'bossWeg', i: (b.y + (b.g >> 1)) * S.W + b.x + (b.g >> 1) });
 }
+/* Regenbogen-Lolli (24.12.): er wirkt nicht nur auf die Naschereien. Alles, was direkt neben einem getroffenen Teil steht
+   (Kandis, Karamell, Honigglas, Wundertüte, Endgegner), bekommt einen Treffer wie bei einer Reihe – und in den Endgegner
+   schlägt zusätzlich ein Blitz ein. Vorher war der Lolli dort schwächer als eine einfache Dreier-Reihe. */
+var BLITZ_ALLEIN = 5, BLITZ_SONDER = 6, BLITZ_DOPPELT = 10;
+function zauber(S, von, zellen, C, blitz) {
+  var W = S.W, H = S.H;
+  zellen.forEach(function (c) {
+    var x = c % W, y = (c / W) | 0;
+    [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].forEach(function (q) {
+      if (q[0] < 0 || q[1] < 0 || q[0] >= W || q[1] >= H) return;
+      var nb = q[1] * W + q[0];
+      if (S.M[nb] && S.B[nb] && !C.getroffen[nb]) { C.getroffen[nb] = 1; schadeBlock(S, nb, C); }
+    });
+  });
+  var b = S.boss; if (!b || b.hp <= 0) return;
+  var mitte = (b.y + (b.g >> 1)) * W + b.x + (b.g >> 1);
+  C.eff.push({ a: 'bossBlitz', i: von, nach: mitte });
+  bossTreffer(S, mitte, C, blitz);
+}
 /* Nach jedem echten Zug: alle 3 Züge (wütend: alle 2) wirft der Sauertopf saure Kruste aufs Feld */
 function bossWirft(S, ph) {
   var b = S.boss;
@@ -382,6 +407,7 @@ function loseAus(S, a, C) {
     }
   }
   for (j = 0; j < ziele.length; j++) treffe(S, ziele[j], C);
+  if (a.x === REGEN) zauber(S, a.i, ziele, C, BLITZ_ALLEIN);
 }
 function fliege(S, fl, C) {
   var ziel = hummelZiel(S, fl.von, C);
@@ -610,6 +636,7 @@ function kombi(S, a, b, C, ph) {
     weg(a); weg(b);
     C.eff.push({ a: 'alles', i: b });
     for (j = 0; j < S.F.length; j++) treffe(S, j, C);
+    zauber(S, b, [], C, BLITZ_DOPPELT);
   } else if (xa === REGEN || xb === REGEN) {
     var lolli = xa === REGEN ? a : b, ander = lolli === a ? b : a, xo = S.X[ander], fo = S.F[ander];
     weg(lolli);
@@ -617,6 +644,7 @@ function kombi(S, a, b, C, ph) {
       var z = []; for (j = 0; j < S.F.length; j++) if (S.F[j] === fo) z.push(j);
       C.eff.push({ a: 'bunt', i: lolli, z: z, f: fo });
       z.forEach(function (c) { treffe(S, c, C); });
+      zauber(S, lolli, z, C, BLITZ_ALLEIN);
     } else {
       /* alle Teile dieser Farbe werden zu solchen Sonderteilen und zünden */
       var orte = [];
@@ -625,6 +653,7 @@ function kombi(S, a, b, C, ph) {
       if (ph) ph.push(schnappschuss(S, 'verwandeln', { eff: C.eff.slice(), k: 1 }));
       C.eff = [];
       mischeListe(S, orte).forEach(function (c) { treffe(S, c, C); });
+      zauber(S, lolli, orte, C, BLITZ_SONDER);
     }
   } else if (streifen(xa) && streifen(xb)) {
     weg(a); weg(b);
@@ -3928,7 +3957,7 @@ function Brett(A, lauf, cb) {
   }
   /* Treffer: Teile platzen (mit Verzögerung je nach Wirkung), Hindernisse knacken */
   function phKlar(p) {
-    var verz = {}, maxV = 0, e, k, i, bossWegPlan = false;
+    var verz = {}, maxV = 0, e, k, i, bossWegPlan = false, blitzAb = 0;
     function setze(c, v) { if (verz[c] === undefined || v < verz[c]) verz[c] = v; }
     var effs = p.eff || [];
     letzteK = Math.max(letzteK, p.k || 1); if (p.kombi) zugKombi = true;
@@ -3991,6 +4020,17 @@ function Brett(A, lauf, cb) {
           /* Regenbogen: lädt sich auf, das Feld wird dunkler, dann schlagen Blitze in jedes Teil dieser Farbe */
           var tz = 26, ende = 160 + e.z.length * tz;
           e.z.forEach(function (c2, n2) { setze(c2, 160 + n2 * tz); });
+          blitzAb = Math.max(blitzAb, ende - 100);
+          /* der Funke springt über: Kandis, Karamell, Honigglas … direkt daneben knacken kurz nach ihrem Nachbarn */
+          e.z.forEach(function (c2, n2) {
+            [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(function (r4) {
+              var nx = c2 % W + r4[0], ny = ((c2 / W) | 0) + r4[1], nb = ny * W + nx;
+              if (nx < 0 || ny < 0 || nx >= W || ny >= H || !anz.B[nb] || verz[nb] !== undefined) return;
+              setze(nb, 160 + n2 * tz + 70);
+              if (p.B[nb] === anz.B[nb] && anz.B[nb] !== K.BOSS) return;
+              spaeter(160 + n2 * tz + 60, function () { var m4 = mitte(nb); effekt({ art: 'licht', i: nb, r: 1.2, d: 240 }); funke(m4[0], m4[1], [B.REGENBOGEN[n2 % 6], '#ffffff'], 5, 'streif', { hell: true, v: 2, g: 0.7, l: 0.4 }); });
+            });
+          });
           effekt({ art: 'aufladen', i: e.i, d: ende + 120 });
           effekt({ art: 'dunkel', d: ende + 420, st: 0.36 });
           effekt({ art: 'blitze', i: e.i, z: e.z, tz: tz, d: ende + 380 });
@@ -4005,6 +4045,7 @@ function Brett(A, lauf, cb) {
           /* zwei Regenbögen: Wirbel, dann fegt eine Regenbogen-Welle über das ganze Feld */
           var ma = mitte(e.i);
           for (q = 0; q < W * H; q++) { var d2 = Math.abs(q % W - ex) + Math.abs(((q / W) | 0) - ey); setze(q, 380 + 30 * d2); }
+          blitzAb = 620;
           effekt({ art: 'dunkel', d: 1500, st: 0.5 });
           effekt({ art: 'aufladen', i: e.i, d: 420, gross: true });
           klang.spiele('bunt');
@@ -4032,6 +4073,21 @@ function Brett(A, lauf, cb) {
         case 'loeffel': setze(e.i, 160); effekt({ art: 'emoji', i: e.i, z: '🥄', d: 420 }); klang.spiele('loeffel'); break;
         case 'besen': for (q = 0; q < W; q++) setze(ey * W + q, 40 * q); effekt({ art: 'besen', i: e.i, d: 40 * W + 300 }); klang.spiele('streifen'); break;
         case 'neu': klang.spiele('neu'); break;
+        case 'bossBlitz': {
+          /* Lolli gegen Endgegner: ein dicker Regenbogen-Blitz fährt in den Sauertopf */
+          var tb = blitzAb + 160;
+          verz[e.nach] = tb;
+          effekt({ art: 'blitze', i: e.i, z: [e.nach, e.nach, e.nach], tz: 26, d: 620, verz: blitzAb });
+          (function (nb2) {
+            spaeter(tb, function () {
+              var m5 = mitte(nb2);
+              effekt({ art: 'licht', i: nb2, r: 3.2, d: 420 }); effekt({ art: 'welle', i: nb2, r: 1.8, d: 560, oben: true, bunt: true });
+              funke(m5[0], m5[1], B.REGENBOGEN, 22, 'streif', { hell: true, v: 3.2, g: 0.9, l: 0.55, schwer: 0.4 }); funke(m5[0], m5[1], '#b8ff3a', 14, 'tropfen');
+              klang.spiele('knall', { pan: panVon(nb2) }); wackeln(80); trefferStopp(80);
+            });
+          })(e.nach);
+          break;
+        }
         case 'boss': (function (eb) { var vb = verz[eb.i] !== undefined ? verz[eb.i] : 80; maxV = Math.max(maxV, vb); spaeter(vb, function () { bossGetroffen(eb.i, eb.n); }); })(e); break;
         case 'bossWeg': bossWegPlan = true; break;
       }
@@ -5344,7 +5400,7 @@ function soGehts(A) {
     erkl('waag', 0, 'Streifen', '4 in einer Reihe. Räumt eine ganze Reihe ab – in Richtung der Streifen.'),
     erkl('knall', 3, 'Knallbonbon', 'Reihen in L- oder T-Form. Knallt rundherum alles weg.'),
     erkl('hummel', 2, 'Hummel', '4 im Quadrat. Fliegt dorthin, wo du gerade etwas brauchst.'),
-    erkl('lolli', 0, 'Regenbogen-Lolli', '5 in einer Reihe. Tausch ihn mit einer Nascherei – alle dieser Sorte verschwinden.'),
+    erkl('lolli', 0, 'Regenbogen-Lolli', '5 in einer Reihe. Tausch ihn mit einer Nascherei – alle dieser Sorte verschwinden. Alles direkt daneben wird mit getroffen, und in den Sauertopf schlägt ein Blitz ein.'),
     h('p', { class: 'nw-tipp-zeile' }, h('b', null, 'Zwei Sonderteile tauschen'), ' gibt eine extra große Wirkung – probier alle Mischungen aus!'),
     h('h3', null, 'Hindernisse'),
     erkl('kandis', 2, 'Kandis', 'Bricht, wenn direkt daneben eine Reihe verschwindet. Dicke Brocken brauchen mehrere Treffer.'),

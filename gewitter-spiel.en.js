@@ -3770,10 +3770,12 @@ function neu(wurzel) {
   };
 
   /* ───────── Musik: kommt aus gewitter-musik.js, hier wird sie nur getaktet und geregelt ───────── */
-  var mT = 0, mS = 0, musAn = false, uhr = 0, M = null, ziel = -1, S16 = window.GewitterMusik.S16, LAUT = [0, 1, 1.5, 0.45];   /* Aus, Normal, Laut, Leise */
+  var mT = 0, mS = 0, musAn = false, uhr = 0, M = null, ziel = -1, S16 = window.GewitterMusik.S16, LAUT = [0, 1, 1.5, 0.45], TITEL = 0.366;   /* Aus, Normal, Laut, Leise; TITEL = gleiche Lautstärke wie über gMus, haupt und gAus */
   function soll() { return !!(A && A.state === 'running' && T.musik && !document.hidden && wurzel.isConnected && !(T.fremd && T.fremd())); }
   /** wird aus der Bildschleife gerufen: k = wie heftig gekämpft wird, fett = wie groß die Armee ist (0..1), art: '' | 'titel' | 'pause' */
   T.takt = function (k, fett, art) {
+    var V = window.SpielStartmusik && window.SpielStartmusik.von('gewitter');   /* läuft schon seit dem Ladebalken (gemeinsam/startmusik.js) */
+    if (V) { if (art === 'titel') { V.setz(T.musik ? TITEL * (LAUT[T.musik] || 1) : 0); return; } V.weg(0.9); }
     wache(); if (!A) return; if (!M && T.musik) { M = window.GewitterMusik.abspieler(A, gMus, function (id) { T.hole('musik-' + id); }); M.seite(T.seite); } if (M && M.defekt) { M = window.GewitterMusik.neu(A, gMus); M.seite(T.seite); M.bauen(false); } if (!M || !M.fertig) return;
     kampf += ((k || 0) - kampf) * 0.03; M.kampf = Math.max(k || 0, kampf); M.fett = fett || 0; M.titel = art === 'titel'; M.seite(art === 'titel' ? 'west' : T.seite); var s = soll(), l = s ? T.lautMusik * (LAUT[T.musik] || 1) * (art === 'pause' ? 0.4 : 1) * (A.currentTime < stillT ? 0.14 : 1) : 0;
     if (l !== ziel) { ziel = l; gMus.gain.cancelScheduledValues(0); gMus.gain.setTargetAtTime(l, A.currentTime, s && A.currentTime > stillT ? 0.5 : 0.12); } if (s && !musAn) { musAn = true; mT = A.currentTime + 0.1; mS = 0; } if (!s) { if (musAn && M.halt) M.halt(); musAn = false; return; } if (M.takt) return M.takt();
@@ -3781,7 +3783,7 @@ function neu(wurzel) {
   };
   T.musikLage = function () { return M ? (M.fertig ? M.lage() : 'wird gerechnet') : 'aus'; };
   T.stumm = function () { if (!A) return; ziel = 0; gMus.gain.cancelScheduledValues(0); gMus.gain.setTargetAtTime(0, A.currentTime, 0.1); if (M && M.halt) M.halt(); musAn = false; T.dauer(0, 0, 0, ''); };
-  T.ende = function () { if (A) { try { A.close(); } catch (e) {} A = null; KL = {}; BUS = {}; holt = {}; schleifen = {}; bis = []; M = null; musAn = false; } clearInterval(uhr); };
+  T.ende = function () { var V = window.SpielStartmusik && window.SpielStartmusik.von('gewitter'); if (V) V.weg(0.3); if (A) { try { A.close(); } catch (e) {} A = null; KL = {}; BUS = {}; holt = {}; schleifen = {}; bis = []; M = null; musAn = false; } clearInterval(uhr); };
   document.addEventListener('visibilitychange', function () { if (document.hidden && A) T.stumm(); }); T.zustand = function () { return A ? A.state : 'aus'; }; T.pruef = function () { return { A: A, KL: KL, M: M, stimmen: bis.length, spar: sparStufe, neustarts: T.neustarts, finger: FINGER, aussetzer: A && A.playbackStats ? A.playbackStats.underrunEvents : null, schleifen: Object.keys(schleifen).map(function (n) { return n + ' ' + schleifen[n].l.toFixed(2); }), hitze: hitze }; };
   return T;
 }
