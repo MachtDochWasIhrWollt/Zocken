@@ -2071,7 +2071,7 @@ window.MeileTon = function (opt) {
 
   /* Musik: sieben fertige Stücke (meile-musik-N.js, gebaut mit musik/musik-bauen.py). Jede Stadt fängt mit ihrem eigenen an, danach laufen alle reihum –
      so kommt erst nach gut zehn Minuten etwas zum zweiten Mal. Die Dateien werden einzeln nachgeholt, das Spiel wartet nie darauf. */
-  var NAMEN = ['French Fry Funk', 'Night Shift', 'Harbor Breeze', 'Snow Flurry', 'Vespa', 'Neon Shibuya', 'Sleigh Funk'];
+  var NAMEN = ['French Fry Funk', 'Night Shift', 'Harbor Breeze', 'Snow Flurry', 'Vespa', 'Neon Shibuya', 'Fire Barrel'];
   var soll = false, wunsch = -1, bestellt = -1, spielt = null, vor = null, gehoert = [], sperre = 0, leer = 0;
   var pfad = opt && opt.pfad || function (n) { return 'meile-musik-' + n + '.js'; };
   function hole(n, ok, nein) {
@@ -2083,7 +2083,7 @@ window.MeileTon = function (opt) {
   function an(p, wann, ab) { var q = AC.createBufferSource(), g = AC.createGain(), j = AC.currentTime; q.buffer = p.buf; g.gain.value = ab ? 0 : 1; if (ab) g.gain.setTargetAtTime(1, j, 0.15); q.connect(g); g.connect(mg); q.start(wann, ab || 0); p.q = q; p.g = g; p.t0 = wann - (ab || 0); }
   function halt(p, sek) { if (!p || !p.q) return; var j = AC.currentTime; p.ab = Math.min(p.lang, Math.max(0, j - p.t0)); p.g.gain.cancelScheduledValues(j); p.g.gain.setTargetAtTime(0, j, sek / 4); try { p.q.stop(j + sek + 0.05); } catch (e) { /* schon aus */ } p.q = null; }
   function merke(n) { gehoert = gehoert.filter(function (x) { return x !== n; }); gehoert.push(n); if (gehoert.length > 4) gehoert.shift(); }
-  function naechstes() { var d = new Date(), L = [0, 1, 2, 3, 4, 5].concat(d.getMonth() === 11 && d.getDate() < 28 ? [6] : []).filter(function (n) { return gehoert.indexOf(n) < 0 && !(spielt && spielt.nr === n); }); return L[Math.random() * L.length | 0]; }
+  function naechstes() { var L = [0, 1, 2, 3, 4, 5, 6].filter(function (n) { return gehoert.indexOf(n) < 0 && !(spielt && spielt.nr === n); }); return L[Math.random() * L.length | 0]; }
   function takt() {
     if (tot || !AC) return; var j = AC.currentTime, platz = opt && opt.ort && opt.ort(), weg = document.hidden || (platz && !platz.isConnected), will = soll && T.mus && !weg && !(opt && opt.fremd && opt.fremd());
     T.laeuft = will;
