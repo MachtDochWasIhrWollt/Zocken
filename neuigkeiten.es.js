@@ -5,8 +5,10 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.es.js\texte.json */
-window.SPIELE_NEUES_STAND = '105 (25.12.2026)';
+window.SPIELE_NEUES_STAND = '106 (25.12.2026)';
 window.SPIELE_NEUES = [
+  [106, "2026-12-25", [["", "b", "Guarda tus partidas y sigue jugando en un móvil nuevo (Ajustes → Partidas guardadas)"],
+    ["kette", "b", "Ahora arranca mucho más rápido"]]],
   [105, "2026-12-25", [["imbiss", "b", "Récord de ciudad con medallas: ¿logras una ciudad entera en 7 minutos?"],
     ["imbiss", "b", "Dos niveles nuevos de equipo: Fantástico y Mítico, con león y lobo"],
     ["imbiss", "b", "Abre todas las cajas a la vez y mira todo lo que había"],

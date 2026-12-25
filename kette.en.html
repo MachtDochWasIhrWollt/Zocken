@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=105">
+<link rel="stylesheet" href="schale.css?v=106">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt mit Grollo, den Gegnern und allen Inseln – danach liegt sie auf dem Gerät */
   #spiel.kk-hg { background: radial-gradient(130% 90% at 50% 0%, #7a5226 0%, #3a2410 55%, #160c04 100%); }
@@ -383,8 +383,8 @@
   </div>
   <div class="se-spiel kk-hg" id="spiel"><div class="se-laden" id="laden"><b>⛓️</b><span id="laden-text">Grollo is strapping on his chains …</span><div class="kk-lbalken"><i id="laden-balken"></i></div><span class="kk-lade-klein" id="laden-klein">The first time, the 3D world loads (about 10 MB, best on Wi-Fi) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=105"></script>
-<script src="startbild.en.js?v=105"></script>
+<script src="schale.en.js?v=106"></script>
+<script src="startbild.en.js?v=106"></script>
 <script>
 (function () {
   'use strict';
@@ -392,7 +392,7 @@
   var text = document.getElementById('laden-text'), balken = document.getElementById('laden-balken'), klein = document.getElementById('laden-klein');
   /* das 3D-Bild (dieselbe Datei wie Loch Nimmersatt) und Grollos Modelle + Haut-Bilder: groß, darum erst beim Öffnen geholt und dann auf dem Gerät behalten */
   var BIB = [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}].filter(function (b) { return b.n === 'loch-three.js'; }), V = '0ac317f532';
-  var NB = [{"n": "bingo-stimme.js", "g": 576331}, {"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}, {"n": "bingo-stimme.en.js", "g": 681949}, {"n": "bingo-stimme.es.js", "g": 476463}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 3244888}].filter(function (b) { return b.n === 'kette-daten.js' || b.n === 'kette-bilder.js'; }), VN = '5015fd5c26';
+  var NB = [{"n": "bingo-stimme.js", "g": 576331}, {"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}, {"n": "bingo-stimme.en.js", "g": 681949}, {"n": "bingo-stimme.es.js", "g": 476463}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 4210524}].filter(function (b) { return b.n === 'kette-daten.js' || b.n === 'kette-bilder.js'; }), VN = '3bd27191f2';
   var TEILE = BIB.map(function (b) { return { n: b.n, g: b.g, v: V }; }).concat(NB.map(function (b) { return { n: b.n, g: b.g, v: VN }; }));
   var gesamt = 0, geladen = {}, i;
   for (i = 0; i < TEILE.length; i++) gesamt += TEILE[i].g;
@@ -432,11 +432,20 @@
       return weiter();
     }).catch(function () { /* dann eben gleich als Skript */ });
   }
+  /* die Welt Insel für Insel bauen: der Balken läuft weiter, statt dass das Handy stillsteht (klappt es nicht, baut spielStart selbst) */
+  var bereit = null;
+  function bauen() {
+    if (!window.KK || !KK.vorbereiten || !window.THREE) return;
+    balken.style.transition = 'none'; balken.style.width = '0'; balken.getBoundingClientRect(); balken.style.transition = '';
+    return KK.vorbereiten(function (a) { var p = Math.floor(a * 95); balken.style.width = p + '%'; text.textContent = 'Building the islands …' + ' ' + p + ' %'; })
+      .then(function (b) { bereit = b; }, function () { /* dann in einem Rutsch */ });
+  }
   function los() {
     try {
       if (!window.KK || !window.KK.spielStart || !window.THREE) return fehler('The game couldn’t start. Please open the page again.');
       laden.parentNode.removeChild(laden); platz.classList.remove('kk-hg');
       spiel = window.KK.spielStart(platz, {
+        vorbereitet: bereit,
         speicher: 'spiele-ecke-kette',
         heim: function () { location.href = 'index.en.html'; },
         /* immer, wenn der Startbildschirm kommt, kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
@@ -460,8 +469,9 @@
     text.textContent = 'Building the islands …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     TEILE.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + b.v); }); });
-    return kette.then(function () { return skript('kette-spiel.en.js?v=105'); });
-  }).then(function () { setTimeout(los, 30); }, function () {
+    return kette.then(function () { return skript('kette-spiel.en.js?v=106'); });
+  }).then(function () { return window.KK && KK.bodenLaden ? KK.bodenLaden() : 0; /* fertig gemalte Inselböden auspacken */
+  }).then(bauen).then(function () { setTimeout(los, 30); }, function () {
     fehler(navigator.onLine === false ? 'The first time needs internet – the 3D world has to load once.'
                                       : 'The 3D world couldn\'t load. Please try again.');
   });

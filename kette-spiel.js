@@ -4295,7 +4295,13 @@ window.KK = window.KK || {};
   function farbeLin(hex) { return new T.Color(hex); }   // three rechnet Hex-Farben linear um
 
   /* ======================================================================== */
-  function Welt(szene, renderer) {
+  /* Der Aufbau läuft in Schritten (Insel für Insel): KK.vorbereiten (kette-spiel.js) lässt dem Bildschirm dazwischen Luft für den Balken.
+     new Welt(szene, renderer) baut alles in einem Rutsch, new Welt(szene, renderer, true) nur die Hülle für bauSchritte(). */
+  function Welt(szene, renderer, schrittweise) {
+    if (schrittweise) return;
+    for (var s = this.bauSchritte(szene, renderer); !s.next().done;) { /* weiter */ }
+  }
+  Welt.prototype.bauSchritte = function* (szene, renderer) {   // liefert nach jedem Schritt den fertigen Anteil (0 … 1)
     T = window.THREE;
     var self = this, zf = zufall(20261213);
     U.uHeld.value = new T.Vector3(0, -9, 0); U.uLoch.value = new T.Vector3(0, 0, 0);
@@ -4306,6 +4312,7 @@ window.KK = window.KK || {};
 
     // Bonus-Inseln (kette-bonus.js): ihre Stege brauchen schon beim Bauen der Hauptinseln freien Platz am Anleger
     var BON = KK.BonusInsel && KK.INSELBAU ? (KK.BONUS_INSELN || []) : [];
+    var schritte = 4 + (KK.Insel2 ? 1 + (KK.INSELN_MEHR || []).length : 0) + BON.length, schritt = 0;
     function bonusZonen(n, lageN) { return BON.filter(function (b) { return b.an.indexOf(n) >= 0; }).map(function (b) { return KK.INSELBAU.stegZone(lageN, KK.BONUS_ANKER(b, n)); }); }
     function mitBonus(n, lageN, opts) {   // „meiden“ und „nachbar“ einer Hauptinsel um die Bonus-Inseln erweitern
       var zs = bonusZonen(n, lageN), m0 = opts.meiden, n0 = opts.nachbar, nb = BON.map(function (b) { return b.kueste; });
@@ -4315,12 +4322,16 @@ window.KK = window.KK || {};
     var z1 = bonusZonen(1, { mx: MX, mz: MZ, kueste: kueste });
     MEIDEN1 = function (x, z) { for (var i = 0; i < z1.length; i++) if (z1[i](x, z)) return true; return false; };
     this.himmel(szene, renderer);
+    yield ++schritt / schritte;
     this.boden(szene, renderer, zf);
     this.wasserBauen(szene);
+    yield ++schritt / schritte;
     this.dinge(szene, zf);          // vor dem Gras: Hindernisse halten das Gras frei
     this.muehle(szene, zf);         // Wahrzeichen: alte Windmühle hinten links (steht still – das Feld bleibt ruhig)
+    yield ++schritt / schritte;
     this.grasBauen(szene, zf);
     this.baeume(szene, zf);
+    yield ++schritt / schritte;
     // Inseln für die Karte (Umriss, gemaltes Bodenbild, Wahrzeichen)
     this.inseln = [{ nr: 1, name: 'Die saftige Weide', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE, offen: true,
       baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#3f6e22',
@@ -4344,9 +4355,11 @@ window.KK = window.KK || {};
       this.heilOrte.push(i2.quelle);
       this.wahrzeichen = (this.wahrzeichen || []).concat(i2.wahrzeichen || []);
       this.inseln[0].linien.push({ art: 'steg', punkte: [[i2.steg.x1, i2.steg.z], [i2.steg.x2, i2.steg.z]] });
+      yield ++schritt / schritte;
       // Inseln 3, 4, …: jede wird an die vorige angehängt
       var vorige = i2, ex = this.mehrInseln;
-      mehr.forEach(function (m, k) {
+      for (var k = 0; k < mehr.length; k++) {
+        var m = mehr[k];
         var nach = mehr[k + 1] && mehr[k + 1].nr === m.nr + 1 ? mehr[k + 1] : null;
         var ins = m.bauen(szene, renderer, self, vorige, mitBonus(m.nr, m, nach ? { meiden: IB.stegZone(m, nach), nachbar: nach.kueste } : {}));
         ex.push(ins); vorige = ins;
@@ -4354,7 +4367,8 @@ window.KK = window.KK || {};
         self.inseln.push(ins.info);
         self.heilOrte.push(ins.quelle);
         self.wahrzeichen = self.wahrzeichen.concat(ins.wahrzeichen || []);
-      });
+        yield ++schritt / schritte;
+      }
       if (ex.length) {
         var hB = this.hoehe, fB = this.frei, iB = this.inselBei;
         var welche = function (x, z) {   // welche der neuen Inseln hier „zuständig“ ist (die mit der nächsten Küste), sonst -1
@@ -4381,12 +4395,13 @@ window.KK = window.KK || {};
       var hA = this.hoehe, fA = this.frei, iA = this.inselBei, alleH = [{ nr: 1, mx: MX, mz: MZ, kueste: kueste, hoehe: hA }], bx = this.bonusInseln;
       if (this.insel2) alleH.push({ nr: 2, mx: KK.Insel2.lage.mx, mz: KK.Insel2.lage.mz, kueste: this.insel2.kueste, hoehe: hA });
       this.mehrInseln.forEach(function (e) { alleH.push({ nr: e.nr, mx: e.mx, mz: e.mz, kueste: e.kueste, hoehe: hA }); });
-      BON.forEach(function (d) {
-        var an = alleH.filter(function (h) { return d.an.indexOf(h.nr) >= 0; }); if (!an.length) return;   // Hauptinsel fehlt (noch): dann auch keine Bonus-Insel
+      for (var bi = 0; bi < BON.length; bi++) {
+        var d = BON[bi], an = alleH.filter(function (h) { return d.an.indexOf(h.nr) >= 0; }); if (!an.length) continue;   // Hauptinsel fehlt (noch): dann auch keine Bonus-Insel
         var b = new KK.BonusInsel(szene, renderer, self, d, an, alleH);
         bx.push(b); self.inseln.push(b.info); self.heilOrte.push(b.quelle);
         self.wahrzeichen = (self.wahrzeichen || []).concat(b.wahrzeichen || []); self.baumOrte = self.baumOrte.concat(b.baumOrte || []);
-      });
+        yield ++schritt / schritte;
+      }
       if (bx.length) {
         var bonusBei = function (x, z) {   // Wasser zu den Hauptinseln ist überall mindestens 4,5 m breit: bis 2 m vor dem Ufer gehört es zur Bonus-Insel
           for (var i = 0; i < bx.length; i++) { var b = bx[i]; if (Math.abs(x - b.mx) > b.R + 3 || Math.abs(z - b.mz) > b.R + 3) continue; if (b.kueste(x, z) > -2) return b; }
@@ -4404,7 +4419,8 @@ window.KK = window.KK || {};
         this.inselBei = function (x, z) { var b = bonusBei(x, z === undefined ? 0 : z); return b ? b.nr : iA(x, z); };
       }
     }
-  }
+    BODEN_DA = {};   // die fertigen Bilder stecken jetzt in den Böden, der Speicher kann weg
+  };
   /* Insel Nummer n (1 = Weide, 2 = Herbstwald, 3 … aus mehrInseln, ab 101 Bonus-Inseln) – fürs Spiel: Steg, Plätze, Texte */
   Welt.prototype.insel = function (n) {
     if (n >= 100) return (this.bonusInseln || []).filter(function (b) { return b.nr === n; })[0] || null;
@@ -4432,6 +4448,27 @@ window.KK = window.KK || {};
     szene.fog = new T.Fog(0xcfe4f2, 22, 60);
   };
 
+  /* Die Grundfarben der Inselböden (je 1024 × 1024 Punkte mit viel Rauschen) kosteten beim Start rund 0,8 s je Insel am PC, am Handy
+     ein Vielfaches – das Spiel stand bei jedem Öffnen lange still (gemessen 25.12.). Darum liegen sie fertig gemalt bei:
+     boden\boden-N.webp, gemalt von boden-malen.js mit genau diesem Code, verpackt in kette-bilder.js. bodenLaden() holt sie vor dem
+     Start herein; fehlt eines, rechnet die Insel es wie früher selbst. */
+  var BODEN_DA = {};
+  function fertigerBoden(nr, gx, N) { var b = BODEN_DA[nr]; if (!b || b.naturalWidth !== N) return false; gx.drawImage(b, 0, 0); return true; }
+  function bodenMerken(nr, cv) { if (KK.BODEN_SAMMELN) KK.BODEN_SAMMELN[nr] = cv; }   // nur für boden-malen.js
+  KK.bodenLaden = function () {
+    var B = window.KK_BILDER || {}, alle = [];
+    Object.keys(B).forEach(function (n) {
+      var m = /^boden-(\d+)\./.exec(n); if (!m) return;
+      alle.push(new Promise(function (ok) {
+        var b = new Image();
+        b.onload = function () { (b.decode ? b.decode() : Promise.resolve()).then(function () { BODEN_DA[m[1]] = b; }).then(ok, ok); };
+        b.onerror = function () { ok(); };
+        b.src = B[n];
+      }));
+    });
+    return Promise.all(alle);
+  };
+
   /* ---------- Boden: gemalte Wiese, Wege, Acker, Ufer, Bachbett; feine Struktur + ziehende Wolkenschatten ---------- */
   var X0 = -17, Z0 = -20, GROESSE = 34;
   Welt.prototype.boden = function (szene, r, zf) {
@@ -4442,7 +4479,8 @@ window.KK = window.KK || {};
     var ERDE = [0.33, 0.22, 0.12], ERDE2 = [0.24, 0.16, 0.085], FURCHE = [0.16, 0.1, 0.055], SAND = [0.58, 0.49, 0.33], NASS = [0.32, 0.26, 0.17];
     var KIES = [0.33, 0.31, 0.27], TIEF = [0.12, 0.2, 0.19], SCHLAMM = [0.2, 0.19, 0.09];
     function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
-    for (var py = 0; py < N; py++) {
+    var fertig = fertigerBoden(1, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE;
@@ -4472,7 +4510,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); bodenMerken(1, cv); }
     // 2) feine Dinge auf 2048²: Kiesel an Ufer und Weg, Hufspuren im Gatter, Laub unter Bäumen
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
@@ -5042,7 +5080,7 @@ window.KK = window.KK || {};
   KK.Welt = Welt;
   // Bausteine für weitere Inseln (kette-insel2.js …)
   KK.WELT = { glatt: glatt, fbm: fbm, vrausch: vrausch, hash2: hash2, zufall: zufall, zusammen: zusammen, verschmelzen: verschmelzen, wind: wind, durchsicht: durchsicht, U: U,
-    segAbst: segAbst, bueschel: bueschel, baeumeBauen: baeumeBauen, felsenBauen: felsenBauen, bodenNetz: bodenNetz,
+    segAbst: segAbst, bueschel: bueschel, baeumeBauen: baeumeBauen, felsenBauen: felsenBauen, bodenNetz: bodenNetz, fertigerBoden: fertigerBoden, bodenMerken: bodenMerken,
     STEG_Z: STEG_Z, WASSER: WASSER, hoehe1: function (x, z) { return hoehe(x, z); }, kueste1: function (x, z) { return kueste(x, z); } };
 })();
 /* Kettenkrach – Insel 2: Der Herbstwald.
@@ -5241,7 +5279,8 @@ window.KK = window.KK || {};
     function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
     var nahe = new Float32Array(128 * 128);   // Baumnähe grob vorrechnen (schnell)
     for (var j = 0; j < 128; j++) for (var i = 0; i < 128; i++) nahe[j * 128 + i] = baumNahe(alle, X0 + (i + 0.5) / 128 * GROESSE, Z0 + (j + 0.5) / 128 * GROESSE);
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(2, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE;
@@ -5273,7 +5312,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(2, cv); }
     // feine Dinge: Blätter auf dem Boden, Kiesel am Ufer, Hufabdrücke in der Suhle
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
@@ -5914,7 +5953,8 @@ window.KK = window.KK || {};
     function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
     var nahe = new Float32Array(128 * 128);
     for (var j = 0; j < 128; j++) for (var i = 0; i < 128; i++) nahe[j * 128 + i] = baumNahe(alle, X0 + (i + 0.5) / 128 * GROESSE, Z0 + (j + 0.5) / 128 * GROESSE);
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(3, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -5951,7 +5991,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(3, cv); }
     // feine Dinge: Glitzern im Schnee, Pfotenspuren der Wölfe, Kiesel am Ufer, Fischgräten in der Höhle
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
@@ -6334,7 +6374,8 @@ window.KK = window.KK || {};
     var FLACH = [0.22, 0.42, 0.38], TIEF = [0.04, 0.15, 0.19];
     function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
     var ac = Math.cos(0.33), as = Math.sin(0.33);
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(4, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -6383,7 +6424,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(4, cv); }
     // feine Dinge: Kamelspuren auf dem Weg, Löwenspuren am Tempel, Knochen in der Ruine, Kiesel, Muscheln am Strand
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
@@ -7129,7 +7170,8 @@ window.KK = window.KK || {};
     var SAND = [0.03, 0.03, 0.034], NASS = [0.016, 0.016, 0.02], FLACH = [0.08, 0.26, 0.3], TIEF = [0.03, 0.1, 0.14];
     var SINTER = [[0.03, 0.16, 0.36], [0.08, 0.42, 0.45], [0.6, 0.52, 0.12], [0.62, 0.3, 0.05], [0.38, 0.13, 0.05]];   // von innen nach außen: tiefblau, türkis, gelb, orange, rostrot
     var KESSEL = [0.05, 0.045, 0.043], KESSEL2 = [0.095, 0.086, 0.08], FUGE = [0.01, 0.008, 0.008], KRUSTE = [0.03, 0.022, 0.02];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(5, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -7177,7 +7219,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(5, cv); }
     // feine Dinge: helle Bimssteinchen auf der Asche, Obsidian-Splitter, Glitzern im schwarzen Sand
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
@@ -7707,7 +7749,8 @@ window.KK = window.KK || {};
     var TORF = [0.068, 0.048, 0.027], TORF2 = [0.11, 0.078, 0.042], MOOS = [0.11, 0.19, 0.03], MOOS2 = [0.22, 0.31, 0.06], ROT = [0.22, 0.065, 0.035], ROT2 = [0.3, 0.12, 0.05];
     var GRAS = [0.11, 0.14, 0.045], GRAS2 = [0.2, 0.2, 0.08], NASS = [0.03, 0.028, 0.016], SCHLICK = [0.085, 0.064, 0.04];
     var LICHT = [0.085, 0.066, 0.04], SAND = [0.12, 0.105, 0.075], FLACH = [0.06, 0.15, 0.12], TIEF = [0.03, 0.08, 0.08], GRUND = [0.016, 0.02, 0.01];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(6, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -7748,7 +7791,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(6, cv); }
     // feine Dinge: Laub und Ästchen, Moos-Sternchen, kleine Wasserlachen
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
@@ -8561,7 +8604,8 @@ window.KK = window.KK || {};
     var SAND = [0.6, 0.48, 0.3], HELL = [0.74, 0.64, 0.45], DUNKEL = [0.46, 0.35, 0.21], NASS = [0.3, 0.23, 0.14], NASS2 = [0.4, 0.32, 0.2];
     var WEGF = [0.47, 0.37, 0.23], GRAS = [0.1, 0.19, 0.04], GRAS2 = [0.2, 0.3, 0.07], ASCHE = [0.07, 0.065, 0.06], RIFFF = [0.3, 0.26, 0.2], PFUETZE = [0.07, 0.2, 0.2];
     var SCHAUM = [0.86, 0.9, 0.88], FLACH = [0.13, 0.56, 0.5], MITTEL = [0.035, 0.3, 0.36], TIEF = [0.02, 0.1, 0.17];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(7, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -8599,7 +8643,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(7, cv); }
     // feine Dinge: Fußspuren auf den Pfaden, Krabbenspuren, Muscheln, Seetang an der Wasserkante, Kiesel
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
@@ -9455,7 +9499,8 @@ window.KK = window.KK || {};
     var ERDE = [0.14, 0.1, 0.058], ERDE2 = [0.22, 0.155, 0.085], LAUB = [0.34, 0.2, 0.07], LAUB2 = [0.45, 0.3, 0.11], MOOS = [0.08, 0.18, 0.035], MOOS2 = [0.17, 0.29, 0.06];
     var PLATTE = [0.33, 0.32, 0.265], SAND = [0.38, 0.31, 0.2], NASS = [0.14, 0.11, 0.075], NASS2 = [0.25, 0.2, 0.125];
     var SCHAUM = [0.8, 0.86, 0.8], FLACH = [0.09, 0.36, 0.28], MITTEL = [0.03, 0.2, 0.2], TIEF = [0.02, 0.08, 0.11];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(8, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -9483,7 +9528,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(8, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
     var PPM = 2048 / GROESSE;
@@ -10334,7 +10379,8 @@ window.KK = window.KK || {};
     var KIES = [0.42, 0.39, 0.33], KIES2 = [0.56, 0.54, 0.49], PFL = [0.36, 0.35, 0.33], SAND = [0.55, 0.47, 0.33], NASS = [0.22, 0.18, 0.12], NASS2 = [0.35, 0.29, 0.19];
     var SCHAUM = [0.82, 0.88, 0.86], FLACH = [0.1, 0.4, 0.4], MITTEL = [0.03, 0.2, 0.26], TIEF = [0.02, 0.08, 0.14];
     var kir = this.baeume.filter(function (b) { return b[4] === 1; });
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(9, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -10367,7 +10413,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(9, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
     var PPM = 2048 / GROESSE, i, j;
@@ -11238,7 +11284,8 @@ window.KK = window.KK || {};
     var PFAD = [0.24, 0.17, 0.095], PFAD2 = [0.32, 0.24, 0.14], PLATZ = [0.17, 0.115, 0.065], ASCHE = [0.07, 0.065, 0.06], SINTER = [0.62, 0.3, 0.06], KRUSTE = [0.7, 0.66, 0.56];
     var KIES = [0.38, 0.36, 0.32], NASS = [0.18, 0.16, 0.13], NASS2 = [0.3, 0.27, 0.22];
     var SCHAUM = [0.82, 0.88, 0.86], FLACH = [0.1, 0.4, 0.4], MITTEL = [0.03, 0.2, 0.26], TIEF = [0.02, 0.08, 0.14];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(10, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -11269,7 +11316,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(10, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
     var PPM = 2048 / GROESSE, i, j;
@@ -11932,7 +11979,8 @@ window.KK = window.KK || {};
     var PFAD = [0.19, 0.145, 0.09], PFAD2 = [0.27, 0.21, 0.14], KIES = [0.33, 0.33, 0.31], KIES2 = [0.2, 0.2, 0.19], TANG = [0.07, 0.08, 0.03];
     var NASS = [0.14, 0.14, 0.13], NASS2 = [0.25, 0.25, 0.23];
     var SCHAUM = [0.82, 0.88, 0.9], FLACH = [0.07, 0.3, 0.34], MITTEL = [0.02, 0.14, 0.2], TIEF = [0.01, 0.05, 0.11];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(11, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -11962,7 +12010,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(11, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
     var PPM = 2048 / GROESSE, i;
@@ -12710,7 +12758,8 @@ window.KK = window.KK || {};
     var SCHLAMM = [0.075, 0.056, 0.036], SCHLAMM2 = [0.12, 0.09, 0.055], NASS = [0.045, 0.04, 0.03], ALGE = [0.07, 0.13, 0.045];
     var PFAD = [0.17, 0.13, 0.08], PFAD2 = [0.24, 0.19, 0.12];
     var SCHAUM = [0.6, 0.68, 0.6], FLACH = [0.05, 0.28, 0.24], MITTEL = [0.02, 0.15, 0.15], TIEF = [0.01, 0.06, 0.09], BRACK = [0.06, 0.13, 0.07], BRACK2 = [0.03, 0.08, 0.05];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(12, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, rk = randK(x, z), o = (py * N + px) * 4, f;
@@ -12743,7 +12792,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(12, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
     var PPM = 2048 / GROESSE, i;
@@ -13387,7 +13436,8 @@ window.KK = window.KK || {};
     var STAUB = [0.52, 0.26, 0.12], STAUB2 = [0.62, 0.36, 0.18], SCHLAMM = [0.13, 0.075, 0.035], NASS = [0.08, 0.05, 0.025];
     var SAND = [0.66, 0.5, 0.3], SAND2 = [0.78, 0.64, 0.42], FELS = [0.36, 0.3, 0.26];
     var SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.32, 0.3], MITTEL = [0.02, 0.16, 0.17], TIEF = [0.01, 0.06, 0.1];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(13, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = randK(x, z), o = (py * N + px) * 4, f;
@@ -13416,7 +13466,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(13, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
     var PPM = 2048 / GROESSE, i;
@@ -14002,7 +14052,8 @@ window.KK = window.KK || {};
     var PFAD = [0.42, 0.22, 0.11], PFAD2 = [0.52, 0.3, 0.16], STAUB = [0.5, 0.28, 0.15], STAUB2 = [0.6, 0.36, 0.2], BETT = [0.66, 0.48, 0.32], BETT2 = [0.54, 0.38, 0.25];
     var GERO = [0.34, 0.13, 0.06], SCHLAMM = [0.2, 0.1, 0.05], NASS = [0.12, 0.06, 0.03], GRUEN = [0.16, 0.22, 0.06];
     var STRAND = [0.64, 0.44, 0.28], STRAND2 = [0.74, 0.56, 0.38], SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.3, 0.3], MITTEL = [0.02, 0.15, 0.17], TIEF = [0.01, 0.06, 0.1];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(14, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = randK(x, z), o = (py * N + px) * 4, f;
@@ -14029,7 +14080,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(14, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
     var PPM = 2048 / GROESSE, i;
@@ -14751,7 +14802,8 @@ window.KK = window.KK || {};
     var PFAD = [0.42, 0.34, 0.22], PFAD2 = [0.52, 0.43, 0.28], PLATZ = [0.44, 0.4, 0.32], PLATZ2 = [0.54, 0.49, 0.38], WIESE = [0.05, 0.14, 0.025], WIESE2 = [0.1, 0.19, 0.035];
     var HOF = [0.38, 0.31, 0.2], NASS = [0.1, 0.08, 0.05];
     var STRAND = [0.7, 0.6, 0.44], STRAND2 = [0.8, 0.71, 0.54], SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.3, 0.3], MITTEL = [0.02, 0.15, 0.17], TIEF = [0.01, 0.06, 0.1];
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(15, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * GROESSE, k = randK(x, z), o = (py * N + px) * 4, f;
@@ -14784,7 +14836,7 @@ window.KK = window.KK || {};
         d[o] = Math.min(255, Math.pow(f[0], 1 / 2.2) * 255); d[o + 1] = Math.min(255, Math.pow(f[1], 1 / 2.2) * 255); d[o + 2] = Math.min(255, Math.pow(f[2], 1 / 2.2) * 255); d[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(15, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
     var PPM = 2048 / GROESSE, i;
@@ -15661,7 +15713,8 @@ window.KK = window.KK || {};
   BonusInsel.prototype.boden = function (szene, r, zf, th, grund) {
     var d = this.def, kueste = d.kueste, X0 = this.X0, Z0 = this.Z0, G = this.GROESSE, N = Math.min(768, Math.round(G * 24 / 16) * 16);
     var cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d'), bild = gx.createImageData(N, N), px8 = bild.data;
-    for (var py = 0; py < N; py++) {
+    var fertig = W.fertigerBoden(d.nr, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * G;
       for (var px = 0; px < N; px++) {
         var x = X0 + (px + 0.5) / N * G, k = kueste(x, z), o = (py * N + px) * 4, f;
@@ -15677,7 +15730,7 @@ window.KK = window.KK || {};
         px8[o] = Math.min(255, Math.pow(Math.max(0, f[0]), 1 / 2.2) * 255); px8[o + 1] = Math.min(255, Math.pow(Math.max(0, f[1]), 1 / 2.2) * 255); px8[o + 2] = Math.min(255, Math.pow(Math.max(0, f[2]), 1 / 2.2) * 255); px8[o + 3] = 255;
       }
     }
-    gx.putImageData(bild, 0, 0);
+    if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(d.nr, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 1024; var g2 = cv2.getContext('2d');
     g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 1024, 1024);
     function wp(x, z) { return [(x - X0) / G * 1024, (z - Z0) / G * 1024]; }
@@ -16533,6 +16586,35 @@ window.KK = window.KK || {};
   };
   /* WAFFE-BILD-ENDE */
 
+  /* Bühne: das 3D-Bild und eine leere Szene – getrennt vom Spiel, damit die Welt schon vorher gebaut werden kann */
+  function buehneBauen() {
+    var T = window.THREE, handy = matchMedia('(pointer: coarse)').matches, b = { malen: null };
+    var r = b.r = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    if (window.SpielBilder) SpielBilder.drei(T, r, function () { if (b.malen) b.malen(); });   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, handy ? 1.75 : 2));
+    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;   // (das weiche PCFSoft gibt es in dieser three-Fassung nicht mehr – war schon dasselbe)
+    r.shadowMap.autoUpdate = false;   // Akku: die Hauptschleife sagt, wann die Schatten neu gezeichnet werden (schattenNeu)
+    r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.06;
+    r.domElement.className = 'kk-bild';
+    b.sz = new T.Scene(); b.kam = new T.PerspectiveCamera(40, 1, 0.1, 140);
+    return b;
+  }
+  /* Baut die Welt Insel für Insel und meldet den Anteil (0 … 1): So läuft der Ladebalken weiter, statt dass das Handy lange stillsteht.
+     Das Ergebnis kommt als opts.vorbereitet in KK.spielStart; ohne baut spielStart alles in einem Rutsch wie früher. */
+  KK.vorbereiten = function (melden) {
+    return new Promise(function (ok, nein) {
+      var b = buehneBauen(), s;
+      b.welt = new KK.Welt(b.sz, b.r, true); s = b.welt.bauSchritte(b.sz, b.r);
+      function weiter() {
+        var x, t = performance.now();
+        try { do x = s.next(); while (!x.done && performance.now() - t < 50); if (melden) melden(x.done ? 1 : x.value); } catch (e) { b.r.dispose(); return nein(e); }
+        if (x.done) return ok(b);
+        if (document.hidden) setTimeout(weiter, 0); else requestAnimationFrame(function () { setTimeout(weiter, 0); });   // erst den Balken zeigen, dann weiterbauen
+      }
+      weiter();
+    });
+  };
+
   KK.spielStart = function (box, opts) {
     opts = opts || {};
     var T = window.THREE;
@@ -16610,17 +16692,10 @@ window.KK = window.KK || {};
 
     /* ---------- Bühne ---------- */
     var handy = matchMedia('(pointer: coarse)').matches;
-    var r = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    if (window.SpielBilder) SpielBilder.drei(T, r, function () { wach(); });   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
-    r.setPixelRatio(Math.min(devicePixelRatio || 1, handy ? 1.75 : 2));
-    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;   // (das weiche PCFSoft gibt es in dieser three-Fassung nicht mehr – war schon dasselbe)
-    r.shadowMap.autoUpdate = false;   // Akku: die Hauptschleife sagt, wann die Schatten neu gezeichnet werden (schattenNeu)
-    r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.06;
-    r.domElement.className = 'kk-bild';
+    var buehne = opts.vorbereitet || buehneBauen(), r = buehne.r, sz = buehne.sz, kam = buehne.kam;
+    buehne.malen = function () { wach(); };
     box.appendChild(r.domElement);
-    var sz = new T.Scene();
-    var kam = new T.PerspectiveCamera(40, 1, 0.1, 140);
-    var welt = new KK.Welt(sz, r);
+    var welt = buehne.welt || new KK.Welt(sz, r);
     var ton = new KK.Ton(); ton.an = stand.ton !== false;
 
     // Licht: Sonne von vorn links oben (Schatten fallen schräg nach hinten), Himmel + Wiese als weiches Umlicht, kühles Gegenlicht als Kontur
@@ -20600,12 +20675,15 @@ window.KK = window.KK || {};
         });
       });
       welt.inseln.forEach(function (i) { merke(i.bild); }); merke(karte.bg);
-      gesichert.forEach(function (e) {
+      // eins nach dem anderen mit kleinen Pausen: alle auf einmal hielten den Start an
+      (function sichern(i) {
+        var e = gesichert[i]; if (!e) return;
+        setTimeout(function () { sichern(i + 1); }, 60);
         var g = e.c.getContext('2d'); if (!g) return;
         try { e.mitteA = g.getImageData(e.c.width >> 1, e.c.height >> 1, 1, 1).data[3]; } catch (x) {}
         try { e.c.toBlob(function (b) { e.blob = b; }, 'image/webp', 0.9); } catch (x) {}
         e.c.addEventListener('contextrestored', function () { zurueckholen(e); });
-      });
+      })(0);
     })();
     function zurueckholen(e) {
       if (!e.blob || e.holt) return; e.holt = true;
@@ -20628,6 +20706,16 @@ window.KK = window.KK || {};
 
     /* ---------- Hauptschleife ---------- */
     var vor = performance.now(), anzeigeT = 0, schlaeft = false;
+    /* Erstes Bild erst zeichnen, wenn die Grafik-Programme übersetzt sind – das läuft nebenher. Früher geschah es mitten im ersten Bild:
+       Beim allerersten Start stand dann alles 8 Sekunden still (gemessen 25.12.). Klappt es nicht, geht es nach 15 s trotzdem los. */
+    var malbereit = !r.compileAsync;
+    function malenLos() { if (malbereit) return; malbereit = true; r.domElement.style.opacity = ''; fensterGemalt = false; vor = performance.now(); wach(); }
+    if (!malbereit) {
+      r.domElement.style.opacity = '0';   // so lange sieht man den Farbverlauf dahinter, dann blendet die Welt ein
+      r.domElement.style.transition = 'opacity .45s';
+      setTimeout(function () { try { r.compileAsync(sz, kam).then(malenLos, malenLos); } catch (e) { malenLos(); } }, 40);   // erst der Startbildschirm, dann die Grafik
+      setTimeout(malenLos, 15000);
+    }
     function bild(jetzt) {
       if (!box.isConnected) {   // Spielfläche ist weg (App: anderer Bereich offen) → Spiel schläft, kein Bild, kein Ton – schont den Akku
         schlaeft = true; stick = null; stickEl.classList.remove('an'); tasten = {};
@@ -20635,6 +20723,7 @@ window.KK = window.KK || {};
         return;
       }
       requestAnimationFrame(bild);
+      if (!malbereit) { vor = jetzt; return; }
       var los = stick || eingabe.lengthSq() > 0 || wirbelT > 0 || zeitlupe > 0 || pauseT >= 0 || beute.length || gegner.some(function (g) { return g.zustand === 'jagen' || g.zustand === 'angriff' || g.zustand === 'sturm' || g.zustand === 'sturmVor' || g.zustand === 'tot'; });
       if (offenesFenster || startBild) { vor = jetzt; if (fensterGemalt) return; fensterGemalt = true; }   // Fenster/Startbildschirm offen: Spiel steht, Bild einmal malen, dann Akku schonen
       if (akkuRuhe(jetzt, los)) return;

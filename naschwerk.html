@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=105">
+<link rel="stylesheet" href="schale.css?v=106">
 <style>body.se-spielseite { background: #12041f; } #spiel { background: radial-gradient(90% 55% at 50% 30%, #8a3a9e 0%, #4a1668 38%, #22083c 72%, #12041f 100%); }</style>
 </head>
 <body class="se-spielseite se-ohne-kopf">
@@ -24,9 +24,9 @@
   </div>
   <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🍬</b>Die Naschereien werden ausgepackt …</div></div>
 </div>
-<script src="schale.js?v=105"></script>
-<script src="startbild.js?v=105"></script>
-<script src="naschwerk-spiel.js?v=105"></script>
+<script src="schale.js?v=106"></script>
+<script src="startbild.js?v=106"></script>
+<script src="naschwerk-spiel.js?v=106"></script>
 <script>
 (function () {
   'use strict';
@@ -43,8 +43,8 @@
   } catch (e) { return fehler(); }
   /* die Welten und die Karte als 3D-Bilder: groß, darum erst jetzt geholt (das Spiel läuft schon, bis dahin malt es die Landschaft selbst) */
   try {
-    var NB = [{"n": "bingo-stimme.js", "g": 576331}, {"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}, {"n": "bingo-stimme.en.js", "g": 681949}, {"n": "bingo-stimme.es.js", "g": 476463}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 3244888}].filter(function (b) { return b.n === 'naschwerk-welten.js' || b.n === 'naschwerk-karte.js'; });
-    NB.forEach(function (b) { var s = document.createElement('script'); s.src = b.n + '?v=5015fd5c26'; s.async = true; document.body.appendChild(s); });
+    var NB = [{"n": "bingo-stimme.js", "g": 576331}, {"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}, {"n": "bingo-stimme.en.js", "g": 681949}, {"n": "bingo-stimme.es.js", "g": 476463}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 4210524}].filter(function (b) { return b.n === 'naschwerk-welten.js' || b.n === 'naschwerk-karte.js'; });
+    NB.forEach(function (b) { var s = document.createElement('script'); s.src = b.n + '?v=3bd27191f2'; s.async = true; document.body.appendChild(s); });
   } catch (e) {}
   /* Zurück-Taste am Handy: erst ein offenes Fenster bzw. das Level schließen – erst auf dem Startbildschirm die Seite verlassen */
   try {

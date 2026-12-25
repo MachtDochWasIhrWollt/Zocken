@@ -5,8 +5,10 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.js\texte.json */
-window.SPIELE_NEUES_STAND = '105 (25.12.2026)';
+window.SPIELE_NEUES_STAND = '106 (25.12.2026)';
 window.SPIELE_NEUES = [
+  [106, "2026-12-25", [["", "b", "Spielstände sichern und auf einem neuen Handy weiterspielen (Einstellungen → Spielstände)"],
+    ["kette", "b", "Startet jetzt viel schneller"]]],
   [105, "2026-12-25", [["imbiss", "b", "Stadt-Rekord mit Medaillen: Schaffst du eine ganze Stadt in 7 Minuten?"],
     ["imbiss", "b", "Zwei neue Stufen für die Ausrüstung: Phantastisch und Mythisch – mit Löwe und Wolf"],
     ["imbiss", "b", "Alle Kisten auf einmal öffnen, mit Übersicht, was drin war"],

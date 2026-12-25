@@ -5,8 +5,10 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.en.js\texte.json */
-window.SPIELE_NEUES_STAND = '105 (25.12.2026)';
+window.SPIELE_NEUES_STAND = '106 (25.12.2026)';
 window.SPIELE_NEUES = [
+  [106, "2026-12-25", [["", "b", "Back up your saved games and carry on on a new phone (Settings → Saved games)"],
+    ["kette", "b", "Now starts much faster"]]],
   [105, "2026-12-25", [["imbiss", "b", "City record with medals: can you finish a whole city in 7 minutes?"],
     ["imbiss", "b", "Two new gear tiers: Fantastic and Mythic – with a lion and a wolf"],
     ["imbiss", "b", "Open all crates at once and see everything you got"],

@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '105 (25.12.2026)';
+  var FASSUNG = '106 (25.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -411,4 +411,21 @@
       }, 60);
     }, true);
   } catch (e) { /* ohne Vibration geht alles weiter */ }
+})();
+
+/* Merkt sich, wann welches Spiel hier zuletzt wirklich gespielt wurde (mindestens zehnmal getippt) – nur auf diesem Gerät.
+   Daran erkennt die Startseite der anderen App, dass hier weitergespielt wurde. */
+(function () {
+  try {
+    if (!document.body || !document.body.classList.contains('se-spielseite')) return;
+    var K = 'spiele-ecke-gespielt', id = (location.pathname.split('/').pop() || '').replace(/(\.(en|es))?\.html?$/, ''), n = 0;
+    if (!id) return;
+    var merke = function () {
+      if (n < 10) return;
+      try { var d = JSON.parse(localStorage.getItem(K) || '{}') || {}; d[id] = Date.now(); localStorage.setItem(K, JSON.stringify(d)); } catch (e) { /* dann eben nicht */ }
+    };
+    ['pointerdown', 'keydown'].forEach(function (a) { window.addEventListener(a, function (e) { if (!e.repeat && ++n === 10) merke(); }, { capture: true, passive: true }); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) merke(); });
+    window.addEventListener('pagehide', merke);
+  } catch (e) { /* ohne geht es auch */ }
 })();

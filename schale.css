@@ -713,3 +713,21 @@ html.se-dunkel { color-scheme: dark; }
 }
 html:not(.se-dunkel) .sk-neues { --text: #4a2c17; --dim: #7a5232; --card: #fbefd9; --card2: #fffdf7; --bg: #f6ead7; }
 @media (prefers-reduced-motion: reduce) { .se-kopfknopf.se-leuchtet::before { animation: none; } }
+
+/* 🔄 „In deiner anderen App wurde weitergespielt“ */
+.se-holliste { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 2px; }
+.se-holspiel { min-height: 44px; padding: 8px 14px; border: 2px solid #c9a27a; border-radius: 22px; background: #fff; color: #7a5232; font-size: 16px; font-weight: 700; }
+.se-holspiel.an { border-color: #3f9a4b; background: #eaf7e4; color: #23601f; }
+html.se-dunkel .se-holspiel { border: 0; background: var(--card2); color: var(--dim); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+html.se-dunkel .se-holspiel.an { color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
+.se-tipp > span { display: block; }
+/* 💾 Schritte im Fenster (iPhone: Spielstände mitnehmen) – gleiche Form wie die Anleitung zum Installieren */
+.se-blatt .se-schritte { margin: 4px 0 12px; gap: 8px; }
+.se-blatt .se-schritte li { font-size: 17px; font-weight: 700; }
+.se-blatt .se-schritte li > b { flex-basis: 34px; height: 34px; font-size: 18px; }
+html.se-dunkel .se-blatt .se-schritte li { border: 0; border-radius: 12px; background: var(--card2); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+html.se-dunkel .se-blatt .se-schritte small { color: var(--dim); font-weight: 400; }
+html.se-dunkel .se-blatt .se-schritte li > b { background: var(--accent); color: var(--accentText); }
+html.se-dunkel .se-blatt .se-schritte li.se-fertig { background: var(--card2); }
+html.se-dunkel .se-blatt .se-schritte li.se-fertig > b { background: #3f9a4b; color: #fff; }
+.se-mit-klein { margin: 12px 2px 14px !important; font-size: 14px; opacity: .85; }
