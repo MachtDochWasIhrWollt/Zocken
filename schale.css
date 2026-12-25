@@ -644,3 +644,72 @@ html:not(.se-dunkel) .se-kopfknopf { display: flex; align-items: center; gap: 6p
 html:not(.se-dunkel) .se-kopfknopf small { font-size: 17px; }
 html:not(.se-dunkel) .se-kopfknopf.se-nur-liste, html:not(.se-dunkel) body.se-ordnen .se-kopfknoepfe { display: none; }
 @media (prefers-reduced-motion: reduce) { .sk-glanz-an .sk-h-glanz { animation: none; } .sk-ordner, .sk-ordner-hg { animation: none; } }
+/* ═══════════ 🔔 Neues (Wunsch 25.12.2026) ═══════════
+   Neues Spiel = der Knopf leuchtet golden (pulsiert kurz, bleibt dann still – schont den Akku), Verbesserung = dezenter Rahmen + Punkt */
+.se-kopfknopf { position: relative; }
+.se-kopfknopf[hidden] { display: none !important; }
+html .se-kopfknopf.se-leuchtet { background: linear-gradient(180deg, #ffe39a, #f3ab3c); color: #2b1a04; border-color: #ffe9b0;
+  box-shadow: 0 0 0 2px rgba(255,214,120,.5), 0 0 16px 3px rgba(255,186,70,.55); }
+html .se-kopfknopf.se-leuchtet small { color: #3a2506; font-weight: 800; }
+.se-kopfknopf.se-leuchtet::before { content: ""; position: absolute; left: -3px; top: -3px; right: -3px; bottom: -3px; border-radius: 15px; pointer-events: none;
+  box-shadow: 0 0 24px 9px rgba(255,200,90,.85); opacity: 0; animation: skLeucht 1.1s ease-in-out 12 alternate; }
+.se-kopfknopf.se-leuchtet .sk-neu { top: -7px; right: -5px; }
+@keyframes skLeucht { from { opacity: 0; } to { opacity: 1; } }
+html .se-kopfknopf.se-dezent { box-shadow: inset 0 0 0 1.5px var(--accent, #d9962e); }
+html .se-kopfknopf.se-dezent small { color: var(--accent, #7a4a2a); }
+html:not(.se-dunkel) .se-kopfknopf.se-dezent { box-shadow: 0 3px 0 #7a4a2a, inset 0 0 0 2px #d9962e; }
+html:not(.se-dunkel) .se-kopfknopf.se-dezent small { color: #8a4b10; }
+.se-kopfknopf.se-dezent::after { content: ""; position: absolute; top: 5px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #d9962e); }
+/* Fenster: Kopf mit den zwei Registern bleibt stehen, nur die Liste darunter rollt */
+.sk-neues { display: flex; flex-direction: column; height: 100%; max-height: 780px; padding: 14px 0 0; overflow: hidden; -webkit-user-select: none; user-select: none; }
+.sk-n-kopf { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 14px 12px; border-bottom: 1px solid rgba(var(--kat), .18); }
+.sk-n-kopf .sk-o-titel { flex: 1 1 0; }
+.sk-n-reiter { order: 9; flex: 1 1 100%; display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: var(--card2); }
+.sk-n-tab { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 12px; background: none; color: var(--dim); font-size: 16px; font-weight: 700;
+  white-space: nowrap; }
+.sk-n-tab.an { background: linear-gradient(180deg, rgba(var(--kat), .34), rgba(var(--kat), .2)); color: var(--text); box-shadow: inset 0 0 0 1px rgba(var(--kat), .45); }
+.sk-n-tab:active, .sk-n-mehr:active, .sk-n-spiel:active { transform: scale(.98); }
+.sk-n-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px 14px 18px; }
+/* Rollbalken am PC dunkel und schmal statt weiß */
+html.se-dunkel { color-scheme: dark; }
+.sk-n-liste, .sk-ordner { scrollbar-width: thin; scrollbar-color: rgba(var(--kat), .38) transparent; }
+.sk-n-titel { margin: 0 2px 12px; font-size: 17px; line-height: 1.2; font-weight: 800; color: var(--text); }
+.sk-n-titel.besser { margin-top: 22px; }
+.sk-n-raster { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 8px; justify-items: center; }
+.sk-n-raster .sk-icw { max-width: 66px; }
+.sk-n-raster .sk-name { min-height: 0; }
+.sk-n-raster .sk-stand { margin-top: -2px; }
+.sk-n-besser { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.sk-n-spiel { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; margin: 0; padding: 9px 12px 9px 9px; border: 0; border-radius: 18px;
+  background: var(--card2); color: var(--text); text-align: left; font-weight: 400; box-shadow: none; transition: transform .12s; -webkit-touch-callout: none; }
+.sk-n-spiel .sk-icw { flex: none; width: 54px; }
+.sk-n-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sk-n-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.sk-n-name b { flex: 1 1 auto; min-width: 0; font-size: 16px; line-height: 1.2; font-weight: 700; }
+.sk-n-name small { flex: none; font-size: 12.5px; color: var(--dim); }
+.sk-n-was { font-size: 14px; line-height: 1.32; color: var(--dim); }
+.sk-n-spiel.frisch, .sk-n-fassung.frisch { box-shadow: inset 0 0 0 1.5px rgba(var(--kat), .6); }
+.sk-n-fassung { margin: 0 0 8px; padding: 11px 14px 12px; border-radius: 18px; background: var(--card2); }
+.sk-n-fassung ul { margin: 6px 0 0; padding: 0 0 0 18px; }
+.sk-n-fassung li { margin: 4px 0 0; font-size: 14.5px; line-height: 1.38; color: var(--dim); }
+.sk-n-fassung li::marker { color: rgb(var(--kat)); }
+.sk-n-fassung li b { font-weight: 700; color: var(--text); }
+.sk-n-fassung li i { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 8px; background: linear-gradient(180deg, #ff6a5a, #e5242b); color: #fff;
+  font: 800 10px/16px system-ui, sans-serif; letter-spacing: .04em; vertical-align: 1px; }
+.sk-n-mehr { display: block; width: 100%; min-height: 48px; margin: 12px 0 0; padding: 8px 14px; border: 0; border-radius: 16px; background: var(--card2); color: var(--text);
+  font-size: 16px; font-weight: 700; }
+@media (max-width: 379px) {
+  .sk-n-kopf .sk-o-titel b { font-size: 19px; }
+  html.se-dunkel .se-kopfknoepfe { gap: 4px; }
+  html.se-dunkel .se-kopfknopf { min-width: 50px; padding: 4px 5px; }
+}
+@media (max-width: 345px) { .sk-n-kopf .sk-o-titel b { font-size: 17px; } .sk-n-kopf .sk-o-sym { font-size: 24px; } }
+@media (min-width: 600px) {
+  .sk-neues { max-width: 760px; }
+  .sk-n-reiter { order: 0; flex: 0 1 340px; }
+  .sk-n-tab { min-height: 40px; }
+  .sk-n-raster { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .sk-n-besser { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+html:not(.se-dunkel) .sk-neues { --text: #4a2c17; --dim: #7a5232; --card: #fbefd9; --card2: #fffdf7; --bg: #f6ead7; }
+@media (prefers-reduced-motion: reduce) { .se-kopfknopf.se-leuchtet::before { animation: none; } }

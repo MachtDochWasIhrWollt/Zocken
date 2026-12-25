@@ -26,7 +26,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=104">
+<link rel="stylesheet" href="schale.css?v=105">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -262,7 +262,8 @@
   <p class="se-fuss">Sin anuncios · sin compras · todo se queda en tu dispositivo<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.es.js?v=104"></script>
+<script src="schale.es.js?v=105"></script>
+<script src="neuigkeiten.es.js?v=105"></script>
 <script>
 (function () {
   'use strict';
@@ -613,6 +614,7 @@
     }
     var filterKnopf = kopfKnopf('🔍', 'Filtrar', filterBlatt);
     filterKnopf.classList.add('se-nur-liste');   /* Filter nur in der Liste – auf der Kategorien-Startseite ordnen die Kacheln */
+    var neuesKnopf = kopfKnopf('🔔', 'Novedades', neuesAuf);   /* links neben den Einstellungen (Wunsch 25.12.2026) */
     kopfKnopf('⚙️', 'Ajustes', einstBlatt).setAttribute('aria-label', 'Ajustes: categorías, lista, colores, idioma');
     var kopfEl = document.querySelector('.se-gruss'), halloEl = document.getElementById('se-hallo');
     var zeileEl = document.querySelector('.se-gruss .se-zeile');
@@ -718,6 +720,7 @@
       }
       ansichtZeigen();
       startseite();
+      neuesZeigen();
       stapel.forEach(function (e) { if (e.el && e.el._bau) e.el._bau(); });   /* offene Fenster (Ordner, Einsortieren) gleich mit auffrischen */
     }
 
@@ -1017,6 +1020,7 @@
       b.appendChild(w);
       b.appendChild(el('span', 'sk-name', SP[id].name));
       if (o.stand && SP[id].stand.textContent) b.appendChild(el('span', 'sk-stand', SP[id].stand.textContent));
+      if (o.unten) b.appendChild(el('span', 'sk-stand', o.unten));
       halten(b, function () { mehrBlatt(id); });
       b.addEventListener('click', function () { if (b._gehalten) { b._gehalten = false; return; } starte(id); });
       return b;
@@ -1190,6 +1194,131 @@
       if (document.body.contains(box)) passeNamen(box);
     }
 
+    /* ═══════════ 🔔 Neues (Wunsch 25.12.2026) ═══════════
+       Fenster mit zwei Registern: „Spiele“ (Kacheln, geteilt in neue Spiele und verbesserte) und „Änderungen“ (Stichpunkte je Fassung).
+       Die Einträge stehen in neuigkeiten.es.js. Gibt es ein neues Spiel, leuchtet der Knopf; bei Verbesserungen ist er nur dezent
+       hervorgehoben; bei Kleinigkeiten bleibt er ruhig. Einmal geöffnet, ist er wieder ruhig (S.neues = zuletzt gesehene Fassung). */
+    var NEUES = (window.SPIELE_NEUES || []).slice(), neuesReiter = 'spiele';
+    (function () {   /* fehlt zur laufenden Fassung noch ein Eintrag, war es eine Kleinigkeit */
+      var m = /^(\d+) \((\d\d)\.(\d\d)\.(\d{4})\)/.exec(window.SPIELE_NEUES_STAND || '');
+      if (m && (!NEUES.length || +m[1] > NEUES[0][0])) NEUES.unshift([+m[1], m[4] + '-' + m[3] + '-' + m[2], [['', 'f']]]);
+    })();
+    function neuesBis() { return NEUES.length ? NEUES[0][0] : 0; }
+    if (typeof S.neues !== 'number') {
+      /* Zum ersten Mal mit diesem Knopf: ganz Neue sehen ihn ruhig, alle anderen das, was sie wirklich noch nicht kennen */
+      S.neues = erstesMal && !dabei ? neuesBis() : Math.min(104, neuesBis());
+      if (!erstesMal || dabei) NEUES.forEach(function (v) {
+        v[2].forEach(function (p) { if (p[1] === 'n' && SP.hasOwnProperty(p[0]) && istNeu(p[0]) && v[0] <= S.neues) S.neues = v[0] - 1; });
+      });
+      speichere();
+    }
+    function neuesArt() {
+      var a = '';
+      NEUES.forEach(function (v) {
+        if (v[0] > S.neues) v[2].forEach(function (p) { if (p[1] === 'n') a = 'spiel'; else if (p[1] === 'b' && !a) a = 'besser'; });
+      });
+      return a;
+    }
+    function neuesZeigen() {
+      var a = neuesArt(), m = neuesKnopf.querySelector('.sk-neu');
+      neuesKnopf.hidden = !NEUES.length;
+      neuesKnopf.classList.toggle('se-leuchtet', a === 'spiel');
+      neuesKnopf.classList.toggle('se-dezent', a === 'besser');
+      if (a === 'spiel' && !m) neuesKnopf.appendChild(el('span', 'sk-neu', 'NUEVO'));
+      if (a !== 'spiel' && m) neuesKnopf.removeChild(m);
+      neuesKnopf.setAttribute('aria-label', a === 'spiel' ? 'Novedades: ¡hay un juego nuevo!' : a === 'besser' ? 'Novedades: algo ha mejorado' : 'Novedades: ¿qué hay de nuevo?');
+    }
+    function neuesTag(d, lang) {   /* heute · gestern · 21. Dez. */
+      var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d); if (!m) return d;
+      var t = new Date(+m[1], m[2] - 1, +m[3]), h = new Date(), n = Math.round((new Date(h.getFullYear(), h.getMonth(), h.getDate()) - t) / 864e5);
+      if (n === 0) return 'hoy';
+      if (n === 1) return 'ayer';
+      var o = { day: 'numeric', month: lang ? 'long' : 'short' };
+      if (t.getFullYear() !== h.getFullYear()) o.year = 'numeric';
+      try { return t.toLocaleDateString(document.documentElement.lang || 'de', o); } catch (er) { return m[3] + '.' + m[2] + '.'; }
+    }
+    function neuesAuf() {
+      var bis = S.neues, hg = el('div', 'sk-ordner-hg'), box = el('div', 'sk-ordner sk-neues'), alles = { besser: 10, stand: 15 };
+      S.neues = neuesBis(); speichere(); neuesZeigen();
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Novedades');
+      box.style.setProperty('--kat', '255,190,80');
+      hg.appendChild(box);
+      hg.addEventListener('click', function (e) { if (e.target === hg) zu(); });
+      hg._bau = function () { fuelleNeues(box, bis, alles); };
+      hg._bau();
+      document.body.appendChild(hg); schiebe('blatt', hg);
+      passeNamen(box);
+    }
+    function fuelleNeues(box, bis, alles) {
+      var altL = box.querySelector('.sk-n-liste'), oben = altL && altL.getAttribute('data-r') === neuesReiter ? altL.scrollTop : 0;
+      box.textContent = '';
+      var kopf = el('div', 'sk-n-kopf'), sy = el('span', 'sk-o-sym', '🔔'), t = el('span', 'sk-o-titel'), x = knopf('sk-o-zu', '✕', function () { zu(); });
+      sy.setAttribute('aria-hidden', 'true'); x.setAttribute('aria-label', '✕ Cerrar');
+      t.appendChild(el('b', '', '¿Qué hay de nuevo?'));
+      var reiter = el('div', 'sk-n-reiter'); reiter.setAttribute('role', 'tablist');
+      [['spiele', '🎮 Juegos'], ['stand', '📋 Cambios']].forEach(function (r) {
+        var an = r[0] === neuesReiter, b = knopf('sk-n-tab' + (an ? ' an' : ''), r[1], function () { neuesReiter = r[0]; fuelleNeues(box, bis, alles); });
+        b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', an ? 'true' : 'false');
+        reiter.appendChild(b);
+      });
+      kopf.appendChild(sy); kopf.appendChild(t); kopf.appendChild(reiter); kopf.appendChild(x);
+      box.appendChild(kopf);
+      var l = el('div', 'sk-n-liste'); l.setAttribute('data-r', neuesReiter);
+      if (neuesReiter === 'spiele') neuesSpiele(l, bis, alles, box); else neuesStand(l, bis, alles, box);
+      box.appendChild(l);
+      l.scrollTop = oben;
+      if (document.body.contains(box)) passeNamen(box);
+    }
+    function neuesMehr(l, text, fn) { l.appendChild(knopf('sk-n-mehr', text, fn)); }
+    /* Register 1: die Spiele als Kacheln – oben die neuen, darunter die verbesserten (mit dem wichtigsten Punkt) */
+    function neuesSpiele(l, bis, alles, box) {
+      var neu = [], besser = [], da = {}, db = {};
+      NEUES.forEach(function (v) {
+        v[2].forEach(function (p) {
+          var id = p[0]; if (!SP.hasOwnProperty(id) || istWeg(id)) return;
+          if (p[1] === 'n' && !da[id]) { da[id] = 1; neu.push([id, v]); }
+          if (p[1] === 'b' && !db[id] && !da[id]) { db[id] = 1; besser.push([id, v, p[2]]); }   /* was vor „neu“ kam, zählt nicht mehr */
+        });
+      });
+      l.appendChild(el('h4', 'sk-n-titel neu', '✨ Juegos nuevos'));
+      var r = el('div', 'sk-n-raster');
+      neu.slice(0, 8).forEach(function (n) { r.appendChild(spielKnopf(n[0], { unten: neuesTag(n[1][1]) })); });
+      l.appendChild(r);
+      if (!besser.length) return;
+      l.appendChild(el('h4', 'sk-n-titel besser', '🔧 Mejorados'));
+      var z = el('div', 'sk-n-besser');
+      besser.slice(0, alles.besser).forEach(function (n) {
+        var id = n[0], b = knopf('sk-n-spiel' + (n[1][0] > bis ? ' frisch' : ''), '', null), w = el('span', 'sk-icw'), tx = el('span', 'sk-n-text'), k = el('span', 'sk-n-name');
+        w.appendChild(symbol(id)); b.appendChild(w);
+        k.appendChild(el('b', '', SP[id].name)); k.appendChild(el('small', '', neuesTag(n[1][1])));
+        tx.appendChild(k); tx.appendChild(el('span', 'sk-n-was', n[2] || ''));
+        b.appendChild(tx);
+        b.setAttribute('aria-label', SP[id].name + ' – ' + (n[2] || ''));
+        halten(b, function () { mehrBlatt(id); });
+        b.addEventListener('click', function () { if (b._gehalten) { b._gehalten = false; return; } starte(id); });
+        z.appendChild(b);
+      });
+      l.appendChild(z);
+      if (besser.length > alles.besser) neuesMehr(l, '⬇ Ver más', function () { alles.besser = 999; fuelleNeues(box, bis, alles); });
+    }
+    /* Register 2: je Fassung ein paar Stichpunkte */
+    function neuesStand(l, bis, alles, box) {
+      NEUES.slice(0, alles.stand).forEach(function (v) {
+        var a = el('div', 'sk-n-fassung' + (v[0] > bis ? ' frisch' : '')), k = el('div', 'sk-n-name'), u = el('ul');
+        k.appendChild(el('b', '', 'Versión ' + v[0])); k.appendChild(el('small', '', neuesTag(v[1], true)));
+        a.appendChild(k);
+        v[2].forEach(function (p) {
+          var li = el('li'), name = SP.hasOwnProperty(p[0]) ? SP[p[0]].name : p[0] === '*' ? 'Todos los juegos' : '';
+          if (p[1] === 'n') li.appendChild(el('i', '', 'NUEVO'));
+          if (name) li.appendChild(el('b', '', name + ': '));
+          li.appendChild(document.createTextNode(p[2] || 'Pequeños arreglos'));
+          u.appendChild(li);
+        });
+        a.appendChild(u); l.appendChild(a);
+      });
+      if (NEUES.length > alles.stand) neuesMehr(l, '⬇ Ver anteriores', function () { alles.stand += 30; fuelleNeues(box, bis, alles); });
+    }
+
     /* ⚙️ Einstellungen – alles an einem Ort (gilt nur auf diesem Gerät) */
     function einstBlatt() {
       var weg = IDS.filter(istWeg).length;
@@ -1281,7 +1410,7 @@
 (function () {
   'use strict';
   if (!('serviceWorker' in navigator) || !window.caches || !/^https?:$/.test(location.protocol)) return;
-  var NR = parseInt('104 (25.12.2026)', 10), BEDARF = {"sterne": [{"n": "loch-three.js", "g": 2153074}], "imbiss": [{"n": "loch-three.js", "g": 2153074}, {"n": "imbiss-musik-0.js", "g": 1274214, "v": "0a07f4436a"}, {"n": "imbiss-musik-1.js", "g": 1250813, "v": "71a37819bb"}, {"n": "imbiss-musik-2.js", "g": 1237784, "v": "5ee6d2c3b4"}, {"n": "imbiss-musik-3.js", "g": 1192798, "v": "48843d20fb"}, {"n": "imbiss-musik-4.js", "g": 1266878, "v": "656ea16b73"}, {"n": "imbiss-musik-5.js", "g": 1276429, "v": "580553e22e"}, {"n": "imbiss-musik-6.js", "g": 1222076, "v": "9d0f3bfe4e"}], "fenster": [{"n": "loch-three.js", "g": 2153074}], "flughafen": [{"n": "loch-three.js", "g": 2153074}], "loch": [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}], "kugel": [{"n": "loch-three.js", "g": 2153074}], "naschwerk": [{"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}], "turm": [{"n": "loch-three.js", "g": 2153074}], "ringe": [{"n": "loch-three.js", "g": 2153074}], "kette": [{"n": "loch-three.js", "g": 2153074}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 3244888}], "wort": [{"n": "loch-three.js", "g": 2153074}], "adler": [{"n": "loch-three.js", "g": 2153074}], "wuerfel": [{"n": "loch-three.js", "g": 2153074}], "schraube": [{"n": "loch-three.js", "g": 2153074}], "knurps": [{"n": "loch-three.js", "g": 2153074}], "gewitter": [{"n": "loch-three.js", "g": 2153074}, {"n": "gewitter-boden.js", "g": 3555062, "v": "f9667d00b1"}, {"n": "gewitter-stoffe.js", "g": 1464817, "v": "96cfc4e245"}, {"n": "gewitter-koepfe.js", "g": 407849, "v": "68c45996ae"}, {"n": "gewitter-bilder.js", "g": 3906100, "v": "330391e99f"}, {"n": "gewitter-modelle.js", "g": 3886231, "v": "ce4ab7c8ce"}, {"n": "gewitter-missionsbilder.js", "g": 3227684, "v": "9c49d8beb5"}, {"n": "gewitter-ost.js", "g": 2961530, "v": "aac6180c3e"}, {"n": "gewitter-china.js", "g": 3353504, "v": "4aef998280"}, {"n": "gewitter-wueste.js", "g": 3343116, "v": "564cb0790b"}, {"n": "gewitter-kueste.js", "g": 427020, "v": "eae338be05"}, {"n": "gewitter-taiga.js", "g": 313089, "v": "4cb6fe4d95"}, {"n": "gewitter-flusstal.js", "g": 677429, "v": "4530d78eb2"}, {"n": "gewitter-duenen.js", "g": 220135, "v": "dec7f0d268"}, {"n": "gewitter-riese-hagel.js", "g": 239050, "v": "6dfa2fe2cc"}, {"n": "gewitter-riese-donner.js", "g": 232531, "v": "2b03e90da3"}, {"n": "gewitter-riese-blitz.js", "g": 204463, "v": "7d433df2c5"}, {"n": "gewitter-riese-flut.js", "g": 377961, "v": "bf623fa3d5"}, {"n": "gewitter-requisiten.js", "g": 795125, "v": "79ca96801d"}, {"n": "gewitter-titel.js", "g": 435642, "v": "21449667ae"}, {"n": "gewitter-klaenge.js", "g": 2572313, "v": "3cde93944c"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9"}], "kristall": [{"n": "loch-three.js", "g": 2153074}], "murmel": [{"n": "loch-three.js", "g": 2153074}]}, SPD = {"en": ["adler-spiel.en.js", "ameisen-spiel.en.js", "bingo-spiel.en.js", "boeller-spiel.en.js", "boxen-app.en.js", "fenster-spiel.en.js", "flipper-spiel.en.js", "flughafen-spiel.en.js", "gewitter-spiel.en.js", "imbiss-spiel.en.js", "kette-spiel.en.js", "knurps-spiel.en.js", "kristall-spiel.en.js", "kugel-spiel.en.js", "loch-spiel.en.js", "malen-spiel.en.js", "muenzen-spiel.en.js", "murmel-spiel.en.js", "naschwerk-spiel.en.js", "pixel-gemaelde.en.js", "pixel-spiel.en.js", "ringe-spiel.en.js", "schraube-spiel.en.js", "stapel-spiel.en.js", "sterne-spiel.en.js", "sudoku-spiel.en.js", "turm-spiel.en.js", "wort-daten.en.js", "wort-spiel.en.js", "wuerfel-spiel.en.js"], "es": ["adler-spiel.es.js", "ameisen-spiel.es.js", "bingo-spiel.es.js", "boeller-spiel.es.js", "boxen-app.es.js", "fenster-spiel.es.js", "flipper-spiel.es.js", "flughafen-spiel.es.js", "gewitter-spiel.es.js", "imbiss-spiel.es.js", "kette-spiel.es.js", "knurps-spiel.es.js", "kristall-spiel.es.js", "kugel-spiel.es.js", "loch-spiel.es.js", "malen-spiel.es.js", "muenzen-spiel.es.js", "murmel-spiel.es.js", "naschwerk-spiel.es.js", "pixel-gemaelde.es.js", "pixel-spiel.es.js", "ringe-spiel.es.js", "schraube-spiel.es.js", "stapel-spiel.es.js", "sterne-spiel.es.js", "sudoku-spiel.es.js", "turm-spiel.es.js", "wort-daten.es.js", "wort-spiel.es.js", "wuerfel-spiel.es.js"]}, SPG = {"adler-spiel.en.js": 1194529, "ameisen-spiel.en.js": 1746058, "bingo-spiel.en.js": 329533, "boeller-spiel.en.js": 476448, "boxen-app.en.js": 62533, "fenster-spiel.en.js": 1168606, "flipper-spiel.en.js": 409442, "flughafen-spiel.en.js": 365863, "gewitter-spiel.en.js": 1572008, "imbiss-spiel.en.js": 776271, "kette-spiel.en.js": 1831167, "knurps-spiel.en.js": 485816, "kristall-spiel.en.js": 400842, "kugel-spiel.en.js": 232792, "loch-spiel.en.js": 827534, "malen-spiel.en.js": 146657, "muenzen-spiel.en.js": 939969, "murmel-spiel.en.js": 165149, "naschwerk-spiel.en.js": 776050, "pixel-gemaelde.en.js": 511700, "pixel-spiel.en.js": 119185, "ringe-spiel.en.js": 193702, "schraube-spiel.en.js": 448598, "stapel-spiel.en.js": 134553, "sterne-spiel.en.js": 273755, "sudoku-spiel.en.js": 137205, "turm-spiel.en.js": 335350, "wort-daten.en.js": 108863, "wort-spiel.en.js": 216377, "wuerfel-spiel.en.js": 273996, "adler-spiel.es.js": 1198464, "ameisen-spiel.es.js": 1750604, "bingo-spiel.es.js": 330893, "boeller-spiel.es.js": 477298, "boxen-app.es.js": 63349, "fenster-spiel.es.js": 1171695, "flipper-spiel.es.js": 413482, "flughafen-spiel.es.js": 366804, "gewitter-spiel.es.js": 1582019, "imbiss-spiel.es.js": 778162, "kette-spiel.es.js": 1832683, "knurps-spiel.es.js": 487544, "kristall-spiel.es.js": 402916, "kugel-spiel.es.js": 233911, "loch-spiel.es.js": 830294, "malen-spiel.es.js": 146708, "muenzen-spiel.es.js": 943693, "murmel-spiel.es.js": 166003, "naschwerk-spiel.es.js": 777374, "pixel-gemaelde.es.js": 511745, "pixel-spiel.es.js": 119549, "ringe-spiel.es.js": 194123, "schraube-spiel.es.js": 449236, "stapel-spiel.es.js": 135385, "sterne-spiel.es.js": 275331, "sudoku-spiel.es.js": 137656, "turm-spiel.es.js": 336537, "wort-daten.es.js": 115435, "wort-spiel.es.js": 216840, "wuerfel-spiel.es.js": 274934};
+  var NR = parseInt('105 (25.12.2026)', 10), BEDARF = {"sterne": [{"n": "loch-three.js", "g": 2153074}], "imbiss": [{"n": "loch-three.js", "g": 2153074}, {"n": "imbiss-musik-0.js", "g": 1274214, "v": "0a07f4436a"}, {"n": "imbiss-musik-1.js", "g": 1250813, "v": "71a37819bb"}, {"n": "imbiss-musik-2.js", "g": 1237784, "v": "5ee6d2c3b4"}, {"n": "imbiss-musik-3.js", "g": 1192798, "v": "48843d20fb"}, {"n": "imbiss-musik-4.js", "g": 1266878, "v": "656ea16b73"}, {"n": "imbiss-musik-5.js", "g": 1276429, "v": "580553e22e"}, {"n": "imbiss-musik-6.js", "g": 1222076, "v": "9d0f3bfe4e"}], "fenster": [{"n": "loch-three.js", "g": 2153074}], "flughafen": [{"n": "loch-three.js", "g": 2153074}], "loch": [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}], "kugel": [{"n": "loch-three.js", "g": 2153074}], "naschwerk": [{"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}], "turm": [{"n": "loch-three.js", "g": 2153074}], "ringe": [{"n": "loch-three.js", "g": 2153074}], "kette": [{"n": "loch-three.js", "g": 2153074}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 3244888}], "wort": [{"n": "loch-three.js", "g": 2153074}], "adler": [{"n": "loch-three.js", "g": 2153074}], "wuerfel": [{"n": "loch-three.js", "g": 2153074}], "schraube": [{"n": "loch-three.js", "g": 2153074}], "knurps": [{"n": "loch-three.js", "g": 2153074}], "gewitter": [{"n": "loch-three.js", "g": 2153074}, {"n": "gewitter-boden.js", "g": 3555062, "v": "f9667d00b1"}, {"n": "gewitter-stoffe.js", "g": 1464817, "v": "96cfc4e245"}, {"n": "gewitter-koepfe.js", "g": 407849, "v": "68c45996ae"}, {"n": "gewitter-bilder.js", "g": 3906100, "v": "330391e99f"}, {"n": "gewitter-modelle.js", "g": 3886231, "v": "ce4ab7c8ce"}, {"n": "gewitter-missionsbilder.js", "g": 3227684, "v": "9c49d8beb5"}, {"n": "gewitter-ost.js", "g": 2961530, "v": "aac6180c3e"}, {"n": "gewitter-china.js", "g": 3353504, "v": "4aef998280"}, {"n": "gewitter-wueste.js", "g": 3343116, "v": "564cb0790b"}, {"n": "gewitter-kueste.js", "g": 427020, "v": "eae338be05"}, {"n": "gewitter-taiga.js", "g": 313089, "v": "4cb6fe4d95"}, {"n": "gewitter-flusstal.js", "g": 677429, "v": "4530d78eb2"}, {"n": "gewitter-duenen.js", "g": 220135, "v": "dec7f0d268"}, {"n": "gewitter-riese-hagel.js", "g": 239050, "v": "6dfa2fe2cc"}, {"n": "gewitter-riese-donner.js", "g": 232531, "v": "2b03e90da3"}, {"n": "gewitter-riese-blitz.js", "g": 204463, "v": "7d433df2c5"}, {"n": "gewitter-riese-flut.js", "g": 377961, "v": "bf623fa3d5"}, {"n": "gewitter-requisiten.js", "g": 795125, "v": "79ca96801d"}, {"n": "gewitter-titel.js", "g": 435642, "v": "21449667ae"}, {"n": "gewitter-klaenge.js", "g": 2572313, "v": "3cde93944c"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9"}], "kristall": [{"n": "loch-three.js", "g": 2153074}], "murmel": [{"n": "loch-three.js", "g": 2153074}]}, SPD = {"en": ["adler-spiel.en.js", "ameisen-spiel.en.js", "bingo-spiel.en.js", "boeller-spiel.en.js", "boxen-app.en.js", "fenster-spiel.en.js", "flipper-spiel.en.js", "flughafen-spiel.en.js", "gewitter-spiel.en.js", "imbiss-spiel.en.js", "kette-spiel.en.js", "knurps-spiel.en.js", "kristall-spiel.en.js", "kugel-spiel.en.js", "loch-spiel.en.js", "malen-spiel.en.js", "muenzen-spiel.en.js", "murmel-spiel.en.js", "naschwerk-spiel.en.js", "pixel-gemaelde.en.js", "pixel-spiel.en.js", "ringe-spiel.en.js", "schraube-spiel.en.js", "stapel-spiel.en.js", "sterne-spiel.en.js", "sudoku-spiel.en.js", "turm-spiel.en.js", "wort-daten.en.js", "wort-spiel.en.js", "wuerfel-spiel.en.js"], "es": ["adler-spiel.es.js", "ameisen-spiel.es.js", "bingo-spiel.es.js", "boeller-spiel.es.js", "boxen-app.es.js", "fenster-spiel.es.js", "flipper-spiel.es.js", "flughafen-spiel.es.js", "gewitter-spiel.es.js", "imbiss-spiel.es.js", "kette-spiel.es.js", "knurps-spiel.es.js", "kristall-spiel.es.js", "kugel-spiel.es.js", "loch-spiel.es.js", "malen-spiel.es.js", "muenzen-spiel.es.js", "murmel-spiel.es.js", "naschwerk-spiel.es.js", "pixel-gemaelde.es.js", "pixel-spiel.es.js", "ringe-spiel.es.js", "schraube-spiel.es.js", "stapel-spiel.es.js", "sterne-spiel.es.js", "sudoku-spiel.es.js", "turm-spiel.es.js", "wort-daten.es.js", "wort-spiel.es.js", "wuerfel-spiel.es.js"]}, SPG = {"adler-spiel.en.js": 1194529, "ameisen-spiel.en.js": 1746058, "bingo-spiel.en.js": 329533, "boeller-spiel.en.js": 476448, "boxen-app.en.js": 62533, "fenster-spiel.en.js": 1168606, "flipper-spiel.en.js": 409442, "flughafen-spiel.en.js": 365863, "gewitter-spiel.en.js": 1572008, "imbiss-spiel.en.js": 814050, "kette-spiel.en.js": 1831167, "knurps-spiel.en.js": 485816, "kristall-spiel.en.js": 400842, "kugel-spiel.en.js": 232792, "loch-spiel.en.js": 827534, "malen-spiel.en.js": 146657, "muenzen-spiel.en.js": 939969, "murmel-spiel.en.js": 165149, "naschwerk-spiel.en.js": 776050, "pixel-gemaelde.en.js": 511700, "pixel-spiel.en.js": 119185, "ringe-spiel.en.js": 193702, "schraube-spiel.en.js": 448598, "stapel-spiel.en.js": 134553, "sterne-spiel.en.js": 273755, "sudoku-spiel.en.js": 137205, "turm-spiel.en.js": 335350, "wort-daten.en.js": 108863, "wort-spiel.en.js": 216377, "wuerfel-spiel.en.js": 273996, "adler-spiel.es.js": 1198464, "ameisen-spiel.es.js": 1750604, "bingo-spiel.es.js": 330893, "boeller-spiel.es.js": 477298, "boxen-app.es.js": 63349, "fenster-spiel.es.js": 1171695, "flipper-spiel.es.js": 413482, "flughafen-spiel.es.js": 366804, "gewitter-spiel.es.js": 1582019, "imbiss-spiel.es.js": 816163, "kette-spiel.es.js": 1832683, "knurps-spiel.es.js": 487544, "kristall-spiel.es.js": 402916, "kugel-spiel.es.js": 233911, "loch-spiel.es.js": 830294, "malen-spiel.es.js": 146708, "muenzen-spiel.es.js": 943693, "murmel-spiel.es.js": 166003, "naschwerk-spiel.es.js": 777374, "pixel-gemaelde.es.js": 511745, "pixel-spiel.es.js": 119549, "ringe-spiel.es.js": 194123, "schraube-spiel.es.js": 449236, "stapel-spiel.es.js": 135385, "sterne-spiel.es.js": 275331, "sudoku-spiel.es.js": 137656, "turm-spiel.es.js": 336537, "wort-daten.es.js": 115435, "wort-spiel.es.js": 216840, "wuerfel-spiel.es.js": 274934};
   var ABLAGE = { bib: 'spiele-ecke-bib-0ac317f532', nb: 'spiele-ecke-nb-5015fd5c26', gw: 'spiele-ecke-gewitter' };
   var SPR = String(document.documentElement.getAttribute('lang') || 'de').slice(0, 2);
   var lage = {}, holt = null, laeuft = false, kasten = null;
