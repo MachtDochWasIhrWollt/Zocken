@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=103">
+<link rel="stylesheet" href="schale.css?v=104">
 <style>
   /* Das Spiel hält den Rand für Kamera und Wisch-Leiste selbst frei – die Seite darf ihn nicht noch einmal abziehen */
   .se-ohne-kopf .se-rahmen { padding: 0 0 var(--se-nav, 0px) !important; }
@@ -37,8 +37,8 @@
   </div>
   <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><div class="mms-bild"><svg viewBox="0 0 100 100" aria-hidden="true"> <defs><linearGradient id="imlH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc98a"></stop><stop offset="1" stop-color="#ffecc9"></stop></linearGradient></defs> <rect width="100" height="100" fill="url(#imlH)"></rect><rect y="86" width="100" height="14" fill="#d8d1c5"></rect> <rect x="14" y="38" width="72" height="50" fill="#fbe7c2"></rect> <rect x="10" y="28" width="6" height="60" fill="#7a4426"></rect><rect x="84" y="28" width="6" height="60" fill="#7a4426"></rect> <rect x="7" y="23" width="86" height="7" rx="2" fill="#3b2a1e"></rect> <g fill="#d9372b"><rect x="8" y="29" width="12" height="11"></rect><circle cx="14" cy="40" r="6"></circle><rect x="32" y="29" width="12" height="11"></rect><circle cx="38" cy="40" r="6"></circle><rect x="56" y="29" width="12" height="11"></rect><circle cx="62" cy="40" r="6"></circle><rect x="80" y="29" width="12" height="11"></rect><circle cx="86" cy="40" r="6"></circle></g> <g fill="#fff4e6"><rect x="20" y="29" width="12" height="11"></rect><circle cx="26" cy="40" r="6"></circle><rect x="44" y="29" width="12" height="11"></rect><circle cx="50" cy="40" r="6"></circle><rect x="68" y="29" width="12" height="11"></rect><circle cx="74" cy="40" r="6"></circle></g> <rect x="29" y="7" width="42" height="15" rx="3.5" fill="#7a4426" stroke="#f6c445" stroke-width="1.6"></rect> <path d="M36 14.5h28" stroke="#ffe9b0" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 3"></path> <g><circle cx="20" cy="49" r="1.8" fill="#ff5a5a"></circle><circle cx="32" cy="50" r="1.8" fill="#ffd84a"></circle><circle cx="44" cy="49" r="1.8" fill="#5ad1ff"></circle><circle cx="56" cy="50" r="1.8" fill="#7dff7a"></circle><circle cx="68" cy="49" r="1.8" fill="#ff8ef0"></circle><circle cx="80" cy="50" r="1.8" fill="#ff5a5a"></circle></g> <g fill="#ffcf3d" stroke="#d9a21c" stroke-width=".6"><rect x="42.5" y="49" width="3.2" height="16" rx="1" transform="rotate(-10 44 57)"></rect><rect x="46.5" y="47" width="3.2" height="17" rx="1"></rect><rect x="50.5" y="48" width="3.2" height="17" rx="1" transform="rotate(6 52 56)"></rect><rect x="54.5" y="50" width="3.2" height="15" rx="1" transform="rotate(14 56 57)"></rect></g> <path d="M41 58 h18 l-2.5 12 h-13 z" fill="#e0453a"></path> <rect x="12" y="70" width="76" height="18" fill="#c0392b"></rect> <rect x="18" y="74" width="28" height="10" rx="2" fill="#dc5446"></rect><rect x="54" y="74" width="28" height="10" rx="2" fill="#dc5446"></rect> <rect x="9" y="67" width="82" height="4.5" rx="2" fill="#efe6d8"></rect> <circle cx="83" cy="12" r="6.5" fill="#f6c445" stroke="#c98a12" stroke-width="1.4"></circle> <path d="M85.2 9.6a3.3 3.3 0 1 0 0 4.8M79.6 11.3h4.2M79.6 13h4.2" fill="none" stroke="#8a5a08" stroke-width="1.2" stroke-linecap="round"></path></svg></div><span id="laden-text">Der Grill wird angeheizt …</span><div class="mms-balken"><i id="laden-balken"></i></div><span class="mms-klein" id="laden-klein">Beim ersten Mal lädt das Spiel kurz. Danach geht es sofort los.</span></div></div>
 </div>
-<script src="schale.js?v=103"></script>
-<script src="startbild.js?v=103"></script>
+<script src="schale.js?v=104"></script>
+<script src="startbild.js?v=104"></script>
 <script>
 (function () {
   'use strict';
@@ -112,7 +112,7 @@
     text.textContent = 'Der Grill wird angeheizt …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
-    return kette.then(function () { return skript('imbiss-spiel.js?v=103'); });
+    return kette.then(function () { return skript('imbiss-spiel.js?v=104'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – das Spiel muss einmal geladen werden.'
                                       : 'Das Spiel ließ sich nicht laden. Bitte nochmal versuchen.');
