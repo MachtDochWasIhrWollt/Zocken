@@ -3085,10 +3085,12 @@ function start(container, opts) {
       beimVerlassen(); dead = true; if (raf) cancelAnimationFrame(raf); if (startBild) { var sb1 = startBild; startBild = null; sb1.zu(true); }
       if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtWechsel); window.removeEventListener('pagehide', beimVerlassen);
       window.removeEventListener('keydown', tasteRunter); window.removeEventListener('keyup', tasteHoch);
+      if (actx) { var ac0 = actx; actx = null; setTimeout(function () { try { ac0.close(); } catch (e) { /* war schon zu */ } }, 400); }
       if (root.parentNode) root.parentNode.removeChild(root);
     },
     back: back,
     zumStart: zumStart,
+    wartet: function () { return !!laufWartet(); },   /* angefangene Runde, die nur hier im Speicher liegt */
     busy: function () { return false; },   /* Spiele bremsen nie ein Update */
     pause: function () { sichern(); if (seite === 'spiel' && G && G.phase === 'lauf' && ovEl.hidden) pausieren(); if (raf) { cancelAnimationFrame(raf); raf = 0; } },
     resume: function () { groesse(); if (seite === 'menue') menueZeichnen(); if (warWeg && seite === 'spiel' && G && G.phase === 'lauf' && ovEl.hidden) pausieren(); warWeg = false; weiterlaufen(); },

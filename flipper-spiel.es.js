@@ -3262,6 +3262,7 @@
     }
     return {
       destroy: destroy, back: back, zumStart: zumStart,
+      wartet: function () { return !!(sitz && /^(spiel|pause|bonus)$/.test(sitz.zustand)); },   // die Kugel wartet – das liegt nur hier im Speicher
       _test: {
         sitz: function () { return sitz; }, S: function () { return S; }, oeffne: oeffne, halle: zeigeHalle,
         los: function () { zuOv(); S.tipps.steuerung = 1; sitz.spielStart(); }, pause: pause, weiter: weiter,

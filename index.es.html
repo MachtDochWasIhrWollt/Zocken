@@ -26,7 +26,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=106">
+<link rel="stylesheet" href="schale.css?v=110">
 </head>
 <body class="se-start">
 <main class="se-inhalt">
@@ -262,8 +262,8 @@
   <p class="se-fuss">Sin anuncios · sin compras · todo se queda en tu dispositivo<br><span id="se-fassung"></span></p>
 </main>
 
-<script src="schale.es.js?v=106"></script>
-<script src="neuigkeiten.es.js?v=106"></script>
+<script src="schale.es.js?v=110"></script>
+<script src="neuigkeiten.es.js?v=110"></script>
 <script>
 /* Ab dem Stichtag gibt es Blechgewitter hier nicht mehr. Vorher steht davon nirgends etwas. Danach verschwindet alles von selbst:
    Kachel und große Dateien sofort, der Spielstand vier Wochen später. Läuft vor dem Aufbau der Kacheln. */
@@ -1639,17 +1639,22 @@
 (function () {
   'use strict';
   if (!('serviceWorker' in navigator) || !window.caches || !/^https?:$/.test(location.protocol)) return;
-  var NR = parseInt('106 (25.12.2026)', 10), BEDARF = {"sterne": [{"n": "loch-three.js", "g": 2153074}], "imbiss": [{"n": "loch-three.js", "g": 2153074}, {"n": "imbiss-musik-0.js", "g": 1274214, "v": "0a07f4436a"}, {"n": "imbiss-musik-1.js", "g": 1250813, "v": "71a37819bb"}, {"n": "imbiss-musik-2.js", "g": 1237784, "v": "5ee6d2c3b4"}, {"n": "imbiss-musik-3.js", "g": 1192798, "v": "48843d20fb"}, {"n": "imbiss-musik-4.js", "g": 1266878, "v": "656ea16b73"}, {"n": "imbiss-musik-5.js", "g": 1276429, "v": "580553e22e"}, {"n": "imbiss-musik-6.js", "g": 1222076, "v": "9d0f3bfe4e"}], "fenster": [{"n": "loch-three.js", "g": 2153074}], "flughafen": [{"n": "loch-three.js", "g": 2153074}], "loch": [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}], "kugel": [{"n": "loch-three.js", "g": 2153074}], "naschwerk": [{"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}], "turm": [{"n": "loch-three.js", "g": 2153074}], "ringe": [{"n": "loch-three.js", "g": 2153074}], "kette": [{"n": "loch-three.js", "g": 2153074}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 4210524}], "wort": [{"n": "loch-three.js", "g": 2153074}], "adler": [{"n": "loch-three.js", "g": 2153074}], "wuerfel": [{"n": "loch-three.js", "g": 2153074}], "schraube": [{"n": "loch-three.js", "g": 2153074}], "knurps": [{"n": "loch-three.js", "g": 2153074}], "gewitter": [{"n": "loch-three.js", "g": 2153074}, {"n": "gewitter-boden.js", "g": 3555062, "v": "f9667d00b1"}, {"n": "gewitter-stoffe.js", "g": 1464817, "v": "96cfc4e245"}, {"n": "gewitter-koepfe.js", "g": 407849, "v": "68c45996ae"}, {"n": "gewitter-bilder.js", "g": 3906100, "v": "330391e99f"}, {"n": "gewitter-modelle.js", "g": 3886231, "v": "ce4ab7c8ce"}, {"n": "gewitter-missionsbilder.js", "g": 3227684, "v": "9c49d8beb5"}, {"n": "gewitter-ost.js", "g": 2961530, "v": "aac6180c3e"}, {"n": "gewitter-china.js", "g": 3353504, "v": "4aef998280"}, {"n": "gewitter-wueste.js", "g": 3343116, "v": "564cb0790b"}, {"n": "gewitter-kueste.js", "g": 427020, "v": "eae338be05"}, {"n": "gewitter-taiga.js", "g": 313089, "v": "4cb6fe4d95"}, {"n": "gewitter-flusstal.js", "g": 677429, "v": "4530d78eb2"}, {"n": "gewitter-duenen.js", "g": 220135, "v": "dec7f0d268"}, {"n": "gewitter-riese-hagel.js", "g": 239050, "v": "6dfa2fe2cc"}, {"n": "gewitter-riese-donner.js", "g": 232531, "v": "2b03e90da3"}, {"n": "gewitter-riese-blitz.js", "g": 204463, "v": "7d433df2c5"}, {"n": "gewitter-riese-flut.js", "g": 377961, "v": "bf623fa3d5"}, {"n": "gewitter-requisiten.js", "g": 795125, "v": "79ca96801d"}, {"n": "gewitter-titel.js", "g": 435642, "v": "21449667ae"}, {"n": "gewitter-klaenge.js", "g": 2572313, "v": "3cde93944c"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9"}], "kristall": [{"n": "loch-three.js", "g": 2153074}], "murmel": [{"n": "loch-three.js", "g": 2153074}]}, SPD = {"en": ["adler-spiel.en.js", "ameisen-spiel.en.js", "bingo-spiel.en.js", "boeller-spiel.en.js", "boxen-app.en.js", "fenster-spiel.en.js", "flipper-spiel.en.js", "flughafen-spiel.en.js", "gewitter-spiel.en.js", "imbiss-spiel.en.js", "kette-spiel.en.js", "knurps-spiel.en.js", "kristall-spiel.en.js", "kugel-spiel.en.js", "loch-spiel.en.js", "malen-spiel.en.js", "muenzen-spiel.en.js", "murmel-spiel.en.js", "naschwerk-spiel.en.js", "pixel-gemaelde.en.js", "pixel-spiel.en.js", "ringe-spiel.en.js", "schraube-spiel.en.js", "stapel-spiel.en.js", "sterne-spiel.en.js", "sudoku-spiel.en.js", "turm-spiel.en.js", "wort-daten.en.js", "wort-spiel.en.js", "wuerfel-spiel.en.js"], "es": ["adler-spiel.es.js", "ameisen-spiel.es.js", "bingo-spiel.es.js", "boeller-spiel.es.js", "boxen-app.es.js", "fenster-spiel.es.js", "flipper-spiel.es.js", "flughafen-spiel.es.js", "gewitter-spiel.es.js", "imbiss-spiel.es.js", "kette-spiel.es.js", "knurps-spiel.es.js", "kristall-spiel.es.js", "kugel-spiel.es.js", "loch-spiel.es.js", "malen-spiel.es.js", "muenzen-spiel.es.js", "murmel-spiel.es.js", "naschwerk-spiel.es.js", "pixel-gemaelde.es.js", "pixel-spiel.es.js", "ringe-spiel.es.js", "schraube-spiel.es.js", "stapel-spiel.es.js", "sterne-spiel.es.js", "sudoku-spiel.es.js", "turm-spiel.es.js", "wort-daten.es.js", "wort-spiel.es.js", "wuerfel-spiel.es.js"]}, SPG = {"adler-spiel.en.js": 1194529, "ameisen-spiel.en.js": 1746058, "bingo-spiel.en.js": 329533, "boeller-spiel.en.js": 476448, "boxen-app.en.js": 62533, "fenster-spiel.en.js": 1168606, "flipper-spiel.en.js": 409442, "flughafen-spiel.en.js": 365863, "gewitter-spiel.en.js": 1572008, "imbiss-spiel.en.js": 814050, "kette-spiel.en.js": 1838624, "knurps-spiel.en.js": 485816, "kristall-spiel.en.js": 400842, "kugel-spiel.en.js": 232792, "loch-spiel.en.js": 827534, "malen-spiel.en.js": 146657, "muenzen-spiel.en.js": 939969, "murmel-spiel.en.js": 165149, "naschwerk-spiel.en.js": 776050, "pixel-gemaelde.en.js": 511700, "pixel-spiel.en.js": 119185, "ringe-spiel.en.js": 193702, "schraube-spiel.en.js": 448598, "stapel-spiel.en.js": 134553, "sterne-spiel.en.js": 273755, "sudoku-spiel.en.js": 137205, "turm-spiel.en.js": 335350, "wort-daten.en.js": 108863, "wort-spiel.en.js": 216377, "wuerfel-spiel.en.js": 273996, "adler-spiel.es.js": 1198464, "ameisen-spiel.es.js": 1750604, "bingo-spiel.es.js": 330893, "boeller-spiel.es.js": 477298, "boxen-app.es.js": 63349, "fenster-spiel.es.js": 1171695, "flipper-spiel.es.js": 413482, "flughafen-spiel.es.js": 366804, "gewitter-spiel.es.js": 1582019, "imbiss-spiel.es.js": 816163, "kette-spiel.es.js": 1840140, "knurps-spiel.es.js": 487544, "kristall-spiel.es.js": 402916, "kugel-spiel.es.js": 233911, "loch-spiel.es.js": 830294, "malen-spiel.es.js": 146708, "muenzen-spiel.es.js": 943693, "murmel-spiel.es.js": 166003, "naschwerk-spiel.es.js": 777374, "pixel-gemaelde.es.js": 511745, "pixel-spiel.es.js": 119549, "ringe-spiel.es.js": 194123, "schraube-spiel.es.js": 449236, "stapel-spiel.es.js": 135385, "sterne-spiel.es.js": 275331, "sudoku-spiel.es.js": 137656, "turm-spiel.es.js": 336537, "wort-daten.es.js": 115435, "wort-spiel.es.js": 216840, "wuerfel-spiel.es.js": 274934};
+  var NR = parseInt('110 (26.12.2026)', 10), BEDARF = {"sterne": [{"n": "loch-three.js", "g": 2153074}], "imbiss": [{"n": "loch-three.js", "g": 2153074}, {"n": "imbiss-musik-0.js", "g": 1274214, "v": "0a07f4436a"}, {"n": "imbiss-musik-1.js", "g": 1250813, "v": "71a37819bb"}, {"n": "imbiss-musik-2.js", "g": 1237784, "v": "5ee6d2c3b4"}, {"n": "imbiss-musik-3.js", "g": 1192798, "v": "48843d20fb"}, {"n": "imbiss-musik-4.js", "g": 1266878, "v": "656ea16b73"}, {"n": "imbiss-musik-5.js", "g": 1276429, "v": "580553e22e"}, {"n": "imbiss-musik-6.js", "g": 1222076, "v": "9d0f3bfe4e"}], "fenster": [{"n": "loch-three.js", "g": 2153074}], "flughafen": [{"n": "loch-three.js", "g": 2153074}], "loch": [{"n": "loch-three.js", "g": 2153074}, {"n": "loch-rapier.js", "g": 4355629}], "kugel": [{"n": "loch-three.js", "g": 2153074}], "naschwerk": [{"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}], "turm": [{"n": "loch-three.js", "g": 2153074}], "ringe": [{"n": "loch-three.js", "g": 2153074}], "kette": [{"n": "loch-three.js", "g": 2153074}, {"n": "kette-daten.js", "g": 9157728}, {"n": "kette-bilder.js", "g": 4210524}], "wort": [{"n": "loch-three.js", "g": 2153074}], "adler": [{"n": "loch-three.js", "g": 2153074}], "wuerfel": [{"n": "loch-three.js", "g": 2153074}], "schraube": [{"n": "loch-three.js", "g": 2153074}], "knurps": [{"n": "loch-three.js", "g": 2153074}], "gewitter": [{"n": "loch-three.js", "g": 2153074}, {"n": "gewitter-boden.js", "g": 3555062, "v": "f9667d00b1"}, {"n": "gewitter-stoffe.js", "g": 1464817, "v": "96cfc4e245"}, {"n": "gewitter-koepfe.js", "g": 407849, "v": "68c45996ae"}, {"n": "gewitter-bilder.js", "g": 3906100, "v": "330391e99f"}, {"n": "gewitter-modelle.js", "g": 3886231, "v": "ce4ab7c8ce"}, {"n": "gewitter-missionsbilder.js", "g": 3227684, "v": "9c49d8beb5"}, {"n": "gewitter-ost.js", "g": 2961530, "v": "aac6180c3e"}, {"n": "gewitter-china.js", "g": 3353504, "v": "4aef998280"}, {"n": "gewitter-wueste.js", "g": 3343116, "v": "564cb0790b"}, {"n": "gewitter-kueste.js", "g": 427020, "v": "eae338be05"}, {"n": "gewitter-taiga.js", "g": 313089, "v": "4cb6fe4d95"}, {"n": "gewitter-flusstal.js", "g": 677429, "v": "4530d78eb2"}, {"n": "gewitter-duenen.js", "g": 220135, "v": "dec7f0d268"}, {"n": "gewitter-riese-hagel.js", "g": 239050, "v": "6dfa2fe2cc"}, {"n": "gewitter-riese-donner.js", "g": 232531, "v": "2b03e90da3"}, {"n": "gewitter-riese-blitz.js", "g": 204463, "v": "7d433df2c5"}, {"n": "gewitter-riese-flut.js", "g": 377961, "v": "bf623fa3d5"}, {"n": "gewitter-requisiten.js", "g": 795125, "v": "79ca96801d"}, {"n": "gewitter-titel.js", "g": 435642, "v": "21449667ae"}, {"n": "gewitter-klaenge.js", "g": 2572313, "v": "3cde93944c"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9"}], "kristall": [{"n": "loch-three.js", "g": 2153074}], "murmel": [{"n": "loch-three.js", "g": 2153074}]}, SPD = {"en": ["adler-spiel.en.js", "ameisen-spiel.en.js", "bingo-spiel.en.js", "boeller-spiel.en.js", "boxen-app.en.js", "fenster-spiel.en.js", "flipper-spiel.en.js", "flughafen-spiel.en.js", "gewitter-spiel.en.js", "imbiss-spiel.en.js", "kette-spiel.en.js", "knurps-spiel.en.js", "kristall-spiel.en.js", "kugel-spiel.en.js", "loch-spiel.en.js", "malen-spiel.en.js", "muenzen-spiel.en.js", "murmel-spiel.en.js", "naschwerk-spiel.en.js", "pixel-gemaelde.en.js", "pixel-spiel.en.js", "ringe-spiel.en.js", "schraube-spiel.en.js", "stapel-spiel.en.js", "sterne-spiel.en.js", "sudoku-spiel.en.js", "turm-spiel.en.js", "wort-daten.en.js", "wort-spiel.en.js", "wuerfel-spiel.en.js"], "es": ["adler-spiel.es.js", "ameisen-spiel.es.js", "bingo-spiel.es.js", "boeller-spiel.es.js", "boxen-app.es.js", "fenster-spiel.es.js", "flipper-spiel.es.js", "flughafen-spiel.es.js", "gewitter-spiel.es.js", "imbiss-spiel.es.js", "kette-spiel.es.js", "knurps-spiel.es.js", "kristall-spiel.es.js", "kugel-spiel.es.js", "loch-spiel.es.js", "malen-spiel.es.js", "muenzen-spiel.es.js", "murmel-spiel.es.js", "naschwerk-spiel.es.js", "pixel-gemaelde.es.js", "pixel-spiel.es.js", "ringe-spiel.es.js", "schraube-spiel.es.js", "stapel-spiel.es.js", "sterne-spiel.es.js", "sudoku-spiel.es.js", "turm-spiel.es.js", "wort-daten.es.js", "wort-spiel.es.js", "wuerfel-spiel.es.js"]}, SPG = {"adler-spiel.en.js": 1194789, "ameisen-spiel.en.js": 1746058, "bingo-spiel.en.js": 329533, "boeller-spiel.en.js": 476695, "boxen-app.en.js": 62533, "fenster-spiel.en.js": 1168606, "flipper-spiel.en.js": 409593, "flughafen-spiel.en.js": 365863, "gewitter-spiel.en.js": 1572490, "imbiss-spiel.en.js": 814050, "kette-spiel.en.js": 1841406, "knurps-spiel.en.js": 485816, "kristall-spiel.en.js": 400842, "kugel-spiel.en.js": 232792, "loch-spiel.en.js": 827794, "malen-spiel.en.js": 146714, "muenzen-spiel.en.js": 939969, "murmel-spiel.en.js": 165149, "naschwerk-spiel.en.js": 776050, "pixel-gemaelde.en.js": 511700, "pixel-spiel.en.js": 119185, "ringe-spiel.en.js": 193702, "schraube-spiel.en.js": 448598, "stapel-spiel.en.js": 134553, "sterne-spiel.en.js": 273755, "sudoku-spiel.en.js": 137401, "turm-spiel.en.js": 335350, "wort-daten.en.js": 108863, "wort-spiel.en.js": 216377, "wuerfel-spiel.en.js": 273996, "adler-spiel.es.js": 1198724, "ameisen-spiel.es.js": 1750604, "bingo-spiel.es.js": 330893, "boeller-spiel.es.js": 477545, "boxen-app.es.js": 63349, "fenster-spiel.es.js": 1171695, "flipper-spiel.es.js": 413633, "flughafen-spiel.es.js": 366804, "gewitter-spiel.es.js": 1582501, "imbiss-spiel.es.js": 816163, "kette-spiel.es.js": 1842922, "knurps-spiel.es.js": 487544, "kristall-spiel.es.js": 402916, "kugel-spiel.es.js": 233911, "loch-spiel.es.js": 830554, "malen-spiel.es.js": 146765, "muenzen-spiel.es.js": 943693, "murmel-spiel.es.js": 166003, "naschwerk-spiel.es.js": 777374, "pixel-gemaelde.es.js": 511745, "pixel-spiel.es.js": 119549, "ringe-spiel.es.js": 194123, "schraube-spiel.es.js": 449236, "stapel-spiel.es.js": 135385, "sterne-spiel.es.js": 275331, "sudoku-spiel.es.js": 137852, "turm-spiel.es.js": 336537, "wort-daten.es.js": 115435, "wort-spiel.es.js": 216840, "wuerfel-spiel.es.js": 274934};
   var ABLAGE = { bib: 'spiele-ecke-bib-0ac317f532', nb: 'spiele-ecke-nb-3bd27191f2', gw: 'spiele-ecke-gewitter' };
   var SPR = String(document.documentElement.getAttribute('lang') || 'de').slice(0, 2);
   var lage = {}, holt = null, laeuft = false, kasten = null;
   function el(tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; }
   function mb(b) { return (b / 1048576).toFixed(b >= 10485760 ? 0 : 1).replace('.', ',') + ' MB'; }
   function karten() { return [].slice.call(document.querySelectorAll('.se-karte[data-id]')); }
-  function meldung(text) {   /* kurze Meldung unten (sieht aus wie die anderen) */
-    var m = el('div', 'se-toast'); m.setAttribute('role', 'status'); m.appendChild(el('span', '', text));
+  var letzteMeldung = null;
+  function meldung(text, wort, fn) {   /* kurze Meldung unten (sieht aus wie die anderen), auf Wunsch mit einem Knopf */
+    var m = el('div', 'se-toast'), b; m.setAttribute('role', 'status'); m.appendChild(el('span', '', text));
+    function weg() { if (m.parentNode) m.parentNode.removeChild(m); if (letzteMeldung === weg) letzteMeldung = null; }
+    if (wort) { b = el('button', '', wort); b.type = 'button'; b.addEventListener('click', function () { weg(); fn(); }); m.appendChild(b); }
+    if (letzteMeldung) letzteMeldung();
+    letzteMeldung = weg;
     document.body.appendChild(m);
-    setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 4000);
+    setTimeout(weg, wort ? 6000 : 4000);
   }
   function nameVon(k) { var b = k.querySelector('.se-text b'); return b ? b.textContent : k.getAttribute('data-id'); }
   /* Was ein Spiel zusätzlich braucht: große Teile (Ablage bib/nb) und in Englisch/Spanisch seine großen Sprach-Dateien */
@@ -1704,6 +1709,9 @@
       s.className = 'se-lage se-lage-' + l.art; s.textContent = TEXT[l.art]; s.title = TIPP[l.art];
       if (l.art === 'da') da++; else if (l.art === 'laden') { laden.push(k); (l.teile || []).forEach(function (t) { if (!schon[t.n]) { schon[t.n] = 1; fehlt += t.kop ? 0 : t.g || 1; } }); } else upd.push(nameVon(k));
     });
+    fehlt = menge(laden);
+    kopfZeigen(laden);
+    if (laden.length && !holt && gemerkt()) { holen(laden); return; }   /* er hatte schon „laden“ getippt und war zwischendurch in einem Spiel */
     if (!kasten) {
       kasten = el('div', 'se-lagekasten');
       var platz = document.querySelector('.se-lageplatz'), vor = document.querySelector('.se-abschnitt');   /* seit 17.12.2026 unter den Kacheln */
@@ -1728,9 +1736,57 @@
       kasten.appendChild(kn);
     }
   }
+  /* Gemeinsame Teile (der 3D-Baukasten) brauchen fast alle Spiele, geladen werden sie nur einmal – also auch nur einmal zählen */
+  function menge(ks) {
+    var schon = {}, b = 0;
+    ks.forEach(function (k) { ((lage[k.getAttribute('data-id')] || {}).teile || []).forEach(function (t) { if (!schon[t.n]) { schon[t.n] = 1; b += t.kop ? 0 : t.g || 1; } }); });
+    return b;
+  }
+  /* Oben im Kopf (Wunsch 26.12.2026: „man sieht es nicht gleich, dass man noch was laden muss … ganz dezent oben“): klein „↓ 3 laden“, nur solange
+     wirklich etwas fehlt. Antippen holt alles, dabei steht hier der Fortschritt; ist alles auf dem Gerät, verschwindet es wieder. */
+  var kopf = null, kopfWort = null, kopfOffen = [];
+  function kopfZeigen(laden) {
+    var platz = document.querySelector('.se-kopfknoepfe'), wie;
+    if (!platz) return;
+    if (!kopf) {
+      if (!laden.length && !holt) return;
+      kopf = el('button', 'se-kopfknopf se-kopfladen'); kopf.type = 'button';
+      kopf.innerHTML = '<span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M6.8 10.2l5.2 5.2 5.2-5.2M4.5 20.5h15"/></svg></span>';
+      kopfWort = el('small'); kopf.appendChild(kopfWort);
+      kopf.addEventListener('click', function () { if (holt) meldung('⬇️ Se está cargando: deja esta página abierta un momento.', 'Detener', halten); else holen(kopfOffen); });
+      platz.insertBefore(kopf, platz.firstChild);
+      if (window.ResizeObserver) { var r = new ResizeObserver(titelPasst); r.observe(platz); r.observe(platz.parentNode); }
+    }
+    kopfOffen = laden;
+    kopf.hidden = !holt && !laden.length;
+    if (!holt && laden.length) {
+      wie = wieViel(laden);
+      kopfWort.textContent = laden.length + ' por bajar';
+      kopf.title = wie + ': aún no está en este dispositivo. Toca para bajarlo';
+      kopf.setAttribute('aria-label', kopf.title);
+    }
+    titelPasst();
+  }
+  function wieViel(ks) { var b = menge(ks); return (ks.length === 1 ? nameVon(ks[0]) : ks.length + ' juegos') + (b ? ' (' + mb(b) + ')' : ''); }
+  /* Passt der Name neben den Knöpfen nicht mehr ganz hin (schmales Handy), bleibt er so lange weg statt abgeschnitten */
+  function titelPasst() {
+    var g = document.querySelector('.se-gruss'), h = g && g.querySelector('h1');
+    if (h) g.classList.toggle('se-ohnetitel', !!kopf && !kopf.hidden && h.scrollWidth > h.clientWidth + 1);
+  }
+  /* „Laden“ einmal getippt gilt, bis alles da ist – auch wenn man zwischendurch in ein Spiel geht (nur solange dieses Fenster offen ist) */
+  function gemerkt(an) {
+    try {
+      if (an === true) sessionStorage.setItem('spiele-ecke-holt', '1'); else if (an === false) sessionStorage.removeItem('spiele-ecke-holt');
+      return sessionStorage.getItem('spiele-ecke-holt') === '1';
+    } catch (e) { return false; }
+  }
+  function halten() { if (holt) { holt.stopp = true; if (holt.ab) holt.ab.abort(); } }
   function fortschritt() {
-    if (!holt || !kasten) return;
-    var p = Math.min(100, Math.floor((holt.fertig + holt.jetzt) * 100 / holt.gesamt)), i = kasten.querySelector('.se-holbalken i'), t = kasten.querySelector('.se-holtext');
+    if (!holt) return;
+    var p = Math.min(100, Math.floor((holt.fertig + holt.jetzt) * 100 / holt.gesamt));
+    if (kopf) { kopfWort.textContent = p + ' %'; kopf.title = '⬇️ Cargando … ' + p + ' %'; kopf.setAttribute('aria-label', kopf.title); }
+    if (!kasten) return;
+    var i = kasten.querySelector('.se-holbalken i'), t = kasten.querySelector('.se-holtext');
     if (i) i.style.width = p + '%';
     if (t) t.textContent = '⬇️ Cargando … ' + p + ' %';
   }
@@ -1740,26 +1796,51 @@
     ks.forEach(function (k) { ((lage[k.getAttribute('data-id')] || {}).teile || []).forEach(function (t) { if (!namen[t.n]) { namen[t.n] = 1; teile.push(t); } }); });
     if (!teile.length) return;
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
-    holt = { fertig: 0, jetzt: 0, gesamt: teile.reduce(function (s, t) { return s + (t.g || 1); }, 0) || 1, fehler: 0 };
+    var licht = null, wie = wieViel(ks);
+    holt = { fertig: 0, jetzt: 0, gesamt: 1, stopp: false, ab: window.AbortController ? new AbortController() : null };
+    meldung('⬇️ ' + wie + (ks.length === 1 ? ' se está cargando.' : ' se están cargando.'), 'Detener', halten);
+    gemerkt(true);
+    /* Bildschirm anlassen – sonst hält das Handy das Laden an */
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (holt) licht = l; else l.release(); }).catch(function () {}); } catch (e) {}
+    runde(teile, 1);
     zeichnen();
-    var i = 0;
-    (function weiter() {
-      if (i >= teile.length) {
-        setTimeout(function () {
-          var f = holt.fehler; holt = null; pruefen();
-          meldung(f ? '😕 No llegó todo. ¿Tienes internet? Toca otra vez.' : '✅ ¡Listo! Ahora todo funciona sin internet.');
-        }, 500);
-        return;
-      }
-      var t = teile[i++];
-      fetch(t.a.indexOf('spiele-ecke-' + NR) === 0 ? t.n + '?v=' + NR : t.n).then(function (r) {
-        if (!r.ok || !r.body || !r.body.getReader) { if (!r.ok) holt.fehler++; return; }
-        var leser = r.body.getReader();
-        return (function lies() {
-          return leser.read().then(function (x) { if (x.done) return; holt.jetzt += x.value.length; fortschritt(); return lies(); });
-        })();
-      }).catch(function () { holt.fehler++; }).then(function () { holt.fertig += t.g || 1; holt.jetzt = 0; fortschritt(); weiter(); });
-    })();
+    function runde(liste, nr) {
+      var i = 0, h = holt;
+      h.fertig = h.jetzt = 0; h.gesamt = liste.reduce(function (s, t) { return s + (t.g || 1); }, 0) || 1;
+      (function weiter() {
+        if (h.stopp) { fertig(liste, true); return; }
+        if (i >= liste.length) { nachsehen(liste, nr, Date.now()); return; }
+        var t = liste[i++];
+        fetch(t.a.indexOf('spiele-ecke-' + NR) === 0 ? t.n + '?v=' + NR : t.n, h.ab ? { signal: h.ab.signal } : undefined).then(function (r) {
+          if (!r.ok || !r.body || !r.body.getReader) return;
+          var leser = r.body.getReader();
+          return (function lies() {
+            return leser.read().then(function (x) { if (x.done) return; h.jetzt = Math.min(h.jetzt + x.value.length, t.g || 1e12); fortschritt(); return lies(); });
+          })();
+        }).catch(function () { /* fehlt dann beim Nachsehen */ }).then(function () { h.fertig += t.g || 1; h.jetzt = 0; fortschritt(); weiter(); });
+      })();
+    }
+    /* „Fertig“ heißt: nachgesehen, es liegt wirklich alles auf dem Gerät (der Helfer legt große Teile einen Moment später ab) */
+    function nachsehen(liste, nr, seit) {
+      Promise.all(liste.map(teilDa)).then(function (da) {
+        var offen = liste.filter(function (t, i) { return da[i] !== true; });
+        if (offen.length && Date.now() - seit < 4000 && !holt.stopp) { setTimeout(function () { nachsehen(liste, nr, seit); }, 400); return; }
+        if (offen.length && nr === 1 && !holt.stopp) { runde(offen, 2); return; }   /* was unterwegs verloren ging, einmal nachholen */
+        fertig(offen, holt.stopp);
+      });
+    }
+    function fertig(offen, stopp) {
+      var platz = !stopp && offen.length && navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(function () { return null; }) : Promise.resolve(null);
+      platz.then(function (e) {
+        var braucht = offen.reduce(function (s, t) { return s + (t.g || 1); }, 0);
+        holt = null; gemerkt(false); pruefen();
+        try { if (licht) licht.release(); } catch (x) {}
+        meldung(stopp ? 'Detenido: lo que ya está aquí se queda.'
+          : !offen.length ? '✅ ¡Listo! Ahora todo funciona sin internet.'
+          : e && e.quota && e.quota - e.usage < braucht * 1.2 ? '😕 No queda espacio en tu dispositivo. Libera un poco y toca otra vez.'
+          : '😕 No llegó todo. ¿Tienes internet? Toca otra vez.');
+      });
+    }
   }
   /* nach dem Laden – und noch zweimal, weil die Startseite Englisch/Spanisch im Hintergrund nachholt */
   window.addEventListener('load', function () { [1200, 15000, 45000].forEach(function (ms) { setTimeout(pruefen, ms); }); });

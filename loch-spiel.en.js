@@ -10348,10 +10348,12 @@ window.LochSpiel = {
       if (S.ort !== 'start') S.P.start();
       return true;
     }
-    document.addEventListener('keydown', function (e) { if (!wurzel.isConnected) return; if (e.key === 'Escape' && back()) e.preventDefault(); });
+    function taste(e) { if (!wurzel.isConnected) return; if (e.key === 'Escape' && back()) e.preventDefault(); }
+    document.addEventListener('keydown', taste);
     function groesse() { if (S.motor) S.motor.groesse(); }
     if (window.ResizeObserver) new ResizeObserver(groesse).observe(wurzel); else window.addEventListener('resize', groesse);
-    document.addEventListener('visibilitychange', function () { if (document.hidden) S.speichere(); });
+    function sicht() { if (document.hidden) S.speichere(); }
+    document.addEventListener('visibilitychange', sicht);
 
     return {
       back: back,
@@ -10359,7 +10361,8 @@ window.LochSpiel = {
       startDa: function () { return true; },
       stand: function () { return S.daten.kurz || ''; },
       weiter: function () { groesse(); },
-      stop: function () { if (S.runde) { S.runde.stopp(); S.runde = null; } S.hintergrundAus(); S.speichere(); L.Klang.musik(false); },
+      stop: function () { if (S.runde) { S.runde.stopp(); S.runde = null; } S.hintergrundAus(); S.speichere(); L.Klang.musik(false); document.removeEventListener('keydown', taste); document.removeEventListener('visibilitychange', sicht); },
+      wartet: function () { return !!(S.runde && !S.runde.fertig); },   // angefangene Runde, die nur hier im Speicher liegt
       _S: S
     };
   }

@@ -15714,14 +15714,17 @@ window.Adlerauge = {
       if (S.ort !== 'start') S.P.start();
       return true;
     }
-    document.addEventListener('keydown', function (e) { if (!wurzel.isConnected || S.runde) return; if (e.key === 'Escape' && back()) e.preventDefault(); });
-    document.addEventListener('visibilitychange', function () { if (document.hidden) S.speichere(); });
+    function taste(e) { if (!wurzel.isConnected || S.runde) return; if (e.key === 'Escape' && back()) e.preventDefault(); }
+    document.addEventListener('keydown', taste);
+    function sicht() { if (document.hidden) S.speichere(); }
+    document.addEventListener('visibilitychange', sicht);
     return {
       back: back, zumStart: zumStart,
       startDa: function () { return true; },
       stand: function () { return S.D.kurz || ''; },
       weiter: function () { gr.w = 0; groesse(); },
-      stop: function () { if (S.runde) { S.runde.abbrechen(); S.runde = null; } cancelAnimationFrame(raf); A.TON.umgebungAus(); S.speichere(); },
+      stop: function () { if (S.runde) { S.runde.abbrechen(); S.runde = null; } cancelAnimationFrame(raf); A.TON.umgebungAus(); S.speichere(); document.removeEventListener('keydown', taste); document.removeEventListener('visibilitychange', sicht); },
+      wartet: function () { return !!(S.runde && !S.runde.fertig); },   // angefangene Runde, die nur hier im Speicher liegt
       _S: S
     };
   }

@@ -4,7 +4,7 @@
      „🔄 Neue Version da – jetzt aktualisieren“; erst ein Tipp darauf holt sie. */
 (function () {
   'use strict';
-  var FASSUNG = '106 (25.12.2026)';
+  var FASSUNG = '110 (26.12.2026)';
   var reg = null, gewollt = false, knopf = null;
 
   function zeigeKnopf() {
@@ -192,6 +192,35 @@
 
   /* Speicher möglichst festhalten (Safari und installierte Apps fragen dabei nicht nach) */
   try { if ((APFEL || ALS_APP) && !/Firefox/.test(ua) && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+
+  /* ---------- Verlassene Spiele wirklich wegräumen (26.12.2026) ----------
+     Der Browser hebt eine verlassene Seite fertig aufgebaut auf, falls man „Zurück“ tippt. Bei der kleinen Startseite ist das
+     praktisch, bei einem großen Spiel bleiben so mehrere Hundert MB samt allen Bildern auf der Grafikkarte liegen: Nach vier Spielen
+     hintereinander waren es über 3 GB, und dann schließt das Handy die ganze App.
+     Darum ruft jede neue Seite kurz in die Runde (BroadcastChannel). Eine aufgehobene Seite, die auf diesen Ruf hört, kann nicht
+     antworten – der Browser wirft sie sofort weg. Spiele hören auf „se-spiel“, Startseiten auf „se-start“; so bleibt nur die letzte
+     Startseite liegen. In einem zweiten Fenster offene Spiele merken davon nichts.
+     Hebt ein Browser das Spiel trotzdem auf (iPhone), gibt es wenigstens seine Grafik frei und lädt sich beim Zurückkommen frisch.
+     Gespeichert haben die Spiele beim Verlassen schon selbst.
+     (Steht absichtlich hier unten: Der Bau der Ecke ab 18 schneidet den Vollbild-Teil bis „Speicher möglichst festhalten“ heraus.) */
+  var STARTSEITE = !!document.querySelector('.se-inhalt'), hoerer = null;
+  var rufe = function (name, hoeren) {
+    try { var k = new BroadcastChannel(name); k.postMessage('weg'); if (hoeren) { k.onmessage = function () {}; hoerer = k; } else k.close(); } catch (e) {}   /* wer nur ruft, legt gleich auf */
+  };
+  rufe('se-spiel', !STARTSEITE);
+  if (STARTSEITE) {
+    rufe('se-start', true);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) rufe('se-spiel'); });
+  } else {
+    window.addEventListener('pagehide', function (e) {
+      if (!e.persisted) return;
+      [].forEach.call(document.querySelectorAll('canvas'), function (c) {
+        /* erst nach „2d“ fragen: eine noch unbenutzte Fläche bekäme sonst extra eine neue Grafik */
+        try { if (c.getContext('2d')) return; var g = c.getContext('webgl2') || c.getContext('webgl'), x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); } catch (f) {}
+      });
+    });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+  }
 
   var ICON = {
     punkte: '<svg class="se-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#eef1f6" stroke="#8e99ad" stroke-width="1.2"/><circle cx="7" cy="12" r="1.9" fill="#1c1c1e"/><circle cx="12" cy="12" r="1.9" fill="#1c1c1e"/><circle cx="17" cy="12" r="1.9" fill="#1c1c1e"/></svg>',

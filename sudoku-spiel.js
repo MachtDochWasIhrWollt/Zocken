@@ -2233,6 +2233,7 @@ window.SudokuSpiel = {
     }
     function wegSpeichern() { if (S.spiel) S.spiel.sichern(); S.speichere(); }
 
+    var lauscht = new AbortController();   // Lauscher an der Seite verschwinden mit dem Spiel
     document.addEventListener('keydown', function (e) {
       if (!wurzel.isConnected) return;
       var ziel = e.target && e.target.tagName;
@@ -2240,11 +2241,11 @@ window.SudokuSpiel = {
       if (e.key === 'Escape') { if (back()) e.preventDefault(); return; }
       if (S.blattEl) return;
       if (S.tasteFn && S.tasteFn(e)) e.preventDefault();
-    });
+    }, { signal: lauscht.signal });
     if (window.ResizeObserver) new ResizeObserver(function () { groesse(); }).observe(wurzel);
     else window.addEventListener('resize', groesse);
-    document.addEventListener('visibilitychange', function () { if (document.hidden) wegSpeichern(); });
-    window.addEventListener('pagehide', wegSpeichern);
+    document.addEventListener('visibilitychange', function () { if (document.hidden) wegSpeichern(); }, { signal: lauscht.signal });
+    window.addEventListener('pagehide', wegSpeichern, { signal: lauscht.signal });
 
     S.mitStart = startDa(); S.zumStart = zumStart;
     T.Startseite(S);
@@ -2256,7 +2257,7 @@ window.SudokuSpiel = {
       zumStart: zumStart,
       stand: function () { return kurzText(); },
       weiter: function () { groesse(); },
-      stop: function () { if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); } wegSpeichern(); tot = true; if (S.spiel) S.spiel.stopp(); }
+      stop: function () { if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); } wegSpeichern(); tot = true; lauscht.abort(); if (S.spiel) S.spiel.stopp(); }
     };
   }
 };

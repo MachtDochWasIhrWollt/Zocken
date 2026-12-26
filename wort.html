@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=106">
+<link rel="stylesheet" href="schale.css?v=110">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
   #spiel.ws-lade-hg { background: radial-gradient(130% 90% at 50% 0%, #7a4a1e 0%, #3b2415 55%, #120904 100%); }
@@ -31,8 +31,8 @@
   </div>
   <div class="se-spiel ws-lade-hg" id="spiel"><div class="se-laden" id="laden"><b>💎</b><span id="laden-text">Die Buchstaben werden poliert …</span><div class="ws-balken"><i id="laden-balken"></i></div><span class="ws-lade-klein" id="laden-klein">Beim ersten Mal kommt die 3D-Welt (gut 2 MB) – danach geht es sofort los, auch ohne Internet.</span></div></div>
 </div>
-<script src="schale.js?v=106"></script>
-<script src="startbild.js?v=106"></script>
+<script src="schale.js?v=110"></script>
+<script src="startbild.js?v=110"></script>
 <script>
 (function () {
   'use strict';
@@ -104,8 +104,8 @@
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
     /* erst die Wörter (in der Sprache der Seite), dann das Spiel */
-    return kette.then(function () { return skript('wort-daten.js?v=106'); })
-                .then(function () { return skript('wort-spiel.js?v=106'); });
+    return kette.then(function () { return skript('wort-daten.js?v=110'); })
+                .then(function () { return skript('wort-spiel.js?v=110'); });
   }).then(los, function () {
     fehler(navigator.onLine === false ? 'Ohne Internet geht es beim ersten Mal noch nicht – die 3D-Welt muss einmal geladen werden.'
                                       : 'Die 3D-Welt ließ sich nicht laden. Bitte nochmal versuchen.');

@@ -1636,7 +1636,7 @@ window.KK = window.KK || {};
         if (A && A.ohneGeweih && (t.m === 'stange' || t.m === 'haar')) return;   // Hirschkuh: Hirsch-Körper ohne Geweih und ohne Mähne
         var mat = (name === 'stier' && t.m === 'fell' && !fell) ? M.fellSchwarz : ((fell && t.m === 'fell') ? fell : (M[t.m] || M.fell));
         if (name === 'krokodil' && t.m === 'haut') mat = A && A.farbe ? panzerFuer(art, A.farbe, M) : M.panzer;
-        var o = new T.Mesh(KK.heldGeo(t, d.Q), mat); o.position.set(-m[0], -m[1], -m[2]);
+        var o = new T.Mesh(t.form || (t.form = KK.heldGeo(t, d.Q)), mat); o.position.set(-m[0], -m[1], -m[2]);   // alle Tiere einer Art teilen sich die Form (vorher je Gegner eine eigene Kopie: 217 Stück, 36 MB)
         o.castShadow = true; o.receiveShadow = true; piv.add(o);
       });
       koerper.add(piv); teile[tn] = piv;
@@ -4333,11 +4333,13 @@ window.KK = window.KK || {};
     this.baeume(szene, zf);
     yield ++schritt / schritte;
     // Inseln für die Karte (Umriss, gemaltes Bodenbild, Wahrzeichen)
+    this.gepackt = [];   // Böden, die gerade gepackt werden (bodenPacken) – KK.vorbereiten wartet darauf
     this.inseln = [{ nr: 1, name: 'Die saftige Weide', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE, offen: true,
       baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#3f6e22',
       orte: [{ art: 'traenke', x: PLAETZE.traenke[0], z: PLAETZE.traenke[1] }, { art: 'gatter', x: GX, z: GZ, r: GR }],
       linien: [{ art: 'weg', punkte: WEG }, { art: 'bach', punkte: (function () { var p = []; for (var x = -15; x <= 15; x += 1) p.push([x, bachZ(x)]); return p; })() },
         { art: 'bruecke', punkte: [[0, BZ0 - 1.7], [0, BZ0 + 1.7]] }] }];
+    bodenPacken(this, this, this.inseln[0]);
     this.heilOrte = [{ x: this.traenke.x, z: this.traenke.z, r: 1.6, heim: [this.traenke.x - 0.9, this.traenke.z + 0.5] }];
     this.inselBei = function () { return 1; };
     this.mehrInseln = [];   // Inseln ab Nr. 3 (kette-insel3.js …), jede mit eigenem Steg von der vorigen
@@ -4351,7 +4353,7 @@ window.KK = window.KK || {};
       this.frei = function (x, z, r) { var s = i2.stegFrei(x, z, r); if (s !== null) return s; return x > GRENZE ? i2.frei(x, z, r) : f1(x, z, r); };
       this.inselBei = function (x) { return x > GRENZE ? 2 : 1; };
       this.baumOrte = this.baumOrte.concat(i2.baumOrte);
-      this.inseln.push(i2.info);
+      this.inseln.push(i2.info); bodenPacken(this, i2, i2.info);
       this.heilOrte.push(i2.quelle);
       this.wahrzeichen = (this.wahrzeichen || []).concat(i2.wahrzeichen || []);
       this.inseln[0].linien.push({ art: 'steg', punkte: [[i2.steg.x1, i2.steg.z], [i2.steg.x2, i2.steg.z]] });
@@ -4364,7 +4366,7 @@ window.KK = window.KK || {};
         var ins = m.bauen(szene, renderer, self, vorige, mitBonus(m.nr, m, nach ? { meiden: IB.stegZone(m, nach), nachbar: nach.kueste } : {}));
         ex.push(ins); vorige = ins;
         self.baumOrte = self.baumOrte.concat(ins.baumOrte || []);
-        self.inseln.push(ins.info);
+        self.inseln.push(ins.info); bodenPacken(self, ins, ins.info);
         self.heilOrte.push(ins.quelle);
         self.wahrzeichen = self.wahrzeichen.concat(ins.wahrzeichen || []);
         yield ++schritt / schritte;
@@ -4398,7 +4400,7 @@ window.KK = window.KK || {};
       for (var bi = 0; bi < BON.length; bi++) {
         var d = BON[bi], an = alleH.filter(function (h) { return d.an.indexOf(h.nr) >= 0; }); if (!an.length) continue;   // Hauptinsel fehlt (noch): dann auch keine Bonus-Insel
         var b = new KK.BonusInsel(szene, renderer, self, d, an, alleH);
-        bx.push(b); self.inseln.push(b.info); self.heilOrte.push(b.quelle);
+        bx.push(b); self.inseln.push(b.info); self.heilOrte.push(b.quelle); bodenPacken(self, b, b.info);
         self.wahrzeichen = (self.wahrzeichen || []).concat(b.wahrzeichen || []); self.baumOrte = self.baumOrte.concat(b.baumOrte || []);
         yield ++schritt / schritte;
       }
@@ -4421,6 +4423,16 @@ window.KK = window.KK || {};
     }
     BODEN_DA = {};   // die fertigen Bilder stecken jetzt in den Böden, der Speicher kann weg
   };
+  /* Speicher (26.12.): Jeder Inselboden war eine Malfläche mit 2048 × 2048 Punkten = 16 MB, und alle 19 blieben für immer liegen –
+     rund 300 MB, am Handy genug, dass das Gerät das Spiel zumacht. Die Karte braucht nur ein kleines Abbild davon (danach weg damit),
+     der Boden selbst wird gepackt aufgehoben (SpielBilder.schlank in startbild.js). Sieht genauso aus. */
+  function bodenPacken(welt, insel, info) {
+    var gross = info.bild, st = insel.bodenMesh && insel.bodenMesh.children[0], m = st && st.material;
+    if (!window.SpielBilder || !SpielBilder.schlank || KK.BODEN_SAMMELN || !gross || !gross.getContext || !m || !m.map || m.map.image !== gross) return;
+    var k = document.createElement('canvas'); k.width = k.height = 512; var x = k.getContext('2d'); if (!x) return;
+    x.imageSmoothingQuality = 'high'; x.drawImage(gross, 0, 0, 512, 512); k.nurKarte = true; info.bild = insel.bodenBild = k;
+    var P = welt.gepackt, p = SpielBilder.schlank(m.map, 'image/jpeg', 0.93).then(function () { P.splice(P.indexOf(p), 1); }); P.push(p);
+  }
   /* Insel Nummer n (1 = Weide, 2 = Herbstwald, 3 … aus mehrInseln, ab 101 Bonus-Inseln) – fürs Spiel: Steg, Plätze, Texte */
   Welt.prototype.insel = function (n) {
     if (n >= 100) return (this.bonusInseln || []).filter(function (b) { return b.nr === n; })[0] || null;
@@ -16606,9 +16618,10 @@ window.KK = window.KK || {};
       var b = buehneBauen(), s;
       b.welt = new KK.Welt(b.sz, b.r, true); s = b.welt.bauSchritte(b.sz, b.r);
       function weiter() {
-        var x, t = performance.now();
+        var x, t = performance.now(), P = b.welt.gepackt || [];
+        if (P.length > 2) return Promise.race(P).then(weiter);   // Speicher: nie mehr als drei große Bodenbilder auf einmal liegen lassen
         try { do x = s.next(); while (!x.done && performance.now() - t < 50); if (melden) melden(x.done ? 1 : x.value); } catch (e) { b.r.dispose(); return nein(e); }
-        if (x.done) return ok(b);
+        if (x.done) return Promise.all(b.welt.gepackt || []).then(function () { ok(b); });
         if (document.hidden) setTimeout(weiter, 0); else requestAnimationFrame(function () { setTimeout(weiter, 0); });   // erst den Balken zeigen, dann weiterbauen
       }
       weiter();
@@ -16617,7 +16630,7 @@ window.KK = window.KK || {};
 
   KK.spielStart = function (box, opts) {
     opts = opts || {};
-    var T = window.THREE;
+    var T = window.THREE, abgebaut = false, lauscht = new AbortController(), BIS_ENDE = { signal: lauscht.signal };   // Lauscher am Fenster verschwinden mit dem Spiel
     var SCHLUESSEL = opts.speicher || (opts.probe ? 'kk-spiel-probe-1' : 'kk-spiel-1');
     function laden() {
       try { var s = JSON.parse(localStorage.getItem(SCHLUESSEL) || 'null'); if (s && s.S > 0) return s; } catch (e) {}
@@ -19472,9 +19485,9 @@ window.KK = window.KK || {};
     r.domElement.addEventListener('pointerup', stickWeg); r.domElement.addEventListener('pointercancel', stickWeg);
     // Tasten nur, wenn das Spiel zu sehen ist und niemand in ein Eingabefeld tippt (App: Eingabefelder anderer Bereiche bleiben unberührt)
     function tastenFrei(e) { var z = e.target; return box.isConnected && !startBild && !(z && (z.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(z.tagName))); }
-    addEventListener('keydown', function (e) { if (!tastenFrei(e) || !e.key) return; tasten[e.key.toLowerCase()] = true; erstesAnfassen(); wach(); if (e.key === ' ') { wirbelLos(); e.preventDefault(); } });
-    addEventListener('keyup', function (e) { if (e.key) tasten[e.key.toLowerCase()] = false; });
-    addEventListener('blur', function () { tasten = {}; stick = null; stickEl.classList.remove('an'); });
+    addEventListener('keydown', function (e) { if (!tastenFrei(e) || !e.key) return; tasten[e.key.toLowerCase()] = true; erstesAnfassen(); wach(); if (e.key === ' ') { wirbelLos(); e.preventDefault(); } }, BIS_ENDE);
+    addEventListener('keyup', function (e) { if (e.key) tasten[e.key.toLowerCase()] = false; }, BIS_ENDE);
+    addEventListener('blur', function () { tasten = {}; stick = null; stickEl.classList.remove('an'); }, BIS_ENDE);
     function eingabeLesen() {
       var x = 0, y = 0;
       if (stick) { x = stick.dx; y = stick.dy; var l = Math.hypot(x, y); if (l < 0.18) { x = 0; y = 0; } }
@@ -19620,7 +19633,7 @@ window.KK = window.KK || {};
     addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || !tastenFrei(e)) return;
       if (offenesFenster) fensterZu(); else if (karte.istGross()) karte.umschalten(); else zumStart();
-    });
+    }, BIS_ENDE);
     werkstattZeichen();
 
     /* ---------- Tagesaufgaben + Tagesgeschenk (Serie: jeden Tag wiederkommen lohnt sich) ---------- */
@@ -19772,6 +19785,7 @@ window.KK = window.KK || {};
           g.restore();
           g.lineWidth = 3; g.strokeStyle = 'rgba(250,236,190,0.9)'; g.stroke(pfad);
           ins.kartenPfad = pfad;
+          if (ins.bild && ins.bild.nurKarte) { ins.bild.width = ins.bild.height = 1; ins.bild = null; }   // kleines Abbild des Bodens: nur hierfür gebraucht
         });
         welt.inseln.forEach(function (ins) {   // Steg und Brücke obendrauf (über Wasser und Ufer beider Inseln)
           ins.linien.forEach(function (l) {
@@ -20136,7 +20150,7 @@ window.KK = window.KK || {};
       addEventListener('keydown', function (e) {
         if ((e.key === 'm' || e.key === 'M') && tastenFrei(e)) umschalten();
         else if (gross && letzt && (e.key === '+' || e.key === '=' || e.key === '-') && tastenFrei(e)) zoomBei(e.key === '-' ? 1 / 1.4 : 1.4, letzt.w / 2, letzt.hn / 2);
-      });
+      }, BIS_ENDE);
       /* große Karte: mit einem Finger/der Maus ziehen = verschieben, zwei Finger oder Mausrad = zoomen (um die Stelle darunter) */
       function zoomBei(f, px, py) {
         if (!gross || !letzt || !mitte) return;
@@ -20590,7 +20604,7 @@ window.KK = window.KK || {};
       hochkant = Math.min(1.75, Math.max(1, 1.05 / kam.aspect));   // schmales Handy: etwas weiter weg, damit Gegner rechtzeitig ins Bild kommen
       kam.fov = kam.aspect < 0.8 ? 46 : 40; kam.updateProjectionMatrix();
     }
-    addEventListener('resize', groesse); groesse();
+    addEventListener('resize', groesse, BIS_ENDE); groesse();
     r.domElement.addEventListener('wheel', function (e) { zoom = Math.max(0.6, Math.min(1.5, zoom * (1 + e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
     var kamVor = new T.Vector3(), kamWeit = 0;
     function kameraTick(dt) {
@@ -20702,21 +20716,22 @@ window.KK = window.KK || {};
       });
     }
     r.domElement.addEventListener('webglcontextrestored', function () { setTimeout(function () { bilderPruefen(true); }, 50); });
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && box.isConnected) setTimeout(function () { bilderPruefen(false); }, 300); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && box.isConnected) setTimeout(function () { bilderPruefen(false); }, 300); }, BIS_ENDE);
 
     /* ---------- Hauptschleife ---------- */
     var vor = performance.now(), anzeigeT = 0, schlaeft = false;
     /* Erstes Bild erst zeichnen, wenn die Grafik-Programme übersetzt sind – das läuft nebenher. Früher geschah es mitten im ersten Bild:
        Beim allerersten Start stand dann alles 8 Sekunden still (gemessen 25.12.). Klappt es nicht, geht es nach 15 s trotzdem los. */
-    var malbereit = !r.compileAsync;
+    var malbereit = !r.compileAsync, notUhr = 0;
     function malenLos() { if (malbereit) return; malbereit = true; r.domElement.style.opacity = ''; fensterGemalt = false; vor = performance.now(); wach(); }
     if (!malbereit) {
       r.domElement.style.opacity = '0';   // so lange sieht man den Farbverlauf dahinter, dann blendet die Welt ein
       r.domElement.style.transition = 'opacity .45s';
       setTimeout(function () { try { r.compileAsync(sz, kam).then(malenLos, malenLos); } catch (e) { malenLos(); } }, 40);   // erst der Startbildschirm, dann die Grafik
-      setTimeout(malenLos, 15000);
+      notUhr = setTimeout(malenLos, 15000);
     }
     function bild(jetzt) {
+      if (abgebaut) return;
       if (!box.isConnected) {   // Spielfläche ist weg (App: anderer Bereich offen) → Spiel schläft, kein Bild, kein Ton – schont den Akku
         schlaeft = true; stick = null; stickEl.classList.remove('an'); tasten = {};
         try { if (ton.A && ton.A.state === 'running') ton.A.suspend(); } catch (e) {}
@@ -20790,8 +20805,8 @@ window.KK = window.KK || {};
         setTimeout(function () { var m = startReihe[i]; banner(m.html, m.sek); if (m.dazu) m.dazu(); weiter(i + 1, (m.sek + 0.5) * 1000); }, warte);
       })(0, 3800);
     }
-    setInterval(function () { if (!window.__halt && !schlaeft) { stand.zuletzt = Date.now(); speichern(); } }, 30000);
-    addEventListener('pagehide', function () { if (!window.__halt) { stand.zuletzt = Date.now(); speichern(); } });
+    var sicherUhr = setInterval(function () { if (!window.__halt && !schlaeft) { stand.zuletzt = Date.now(); speichern(); } }, 30000);
+    addEventListener('pagehide', function () { if (!window.__halt) { stand.zuletzt = Date.now(); speichern(); } }, BIS_ENDE);
 
     /* ---------- Startbildschirm (nur auf der Spiele-Seite: opts.heim + gemeinsamer Baukasten SpielStartbild) ----------
        Wie bei allen Spielen dort: Start mit „Spielen“/„Weiterspielen“, Zurück-Taste und 🏠 in den Einstellungen führen hierher,
@@ -20879,7 +20894,17 @@ window.KK = window.KK || {};
         if (karte.istGross()) { karte.umschalten(); return true; }
         return zumStart();
       },
-      startDa: startDa, zumStart: zumStart
+      startDa: startDa, zumStart: zumStart,
+      /* ganz abbauen (App: ein anderes Spiel wird geöffnet): sichern, dann Lauscher, Uhr, Ton und Grafik weg. Danach darf hier nichts mehr
+         speichern – sonst überschriebe der alte Stand später den neuen. */
+      beende: function () {
+        if (abgebaut) return;
+        stand.zuletzt = Date.now(); speichern(); zuEnde = abgebaut = true; lauscht.abort(); clearInterval(sicherUhr); clearTimeout(notUhr);
+        if (startBild) { var alt = startBild; startBild = null; alt.zu(true); }
+        try { if (ton.A) ton.A.close(); } catch (e) { /* war schon zu */ }
+        if (window.__kk && window.__kk.r === r) window.__kk = null;
+        r.dispose();
+      }
     };
   };
 })();

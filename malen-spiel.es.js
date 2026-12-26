@@ -1882,7 +1882,8 @@ function start(container, opts) {
   function sichtbar() { if (document.visibilityState === 'visible') { if (G) wachBleiben(true); } else { if (G) sichernJetzt(); } }
   document.addEventListener('visibilitychange', sichtbar);
   if (window.SpielBilder) SpielBilder.wieder(feld, function () { if (!dead) { neuZeichnen(); if (FZ && FZ.cv) fzMal(); } });   // nach einem Handy-Ausfall neu malen
-  window.addEventListener('pagehide', function () { if (G && !dead) sichernJetzt(); });
+  function geht() { if (G && !dead) sichernJetzt(); }
+  window.addEventListener('pagehide', geht);
 
   /* ---- Start: das zuletzt gemalte Bild öffnen, sonst die Bilderauswahl ---- */
   groesseAnpassen(); neuZeichnen();
@@ -1900,7 +1901,7 @@ function start(container, opts) {
       dead = true; ladeTicket++; clearTimeout(sichernT);
       if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
       wachBleiben(false); if (raf) cancelAnimationFrame(raf);
-      if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtbar);
+      if (ro) ro.disconnect(); document.removeEventListener('visibilitychange', sichtbar); window.removeEventListener('pagehide', geht);
       if (root.parentNode) root.parentNode.removeChild(root);
     },
     back: back,

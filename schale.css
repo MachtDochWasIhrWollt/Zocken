@@ -648,6 +648,12 @@ html:not(.se-dunkel) .se-kopfknopf.se-nur-liste, html:not(.se-dunkel) body.se-or
    Neues Spiel = der Knopf leuchtet golden (pulsiert kurz, bleibt dann still – schont den Akku), Verbesserung = dezenter Rahmen + Punkt */
 .se-kopfknopf { position: relative; }
 .se-kopfknopf[hidden] { display: none !important; }
+/* ↓ „3 laden“ (Wunsch 26.12.2026): ruhiger Knopf wie die anderen, nur solange wirklich etwas fehlt */
+.se-kopfladen svg { display: block; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+html.se-dunkel .se-kopfladen small { color: var(--accent); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html:not(.se-dunkel) .se-kopfladen small { color: #8a4b10; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html:not(.se-dunkel) .se-kopfknoepfe { flex-wrap: wrap; }
+html.se-dunkel .se-gruss.se-ohnetitel h1 { visibility: hidden; height: 0; }
 html .se-kopfknopf.se-leuchtet { background: linear-gradient(180deg, #ffe39a, #f3ab3c); color: #2b1a04; border-color: #ffe9b0;
   box-shadow: 0 0 0 2px rgba(255,214,120,.5), 0 0 16px 3px rgba(255,186,70,.55); }
 html .se-kopfknopf.se-leuchtet small { color: #3a2506; font-weight: 800; }

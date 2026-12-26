@@ -10,12 +10,13 @@
    alles andere wird hier beim Zurückkommen neu gemalt. */
 (function () {
 'use strict';
-if (window.SpielBilder) return;
-var SB = window.SpielBilder = {};
+var SB = window.SpielBilder = window.SpielBilder || {}, OFFEN = [];
+if (SB.fassung >= 2) return;   /* in einer App liegen mehrere Spiele auf derselben Seite: Es gilt die neueste Fassung */
+SB.fassung = 2;
 /* ruft fn(), sobald das Spiel (el) wieder zu sehen ist oder ein Bild darin verloren war. Ist das Spiel gerade ausgehängt (in einer
    App ein anderer Bereich gewählt), wird es nachgeholt, sobald es wieder da ist. weg() beendet das. */
 SB.wieder = function (el, fn) {
-  var tot = false, offen = false, uhren = [], ro = null;
+  var tot = false, offen = false, uhren = [], ro = null, ich = { el: el, weg: weg };
   function los() {
     if (tot) return;
     if (!el.isConnected) { offen = true; return; }
@@ -28,15 +29,17 @@ SB.wieder = function (el, fn) {
   function seite(e) { if (e.persisted) plan(); }
   function zurueck() { if (offen && el.isConnected) { offen = false; plan(); } }
   function weg() {
-    tot = true; uhren.forEach(clearTimeout);
+    tot = true; uhren.forEach(clearTimeout); var i = OFFEN.indexOf(ich); if (i >= 0) OFFEN.splice(i, 1);
     document.removeEventListener('visibilitychange', sicht); window.removeEventListener('pageshow', seite); window.removeEventListener('resize', zurueck); if (ro) ro.disconnect();
     el.removeEventListener('contextrestored', plan, true); el.removeEventListener('webglcontextrestored', plan, true);
   }
   document.addEventListener('visibilitychange', sicht); window.addEventListener('pageshow', seite); window.addEventListener('resize', zurueck);
   if (window.ResizeObserver) { ro = new ResizeObserver(zurueck); ro.observe(el); }   // meldet sich auch, wenn el wieder eingehängt wird
   el.addEventListener('contextrestored', plan, true); el.addEventListener('webglcontextrestored', plan, true);
-  return weg;
+  OFFEN.push(ich); return weg;
 };
+/* Das Spiel auf diesem Platz wird ganz abgebaut (App: ein anderes Spiel wird geöffnet): nichts mehr nachmalen, nichts mehr festhalten */
+SB.wegVon = function (platz) { OFFEN.slice().forEach(function (e) { if (platz.contains(e.el)) e.weg(); }); };
 /* Ist das gemalte Bild ganz leer (durchsichtig)? */
 SB.leer = function (cv) {
   try {
@@ -47,9 +50,8 @@ SB.leer = function (cv) {
     return true;
   } catch (e) { return false; }
 };
-/* 3D: merkt sich, woraus das Licht (Spiegelungen) eines Renderers gemacht wurde, und macht es nach einem Ausfall neu –
-   gleich nach „new WebGLRenderer“ aufrufen; malen() zeichnet danach ein frisches Bild */
-SB.drei = function (T, r, malen) {
+/* Der Eingriff in three.js steht für sich: Er bleibt, solange die Seite offen ist, und darf deshalb nichts von einem Spiel festhalten */
+function lichtMerken(T) {
   var P = T.PMREMGenerator && T.PMREMGenerator.prototype;
   if (P && P.fromScene && !P.seAlt) {
     P.seAlt = P.fromScene;
@@ -62,6 +64,11 @@ SB.drei = function (T, r, malen) {
       return ziel;
     };
   }
+}
+/* 3D: merkt sich, woraus das Licht (Spiegelungen) eines Renderers gemacht wurde, und macht es nach einem Ausfall neu –
+   gleich nach „new WebGLRenderer“ aufrufen; malen() zeichnet danach ein frisches Bild */
+SB.drei = function (T, r, malen) {
+  lichtMerken(T);
   r.seLicht = [];
   r.domElement.addEventListener('webglcontextrestored', function () {
     r.seLicht.slice().forEach(function (e) {
@@ -73,6 +80,44 @@ SB.drei = function (T, r, malen) {
     if (r.shadowMap) r.shadowMap.needsUpdate = true;
     if (malen) [0, 300, 1200].forEach(function (ms) { setTimeout(function () { if (r.shadowMap) r.shadowMap.needsUpdate = true; try { malen(); } catch (x) { /* Spiel ist schon zu */ } }, ms); });
   });
+};
+/* 3D: fertig gemalte Bilder schlank machen (26.12.2026). Liegt ein gemaltes Bild auf der Grafikkarte, braucht seine Malfläche niemand
+   mehr – sie belegt aber weiter Speicher (2048 × 2048 Punkte = 16 MB). Kettenkrach hatte 19 davon, rund 300 MB: So hungrige Spiele
+   macht das Handy einfach zu. schlank(t) hebt statt der Malfläche ein gepacktes Bild auf (1 bis 3 MB) und gibt die Malfläche frei.
+   Was schon auf der Grafikkarte liegt, bleibt, wie es ist; nach einem Ausfall kommt es aus dem gepackten Bild zurück.
+   Nur für Bilder, an denen danach niemand mehr malt. Klappt etwas nicht, bleibt einfach alles beim Alten. art: 'image/jpeg' für Bilder
+   ohne Durchsichtiges (schneller), sonst WebP. Meldet true, wenn es geklappt hat. */
+SB.schlank = function (t, art, guete) {
+  var c = t && t.image;
+  if (!c || !c.getContext || !c.toBlob || c.width * c.height < 65536) return Promise.resolve(false);
+  return new Promise(function (ok) {
+    try {
+      c.toBlob(function (b) {
+        if (!b) return ok(false);
+        var im = new Image(), u = URL.createObjectURL(b);
+        im.onerror = function () { URL.revokeObjectURL(u); ok(false); };
+        im.onload = function () {
+          if (t.image !== c) { URL.revokeObjectURL(u); return ok(false); }
+          t.image = im; c.width = c.height = 1; ok(true);
+        };
+        im.src = u;
+      }, art || 'image/webp', guete || 0.92);
+    } catch (e) { ok(false); }
+  });
+};
+/* dasselbe nebenbei für viele Bilder: liefert eine Liste, in die das Spiel seine fertig gemalten Bilder legt. Gepackt wird jedes erst,
+   wenn es auf der Grafikkarte liegt – dort bleibt das Original, das gepackte ist nur die Reserve für einen Ausfall. Eins nach dem
+   anderen mit Pausen, damit nichts ruckelt. liste.aus = true beendet es (Spiel verlassen). */
+SB.schlankAlle = function (r) {
+  var liste = [], ruhe = 0;
+  function da(t) { try { return r.properties.get(t).__version === t.version; } catch (e) { return false; } }
+  function weiter() {
+    if (liste.aus || ruhe > 90) return;
+    for (var i = 0; i < liste.length; i++) if (da(liste[i])) { ruhe = 0; SB.schlank(liste.splice(i, 1)[0]).then(function () { setTimeout(weiter, 150); }); return; }
+    ruhe++; setTimeout(weiter, 4000);
+  }
+  setTimeout(weiter, 2500);
+  return liste;
 };
 })();
 (function () {
