@@ -57,7 +57,7 @@ html.se-spielseite-html { height: 100%; overflow: hidden; }
 /* Quer gehalten: Kamera links oder rechts */
 .se-voll :is(.bg-kopf,.fb-kopf,.fl-kopf,.fh-kopf,.kn-oben,.ks-oben,.pk-bar,.rz-oben,.dw-kopf,.dw-bkopf,.st-kopf,.sf-kopf,.sf-kopfzeile,.sd-kopf,.tw-oben,.ww-oben,.mz-kopf) > :first-child { margin-left: env(safe-area-inset-left); }
 .se-voll :is(.bg-kopf,.fb-kopf,.fl-kopf,.fh-kopf,.kn-oben,.ks-oben,.pk-bar,.rz-oben,.dw-kopf,.dw-bkopf,.st-kopf,.sf-kopf,.sf-kopfzeile,.sd-kopf,.tw-oben,.mz-kopf) > :last-child { margin-right: env(safe-area-inset-right); }
-.se-voll :is(.ag-tl,.ad-oben-links,.ad-unten-links,.bg-joker,.fh-plan,.fh-turbo,.kn-dreh.l,.ks-info,.ks-werte,.ks-slots,.sf-geg) { margin-left: env(safe-area-inset-left); }
+.se-voll :is(.ag-tl,.ad-oben-links,.ad-unten-links,.bg-joker,.fh-plan,.fh-turbo,.kn-dreh.l,.ks-info,.ks-werte,.ks-slots,.sf-tisch) { margin-left: env(safe-area-inset-left); }
 .se-voll :is(.ag-tr,.ad-oben-rechts) { margin-right: env(safe-area-inset-right); }
 .se-voll .ag-jokers { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 .se-voll .fl-halle { padding-left: calc(12px + env(safe-area-inset-left)); padding-right: calc(12px + env(safe-area-inset-right)); }

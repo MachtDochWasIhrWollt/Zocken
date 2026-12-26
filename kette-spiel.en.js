@@ -1,13 +1,13 @@
-// Spiele-Ecke – Kettenkrach: Grollo, der Oger-Metzger, zieht mit Kettenwaffen auf dem Rücken über Inseln – die Ketten schlagen
+// Spiele-Ecke \u2013 Kettenkrach: Grollo, der Oger-Metzger, zieht mit Kettenwaffen auf dem Rücken über Inseln \u2013 die Ketten schlagen
 // von selbst zu, der Haken holt die Beute, Grollo verputzt sie und wird stärker. Werkstatt, Tagesaufgaben, Endgegner, Insel für Insel.
 // Echtes 3D mit three.js (eigene Datei loch-three.js); Modelle in kette-daten.js, Haut-Bilder in kette-bilder.js.
-// Alles bleibt auf dem Gerät (Eintrag „spiele-ecke-kette“ im Speicher), nichts geht ins Internet.
+// Alles bleibt auf dem Gerät (Eintrag \u201espiele-ecke-kette\u201c im Speicher), nichts geht ins Internet.
 window.KK = window.KK || {};
-/* Kettenkrach – Grollo, der Oger-Metzger: aus den Blender-Daten bauen (realistisch).
+/* Kettenkrach \u2013 Grollo, der Oger-Metzger: aus den Blender-Daten bauen (realistisch).
    Haut: gebackene Bilder (Farbe, Relief, Licht-Schatten, Rauheit) auf einem Netz mit Knochen.
    Augen: echte Augäpfel (Lederhaut mit Äderchen, Iris mit Fasern, Pupille, feuchter Glanz), die umherschauen.
    Ausrüstung: feste Teile an den Knochen (eigene Bilder bzw. Materialien).
-   KK.Held(daten, opts) [VORSCHAU MIT KNIEN – aus knie-vorschau-bauen.ps1, nicht von Hand ändern] -> { gruppe, knochen, punkte, tick(dt), laufen(an,tempo), mampfen(), treffer(), schlag('L'|'R'),
+   KK.Held(daten, opts) [VORSCHAU MIT KNIEN \u2013 aus knie-vorschau-bauen.ps1, nicht von Hand ändern] -> { gruppe, knochen, punkte, tick(dt), laufen(an,tempo), mampfen(), treffer(), schlag('L'|'R'),
                              ziehen(), schaue(vec3|null) }
    GRUNDREGEL: Arme nie erhoben. Schläge gehen flach auf Hüfthöhe (Oberkörper dreht, Arm schwingt nach vorn). */
 (function () {
@@ -72,7 +72,7 @@ window.KK = window.KK || {};
   }
 
   /* Schürzenblut je Pixel statt je Eckpunkt: scharfe, ausgefranste Ränder, eingezogener brauner Hof, senkrechte Laufspuren,
-     Spritzer; Wischspuren seitlich, wo er sich die Hände abwischt. kkP = Modellraum (y = Höhe, Schürze 0,15–0,48 m). */
+     Spritzer; Wischspuren seitlich, wo er sich die Hände abwischt. kkP = Modellraum (y = Höhe, Schürze 0,15\u20130,48 m). */
   // Hauer (Prüfer 18: glatt-wachsig): zur Wurzel hin braungelb verfärbt, feine Längsrisse, die Spitzen glattgewetzt
   var ZAHN_FARBE = [
     'float kkWurzel = smoothstep( 0.995, 0.935, kkP.y + ( kkN3( kkP * 60.0 ) - 0.5 ) * 0.02 );',
@@ -164,7 +164,7 @@ window.KK = window.KK || {};
         ].join('\n'))
         .replace('#include <normal_fragment_maps>', [
           '#include <normal_fragment_maps>',
-          // feinste Hautstruktur (Poren, Fältchen) direkt im Bild gerechnet – blendet aus, bevor sie flimmern könnte
+          // feinste Hautstruktur (Poren, Fältchen) direkt im Bild gerechnet \u2013 blendet aus, bevor sie flimmern könnte
           'float kkW1 = length( fwidth( vKkP ) );',
           'float kkF1 = clamp( 1.0 - kkW1 * 700.0 * 0.55, 0.0, 1.0 ), kkF2 = clamp( 1.0 - kkW1 * 240.0 * 0.55, 0.0, 1.0 );',
           'float kkPor = smoothstep( 0.32, 0.0, kkN3( vKkP * 700.0 ) ) * kkF1;',
@@ -371,7 +371,7 @@ window.KK = window.KK || {};
   }
 
   Held.prototype.laufen = function (an, tempo) { this.laufZiel = an ? 1 : 0; if (tempo) this.tempo = tempo; };
-  // Gang aus dem Spiel (14.12., sein „in der Bewegung noch ein bissi besser“): echtes Tempo in m/s, Drehung (rad/s) und
+  // Gang aus dem Spiel (14.12., sein \u201ein der Bewegung noch ein bissi besser\u201c): echtes Tempo in m/s, Drehung (rad/s) und
   // Beschleunigung (m/s²). Damit passen Schrittlänge und Takt zum Tempo (die Füße rutschen nicht mehr), schnell = Rennen
   // mit mehr Vorlage, in Kurven legt er sich hinein, beim Anlaufen/Bremsen verlagert er das Gewicht.
   Held.prototype.gang = function (v, kurve, beschl) { this.v = v; this.kurveZiel = kurve || 0; this.beschlZiel = beschl || 0; };
@@ -389,13 +389,13 @@ window.KK = window.KK || {};
     this.lauf += (this.laufZiel - this.lauf) * Math.min(1, dt * 6);
     var L = this.lauf;
     // Schritt-Takt und Schrittweite: der Fuß am Boden wandert (gemessen, mit Knien) etwa 0,145·Weite·Takt m/s nach hinten.
-    // Takt wächst langsamer als das Tempo, die Schritte werden dafür länger – wie bei einem schweren Kerl, der ins Rennen kommt.
+    // Takt wächst langsamer als das Tempo, die Schritte werden dafür länger \u2013 wie bei einem schweren Kerl, der ins Rennen kommt.
     var gangW = 4.4 + 1.2 * this.tempo, gangA = 0.5, renn = 0, vorlage = 0, kurvLehn = 0;
     if (this.v !== undefined) {
       var gv = Math.max(0, this.v);
       renn = weich((gv - 1.5) / 1.3);   // ab gut 1,5 m/s wird aus Gehen langsam Rennen
-      // Rennen (sein „in schnell besser aussehen“): kurzer kräftiger Abdruck am Boden, langer Schwung nach vorn, dazwischen kurz
-      // in der Luft – dadurch greift der Fuß am Boden schneller (fussC höher) und die Beine wirbeln nicht hektisch.
+      // Rennen (sein \u201ein schnell besser aussehen\u201c): kurzer kräftiger Abdruck am Boden, langer Schwung nach vorn, dazwischen kurz
+      // in der Luft \u2013 dadurch greift der Fuß am Boden schneller (fussC höher) und die Beine wirbeln nicht hektisch.
       var fussC = 0.145 * (1 - 0.1 * renn) * (1 + 0.42 * renn);
       gangW = Math.max(9, 12.9 * Math.pow(Math.max(0.3, gv) / 1.2, 0.3));
       gangA = gv / (fussC * gangW);
@@ -442,7 +442,7 @@ window.KK = window.KK || {};
       var klopfer = sei === 'L';
       dreh += -sg * aus * (klopfer ? 0.5 : 0.8) - sg * nachS * (klopfer ? 0.12 : 0.24);
       var beug = Math.max(0, aus) * (klopfer ? 0.15 : 0.5) + Math.max(0, -aus) * (klopfer ? 1.5 : 0.9);   // beim Ausholen Ellbogen beugen (Oberarm bleibt unten): Klopfer kommt so von oben
-      // Nachschwung: er lehnt sich hinein (Prüfer 19: Körper blieb starr) – der Arm dreht um genau diesen Winkel zurück, bleibt also unten
+      // Nachschwung: er lehnt sich hinein (Prüfer 19: Körper blieb starr) \u2013 der Arm dreht um genau diesen Winkel zurück, bleibt also unten
       var lehn = 0.1 * nachS; lehnSumme += lehn;
       if (klopfer) { armVorL += aus * 0.62; unterL += beug; } else { armVorR += aus * 0.7; unterR += beug; }
       vorbeug += Math.max(0, aus) * (klopfer ? 0.16 : 0.12) - 0.08 * hol + lehn;   // beim Ausholen kurz aufrichten, beim Nachschwung hinein lehnen
@@ -513,7 +513,7 @@ window.KK = window.KK || {};
     if (K.schienbeinL) {
       K.schienbeinL.rotation.x = kL; K.schienbeinR.rotation.x = kR;
       K.fussL.rotation.set(-(hL + kL), 0, -(breit - 0.03)); K.fussR.rotation.set(-(hR + kR), 0, breit - 0.03);
-      // Hüfthöhe aus der Beinlänge: das längere (Stand-)Bein steht genau auf dem Boden – kein Einsinken, kein Schweben
+      // Hüfthöhe aus der Beinlänge: das längere (Stand-)Bein steht genau auf dem Boden \u2013 kein Einsinken, kein Schweben
       var beinH = function (h, k) { return 0.17 * Math.cos(h) + 0.03 * Math.sin(h) + 0.11 * Math.cos(h + k) - 0.025 * Math.sin(h + k); };
       K.wurzel.position.y += -Math.abs(S(ph)) * 0.05 * L + 0.022 * sacken - (0.28 - Math.max(beinH(hL, kL), beinH(hR, kR)));
     }
@@ -565,7 +565,7 @@ window.KK = window.KK || {};
   KK.heldGeo = geometrie;
   KK.mitRelief = mitRelief;
 })();
-/* Kettenkrach – Grollos Waffen: zwei in den Fäusten, vier an Ketten am Rückengestell, zwei Schilde an den Armschienen.
+/* Kettenkrach \u2013 Grollos Waffen: zwei in den Fäusten, vier an Ketten am Rückengestell, zwei Schilde an den Armschienen.
    Die Ketten sind echt beweglich (Glied für Glied gerechnet): sie hängen schwer, schwingen beim Laufen nach,
    prallen am Körper ab, und im Kampf fliegen die Waffen von selbst nach vorn und krachen herunter.
    KK.Ausruestung(held, szene, opts) -> { tick(dt), angriff(i), angriffsFolge(), wirbel(an), plaetze }
@@ -582,7 +582,7 @@ window.KK = window.KK || {};
   var KETTEN_LAENGE = [0.645, 0.59, 0.735, 0.76];   // obere Ketten 24 cm kürzer: das Gestell ist seit 13.12. 04:30 25 cm niedriger (Bügel ragten über die Schultern)   // Haken-Kette kürzer: der größere Haken hängt frei statt am Boden zu liegen; Kugel + Säge seit dem Galgen-Gestell 3,5 cm kürzer (Stacheln/Zähne stachen sonst in den Boden)
   var GEWICHT = { stachelkugel: 7, haken: 5, saege: 4, amboss: 9 };
   // jede Kettenwaffe greift anders an (Ausholen -> Treffer -> Nachschwingen), passend zu Gewicht und Form
-  // Peitschen (13.12., sein Wunsch „das muss richtig peitschen und knallen“): jeder Hieb hat drei Teile –
+  // Peitschen (13.12., sein Wunsch \u201edas muss richtig peitschen und knallen\u201c): jeder Hieb hat drei Teile \u2013
   //   aus:     so lange holt die Waffe erst außen hinten auf Hüfthöhe aus (nie hoch über den Kopf),
   //   peitsch: dann reißt Grollo die Kette mit einem Ruck nach vorn: die Kraft greift zuerst in der Kettenmitte an,
   //            die Waffe hängt nach und schnalzt hinterher (Peitschenwelle),
@@ -594,7 +594,7 @@ window.KK = window.KK || {};
     saege:        { art: 'fege', ende: 0.42, aus: 0, peitsch: 260, peitschAb: 0.15, knall: 9 }   // die Säge holt in ihrem Fegen schon selbst außen aus: Ruck erst, wenn sie quer losfegt
   };
   KK.KETTEN_STIL = STIL;
-  var DECKE = 1.15;   // höchster Punkt einer Kettenwaffe über Grollos Füßen (Kopf oben ≈ 1,15 m)
+  var DECKE = 1.15;   // höchster Punkt einer Kettenwaffe über Grollos Füßen (Kopf oben \u2248 1,15 m)
   // so weit rollt die Winde beim Angriff ab (1 = gar nicht): Säge und Amboss hängen tief und kurz, der Haken wird geworfen
   var AUSL = { stachelkugel: 1.65, haken: 1.9, saege: 1.68, amboss: 1.68 };   // Kugel/Haken: Winde gibt mehr nach, damit die kürzere Kette genauso weit reicht wie vorher (0,885·1,2 bzw. 0,83·1,35)
   var GROESSE = 1.22;   // Oger-Waffen: etwas größer als die Modelle
@@ -614,10 +614,10 @@ window.KK = window.KK || {};
     'diffuseColor.rgb *= 1.0 - 0.45 * kkPit;'
   ].join('\n');
   var KLINGE_SPAET = 'roughnessFactor = clamp( roughnessFactor * ( 1.0 + 0.6 * kkSchliff ) + kkRost * 0.35 + kkPit * 0.2, 0.05, 1.0 );\nmetalnessFactor *= 1.0 - 0.75 * kkRost;';
-  // nur Hackebeil: blank geschliffene Fase an der Schneide (im Modell unten bei y = -0,136, Fase bis etwa -0,115) – heller, glatter Stahl ohne Rost
+  // nur Hackebeil: blank geschliffene Fase an der Schneide (im Modell unten bei y = -0,136, Fase bis etwa -0,115) \u2013 heller, glatter Stahl ohne Rost
   // Grauschleier aus dem Modell nur zu gut einem Drittel übernehmen (sonst dunkelbraun wie ein Brett), Blut (rötlich) voll behalten
   var BEIL_VORN = 'float kkBlutV = clamp( ( vColor.r - vColor.g ) * 6.0, 0.0, 1.0 );\ndiffuseColor.rgb = diffuse * mix( mix( vec3( 1.0 ), vColor.rgb, 0.35 ), vColor.rgb, kkBlutV );\n';   // vColor.rgb: je nach three-Fassung ist vColor vec3 oder vec4
-  // Beil: eigener, polierterer Stahl – Schliff nur im Glanz (als Farbe wirkte er wie Holzmaserung), Rost nur selten, kleine Narben bleiben
+  // Beil: eigener, polierterer Stahl \u2013 Schliff nur im Glanz (als Farbe wirkte er wie Holzmaserung), Rost nur selten, kleine Narben bleiben
   var BEIL_STAHL = [
     'float kkFern = clamp( 1.0 - length( fwidth( kkP ) ) * 420.0 * 0.35, 0.0, 1.0 );',
     'float kkSchliff = ( kkN3( kkP * vec3( 30.0, 600.0, 14.0 ) ) * 0.6 + kkN3( kkP * vec3( 60.0, 1400.0, 30.0 ) ) * 0.4 - 0.5 ) * kkFern;',
@@ -643,9 +643,9 @@ window.KK = window.KK || {};
     // frisches Blut (Prüfer 19: wirkte aufgemalt): in der Mitte der Flecken nass, kräftiger rot und spiegelnd, am Rand angetrocknet
     '\nfloat kkFrisch = kkBl * smoothstep( 0.42, 0.62, kkN3( kkP * vec3( 50.0, 20.0, 50.0 ) + 4.0 ) );' +
     '\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.16, 0.012, 0.008 ), kkFrisch * 0.85 );';
-  var BEIL_SPAET = 'roughnessFactor = mix( roughnessFactor, 0.85, kkRuecken * 0.8 );\nmetalnessFactor = mix( metalnessFactor, 0.15, kkRuecken * 0.8 );\nroughnessFactor = mix( roughnessFactor, 0.16, kkKratz * 0.6 );\nroughnessFactor = clamp( roughnessFactor * ( 1.0 + 0.45 * kkSchliff ) + kkRost * 0.4 + kkPit * 0.15, 0.05, 1.0 );\nmetalnessFactor *= 1.0 - 0.75 * kkRost;' + '\nroughnessFactor = mix( roughnessFactor, 0.52, kkSchneide );   // frisch geschliffene Fase: seidenmatt, fängt Licht von überall (auch vom hellen Himmel) – glatt spiegelte sie nur den dunklen Boden\nmetalnessFactor = mix( metalnessFactor, 0.95, kkSchneide );\nroughnessFactor = mix( roughnessFactor, 0.42, kkBl );\nmetalnessFactor = mix( metalnessFactor, 0.05, kkBl );\nroughnessFactor = mix( roughnessFactor, 0.72, kkSchmal * ( 1.0 - kkBl ) );\nmetalnessFactor = mix( metalnessFactor, 0.3, kkSchmal * ( 1.0 - kkBl ) );\nroughnessFactor = mix( roughnessFactor, 0.09, kkFrisch );';
-  // Eisenschild (Prüfer 19: sauber, fast neu – passt nicht zum Metzger): grobe Rostfelder, eingeschlagene Dellen,
-  // helle Kratzer kreuz und quer (fangen Licht), altes Blut in Spritzern – alles je Pixel, kein Bild nötig
+  var BEIL_SPAET = 'roughnessFactor = mix( roughnessFactor, 0.85, kkRuecken * 0.8 );\nmetalnessFactor = mix( metalnessFactor, 0.15, kkRuecken * 0.8 );\nroughnessFactor = mix( roughnessFactor, 0.16, kkKratz * 0.6 );\nroughnessFactor = clamp( roughnessFactor * ( 1.0 + 0.45 * kkSchliff ) + kkRost * 0.4 + kkPit * 0.15, 0.05, 1.0 );\nmetalnessFactor *= 1.0 - 0.75 * kkRost;' + '\nroughnessFactor = mix( roughnessFactor, 0.52, kkSchneide );   // frisch geschliffene Fase: seidenmatt, fängt Licht von überall (auch vom hellen Himmel) \u2013 glatt spiegelte sie nur den dunklen Boden\nmetalnessFactor = mix( metalnessFactor, 0.95, kkSchneide );\nroughnessFactor = mix( roughnessFactor, 0.42, kkBl );\nmetalnessFactor = mix( metalnessFactor, 0.05, kkBl );\nroughnessFactor = mix( roughnessFactor, 0.72, kkSchmal * ( 1.0 - kkBl ) );\nmetalnessFactor = mix( metalnessFactor, 0.3, kkSchmal * ( 1.0 - kkBl ) );\nroughnessFactor = mix( roughnessFactor, 0.09, kkFrisch );';
+  // Eisenschild (Prüfer 19: sauber, fast neu \u2013 passt nicht zum Metzger): grobe Rostfelder, eingeschlagene Dellen,
+  // helle Kratzer kreuz und quer (fangen Licht), altes Blut in Spritzern \u2013 alles je Pixel, kein Bild nötig
   var SCHILD_FARBE = KLINGE_FARBE + [
     '',
     'float kkRostS = smoothstep( 0.52, 0.68, kkN3( kkP * 30.0 + 2.0 ) * 0.7 + kkN3( kkP * 110.0 ) * 0.3 );',
@@ -675,7 +675,7 @@ window.KK = window.KK || {};
   function waffeBauen(name) {
     var d = KK_MODELLE.waffen[name], g = new T.Group();
     d.teile.forEach(function (t) {
-      // Eisenschild (Prüfer 19: „fast neu“): die Platte bekommt den abgenutzten Klingenstahl – Rostflecken, Narben, Schliffspuren
+      // Eisenschild (Prüfer 19: \u201efast neu\u201c): die Platte bekommt den abgenutzten Klingenstahl \u2013 Rostflecken, Narben, Schliffspuren
       var mesh = new T.Mesh(KK.heldGeo(t, 0.6), material(name === 'hackebeil' && t.m === 'klinge' ? 'klinge_beil' : name === 'eisenschild' && (t.m === 'eisen' || t.m === 'eisen_dunkel') ? 'klinge_schild' : t.m));
       mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh);
     });
@@ -712,7 +712,7 @@ window.KK = window.KK || {};
       h.quaternion.copy(q); h.add(w);
       w.rotation.z = s === 'L' ? 0.3 : -0.3;
       self.schilde.push({ w: w, h: h, rx: w.rotation.x, ry: w.rotation.y, a: new T.Vector2(), v: new T.Vector2(), alt: null });
-      // Halteriemen: zwei Lederriemen um Unterarm und Armschiene – der Schild hängt sichtbar daran, statt aufgeklebt zu wirken
+      // Halteriemen: zwei Lederriemen um Unterarm und Armschiene \u2013 der Schild hängt sichtbar daran, statt aufgeklebt zu wirken
       held.gruppe.updateMatrixWorld(true);
       var inv = new T.Matrix4().copy(h.matrixWorld).invert();
       var ell = new T.Vector3().setFromMatrixPosition(held.knochen['unterarm' + s].matrixWorld).applyMatrix4(inv);
@@ -743,7 +743,7 @@ window.KK = window.KK || {};
     var gliedMat = KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5f5b55, metalness: 0.8, roughness: 0.55 }), 'eisen', 0.0025, 0.5, 0.7);   // matte Patina
     this.ketten = [];
     var anzGlieder = 0;
-    // 📏 Lange Ketten (Werkstatt, Nachtschicht 14./15.12.): reichPlus = so viele Meter mehr gibt die Winde beim Angriff (und im Wirbel) her.
+    // \ud83d\udccf Lange Ketten (Werkstatt, Nachtschicht 14./15.12.): reichPlus = so viele Meter mehr gibt die Winde beim Angriff (und im Wirbel) her.
     // Glieder werden für die längste Kette angelegt; nicht gebrauchte stecken unsichtbar in der Winde.
     this.reichPlus = 0; var reichMax = opts.reichMax || 1.6;
     (pl.ketten || []).forEach(function (i) {
@@ -864,13 +864,13 @@ window.KK = window.KK || {};
     });
   };
   /* Wischspur hinter schnellen Kettenwaffen (Prüfer 15: zu wenig Wucht): ein Band vom Kettenende bis über die Waffe hinaus, das der
-     Bewegung ein paar Bilder lang folgt und dabei verblasst. Erst ab hohem Tempo sichtbar – hängende oder pendelnde Waffen haben keine. */
-  var SPUR_N = 7;   // etwa 0,1 s Spur – länger wirkte wie ein Lichtstrahl
+     Bewegung ein paar Bilder lang folgt und dabei verblasst. Erst ab hohem Tempo sichtbar \u2013 hängende oder pendelnde Waffen haben keine. */
+  var SPUR_N = 7;   // etwa 0,1 s Spur \u2013 länger wirkte wie ein Lichtstrahl
   Ausruestung.prototype.spurenTick = function (dt) {
     var self = this, H = this._hilf;
     if (!this.spuren) {
       this.spuren = this.ketten.map(function () {
-        // je Stützpunkt drei Punkte quer: Rand (durchsichtig) – Mitte – Rand (durchsichtig) → weiche Kanten statt einer Glasscherbe
+        // je Stützpunkt drei Punkte quer: Rand (durchsichtig) \u2013 Mitte \u2013 Rand (durchsichtig) \u2192 weiche Kanten statt einer Glasscherbe
         var geo = new T.BufferGeometry(), pos = new Float32Array(SPUR_N * 9), col = new Float32Array(SPUR_N * 12), idx = [];
         for (var i = 0; i < SPUR_N - 1; i++) { var a = i * 3; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4); }
         geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 4)); geo.setIndex(idx);
@@ -936,7 +936,7 @@ window.KK = window.KK || {};
         var wf = 1 + 0.6 * rp;   // lange Ketten spulen entsprechend schneller ab und auf
         k.ausl += Math.max(-0.9 * h * wf, Math.min(5 * h * wf, soll - k.ausl));
         var segL = k.seg * k.ausl;
-        // in Ruhe schiebt der (leicht schwankende) Körper die Waffen nur weg, ohne ihnen Schwung zu geben – sonst hüpfen sie hoch
+        // in Ruhe schiebt der (leicht schwankende) Körper die Waffen nur weg, ohne ihnen Schwung zu geben \u2013 sonst hüpfen sie hoch
         var ruhig = !self.wirbelAn && (k.kampfT || 0) <= 0 && !self.angriffe.some(function (an) { return an.k === k; });
         // Kraft für die Waffe (letzter Punkt): Angriff oder Wirbel
         var kraft = H.b.set(0, -9.8, 0);
@@ -954,13 +954,13 @@ window.KK = window.KK || {};
             return;
           }
           var tt = an.t - an.aus;
-          // 2. Losreißen: erst die Kettenmitte nach vorn – die Waffe hängt nach und schnalzt hinterher (Peitschenwelle)
+          // 2. Losreißen: erst die Kettenmitte nach vorn \u2013 die Waffe hängt nach und schnalzt hinterher (Peitschenwelle)
           if (st.peitsch && tt >= (st.peitschAb || 0) && tt < (st.peitschAb || 0) + 0.075) {
             var jm = Math.max(1, Math.round(n * 0.42)); k.fmJ = jm;
             k.fm.copy(an.ziel).sub(k.p[jm]).normalize().multiplyScalar(st.peitsch); k.fm.y += 30 - 9.8;
           }
           var d = H.c.copy(an.ziel).sub(k.p[n]); var l = d.length(); d.divideScalar(l || 1);
-          if (st.art === 'wurf') {            // Haken: flach nach vorn geschleudert, hakt ein – dann mit einem Ruck zurückgerissen
+          if (st.art === 'wurf') {            // Haken: flach nach vorn geschleudert, hakt ein \u2013 dann mit einem Ruck zurückgerissen
             if (tt < 0.11) kraft.addScaledVector(d, 240).y += 60;   // flacher Wurf (Decke auf Kopfhöhe)
             else if (tt < 0.3) kraft.addScaledVector(d, 250 * Math.min(1, l * 3)).y += 4;
             else kraft.addScaledVector(H.d.copy(a).sub(k.p[n]).normalize(), 170).y += 30;
@@ -1003,7 +1003,7 @@ window.KK = window.KK || {};
           var rel = H.c.copy(k.p[n]).sub(mitte); var hoehe = rel.y; rel.y = 0;
           var r = rel.length() || 0.001; rel.divideScalar(r);
           // Grollo dreht sich dabei selbst: die Ketten nehmen den Schwung vom Gestell mit und fliegen nach außen.
-          // Kein eigenes Herumziehen mehr – das überholte seine Drehung und wickelte die Ketten um Hals und Schultern.
+          // Kein eigenes Herumziehen mehr \u2013 das überholte seine Drehung und wickelte die Ketten um Hals und Schultern.
           kraft.addScaledVector(rel, Math.max(0, 1.3 + 0.9 * self.reichPlus - r) * 45).y += (0.78 + 0.14 * Math.sin(k.wirbelPhase) - hoehe) * 16 + 6;
         }
         for (j = 1; j <= n; j++) {
@@ -1040,7 +1040,7 @@ window.KK = window.KK || {};
               var ex = p.x - z.p.x, ey = p.y - zy, ez = p.z - z.p.z, el = Math.sqrt(ex * ex + ey * ey + ez * ez), rr = z.r + 0.015;
               if (el < rr && el > 1e-6) { var m = rr / el; p.x = z.p.x + ex * m; p.y = zy + ey * m; p.z = z.p.z + ez * m; }
             });
-            if (j === n && !self.ohneDecke) {   // Decke auf Kopfhöhe (Regel: nichts darf wie ein erhobener Arm wirken – keine Kette steht schräg über den Kopf hinaus)
+            if (j === n && !self.ohneDecke) {   // Decke auf Kopfhöhe (Regel: nichts darf wie ein erhobener Arm wirken \u2013 keine Kette steht schräg über den Kopf hinaus)
               var decke = g.position.y + DECKE;
               if (p.y > decke - 0.18) { var tief = Math.min(1, (p.y - decke + 0.18) / 0.18); k.v[j].y = Math.max(k.v[j].y, p.y - (p.y - k.v[j].y) * (1 - tief)); }   // Aufwärtsschwung weich auslaufen lassen
               if (p.y > decke) { p.y = decke; if (k.v[j].y < p.y) k.v[j].y = p.y; }
@@ -1092,7 +1092,7 @@ window.KK = window.KK || {};
       var dx = k.p[n].x - k.v[n].x, dy = k.p[n].y - k.v[n].y, dz = k.p[n].z - k.v[n].z, sp = Math.sqrt(dx * dx + dy * dy + dz * dz) / h;
       an.vmax = Math.max(an.vmax || 0, sp);
       if (sp < st.knall) return;
-      // geknallt wird erst vorn und bei fast gestreckter Kette – wie bei einer echten Peitsche am Ende der Welle
+      // geknallt wird erst vorn und bei fast gestreckter Kette \u2013 wie bei einer echten Peitsche am Ende der Welle
       var ak = k.anker.getWorldPosition(H.a), vorn_ = g.worldToLocal(H.b.copy(k.p[n])).z;
       if (vorn_ < 0.15 || k.p[n].distanceTo(ak) < 0.78 * k.seg * n * k.ausl) return;
       an.knall = true;
@@ -1245,7 +1245,7 @@ window.KK = window.KK || {};
       if (richtung) sp.v.addScaledVector(richtung, schnell * 0.9);
       sp.q.setFromEuler(new T.Euler(Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3));
       sp.achse.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); sp.dreh = 8 + Math.random() * 18;
-      if (art === 'stroh') { sp.gr.set(0.0038, 0.035 + Math.random() * 0.05, 0.0026); sp.dauer = 1.6 + Math.random() * 1.0; var hs = 0.6 + Math.random() * 0.5; H.c.setRGB(0.25 * hs, 0.185 * hs, 0.075 * hs); }   // Rechenfarben (linear): altes, gedecktes Stroh, flach und dünn – hell und dick lagen sie wie Zahnstocher da (Prüfer 16)
+      if (art === 'stroh') { sp.gr.set(0.0038, 0.035 + Math.random() * 0.05, 0.0026); sp.dauer = 1.6 + Math.random() * 1.0; var hs = 0.6 + Math.random() * 0.5; H.c.setRGB(0.25 * hs, 0.185 * hs, 0.075 * hs); }   // Rechenfarben (linear): altes, gedecktes Stroh, flach und dünn \u2013 hell und dick lagen sie wie Zahnstocher da (Prüfer 16)
       else if (art === 'schnee') { var bs = 0.014 + Math.random() * 0.024; sp.gr.set(bs, bs * (0.7 + Math.random() * 0.4), bs * (0.8 + Math.random() * 0.4)); var ds = 0.55 + Math.random() * 0.2; H.c.setRGB(ds * 0.94, ds * 0.97, ds); sp.dauer = 0.7 + Math.random() * 0.5; }   // Schneebrocken
       else if (art === 'sand') { var bn = 0.008 + Math.random() * 0.012; sp.gr.set(bn, bn * 0.7, bn); var dn = 0.32 + Math.random() * 0.14; H.c.setRGB(dn, dn * 0.74, dn * 0.42); sp.dauer = 0.5 + Math.random() * 0.4; }   // Sandkörner: klein, hell, rieseln schnell weg
       else if (art === 'stein') { var bt = 0.016 + Math.random() * 0.03; sp.gr.set(bt, bt * (0.6 + Math.random() * 0.5), bt * (0.7 + Math.random() * 0.5)); var dt2 = 0.18 + Math.random() * 0.12; H.c.setRGB(dt2, dt2 * 0.96, dt2 * 0.88); sp.dauer = 1.2 + Math.random() * 0.8; }   // Steinsplitter: grau, kantig
@@ -1400,7 +1400,7 @@ window.KK = window.KK || {};
   KK.Ausruestung = Ausruestung;
   KK.waffeBauen = function (name) { T = window.THREE; return waffeBauen(name); };   // einzelne Waffe (z. B. für Bilder der Waffen-Meisterschaft)
 })();
-/* Kettenkrach – Übungspuppe aus Stroh (nur für die Helden-Probe): Holzpfahl, Strohleib mit Seilen, Sackkopf.
+/* Kettenkrach \u2013 Übungspuppe aus Stroh (nur für die Helden-Probe): Holzpfahl, Strohleib mit Seilen, Sackkopf.
    Wackelt bei Treffern federnd zurück.  KK.Puppe(szene, x, z) -> { gruppe, ziel: { p, r, treffer() }, tick(dt) } */
 (function () {
   'use strict';
@@ -1523,7 +1523,7 @@ window.KK = window.KK || {};
   };
   KK.Puppe = Puppe;
 })();
-/* Kettenkrach – Gegner der Weide-Insel.
+/* Kettenkrach \u2013 Gegner der Weide-Insel.
    Strohwicht (lebende Vogelscheuche, hüpft und piekst), Keiler (stürmt los, Hauer-Stoß), Schwarzer Stier (Endgegner, rammt).
    KK.Gegner(szene, art, x, z, staerke, opts) -> { gruppe, ziel, art, staerke, leben, lebenMax, tick(dt, u), schaden(n, richtung) }
    u (Umwelt, jedes Bild): { held: Vector3, heldR, heldLebt, hoehe(x,z), frei(x,z,r), andere: [Gegner], zeit }
@@ -1558,7 +1558,7 @@ window.KK = window.KK || {};
   }
 
   var FELL_FARBIG = {};
-  /* Jaguar-Rosetten (je Pixel, im Modellraum – laufen über alle Teile durch): dunkle, unterbrochene Ringe, innen etwas dunkler
+  /* Jaguar-Rosetten (je Pixel, im Modellraum \u2013 laufen über alle Teile durch): dunkle, unterbrochene Ringe, innen etwas dunkler
      als das Fell; auf Kopf und Beinen kleinere volle Tupfen; der Bauch bleibt hell */
   var ROSETTEN = [
     'vec3 kkC = kkP * vec3( 15.0, 15.0, 11.0 ); vec3 kkI = floor( kkC ), kkF = fract( kkC ); float kkD = 9.0; vec3 kkO = vec3( 0.0 );',
@@ -1573,7 +1573,7 @@ window.KK = window.KK || {};
     'float kkDunkel = mix( kkRing * 0.9 + kkTupf * 0.22, kkTupf * 0.85, clamp( kkKlein, 0.0, 1.0 ) ) * mix( 0.25, 1.0, kkBauch );',
     'diffuseColor.rgb *= 1.0 - 0.86 * kkDunkel;'
   ].join('\n');
-  /* Tiger-Streifen (Löwen-Körper im Modellraum: Rumpf über 0,6 m, Kopf ab z 0,65, Schwanz ab z −0,62): am Rücken breite,
+  /* Tiger-Streifen (Löwen-Körper im Modellraum: Rumpf über 0,6 m, Kopf ab z 0,65, Schwanz ab z \u22120,62): am Rücken breite,
      zum Bauch hin schmaler werdende dunkle Streifen, an den Beinen Querstreifen, am Kopf feine Linien, am Schwanz Ringe;
      Bauch, Schnauze und Wangen hell */
   var STREIFEN = [
@@ -1591,7 +1591,7 @@ window.KK = window.KK || {};
     'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.72, 0.68, 0.6 ), kkW * 0.9 );',
     'diffuseColor.rgb *= 1.0 - 0.88 * kkSt * ( 1.0 - kkW );'
   ].join('\n');
-  /* Kragenbär (Bären-Körper im Modellraum: Brust vorn bei z 0,5–0,8, Schnauze ab z 1,05): helles „V“ auf der Brust, hellbraune Schnauze */
+  /* Kragenbär (Bären-Körper im Modellraum: Brust vorn bei z 0,5\u20130,8, Schnauze ab z 1,05): helles \u201eV\u201c auf der Brust, hellbraune Schnauze */
   var KRAGEN = [
     'float kkV = abs( kkP.y - ( 0.5 + abs( kkP.x ) * 0.85 ) );',
     'float kkVm = smoothstep( 0.05, 0.025, kkV ) * smoothstep( 0.3, 0.2, abs( kkP.x ) ) * smoothstep( 0.45, 0.6, kkP.z ) * smoothstep( 0.86, 0.74, kkP.z );',
@@ -1610,7 +1610,7 @@ window.KK = window.KK || {};
     'diffuseColor.rgb *= 1.0 - ( 0.42 * kkFl + 0.38 * kkRs ) * ( 1.0 - kkW );'
   ].join('\n');
   var MUSTER = { streifen: STREIFEN, kragen: KRAGEN, saebel: SAEBEL };
-  function fellFuer(art, farbe, muster) {   // eigenes Fell je Art (Rotkeiler rostrot, Alter Eber grau gesprenkelt) – Relief wie beim normalen Fell; muster = GLSL (Rosetten, Streifen, Brust-V)
+  function fellFuer(art, farbe, muster) {   // eigenes Fell je Art (Rotkeiler rostrot, Alter Eber grau gesprenkelt) \u2013 Relief wie beim normalen Fell; muster = GLSL (Rosetten, Streifen, Brust-V)
     if (!FELL_FARBIG[art]) {
       var hell = Math.min(1, (farbe[0] + farbe[1] + farbe[2]) / 3 * 2.5 + 0.1);   // dunkles Fell (Kragenbär): Samtglanz schwächer und dunkler, sonst wirkt es grau
       var P = new T.MeshPhysicalMaterial({ vertexColors: true, color: new T.Color(farbe[0], farbe[1], farbe[2]), roughness: 0.78, sheen: 0.55 * hell, sheenRoughness: 0.5, sheenColor: hell < 0.3 ? new T.Color(0.13, 0.14, 0.17) : new T.Color(0.36 * hell, 0.31 * hell, 0.26 * hell) });   // schwarzes Fell (Panther): kühler, bläulicher Glanz statt braun
@@ -1631,7 +1631,7 @@ window.KK = window.KK || {};
       var m = d.marken[tn] || [0, 0, 0], piv = new T.Group(); piv.position.fromArray(m);
       d.teile[tn].forEach(function (t) {
         if (A && A.ohneMaehne && t.m === 'maehne') return;   // Jaguar: Löwen-Körper ohne Mähne und ohne Schwanzquaste
-        if (A && (A.geweih || A.widder) && (t.m === 'horn_stier' || t.m === 'messing')) return;   // Elch: Stier-Körper ohne Hörner und ohne Nasenring – er bekommt ein Schaufelgeweih
+        if (A && (A.geweih || A.widder) && (t.m === 'horn_stier' || t.m === 'messing')) return;   // Elch: Stier-Körper ohne Hörner und ohne Nasenring \u2013 er bekommt ein Schaufelgeweih
         if (A && A.ohneRing && t.m === 'messing') return;   // Gnu: Stier-Körper ohne Nasenring
         if (A && A.ohneGeweih && (t.m === 'stange' || t.m === 'haar')) return;   // Hirschkuh: Hirsch-Körper ohne Geweih und ohne Mähne
         var mat = (name === 'stier' && t.m === 'fell' && !fell) ? M.fellSchwarz : ((fell && t.m === 'fell') ? fell : (M[t.m] || M.fell));
@@ -1679,7 +1679,7 @@ window.KK = window.KK || {};
         teile.kopf.add(halter);
       });
     }
-    if (A && A.widder && teile.kopf) {   // Dickhornschaf: mächtige, geriefte Hörner – vom Scheitel nach hinten, unten und wieder nach vorn um die Ohren geschneckt
+    if (A && A.widder && teile.kopf) {   // Dickhornschaf: mächtige, geriefte Hörner \u2013 vom Scheitel nach hinten, unten und wieder nach vorn um die Ohren geschneckt
       if (!M.widderG) {
         var wpts = [];
         for (var wi = 0; wi <= 28; wi++) { var wt = wi / 28, phi = wt * 1.75 * Math.PI, wR = 0.19 * (1 - 0.35 * wt); wpts.push(new T.Vector3(0.012 + 0.1 * wt, -0.18 + wR * Math.cos(phi), -0.04 - wR * Math.sin(phi))); }
@@ -1709,51 +1709,51 @@ window.KK = window.KK || {};
     pilzwicht: { leben: 1.1, schaden: 1.1, tempo: 1.0, sicht: 4.2, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'pilz' },
     rotkeiler: { leben: 1.3, schaden: 1.15, tempo: 1.2, sicht: 4.8, reich: 0.48, radius: 0.36, pause: 1.45, stoff: 'fell', masse: 1.7, sturm: 3.3, modell: 'keiler', skala: 1.15, farbe: [1.35, 0.62, 0.38] },
     eber: { leben: 4.8, schaden: 1.12, tempo: 1.05, sicht: 6.5, reich: 0.66, radius: 0.68, pause: 1.8, stoff: 'fell', masse: 5.5, sturm: 3.6, boss: true, modell: 'keiler', skala: 2.1, farbe: [0.62, 0.58, 0.55] },
-    // Werfer: bleiben auf Abstand und werfen (Rüben / Tannenzapfen) – der rote Kreis am Boden zeigt vorher, wo es einschlägt
+    // Werfer: bleiben auf Abstand und werfen (Rüben / Tannenzapfen) \u2013 der rote Kreis am Boden zeigt vorher, wo es einschlägt
     ruebenwerfer: { leben: 0.85, schaden: 0.9, tempo: 0.9, sicht: 6.5, reich: 0.5, radius: 0.24, pause: 2.6, stoff: 'stroh', masse: 0.7, wicht: true, werfer: { weit: 5.2, nah: 2.2 }, korb: 'ruebe' },
     zapfenwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.4, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'pilz', werfer: { weit: 5.2, nah: 2.2 }, korb: 'zapfen' },
-    // Frischlinge: kleine, flinke Rotte – kreist um Grollo und beißt abwechselnd zu
+    // Frischlinge: kleine, flinke Rotte \u2013 kreist um Grollo und beißt abwechselnd zu
     frischling: { leben: 0.55, schaden: 0.7, tempo: 1.6, sicht: 5, reich: 0.4, radius: 0.22, pause: 1.2, stoff: 'fell', masse: 0.7, rudel: true, modell: 'keiler', skala: 0.62, farbe: [1.3, 0.95, 0.66] },
-    // Glücks-Wicht: golden, greift nie an, flüchtet – wer ihn erwischt, bekommt seine Schatztruhe
+    // Glücks-Wicht: golden, greift nie an, flüchtet \u2013 wer ihn erwischt, bekommt seine Schatztruhe
     gluecksWicht: { leben: 0.55, schaden: 0, tempo: 1.75, sicht: 5.5, reich: 0, radius: 0.24, pause: 9, stoff: 'stroh', masse: 0.6, wicht: true, hut: 'krone', flieht: true },
-    // Insel 3: Frostgipfel – Schneewichte mit Bommelmütze, Schneeball-Werfer, graue Wölfe (stürmen), ein Jungwolf-Rudel, Endgegner Eisbär
+    // Insel 3: Frostgipfel \u2013 Schneewichte mit Bommelmütze, Schneeball-Werfer, graue Wölfe (stürmen), ein Jungwolf-Rudel, Endgegner Eisbär
     schneewicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'muetze', frost: true },
     schneeballwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'muetze', frost: true, werfer: { weit: 5.3, nah: 2.2 }, korb: 'schneeball' },
     wolf: { leben: 1.3, schaden: 1.2, tempo: 1.35, sicht: 5.2, reich: 0.5, radius: 0.34, pause: 1.35, stoff: 'fell', masse: 1.5, sturm: 3.7, modell: 'wolf', laut: 'knurr' },
     jungwolf: { leben: 0.6, schaden: 0.75, tempo: 1.7, sicht: 5.2, reich: 0.42, radius: 0.25, pause: 1.15, stoff: 'fell', masse: 0.8, rudel: true, modell: 'wolf', skala: 0.72, farbe: [1.18, 1.15, 1.1], laut: 'knurr' },
     eisbaer: { leben: 5.0, schaden: 1.15, tempo: 1.0, sicht: 6.5, reich: 0.7, radius: 0.72, pause: 1.8, stoff: 'fell', masse: 6, sturm: 3.4, boss: true, modell: 'baer', zielR: 0.55, laut: 'bruell' },
-    // Insel 4: Wüsten-Oase – Mumien-Wichte (in Leinenbinden gewickelt), Krug-Werfer, Schakale (stürmen), ein Wüstenfuchs-Rudel, Endgegner Wüstenlöwe
+    // Insel 4: Wüsten-Oase \u2013 Mumien-Wichte (in Leinenbinden gewickelt), Krug-Werfer, Schakale (stürmen), ein Wüstenfuchs-Rudel, Endgegner Wüstenlöwe
     mumienwicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'mumie' },
     krugwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'mumie', werfer: { weit: 5.3, nah: 2.2 }, korb: 'krug' },
     schakal: { leben: 1.3, schaden: 1.2, tempo: 1.4, sicht: 5.2, reich: 0.5, radius: 0.32, pause: 1.3, stoff: 'fell', masse: 1.3, sturm: 3.8, modell: 'wolf', skala: 0.88, farbe: [1.4, 1.0, 0.62], laut: 'knurr' },
     fennek: { leben: 0.6, schaden: 0.75, tempo: 1.75, sicht: 5.2, reich: 0.4, radius: 0.22, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'fennek', zielR: 0.18, laut: 'knurr' },
     loewe: { leben: 5.2, schaden: 1.15, tempo: 1.05, sicht: 6.5, reich: 0.7, radius: 0.7, pause: 1.75, stoff: 'fell', masse: 6, sturm: 3.6, boss: true, modell: 'loewe', zielR: 0.52, laut: 'bruell' },
-    // Insel 5: Der Feuerberg – verkohlte Asche-Wichte mit Topfhelm, Glut-Werfer, Aschewölfe (stürmen), ein Rudel Feuerfüchse, Endgegner Magmawurm
+    // Insel 5: Der Feuerberg \u2013 verkohlte Asche-Wichte mit Topfhelm, Glut-Werfer, Aschewölfe (stürmen), ein Rudel Feuerfüchse, Endgegner Magmawurm
     aschewicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'asche' },
     glutwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'asche', werfer: { weit: 5.3, nah: 2.2 }, korb: 'glut' },
     aschewolf: { leben: 1.3, schaden: 1.2, tempo: 1.4, sicht: 5.2, reich: 0.5, radius: 0.34, pause: 1.3, stoff: 'fell', masse: 1.5, sturm: 3.8, modell: 'wolf', farbe: [0.5, 0.47, 0.46], laut: 'knurr' },
     feuerfuchs: { leben: 0.6, schaden: 0.75, tempo: 1.75, sicht: 5.2, reich: 0.4, radius: 0.22, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'fennek', farbe: [1.7, 0.62, 0.3], zielR: 0.18, laut: 'knurr' },
     magmawurm: { leben: 5.4, schaden: 1.18, tempo: 1.0, sicht: 6.8, reich: 0.75, radius: 0.75, pause: 1.7, stoff: 'fell', masse: 7, sturm: 3.5, boss: true, modell: 'wurm', zielR: 0.58, laut: 'grollen' },
-    // Insel 6: Das Nebelmoor – Moorwichte mit Schilfkrone und Moosbart, Schlammwerfer, Moorkeiler (stürmen), ein Trupp Moorkröten, Endgegner Krötenkönig
+    // Insel 6: Das Nebelmoor \u2013 Moorwichte mit Schilfkrone und Moosbart, Schlammwerfer, Moorkeiler (stürmen), ein Trupp Moorkröten, Endgegner Krötenkönig
     moorwicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'moor' },
     schlammwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'moor', werfer: { weit: 5.3, nah: 2.2 }, korb: 'schlamm' },
     moorkeiler: { leben: 1.3, schaden: 1.18, tempo: 1.2, sicht: 4.8, reich: 0.48, radius: 0.36, pause: 1.45, stoff: 'fell', masse: 1.7, sturm: 3.4, modell: 'keiler', skala: 1.12, farbe: [0.52, 0.56, 0.4] },
     moorkroete: { leben: 0.62, schaden: 0.75, tempo: 1.6, sicht: 5.2, reich: 0.42, radius: 0.24, pause: 1.15, stoff: 'fell', masse: 0.7, rudel: true, modell: 'kroete', skala: 0.42, zielR: 0.2, laut: 'quak' },
     kroetenkoenig: { leben: 5.6, schaden: 1.2, tempo: 1.0, sicht: 6.8, reich: 0.78, radius: 0.78, pause: 1.7, stoff: 'fell', masse: 7.5, sturm: 3.3, boss: true, modell: 'kroete', skala: 1.15, zielR: 0.6, laut: 'quakTief' },
-    // Insel 7: Die Piratenbucht – Piraten-Wichte (Kopftuch, Augenklappe, Ringelhemd, Säbel), Kokos-Werfer, Strandkrabben (stürmen), ein Trupp Rotkrabben, Endgegner Käpt’n Knack (Riesenkrabbe mit Dreispitz)
+    // Insel 7: Die Piratenbucht \u2013 Piraten-Wichte (Kopftuch, Augenklappe, Ringelhemd, Säbel), Kokos-Werfer, Strandkrabben (stürmen), ein Trupp Rotkrabben, Endgegner Käpt\u2019n Knack (Riesenkrabbe mit Dreispitz)
     piratenwicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'pirat' },
     kokoswerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'pirat', werfer: { weit: 5.3, nah: 2.2 }, korb: 'kokos' },
     strandkrabbe: { leben: 1.3, schaden: 1.2, tempo: 1.25, sicht: 4.8, reich: 0.62, radius: 0.42, pause: 1.4, stoff: 'fell', masse: 1.6, sturm: 3.6, modell: 'krabbe', skala: 0.62, farbe: [0.2, 2.6, 1.4], zielR: 0.34, laut: 'klack' },
     rotkrabbe: { leben: 0.6, schaden: 0.75, tempo: 1.7, sicht: 5.2, reich: 0.42, radius: 0.25, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'krabbe', skala: 0.36, farbe: [1.3, 1.15, 1.0], zielR: 0.2, laut: 'klack' },
     kaeptnKnack: { leben: 5.8, schaden: 1.22, tempo: 1.0, sicht: 6.8, reich: 0.95, radius: 0.86, pause: 1.65, stoff: 'fell', masse: 8, sturm: 3.4, boss: true, modell: 'krabbe', skala: 1.25, zielR: 0.62, laut: 'klackTief' },
-    // Insel 8: Der Dschungeltempel – Tempelwichte (geschnitzte Holzmaske, Blätterkrone, Speer), Fruchtwerfer (Stachelfrüchte),
+    // Insel 8: Der Dschungeltempel \u2013 Tempelwichte (geschnitzte Holzmaske, Blätterkrone, Speer), Fruchtwerfer (Stachelfrüchte),
     // Jaguare (stürmen, gefleckt), ein Trupp Pfeilgiftfrösche (knallblau und gelb), Endgegner die Tempelschlange (Riesenkobra mit Goldreif)
     tempelwicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.5, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'tempel' },
     fruchtwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'tempel', werfer: { weit: 5.3, nah: 2.2 }, korb: 'frucht' },
     jaguar: { leben: 1.3, schaden: 1.22, tempo: 1.45, sicht: 5.3, reich: 0.52, radius: 0.34, pause: 1.3, stoff: 'fell', masse: 1.5, sturm: 3.9, modell: 'loewe', skala: 0.8, farbe: [1.3, 0.92, 0.5], ohneMaehne: true, flecken: true, zielR: 0.48, laut: 'knurr' },
     giftfrosch: { leben: 0.62, schaden: 0.78, tempo: 1.7, sicht: 5.2, reich: 0.42, radius: 0.22, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'kroete', skala: 0.34, gift: true, zielR: 0.2, laut: 'quak' },
     tempelschlange: { leben: 6.0, schaden: 1.25, tempo: 1.05, sicht: 7.0, reich: 1.0, radius: 0.8, pause: 1.6, stoff: 'fell', masse: 8.5, sturm: 3.6, boss: true, modell: 'schlange', zielR: 0.6, laut: 'zischTief' },
-    // Insel 9: Das Kirschblütental – Bambus-Wichte (Stirnband, Weste, Bambusstab), Pfirsich-Werfer, Tiger (stürmen, gestreift),
+    // Insel 9: Das Kirschblütental \u2013 Bambus-Wichte (Stirnband, Weste, Bambusstab), Pfirsich-Werfer, Tiger (stürmen, gestreift),
     // Kragenbären (schwarz mit hellem Brust-V), ein Rudel Rothunde, Endgegner der Wolkendrache (langer roter Drache mit goldener Mähne)
     bambuswicht: { leben: 1.15, schaden: 1.1, tempo: 1.0, sicht: 4.3, reich: 0.55, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'bambus' },
     pfirsichwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'bambus', werfer: { weit: 5.3, nah: 2.2 }, korb: 'pfirsich' },
@@ -1761,7 +1761,7 @@ window.KK = window.KK || {};
     kragenbaer: { leben: 1.6, schaden: 1.3, tempo: 1.15, sicht: 5.0, reich: 0.6, radius: 0.46, pause: 1.5, stoff: 'fell', masse: 2.6, sturm: 3.5, modell: 'baer', skala: 0.72, farbe: [0.03, 0.027, 0.025], muster: 'kragen', zielR: 0.42, laut: 'bruell' },
     rothund: { leben: 0.62, schaden: 0.78, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.24, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.68, farbe: [1.5, 0.78, 0.45], zielR: 0.22, laut: 'knurr' },
     wolkendrache: { leben: 6.2, schaden: 1.28, tempo: 1.05, sicht: 7.0, reich: 1.0, radius: 0.85, pause: 1.6, stoff: 'fell', masse: 9, sturm: 3.6, boss: true, modell: 'drache', zielR: 0.62, laut: 'drachenGrollen' },
-    // Insel 10: Das Urzeittal – Urzeit-Wichte (Fellumhang mit Kapuze, Knochenkeule), Steinwerfer, Säbelzahntiger (stürmen),
+    // Insel 10: Das Urzeittal \u2013 Urzeit-Wichte (Fellumhang mit Kapuze, Knochenkeule), Steinwerfer, Säbelzahntiger (stürmen),
     // Höhlenbären (groß, dunkelbraun), ein Rudel Steppenwölfe, Endgegner das Mammut (stampft, schleudert Felsen, stürmt mit den Stoßzähnen)
     urzeitwicht: { leben: 1.15, schaden: 1.12, tempo: 1.0, sicht: 4.3, reich: 0.55, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'fell' },
     steinwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'fell', werfer: { weit: 5.3, nah: 2.2 }, korb: 'stein' },
@@ -1769,7 +1769,7 @@ window.KK = window.KK || {};
     hoehlenbaer: { leben: 1.65, schaden: 1.32, tempo: 1.1, sicht: 5.0, reich: 0.62, radius: 0.5, pause: 1.5, stoff: 'fell', masse: 2.9, sturm: 3.5, modell: 'baer', skala: 0.82, farbe: [0.22, 0.13, 0.07], zielR: 0.45, laut: 'bruell' },
     steppenwolf: { leben: 0.62, schaden: 0.78, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.24, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.7, farbe: [1.05, 0.95, 0.8], zielR: 0.22, laut: 'knurr' },
     mammut: { leben: 6.4, schaden: 1.3, tempo: 1.0, sicht: 7.2, reich: 1.15, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 11, sturm: 3.5, boss: true, modell: 'mammut', zielR: 0.8, laut: 'troete' },
-    // Insel 11: Der Fjord – Wikinger-Wichte (runder Eisenhelm mit Nasenschutz – KEINE Hörner –, Rundschild auf dem Rücken, roter Zopfbart, Bartaxt),
+    // Insel 11: Der Fjord \u2013 Wikinger-Wichte (runder Eisenhelm mit Nasenschutz \u2013 KEINE Hörner \u2013, Rundschild auf dem Rücken, roter Zopfbart, Bartaxt),
     // Heringswerfer, Luchse (stürmen, gefleckt), Elche (Schaufelgeweih), ein Rudel Polarfüchse, Endgegner das Walross (Wasserstrahl, Bauchplatscher mit Welle)
     wikingerwicht: { leben: 1.18, schaden: 1.14, tempo: 1.0, sicht: 4.3, reich: 0.55, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'wikinger' },
     heringswerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'wikinger', werfer: { weit: 5.3, nah: 2.2 }, korb: 'hering' },
@@ -1777,7 +1777,7 @@ window.KK = window.KK || {};
     elch: { leben: 1.7, schaden: 1.34, tempo: 1.1, sicht: 5.0, reich: 0.65, radius: 0.5, pause: 1.5, stoff: 'fell', masse: 3.2, sturm: 3.6, modell: 'stier', skala: 0.92, farbe: [3.4, 2.3, 1.45], geweih: true, zielR: 0.46, laut: 'roehr' },
     polarfuchs: { leben: 0.62, schaden: 0.8, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.24, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.6, farbe: [1.75, 1.75, 1.8], zielR: 0.2, laut: 'knurr' },
     walross: { leben: 6.6, schaden: 1.32, tempo: 0.95, sicht: 7.2, reich: 1.15, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 12, sturm: 3.4, boss: true, modell: 'walross', robbe: true, zielR: 0.8, laut: 'walross' },
-    // Insel 12: Die Mangroven – Sumpf-Wichte (breiter Schilfhut, Fischernetz über der Schulter, Paddel), Muschelwerfer, Schwarze Panther (stürmen),
+    // Insel 12: Die Mangroven \u2013 Sumpf-Wichte (breiter Schilfhut, Fischernetz über der Schulter, Paddel), Muschelwerfer, Schwarze Panther (stürmen),
     // Kaimane (kleine Krokodile, kriechen), ein Trupp Winkerkrabben, Endgegner das Krokodil (taucht ab und schnappt aus dem Schlamm zu, peitscht mit dem Schwanz)
     sumpfwicht: { leben: 1.2, schaden: 1.16, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'sumpf' },
     muschelwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'sumpf', werfer: { weit: 5.3, nah: 2.2 }, korb: 'muschel' },
@@ -1785,7 +1785,7 @@ window.KK = window.KK || {};
     kaiman: { leben: 1.75, schaden: 1.36, tempo: 1.0, sicht: 4.8, reich: 0.62, radius: 0.46, pause: 1.5, stoff: 'fell', masse: 3.0, sturm: 3.4, modell: 'krokodil', skala: 0.38, farbe: [1.0, 0.92, 0.72], echse: true, zielR: 0.3, laut: 'kroko' },
     winkerkrabbe: { leben: 0.62, schaden: 0.8, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.25, pause: 1.1, stoff: 'fell', masse: 0.6, rudel: true, modell: 'krabbe', skala: 0.36, farbe: [1.55, 7.0, 1.2], zielR: 0.2, laut: 'klack' },
     krokodil: { leben: 6.8, schaden: 1.34, tempo: 0.95, sicht: 7.4, reich: 1.3, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 13, sturm: 3.5, boss: true, modell: 'krokodil', skala: 0.9, echse: true, zielR: 0.7, laut: 'kroko' },
-    // Insel 13: Die Savanne – Safari-Wichte (Tropenhelm, Khakihemd, Fernglas, Wanderstock), Eierwerfer (Straußeneier), Tüpfelhyänen (stürmen, gefleckt),
+    // Insel 13: Die Savanne \u2013 Safari-Wichte (Tropenhelm, Khakihemd, Fernglas, Wanderstock), Eierwerfer (Straußeneier), Tüpfelhyänen (stürmen, gefleckt),
     // Gnus (grau, mit Hörnern), eine Rotte Warzenschweine, Endgegner das Nashorn (stürmt, ruft eine Gnu-Herde, schleudert Erdbrocken mit dem Horn)
     safariwicht: { leben: 1.22, schaden: 1.18, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'safari' },
     eierwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'safari', werfer: { weit: 5.3, nah: 2.2 }, korb: 'ei' },
@@ -1793,7 +1793,7 @@ window.KK = window.KK || {};
     gnu: { leben: 1.78, schaden: 1.38, tempo: 1.15, sicht: 5.0, reich: 0.65, radius: 0.5, pause: 1.5, stoff: 'fell', masse: 3.2, sturm: 3.8, modell: 'stier', skala: 0.7, farbe: [2.7, 2.55, 2.5], ohneRing: true, zielR: 0.44, laut: 'muh' },
     warzenschwein: { leben: 0.64, schaden: 0.82, tempo: 1.75, sicht: 5.3, reich: 0.42, radius: 0.25, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'keiler', skala: 0.68, farbe: [0.85, 0.74, 0.7], zielR: 0.22 },
     nashorn: { leben: 7.0, schaden: 1.38, tempo: 1.0, sicht: 7.4, reich: 1.25, radius: 1.0, pause: 1.7, stoff: 'fell', masse: 14, sturm: 3.8, boss: true, modell: 'nashorn', skala: 0.95, zielR: 0.75, laut: 'nashorn' },
-    // Insel 14: Der Canyon – Goldgräber-Wichte (zerbeulter Filzhut, blaues Hemd mit Hosenträgern, Goldbeutel, Spitzhacke), Kaktusfeigen-Werfer, Pumas (stürmen),
+    // Insel 14: Der Canyon \u2013 Goldgräber-Wichte (zerbeulter Filzhut, blaues Hemd mit Hosenträgern, Goldbeutel, Spitzhacke), Kaktusfeigen-Werfer, Pumas (stürmen),
     // Dickhornschafe (geschneckte Hörner), ein Rudel Kojoten, Endgegner der Bison (stürmt, reißt mit den Hufen Erdspalten auf, wirbelt Windhosen auf)
     goldgraeber: { leben: 1.24, schaden: 1.2, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'goldgraeber' },
     feigenwerfer: { leben: 0.95, schaden: 1.0, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'goldgraeber', werfer: { weit: 5.3, nah: 2.2 }, korb: 'feige' },
@@ -1808,7 +1808,7 @@ window.KK = window.KK || {};
     hirschkuh: { leben: 1.84, schaden: 1.44, tempo: 1.3, sicht: 5.2, reich: 0.6, radius: 0.42, pause: 1.45, stoff: 'fell', masse: 2.4, sturm: 4.0, modell: 'hirsch', skala: 0.62, farbe: [1.1, 1.04, 0.98], ohneGeweih: true, zielR: 0.36, laut: 'fiep' },
     rotfuchs: { leben: 0.68, schaden: 0.86, tempo: 1.8, sicht: 5.4, reich: 0.42, radius: 0.24, pause: 1.1, stoff: 'fell', masse: 0.7, rudel: true, modell: 'wolf', skala: 0.6, farbe: [2.2, 1.0, 0.42], zielR: 0.2, laut: 'knurr' },
     hirsch: { leben: 7.4, schaden: 1.46, tempo: 1.05, sicht: 7.4, reich: 1.2, radius: 0.95, pause: 1.7, stoff: 'fell', masse: 12, sturm: 4.0, boss: true, modell: 'hirsch', skala: 1.0, zielR: 0.7, laut: 'hirsch' },
-    // Insel 16 (Der Teeberg): Tee-Wichte mit Hacken, Mangowerfer, Leoparden, Wasserbüffel, ein Rudel Mungos – und der Elefant
+    // Insel 16 (Der Teeberg): Tee-Wichte mit Hacken, Mangowerfer, Leoparden, Wasserbüffel, ein Rudel Mungos \u2013 und der Elefant
     teewicht: { leben: 1.28, schaden: 1.24, tempo: 1.0, sicht: 4.3, reich: 0.6, radius: 0.25, pause: 1.2, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'tee' },
     mangowerfer: { leben: 0.97, schaden: 1.03, tempo: 0.95, sicht: 6.5, reich: 0.5, radius: 0.25, pause: 2.3, stoff: 'stroh', masse: 0.8, wicht: true, hut: 'tee', werfer: { weit: 5.3, nah: 2.2 }, korb: 'mango' },
     leopard: { leben: 1.5, schaden: 1.3, tempo: 1.45, sicht: 5.4, reich: 0.55, radius: 0.36, pause: 1.3, stoff: 'fell', masse: 1.7, sturm: 4.0, modell: 'loewe', skala: 0.8, farbe: [1.62, 1.2, 0.62], ohneMaehne: true, flecken: true, zielR: 0.46, laut: 'knurr' },
@@ -1841,7 +1841,7 @@ window.KK = window.KK || {};
       var weg_ = [];
       this.puppe.wackel.children.forEach(function (o) { if (o.isMesh && !o.isInstancedMesh && Math.abs(o.position.y - 0.7) < 0.001) weg_.push(o); });
       weg_.forEach(function (o) { o.parent.remove(o); });
-      this.puppe.wackel.children.forEach(function (o) {   // Halme an den Armenden (80–129) verschwinden mit
+      this.puppe.wackel.children.forEach(function (o) {   // Halme an den Armenden (80\u2013129) verschwinden mit
         if (!o.isInstancedMesh) return;
         var nul = new T.Matrix4().makeScale(0, 0, 0); for (var i = 80; i < 130 && i < o.count; i++) o.setMatrixAt(i, nul); o.instanceMatrix.needsUpdate = true;
       });
@@ -1972,7 +1972,7 @@ window.KK = window.KK || {};
         M.schilf = M.schilf || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x7a7a3a, roughness: 0.8, side: T.DoubleSide }), 'stroh', 0.0015, 1.6, 0.4);
         M.moos = M.moos || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x3a5222, roughness: 0.95, side: T.DoubleSide }), 'fell', 0.003, 0.8, 0.35);
         var halmG = new T.ConeGeometry(0.008, 0.22, 4); halmG.translate(0, 0.11, 0);
-        for (var hi2 = 0; hi2 < 11; hi2++) {   // Schilfkrone: Halme stehen schräg nach außen (nie nach oben gereckt wie Arme – nur kurze Halme)
+        for (var hi2 = 0; hi2 < 11; hi2++) {   // Schilfkrone: Halme stehen schräg nach außen (nie nach oben gereckt wie Arme \u2013 nur kurze Halme)
           var ha = hi2 / 11 * 6.283, hl = new T.Mesh(halmG, M.schilf), hs = 0.75 + 0.5 * ((hi2 * 37) % 11) / 11;
           hl.position.set(Math.cos(ha) * 0.07, 0, Math.sin(ha) * 0.07); hl.rotation.set(Math.sin(ha) * 0.45, 0, -Math.cos(ha) * 0.45); hl.scale.set(1, hs, 1); hl.castShadow = true; hut.add(hl);
         }
@@ -2290,7 +2290,7 @@ window.KK = window.KK || {};
       // rostige Mistgabel in der hängenden Hand: damit piekst er (zeigt nach vorn und leicht nach unten, nie nach oben)
       if (!A.flieht && !A.werfer) {
       var gabel = new T.Group(); gabel.position.set(-0.18, 0.46, 0.03); gabel.rotation.x = 0.12;
-      if (A.hut === 'pirat') {   // Piraten: Säbel statt Mistgabel – Griff in der Hand, Messing-Korb, Klinge nach vorn und leicht nach unten gebogen
+      if (A.hut === 'pirat') {   // Piraten: Säbel statt Mistgabel \u2013 Griff in der Hand, Messing-Korb, Klinge nach vorn und leicht nach unten gebogen
         M.saebel = M.saebel || new T.MeshStandardMaterial({ color: 0xb4b8be, metalness: 0.9, roughness: 0.3 });
         M.messing = M.messing || new T.MeshStandardMaterial({ color: 0xc8963a, metalness: 0.85, roughness: 0.35 });
         if (!M.klingeG) {
@@ -2317,7 +2317,7 @@ window.KK = window.KK || {};
         [-1, 1].forEach(function (s) { var gk = new T.Mesh(new T.SphereGeometry(0.04, 12, 9), M.knochen); gk.position.set(s * 0.026, 0, 0.44); gk.scale.set(1, 0.9, 1.1); gk.castShadow = true; gabel.add(gk); });   // dickes Gelenkende
         var hk_ = new T.Mesh(new T.SphereGeometry(0.024, 10, 8), M.knochen); hk_.position.z = -0.045; gabel.add(hk_);
         var griffW = new T.Mesh(new T.CylinderGeometry(0.021, 0.021, 0.09, 10), M.pelzDunkel || M.band); griffW.rotation.x = Math.PI / 2; griffW.position.z = 0.02; gabel.add(griffW);   // mit Fell umwickelter Griff
-      } else if (A.hut === 'wikinger') {   // Wikinger-Wicht: Bartaxt – Holzstiel, eiserne Klinge hängt nach unten (Schneide nach vorn), zeigt nach vorn und leicht nach unten
+      } else if (A.hut === 'wikinger') {   // Wikinger-Wicht: Bartaxt \u2013 Holzstiel, eiserne Klinge hängt nach unten (Schneide nach vorn), zeigt nach vorn und leicht nach unten
         if (!M.axtG) {
           var ax = new T.Shape(), AP = [[-0.025, 0.022], [0.022, 0.022], [0.026, -0.025], [0.05, -0.1], [0.055, -0.135], [0.01, -0.128], [-0.06, -0.118], [-0.075, -0.104], [-0.045, -0.085], [-0.024, -0.028]];
           ax.moveTo(AP[0][0], AP[0][1]); for (var ai = 1; ai < AP.length; ai++) ax.lineTo(AP[ai][0], AP[ai][1]);
@@ -2333,18 +2333,18 @@ window.KK = window.KK || {};
         var schaftP = new T.Mesh(new T.CylinderGeometry(0.012, 0.013, 0.5, 8), M.paddel); schaftP.rotation.x = Math.PI / 2; schaftP.position.z = 0.1; schaftP.castShadow = true; gabel.add(schaftP);
         var blattP = new T.Mesh(M.paddelG, M.paddel); blattP.position.z = 0.48; blattP.castShadow = true; gabel.add(blattP);
         var knauf = new T.Mesh(new T.SphereGeometry(0.02, 8, 6), M.paddel); knauf.position.z = -0.15; gabel.add(knauf);
-      } else if (A.hut === 'goldgraeber') {   // Goldgräber-Wicht: Spitzhacke – Holzstiel, vorn der eiserne Kopf quer (beide Spitzen zeigen zur Seite, nie nach oben)
+      } else if (A.hut === 'goldgraeber') {   // Goldgräber-Wicht: Spitzhacke \u2013 Holzstiel, vorn der eiserne Kopf quer (beide Spitzen zeigen zur Seite, nie nach oben)
         M.stielH = M.stielH || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6438, roughness: 0.75 }), 'holz', 0.0015, 0.5, 0.3);
         if (!M.hackeG) { var hkg = new T.CylinderGeometry(0.017, 0.017, 0.44, 8, 8), hkp = hkg.attributes.position; for (var hv = 0; hv < hkp.count; hv++) { var hyv = hkp.getY(hv) / 0.22, schm = 1 - 0.8 * Math.abs(hyv); hkp.setX(hv, hkp.getX(hv) * schm); hkp.setZ(hv, hkp.getZ(hv) * schm + 0.035 * (1 - hyv * hyv)); } hkg.computeVertexNormals(); hkg.rotateZ(Math.PI / 2); M.hackeG = hkg; }
         var stielH = new T.Mesh(new T.CylinderGeometry(0.013, 0.016, 0.6, 8), M.stielH); stielH.rotation.x = Math.PI / 2; stielH.position.z = 0.13; stielH.castShadow = true; gabel.add(stielH);
         var kopfH = new T.Mesh(M.hackeG, M.eisen || M.gabel); kopfH.position.z = 0.42; kopfH.castShadow = true; gabel.add(kopfH);
         var ringH = new T.Mesh(new T.CylinderGeometry(0.024, 0.024, 0.05, 8), M.eisen || M.gabel); ringH.rotation.x = Math.PI / 2; ringH.position.z = 0.42; gabel.add(ringH);
-      } else if (A.hut === 'baske') {   // Lavendel-Wicht: Erntesichel – kurzer Holzgriff, vorn die gebogene Klinge (liegt flach, die Spitze zeigt zur Seite)
+      } else if (A.hut === 'baske') {   // Lavendel-Wicht: Erntesichel \u2013 kurzer Holzgriff, vorn die gebogene Klinge (liegt flach, die Spitze zeigt zur Seite)
         M.stielH = M.stielH || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6438, roughness: 0.75 }), 'holz', 0.0015, 0.5, 0.3);
         if (!M.sichelG) { var scg = new T.TorusGeometry(0.13, 0.014, 4, 18, Math.PI * 1.05), scp = scg.attributes.position; for (var sv = 0; sv < scp.count; sv++) scp.setZ(sv, scp.getZ(sv) * 0.3); scg.rotateX(Math.PI / 2); scg.computeVertexNormals(); M.sichelG = scg; }
         var griffS = new T.Mesh(new T.CylinderGeometry(0.016, 0.018, 0.22, 8), M.stielH); griffS.rotation.x = Math.PI / 2; griffS.position.z = 0.02; griffS.castShadow = true; gabel.add(griffS);
         var klingeS = new T.Mesh(M.sichelG, M.eisen || M.gabel); klingeS.position.set(-0.13, 0, 0.13); klingeS.castShadow = true; gabel.add(klingeS);
-      } else if (A.hut === 'tee') {   // Tee-Wicht: Jäthacke – langer Holzstiel, vorn ein flaches, breites Eisenblatt, das nach unten zeigt
+      } else if (A.hut === 'tee') {   // Tee-Wicht: Jäthacke \u2013 langer Holzstiel, vorn ein flaches, breites Eisenblatt, das nach unten zeigt
         M.stielH = M.stielH || KK.mitRelief(new T.MeshStandardMaterial({ color: 0x8a6438, roughness: 0.75 }), 'holz', 0.0015, 0.5, 0.3);
         var stielJ = new T.Mesh(new T.CylinderGeometry(0.012, 0.015, 0.62, 8), M.stielH); stielJ.rotation.x = Math.PI / 2; stielJ.position.z = 0.13; stielJ.castShadow = true; gabel.add(stielJ);
         var blattJ = new T.Mesh(new T.BoxGeometry(0.11, 0.1, 0.01), M.eisen || M.gabel); blattJ.position.set(0, -0.045, 0.44); blattJ.rotation.x = -0.25; blattJ.castShadow = true; gabel.add(blattJ);
@@ -2389,7 +2389,7 @@ window.KK = window.KK || {};
     this.zustand = 'stampf'; this.zT = this.stampfDauer = dauer || 1; return true;
   };
   /* Endgegner: eigener Spezial-Angriff (Eber wühlt + schleudert Schlamm, Eisbär haut die Tatzen in den Boden, Löwe springt).
-     Das Spiel führt Regie über opts.spezialTick(g, dt, f) – f läuft von 0 bis 1; hier nur Zeit, Blickrichtung und Haltung. */
+     Das Spiel führt Regie über opts.spezialTick(g, dt, f) \u2013 f läuft von 0 bis 1; hier nur Zeit, Blickrichtung und Haltung. */
   Gegner.prototype.spezial = function (art, dauer) {
     if (!this.lebt() || this.erscheinT < 1 || ['sturm', 'sturmVor', 'stampf', 'spezial', 'angriff'].indexOf(this.zustand) >= 0) return false;
     this.zustand = 'spezial'; this.spezArt = art; this.zT = this.spezDauer = dauer; this.spezR = undefined; this.hubY = 0; return true;
@@ -2447,7 +2447,7 @@ window.KK = window.KK || {};
         this.zustand = 'jagen'; this.angriffT = A.pause * 0.5; this.hubY = 0; this.spezR = undefined;
         if (this.opts.spezialEnde) this.opts.spezialEnde(this);
       }
-    } else if (this.zustand === 'sturmVor') {   // scharrt mit dem Huf, senkt den Kopf – dann geht es los
+    } else if (this.zustand === 'sturmVor') {   // scharrt mit dem Huf, senkt den Kopf \u2013 dann geht es los
       this.zT -= dt; wR = Math.atan2(dx, dz);
       if (this.zT <= 0) { this.zustand = 'sturm'; this.zT = 1.25; this.sturmR = Math.atan2(dx, dz); this.sturmTraf = false; }
     } else if (this.zustand === 'sturm') {
@@ -2551,7 +2551,7 @@ window.KK = window.KK || {};
     var hopf = Math.abs(Math.sin(this.ph)) * 0.13 * lauf;
     var angr = this.zustand === 'angriff' ? Math.sin(Math.max(0, Math.min(1, 1 - this.zT / 0.5)) * Math.PI) : 0;
     pu.gruppe.position.y += hopf + 0.05 * angr;
-    // Werfen: weit zurücklehnen, dann nach vorn schnellen (nur der ganze Körper – die Ärmel hängen immer)
+    // Werfen: weit zurücklehnen, dann nach vorn schnellen (nur der ganze Körper \u2013 die Ärmel hängen immer)
     var wf = this.zustand === 'wurf' ? 1 - this.zT / 0.8 : -1, lehne = 0;
     if (wf >= 0) lehne = wf < 0.68 ? -0.38 * Math.sin(wf / 0.68 * Math.PI / 2) : -0.38 + 0.9 * Math.sin((wf - 0.68) / 0.32 * Math.PI / 2);
     // Vorbeugen beim Hüpfen, beim Pieksen nach vorn schnellen; Treffer = zur Seite zucken
@@ -2572,7 +2572,7 @@ window.KK = window.KK || {};
     var robbe = this.A.robbe, amp = (sturm ? 0.75 : 0.5) * lauf * (robbe ? 0.6 : 1);
     for (var i = 0; i < 4; i++) { var b = this.beine[i]; if (!b) continue; b.rotation.x = Math.sin(ph + (i < 2 ? 0 : Math.PI)) * amp; }
     if (vor && t.beinVR) t.beinVR.rotation.x = -0.35 + Math.sin(u.zeit * 16) * 0.45;   // scharrt mit dem Vorderhuf
-    k.position.y = Math.abs(Math.sin(ph)) * 0.018 * lauf * (this.boss ? 1.8 : 1);   // Körper wippt beim Laufen – jedes Bild neu gesetzt (sonst addiert sich das Aufbäumen auf!)
+    k.position.y = Math.abs(Math.sin(ph)) * 0.018 * lauf * (this.boss ? 1.8 : 1);   // Körper wippt beim Laufen \u2013 jedes Bild neu gesetzt (sonst addiert sich das Aufbäumen auf!)
     var stoss = angr ? Math.max(0, Math.min(1, 1 - this.zT / 0.6)) : 0;
     var kopfX = Math.sin(ph * 2) * 0.05 * lauf + (vor ? 0.38 : 0) + (sturm ? 0.3 : 0) + (stoss < 0.6 ? 0.45 * stoss / 0.6 : 0.45 - 1.1 * (stoss - 0.6) / 0.4);
     if (!lauf && !vor && !angr && !sturm) kopfX += 0.32 * Math.max(0, Math.sin(u.zeit * 0.4 + this.heim.x));   // grast: Kopf zum Boden
@@ -2589,7 +2589,7 @@ window.KK = window.KK || {};
       if (t.kopf) t.kopf.rotation.x = -0.25 * bh;
     }
     k.rotation.set(-0.04 * lauf + (vor ? 0.05 : 0) - 0.5 * bh, 0, this.zuck * 0.14 * this.zuckS);
-    if (robbe) {   // Walross robbt: der schwere Leib wogt – vorn hoch, wenn die Vorderflossen sich stemmen, dann sackt er nach vorn; dazu wabbelt der Speck seitlich
+    if (robbe) {   // Walross robbt: der schwere Leib wogt \u2013 vorn hoch, wenn die Vorderflossen sich stemmen, dann sackt er nach vorn; dazu wabbelt der Speck seitlich
       var wo = Math.sin(ph);
       k.scale.set(1, 1, 1); if (t.beinVL) t.beinVL.rotation.z = 0; if (t.beinVR) t.beinVR.rotation.z = 0;   // jedes Bild neu (der Bauchplatscher staucht und spreizt)
       k.rotation.x += -0.07 * wo * lauf; k.rotation.z += Math.sin(ph * 0.5) * 0.035 * lauf;
@@ -2609,7 +2609,7 @@ window.KK = window.KK || {};
       k.position.y = 0;   // kein Wippen: der Bauch schleift fast über den Boden
       if (t.schwanz) { t.schwanz.rotation.z = 0; t.schwanz.rotation.y = -Math.sin(ph - 0.9) * 0.32 * lauf + Math.sin(u.zeit * 0.6 + this.heim.x) * 0.1 * (1 - lauf); }
       var maul = 0;
-      if (angr) maul = stoss < 0.55 ? Math.sin(stoss / 0.55 * Math.PI / 2) : Math.max(0, 1 - (stoss - 0.55) / 0.12);   // Maul weit auf – dann schnappt es zu
+      if (angr) maul = stoss < 0.55 ? Math.sin(stoss / 0.55 * Math.PI / 2) : Math.max(0, 1 - (stoss - 0.55) / 0.12);   // Maul weit auf \u2013 dann schnappt es zu
       else if (vor || sturm) maul = 0.7;
       else if (bh) maul = 0.8 * bh;
       else if (!lauf) maul = 0.55 * Math.min(1, Math.max(0, Math.sin(u.zeit * 0.3 + this.heim.z * 1.7) * 1.6 - 0.6));   // döst mit offenem Maul (wie echte Krokodile in der Sonne)
@@ -2628,7 +2628,7 @@ window.KK = window.KK || {};
   /* Haltung beim Spezial-Angriff (nur Tiere). Nie etwas, das wie ein erhobener Arm wirkt: Vorderbeine gehen nur nach vorn/unten. */
   Gegner.prototype.spezialHaltung = function (f, u) {
     var m = this.modell, k = m.koerper, t = m.teile, a = this.spezArt, s = function (x) { return Math.max(0, Math.min(1, x)); };
-    if (a === 'sprung' || a === 'satz') {   // Löwe: duckt sich tief (0–0,45), fliegt mit gestreckten Beinen (0,45–0,8), federt nach der Landung ab; „satz“ = kurzer Sprung zurück
+    if (a === 'sprung' || a === 'satz') {   // Löwe: duckt sich tief (0\u20130,45), fliegt mit gestreckten Beinen (0,45\u20130,8), federt nach der Landung ab; \u201esatz\u201c = kurzer Sprung zurück
       var F0 = a === 'satz' ? 0.25 : 0.45, F1 = a === 'satz' ? 0.7 : 0.8, st = a === 'satz' ? 0.5 : 1;
       var duck = f < F0 ? Math.sin(s(f / F0) * Math.PI / 2) * st : (f < F1 ? 0 : 0.7 * st * (1 - s((f - F1) / (1 - F1))));
       var fl = f >= F0 && f < F1 ? (f - F0) / (F1 - F0) : -1, flug = fl >= 0 ? Math.sin(fl * Math.PI) * st : 0;
@@ -2640,7 +2640,7 @@ window.KK = window.KK || {};
       if (t.beinHL) t.beinHL.rotation.x = 0.85 * flug - 0.3 * duck;
       if (t.beinHR) t.beinHR.rotation.x = 0.95 * flug - 0.3 * duck;
       if (t.schwanz) t.schwanz.rotation.z = Math.sin(u.zeit * (duck > 0.5 ? 14 : 3)) * (0.2 + 0.4 * duck);
-    } else if (a === 'schlamm') {   // Eber: Kopf runter und wühlen (Vorderläufe scharren), dann Kopf mit Schwung hoch – der Schlamm fliegt
+    } else if (a === 'schlamm') {   // Eber: Kopf runter und wühlen (Vorderläufe scharren), dann Kopf mit Schwung hoch \u2013 der Schlamm fliegt
       var w = f < 0.6 ? Math.min(1, f / 0.12) : 0, hoch = f >= 0.6 && f < 0.85 ? Math.sin(s((f - 0.6) / 0.25) * Math.PI) : 0;
       k.rotation.x += 0.12 * w - 0.12 * hoch;
       k.position.y -= 0.03 * w;
@@ -2668,7 +2668,7 @@ window.KK = window.KK || {};
       if (t.beinHR) t.beinHR.rotation.x = 0.36 * hoch2;
       if (t.kopf) { t.kopf.rotation.x = -0.3 * hoch2 + 0.22 * nach2; t.kopf.rotation.z = Math.sin(u.zeit * 11) * 0.12 * nach2; }
       if (t.schwanz) t.schwanz.rotation.z = Math.sin(u.zeit * 9) * 0.4 * (hoch2 + nach2);
-    } else if (a === 'herde' || a === 'staubteufel') {   // Nashorn: scharrt mit dem Vorderfuß, wirft den Kopf hoch und schnaubt (ruft die Herde) – dann steht es breitbeinig und schaut zu
+    } else if (a === 'herde' || a === 'staubteufel') {   // Nashorn: scharrt mit dem Vorderfuß, wirft den Kopf hoch und schnaubt (ruft die Herde) \u2013 dann steht es breitbeinig und schaut zu
       var scharr = f < 0.45 ? 1 : Math.max(0, 1 - (f - 0.45) / 0.1), wurf = f > 0.12 && f < 0.42 ? Math.sin(s((f - 0.12) / 0.3) * Math.PI * 2) : 0;
       if (t.beinVR) t.beinVR.rotation.x = (-0.35 + Math.sin(u.zeit * 15) * 0.42) * scharr;
       if (t.kopf) t.kopf.rotation.x = 0.25 * scharr - 0.35 * Math.max(0, wurf) + 0.2 * Math.max(0, -wurf);
@@ -2683,7 +2683,7 @@ window.KK = window.KK || {};
       if (t.kopf) t.kopf.rotation.x = kx;
       k.rotation.x += 0.06 * Math.max(0, kx) - 0.05 * Math.max(0, -kx);
       if (t.beinVL) t.beinVL.rotation.x = f > 0.5 && f < 0.7 ? -0.2 * Math.sin(s((f - 0.5) / 0.2) * Math.PI) : 0;   // stemmt sich beim Wurf ab
-    } else if (a === 'strahl') {   // Walross: Kopf hoch und tief Luft holen (die Brust bläht sich), dann Kopf nach vorn – der Wasserstrahl schießt heraus, der Leib bebt
+    } else if (a === 'strahl') {   // Walross: Kopf hoch und tief Luft holen (die Brust bläht sich), dann Kopf nach vorn \u2013 der Wasserstrahl schießt heraus, der Leib bebt
       var luft = f < 0.45 ? Math.sin(s(f / 0.45) * Math.PI / 2) : Math.max(0, 1 - (f - 0.45) / 0.08);
       var spritz = f >= 0.45 && f < 0.86 ? 1 : (f >= 0.86 ? Math.max(0, 1 - (f - 0.86) / 0.14) : 0);
       k.rotation.x += -0.12 * luft + 0.04 * spritz;
@@ -2692,7 +2692,7 @@ window.KK = window.KK || {};
       if (t.kopf) t.kopf.rotation.x = -0.42 * luft + (0.12 + Math.sin(u.zeit * 34) * 0.025) * spritz;
       if (t.beinVL) t.beinVL.rotation.x = -0.25 * luft;
       if (t.beinVR) t.beinVR.rotation.x = -0.25 * luft;
-    } else if (a === 'trompeten') {   // Elefant: Kopf hoch, Ohren weit auseinander, trompetet (der Rüssel zeigt nach vorn) – dann stampft er zweimal mit beiden Vorderbeinen
+    } else if (a === 'trompeten') {   // Elefant: Kopf hoch, Ohren weit auseinander, trompetet (der Rüssel zeigt nach vorn) \u2013 dann stampft er zweimal mit beiden Vorderbeinen
       var auf3 = f < 0.4 ? Math.sin(s(f / 0.4) * Math.PI / 2) : Math.max(0, 1 - (f - 0.4) / 0.12);
       var stampf3 = f >= 0.42 && f < 0.75 ? Math.abs(Math.sin((f - 0.42) / 0.33 * Math.PI * 2)) : 0;
       var ohr3 = f < 0.8 ? Math.min(1, f / 0.2) : Math.max(0, 1 - (f - 0.8) / 0.2);
@@ -2703,7 +2703,7 @@ window.KK = window.KK || {};
       if (t.beinVL) t.beinVL.rotation.x = -0.2 * stampf3;
       if (t.beinVR) t.beinVR.rotation.x = -0.2 * stampf3;
       if (t.schwanz) t.schwanz.rotation.z = Math.sin(u.zeit * 10) * 0.4 * ohr3;
-    } else if (a === 'rundschlag') {   // Elefant: duckt den Kopf, die Ohren klappen nach vorn – dann dreht er sich mit vorgestrecktem Kopf einmal ganz herum
+    } else if (a === 'rundschlag') {   // Elefant: duckt den Kopf, die Ohren klappen nach vorn \u2013 dann dreht er sich mit vorgestrecktem Kopf einmal ganz herum
       var duck4 = Math.min(1, f / 0.15), dreh4 = this.drehF || 0;
       if (t.kopf) t.kopf.rotation.x = 0.28 * duck4 - 0.2 * dreh4;
       if (t.ohrL) t.ohrL.rotation.y = -0.45 * dreh4;
@@ -2713,7 +2713,7 @@ window.KK = window.KK || {};
       if (t.beinVR) t.beinVR.rotation.x = -Math.sin(u.zeit * 14) * 0.3 * dreh4;
       if (t.beinHL) t.beinHL.rotation.x = -Math.sin(u.zeit * 14) * 0.25 * dreh4;
       if (t.beinHR) t.beinHR.rotation.x = Math.sin(u.zeit * 14) * 0.25 * dreh4;
-    } else if (a === 'roehren') {   // Hirsch: senkt den Kopf und holt Luft (die Brust weitet sich), reckt dann Hals und Kopf weit nach vorn-oben und röhrt – das Geweih kippt dabei nach hinten
+    } else if (a === 'roehren') {   // Hirsch: senkt den Kopf und holt Luft (die Brust weitet sich), reckt dann Hals und Kopf weit nach vorn-oben und röhrt \u2013 das Geweih kippt dabei nach hinten
       var luftR = f < 0.42 ? Math.sin(s(f / 0.42) * Math.PI / 2) : Math.max(0, 1 - (f - 0.42) / 0.06);
       var roehrR = f >= 0.42 && f < 0.86 ? Math.min(1, (f - 0.42) / 0.06) : (f >= 0.86 ? Math.max(0, 1 - (f - 0.86) / 0.14) : 0);
       k.rotation.x += 0.05 * luftR - 0.07 * roehrR;
@@ -2737,7 +2737,7 @@ window.KK = window.KK || {};
       if (t.beinHL) t.beinHL.rotation.x = 0.8 * flugS - 0.25 * duckS;
       if (t.beinHR) t.beinHR.rotation.x = 0.9 * flugS - 0.25 * duckS;
       if (t.schwanz) t.schwanz.rotation.x = -0.5 * flugS;
-    } else if (a === 'abtauchen') {   // Krokodil: gleitet in den Schlamm (nur Augen, Nasenlöcher und die Rückenzacken schauen heraus), schwimmt mit dem Schwanz zu Grollo – und schießt mit weit offenem Maul heraus
+    } else if (a === 'abtauchen') {   // Krokodil: gleitet in den Schlamm (nur Augen, Nasenlöcher und die Rückenzacken schauen heraus), schwimmt mit dem Schwanz zu Grollo \u2013 und schießt mit weit offenem Maul heraus
       var ab = f < 0.22 ? s(f / 0.22) : (f < 0.74 ? 1 : 0), rs = f >= 0.74 ? s((f - 0.74) / 0.26) : 0, abE = ab * ab * (3 - 2 * ab);
       var satz = rs > 0 ? Math.sin(Math.min(1, rs / 0.45) * Math.PI) : 0, auf = rs > 0 ? (rs < 0.3 ? 1 : 1 - s((rs - 0.3) / 0.12)) : 0;
       this.tauchY = 0.46 * abE - 0.1 * satz;
@@ -2766,7 +2766,7 @@ window.KK = window.KK || {};
     }
   };
 
-  /* umfallen, kurz liegen bleiben – dann puff (das Spiel macht daraus einen Braten) */
+  /* umfallen, kurz liegen bleiben \u2013 dann puff (das Spiel macht daraus einen Braten) */
   Gegner.prototype.sterbenTick = function (dt) {
     this.totT += dt; var f = Math.min(1, this.totT / 0.45), e = f * f * (3 - 2 * f);
     if (this.puppe) {
@@ -2785,13 +2785,13 @@ window.KK = window.KK || {};
 
   KK.Gegner = Gegner;
 })();
-/* Kettenkrach – der Magmawurm: Endgegner von Insel 5 (Der Feuerberg).
+/* Kettenkrach \u2013 der Magmawurm: Endgegner von Insel 5 (Der Feuerberg).
    Ein riesiger Wurm ohne Arme und ohne Beine. Sein Panzer sind dunkle Basaltringe mit glühenden Rissen, zwischen den
    Ringen leuchtet die Lava durch, auf dem Rücken stehen Zacken aus schwarzem Vulkanglas. Vorn ragt er aus dem Boden wie
-   eine Kobra, sein Ende steckt immer in der Erde – er schwimmt förmlich durch den Fels. Unter ihm glimmt der Boden.
+   eine Kobra, sein Ende steckt immer in der Erde \u2013 er schwimmt förmlich durch den Fels. Unter ihm glimmt der Boden.
    KK.WURM.bauen(T) -> Modell im selben Aufbau wie ein Tier (wurzel, koerper, teile, marken) + wurm (Ringe, Kopf, Kiefer)
-   KK.WURM.zeigen(g, dt, u) – Haltung je Zustand (kriechen, zubeißen, losschießen, aufbäumen, Lava spucken, abtauchen)
-   KK.WURM.sterben(g, e, dt) – sackt zusammen, die Glut erlischt */
+   KK.WURM.zeigen(g, dt, u) \u2013 Haltung je Zustand (kriechen, zubeißen, losschießen, aufbäumen, Lava spucken, abtauchen)
+   KK.WURM.sterben(g, e, dt) \u2013 sackt zusammen, die Glut erlischt */
 (function () {
   'use strict';
   var KK = window.KK = window.KK || {};
@@ -2800,7 +2800,7 @@ window.KK = window.KK || {};
   function clamp(x) { return Math.max(0, Math.min(1, x)); }
   function weich(x) { x = clamp(x); return x * x * (3 - 2 * x); }
 
-  /* Basalt-Bild mit Rissen – und dasselbe Bild nur mit den glühenden Rissen (leuchtet von selbst, auch nachts) */
+  /* Basalt-Bild mit Rissen \u2013 und dasselbe Bild nur mit den glühenden Rissen (leuchtet von selbst, auch nachts) */
   function bilder() {
     var W = KK.WELT, B = 256, H = 128;
     var c = document.createElement('canvas'); c.width = B; c.height = H; var g = c.getContext('2d', { willReadFrequently: true });
@@ -2912,7 +2912,7 @@ window.KK = window.KK || {};
 
   /* Ringe an ihre Stelle legen. Führungslinie: Hals im Bogen vom Kopf zum Boden, ein Stück Leib am Boden, dann taucht der
      Leib schräg in die Erde. Die Ringe sitzen in gleichen Abständen auf dieser Linie (bäumt er sich auf, braucht der Hals mehr
-     Länge – dann kommt einfach mehr Leib aus der Erde). z: kH Kopfhöhe, kV Kopf vor/zurück, kP Kopf nicken, kief Maul auf,
+     Länge \u2013 dann kommt einfach mehr Leib aus der Erde). z: kH Kopfhöhe, kV Kopf vor/zurück, kP Kopf nicken, kief Maul auf,
      sink 0..1 unter die Erde, amp Schlängeln, glut Leuchtkraft, roll Kopf seitlich (Treffer) */
   function legen(wm, z) {
     var H = wm.H.set(0, z.kH, S0 + z.kV), C = wm.C.set(0, RC, S0 - 1.0), K = wm.K.set(0, RC + 0.05, H.z + 0.05), P = wm.gp, L = wm.L, n = 0, j;
@@ -2945,20 +2945,20 @@ window.KK = window.KK || {};
     var zl = { kH: 1.2 + 0.08 * Math.sin(u.zeit * 1.3 + 0.5) - 0.2 * lauf, kV: -0.05, kP: 0.08 + 0.06 * Math.sin(u.zeit * 0.9), kief: 0.1 + 0.08 * Math.max(0, Math.sin(u.zeit * 0.7)), sink: 0, amp: 0.08 + 0.24 * lauf, glut: 1 + 0.25 * (ph - 1) };
     if (ph >= 3) zl.glut += 0.25 * Math.sin(u.zeit * 6);   // vor Wut pulsiert die Glut
     var schnell = false, a, b, c;
-    if (zs === 'angriff') {   // ausholen (Kopf hoch und zurück, Maul auf) – dann zuschnappen
+    if (zs === 'angriff') {   // ausholen (Kopf hoch und zurück, Maul auf) \u2013 dann zuschnappen
       var st = clamp(1 - g.zT / 0.6);
       if (st < 0.45) { a = weich(st / 0.45); zl.kH += 0.4 * a; zl.kV = -0.3 * a; zl.kP = -0.35 * a; zl.kief = a; }
       else { b = weich((st - 0.45) / 0.3); zl.kH = 1.35 - 0.85 * b; zl.kV = -0.3 + 0.95 * b; zl.kP = -0.35 + 0.9 * b; zl.kief = st < 0.8 ? 1 : 1 - (st - 0.8) / 0.2; }
       schnell = true;
     } else if (zs === 'sturmVor') { zl.kH = 0.62 + 0.03 * Math.sin(u.zeit * 30); zl.kV = -0.15; zl.kP = 0.35; zl.kief = 0.75; zl.amp = 0.3; zl.glut += 0.4; }
     else if (zs === 'sturm') { zl.kH = 0.55; zl.kV = 0.3; zl.kP = 0.4; zl.kief = 0.9; zl.amp = 0.16; zl.glut += 0.3; }
-    else if (zs === 'stampf') {   // bäumt sich hoch auf – und kracht mit dem Kopf auf den Boden
+    else if (zs === 'stampf') {   // bäumt sich hoch auf \u2013 und kracht mit dem Kopf auf den Boden
       var sf = clamp(1 - g.zT / g.stampfDauer), bh = sf < 0.78 ? Math.sin(sf / 0.78 * Math.PI / 2) : 1 - (sf - 0.78) / 0.22, unten = sf > 0.78 ? Math.sin(clamp((sf - 0.78) / 0.22) * Math.PI) : 0;
       zl.kH = 0.95 + 1.5 * bh - 0.55 * unten; zl.kV = -0.45 * bh + (sf > 0.78 ? 0.5 : 0); zl.kP = -0.25 * bh + (sf > 0.78 ? 0.65 : 0); zl.kief = 0.7 * bh; zl.glut += 0.5 * bh;
       schnell = true;
     } else if (zs === 'spezial') {
       var f = clamp(1 - Math.max(0, g.zT) / g.spezDauer);
-      if (g.spezArt === 'lava') {   // aufrichten, Kopf zurück, Maul auf, die Glut steigt – dann nach vorn spucken
+      if (g.spezArt === 'lava') {   // aufrichten, Kopf zurück, Maul auf, die Glut steigt \u2013 dann nach vorn spucken
         if (f < 0.5) { a = weich(f / 0.5); zl.kH = 0.95 + 0.75 * a; zl.kV = -0.35 * a; zl.kP = -0.5 * a; zl.kief = a; zl.glut += 1.4 * a; }
         else if (f < 0.66) { b = weich((f - 0.5) / 0.16); zl.kH = 1.7 - 0.35 * b; zl.kV = -0.35 + 0.7 * b; zl.kP = -0.5 + 0.75 * b; zl.kief = 1; zl.glut += 1.4 - b; }
         else { c = weich((f - 0.66) / 0.34); zl.kH = 1.35 - 0.4 * c; zl.kV = 0.35 * (1 - c); zl.kP = 0.25 - 0.13 * c; zl.kief = 1 - 0.9 * c; }
@@ -2993,15 +2993,15 @@ window.KK = window.KK || {};
 
   KK.WURM = { bauen: bauen, zeigen: zeigen, sterben: sterben };
 })();
-/* Kettenkrach – Kröten: der Krötenkönig (Endgegner von Insel 6, Das Nebelmoor) und seine kleinen Moorkröten (Rudel).
+/* Kettenkrach \u2013 Kröten: der Krötenkönig (Endgegner von Insel 6, Das Nebelmoor) und seine kleinen Moorkröten (Rudel).
    Eine echte Erdkröte, nur riesig: breiter, flacher Leib voller Warzen, olivbraun mit dunklen Flecken, heller Bauch,
    große Drüsenwülste hinter den Augen, goldene Augen mit waagrechtem Schlitz, ein Kehlsack, der sich aufbläht.
    Vorderbeine kurz, stützen sich immer zum Boden hin ab (nie erhoben), Hinterbeine dick angewinkelt mit Schwimmhäuten.
    Sie bewegt sich in Hüpfern; die Zunge schnellt viele Meter weit heraus.
    Alle Kröten teilen sich dieselben Formen (einmal gebaut), kleine Teile sind zu einem Stück verschmolzen (Akku, Handy).
    KK.KROETE.bauen(T, A) -> Modell im selben Aufbau wie ein Tier (wurzel, koerper, teile, marken) + kroete (Gelenke, Haltung)
-   KK.KROETE.zeigen(g, dt, u) – Haltung je Zustand (sitzen, hüpfen, zuschnappen, aufbäumen + Bauchklatscher, Zunge, Sprung)
-   KK.KROETE.sterben(g, e, dt) – kippt auf die Seite */
+   KK.KROETE.zeigen(g, dt, u) \u2013 Haltung je Zustand (sitzen, hüpfen, zuschnappen, aufbäumen + Bauchklatscher, Zunge, Sprung)
+   KK.KROETE.sterben(g, e, dt) \u2013 kippt auf die Seite */
 (function () {
   'use strict';
   var KK = window.KK = window.KK || {};
@@ -3023,9 +3023,9 @@ window.KK = window.KK || {};
     };
     return M;
   }
-  /* Warzen + Farbe in die Kugel „hineinmodellieren“: oben olivbraun mit dunklen Flecken, Warzenspitzen ocker, ein heller
+  /* Warzen + Farbe in die Kugel \u201ehineinmodellieren\u201c: oben olivbraun mit dunklen Flecken, Warzenspitzen ocker, ein heller
      Rückenstreif, unten cremig gesprenkelt */
-  var STIL = null;   // 'gift': Pfeilgiftfrosch – glatte Haut, hell (die Farbe kommt vom Material), schwarze Tupfen, dunkler Bauch
+  var STIL = null;   // 'gift': Pfeilgiftfrosch \u2013 glatte Haut, hell (die Farbe kommt vom Material), schwarze Tupfen, dunkler Bauch
   function warzenKugel(sx, sy, sz, warzen, seed, bauchAb, seg) {
     var W = KK.WELT, g = new T.SphereGeometry(1, seg || 40, Math.round((seg || 40) * 0.66)), pa = g.attributes.position, col = [], v = new T.Vector3();
     if (STIL === 'gift') {
@@ -3057,7 +3057,7 @@ window.KK = window.KK || {};
   function lage(px, py, pz, rx, ry, rz, sx, sy, sz) {
     return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx || 1, sy || sx || 1, sz || sx || 1));
   }
-  function richtung(px, py, pz, dx, dy, dz) {   // Teil zeigt von (px,py,pz) in Richtung (dx,dy,dz) – für Finger und Zehen
+  function richtung(px, py, pz, dx, dy, dz) {   // Teil zeigt von (px,py,pz) in Richtung (dx,dy,dz) \u2013 für Finger und Zehen
     var d = new T.Vector3(dx, dy, dz).normalize();
     return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d), new T.Vector3(1, 1, 1));
   }
@@ -3074,7 +3074,7 @@ window.KK = window.KK || {};
   function formenBauen() {
     var Z = KK.WELT.zusammen, G = { vorn: [], hinten: [] };
     G.rumpf = warzenKugel(0.6, 0.38, 0.7, 0.09, 11, -0.15, 48);
-    // Kopfhaut: Schädel, warzige Lidwülste über den Augen und die dicken Drüsenwülste dahinter – ein Stück
+    // Kopfhaut: Schädel, warzige Lidwülste über den Augen und die dicken Drüsenwülste dahinter \u2013 ein Stück
     var kt = [{ g: warzenKugel(0.5, 0.24, 0.42, 0.05, 23, 0.0, 40), m: lage(0, 0.05, 0.1) }];
     [-1, 1].forEach(function (s) {
       kt.push({ g: warzenKugel(0.13, 0.06, 0.12, 0.08, 40 + s, -0.2, 20), m: lage(s * 0.26, 0.275, 0.29, -0.25) });
@@ -3097,7 +3097,7 @@ window.KK = window.KK || {};
     var zg = new T.CylinderGeometry(0.06, 0.075, 1, 12, 1); zg.rotateX(Math.PI / 2); zg.translate(0, 0, 0.5); G.zStiel = zg;
     G.zKnubbel = new T.SphereGeometry(0.13, 14, 10);
     [-1, 1].forEach(function (s, i) {
-      // Vorderbein: Oberarm (am Schultergelenk), Unterarm + Hand mit vier gespreizten Fingern (am Ellbogen) – zeigt nach unten
+      // Vorderbein: Oberarm (am Schultergelenk), Unterarm + Hand mit vier gespreizten Fingern (am Ellbogen) \u2013 zeigt nach unten
       var ober = warzenKugel(0.08, 0.11, 0.085, 0.05, 60 + s, -0.6, 20); ober.applyMatrix4(lage(s * 0.04, -0.06, 0.03, 0.3, 0, s * 0.3));
       var ut = [{ g: warzenKugel(0.06, 0.08, 0.065, 0.04, 70 + s, -0.6, 18), m: lage(0, -0.04, 0.01, -0.2) }];
       for (var f = 0; f < 4; f++) { var fa = -0.75 + f * 0.5, dx = Math.sin(fa) * s, dz = Math.cos(fa); ut.push({ g: farbig(new T.CapsuleGeometry(0.02, 0.08, 3, 6), FINGER), m: richtung(dx * 0.03, -0.12, 0.04 + dz * 0.03, dx, -0.12, dz) }); }
@@ -3174,7 +3174,7 @@ window.KK = window.KK || {};
     return { wurzel: wurzel, koerper: koerper, teile: { kopf: kopf, kiefer: kiefer }, marken: { mitte: [0, 0.45, 0.1] }, kroete: kr };
   }
 
-  /* Haltung setzen. z: hub Leib hoch, nick Leib kippen (−: vorn hoch), kief Maul auf, sack Kehlsack, zunge Länge in Modell-Metern,
+  /* Haltung setzen. z: hub Leib hoch, nick Leib kippen (\u2212: vorn hoch), kief Maul auf, sack Kehlsack, zunge Länge in Modell-Metern,
      streck Hinterbeine gestreckt (Absprung), duck geduckt, roll seitlich, vor Leib nach vorn */
   function haltung(kr, z) {
     var kipp = z.nick + 0.1 * z.duck;
@@ -3190,7 +3190,7 @@ window.KK = window.KK || {};
       b.sch.rotation.x = -kipp * 0.95 + 0.2 * z.duck;
       b.unter.rotation.x = 0.35 * z.duck;
     });
-    // Hinterbeine: angewinkelt (sitzen) – beim Absprung strecken sie sich nach hinten-unten
+    // Hinterbeine: angewinkelt (sitzen) \u2013 beim Absprung strecken sie sich nach hinten-unten
     kr.beinH.forEach(function (b) {
       b.huefte.rotation.x = -kipp * 0.7 - 0.12 * z.duck + 1.3 * z.streck;
       b.knie.rotation.x = -1.6 * z.streck;
@@ -3210,26 +3210,26 @@ window.KK = window.KK || {};
       zl.hub = (0.16 + 0.12 * lauf) * h * tempo; zl.streck = h; zl.nick = -0.18 * h + 0.06 * lande; zl.duck = 0.4 * lande;
       schnell = true;
     } else kr.hopf = 0;
-    if (zs === 'angriff') {   // ducken, vorschnellen, Maul auf, kurz die Zunge – zuschnappen
+    if (zs === 'angriff') {   // ducken, vorschnellen, Maul auf, kurz die Zunge \u2013 zuschnappen
       var st = clamp(1 - g.zT / 0.6);
       if (st < 0.4) { a = weich(st / 0.4); zl.duck = 0.6 * a; zl.kief = 0.3 * a; zl.sack = 0.8 * a; }
       else { b = weich((st - 0.4) / 0.35); zl.vor = 0.25 * Math.sin(b * Math.PI); zl.kief = st < 0.8 ? 1 : 1 - (st - 0.8) / 0.2; zl.zunge = 0.5 * Math.sin(clamp((st - 0.45) / 0.3) * Math.PI); zl.nick = -0.12 * Math.sin(b * Math.PI); }
       schnell = true;
     } else if (zs === 'sturmVor') { zl.duck = 0.9; zl.sack = 1; zl.kief = 0.2 + 0.05 * Math.sin(u.zeit * 30); schnell = true; }
-    else if (zs === 'stampf') {   // vorn hoch aufrichten – und mit dem Bauch auf den Boden klatschen
+    else if (zs === 'stampf') {   // vorn hoch aufrichten \u2013 und mit dem Bauch auf den Boden klatschen
       var sf = clamp(1 - g.zT / g.stampfDauer), bh = sf < 0.78 ? Math.sin(sf / 0.78 * Math.PI / 2) : 1 - (sf - 0.78) / 0.22;
       zl.nick = -0.55 * bh; zl.hub = 0.25 * bh; zl.sack = 1; zl.kief = 0.4 * bh;
       if (sf > 0.78) { zl.duck = Math.sin(clamp((sf - 0.78) / 0.22) * Math.PI) * 0.9; zl.nick = 0.08; }
       schnell = true;
     } else if (zs === 'spezial') {
       f = clamp(1 - Math.max(0, g.zT) / g.spezDauer);
-      if (g.spezArt === 'zunge') {   // zielen (Kehlsack bläht sich, Maul geht auf) – Zunge schnellt die rote Spur entlang – zurück
+      if (g.spezArt === 'zunge') {   // zielen (Kehlsack bläht sich, Maul geht auf) \u2013 Zunge schnellt die rote Spur entlang \u2013 zurück
         var L = (g.zungeLen || 4) / sk;
         if (f < 0.45) { a = weich(f / 0.45); zl.duck = 0.5 * a; zl.sack = 0.4 + 0.6 * a; zl.kief = 0.35 * a; }
         else if (f < 0.56) { b = weich((f - 0.45) / 0.11); zl.kief = 1; zl.zunge = 0.3 + L * b; zl.duck = 0.5 - 0.3 * b; zl.vor = 0.12 * b; }
         else if (f < 0.8) { b = weich((f - 0.56) / 0.24); zl.kief = 1; zl.zunge = (0.3 + L) * (1 - b); zl.duck = 0.2; zl.vor = 0.12 * (1 - b); }
         else { b = weich((f - 0.8) / 0.2); zl.kief = 1 - b; zl.sack = 0.4 + 0.4 * Math.sin(b * Math.PI); }
-      } else if (g.spezArt === 'sprung') {   // tief ducken – mit gestreckten Hinterbeinen durch die Luft – platsch
+      } else if (g.spezArt === 'sprung') {   // tief ducken \u2013 mit gestreckten Hinterbeinen durch die Luft \u2013 platsch
         var F0 = 0.45, F1 = 0.8, fl = f >= F0 && f < F1 ? (f - F0) / (F1 - F0) : -1;
         if (f < F0) { a = Math.sin(clamp(f / F0) * Math.PI / 2); zl.duck = a; zl.sack = 0.6 * a; zl.nick = 0.05 * a; }
         else if (fl >= 0) { zl.streck = Math.sin(Math.min(1, fl * 1.6) * Math.PI / 2); zl.nick = -0.3 * Math.cos(fl * Math.PI); zl.kief = 0.3; }
@@ -3257,16 +3257,16 @@ window.KK = window.KK || {};
 
   KK.KROETE = { bauen: bauen, zeigen: zeigen, sterben: sterben };
 })();
-/* Kettenkrach – Krabben: Käpt’n Knack (Endgegner von Insel 7, Die Piratenbucht), Strandkrabben und kleine Rotkrabben (Rudel).
+/* Kettenkrach \u2013 Krabben: Käpt\u2019n Knack (Endgegner von Insel 7, Die Piratenbucht), Strandkrabben und kleine Rotkrabben (Rudel).
    Echte Krabben, nur groß: breiter, flacher Panzer mit Zacken am Vorderrand, Höcker und dunkle Sprenkel, unten cremig hell,
    Stielaugen, zwei kräftige Scheren mit schwarzen Spitzen und acht Laufbeine.
    Die Scheren bleiben IMMER vorn und unten (nie erhoben): beim Zwicken schnellen sie flach nach vorn, beim Drohen spreizen sie
-   zur Seite. Käpt’n Knack trägt einen schwarzen Dreispitz mit Goldborte.
+   zur Seite. Käpt\u2019n Knack trägt einen schwarzen Dreispitz mit Goldborte.
    Alle Krabben teilen sich dieselben Formen (einmal gebaut); je Art nur eine andere Farbe (Material-Tönung, A.farbe).
    Wenige Teile je Krabbe (Akku, Handy): Panzer, Augen, Glanz, 4 Beingruppen, 2 Scheren + 2 bewegliche Finger.
    KK.KRABBE.bauen(T, A) -> Modell im selben Aufbau wie ein Tier (wurzel, koerper, teile, marken) + krabbe (Gelenke, Haltung)
-   KK.KRABBE.zeigen(g, dt, u) – Haltung je Zustand (laufen, zwicken, drohen, stemmen + Krach, Seitwärts-Sturm, Blasen)
-   KK.KRABBE.sterben(g, e, dt) – kippt auf die Seite, Beine knicken ein */
+   KK.KRABBE.zeigen(g, dt, u) \u2013 Haltung je Zustand (laufen, zwicken, drohen, stemmen + Krach, Seitwärts-Sturm, Blasen)
+   KK.KRABBE.sterben(g, e, dt) \u2013 kippt auf die Seite, Beine knicken ein */
 (function () {
   'use strict';
   var KK = window.KK = window.KK || {};
@@ -3279,7 +3279,7 @@ window.KK = window.KK || {};
   function lage(px, py, pz, rx, ry, rz, sx, sy, sz) {
     return new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)), new T.Vector3(sx || 1, sy || sx || 1, sz || sx || 1));
   }
-  function stueck(geo, von, nach) {   // Teil (entlang +y, beginnt bei 0) von Punkt „von“ nach Punkt „nach“ legen
+  function stueck(geo, von, nach) {   // Teil (entlang +y, beginnt bei 0) von Punkt \u201evon\u201c nach Punkt \u201enach\u201c legen
     var d = new T.Vector3(nach[0] - von[0], nach[1] - von[1], nach[2] - von[2]), L = d.length();
     geo.scale(1, L, 1);
     return { g: geo, m: new T.Matrix4().compose(new T.Vector3(von[0], von[1], von[2]), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1)) };
@@ -3371,7 +3371,7 @@ window.KK = window.KK || {};
     var dachGelenk = [hm[0] + s * 0.01, hm[1] + 0.035, hm[2] + 0.14];
     return { geo: KK.WELT.zusammen(t), gelenk: dachGelenk };
   }
-  function fingerForm(r, L, sg) {   // gebogener Kegel entlang +y, Spitze schwarz, innen Zähnchen (sg = -1: unterer, fester Finger – biegt sich nach oben)
+  function fingerForm(r, L, sg) {   // gebogener Kegel entlang +y, Spitze schwarz, innen Zähnchen (sg = -1: unterer, fester Finger \u2013 biegt sich nach oben)
     var g = new T.CylinderGeometry(r * 0.18, r, L, 10, 8), pa = g.attributes.position, col = [];
     g.translate(0, L / 2, 0);
     for (var i = 0; i < pa.count; i++) {
@@ -3383,10 +3383,10 @@ window.KK = window.KK || {};
     return g;
   }
 
-  /* Dreispitz für Käpt’n Knack: schwarzer Filz, Krempe an drei Seiten hochgeschlagen (Spitze vorn), Goldborte, Goldknopf */
+  /* Dreispitz für Käpt\u2019n Knack: schwarzer Filz, Krempe an drei Seiten hochgeschlagen (Spitze vorn), Goldborte, Goldknopf */
   function hutForm() {
     var N = 54, P = [], I = [], R0 = 0.15;
-    function Rr(a) { return 0.27 * (1 + 0.2 * Math.cos(3 * a)); }   // a = 0: vorn – drei Ecken
+    function Rr(a) { return 0.27 * (1 + 0.2 * Math.cos(3 * a)); }   // a = 0: vorn \u2013 drei Ecken
     for (var i = 0; i <= N; i++) {
       var a = i / N * Math.PI * 2, R = Rr(a), ca = Math.sin(a), sa = Math.cos(a);   // a = 0 zeigt nach +z (vorn)
       P.push(ca * R0, 0, sa * R0, ca * R, 0.005, sa * R, ca * R * 1.04, 0.12 - 0.04 * Math.cos(3 * a), sa * R * 1.04);
@@ -3445,7 +3445,7 @@ window.KK = window.KK || {};
       var fin = teil(G.scheren[i].finger, m.schale, fg); fin.rotation.set(Math.PI / 2 - 0.05, 0, s * 0.12);
       scheren.push({ arm: arm, finger: fg, s: s, z0: 0.3 });
     });
-    if (A && A.boss) {   // Käpt’n Knack: schwarzer Dreispitz, leicht schief und keck nach hinten gesetzt
+    if (A && A.boss) {   // Käpt\u2019n Knack: schwarzer Dreispitz, leicht schief und keck nach hinten gesetzt
       if (!G.hut) G.hut = hutForm();
       if (!HUT_M) HUT_M = { filz: KK.mitRelief(new T.MeshStandardMaterial({ color: 0x17130f, roughness: 0.92, side: T.DoubleSide }), 'fell', 0.002, 0.35, 0.3),
         gold: new T.MeshStandardMaterial({ color: 0xe8b028, metalness: 0.85, roughness: 0.28, emissive: 0x4a2c00, emissiveIntensity: 0.45 }) };
@@ -3458,7 +3458,7 @@ window.KK = window.KK || {};
     return { wurzel: wurzel, koerper: koerper, teile: { kopf: null }, marken: { mitte: [0, Y0 + 0.05, 0] }, krabbe: kr };
   }
 
-  /* Haltung: hub Leib hoch, nick vorn kippen (−: vorn hoch), roll seitlich, duck geduckt, kneif0/1 Schere links/rechts offen,
+  /* Haltung: hub Leib hoch, nick vorn kippen (\u2212: vorn hoch), roll seitlich, duck geduckt, kneif0/1 Schere links/rechts offen,
      stoss0/1 Schere schnellt flach nach vorn, spreiz Scheren zur Seite gedrückt (drohen), heben = Beine strecken (Leib hoch) */
   function haltung(kr, z, schritt) {
     kr.leib.position.y = Y0 + z.hub - 0.1 * z.duck;
@@ -3482,30 +3482,30 @@ window.KK = window.KK || {};
   function zeigen(g, dt, u) {
     var m = g.modell, kr = m.krabbe, A = g.A, zs = g.zustand, lauf = Math.min(1, g.tempoJetzt / Math.max(0.5, A.tempo)), ph = g.phase || 1;
     var j = kr.jetzt, a, b, f;
-    // in Ruhe klappern die Scheren ab und zu kurz (nicht dauernd – das Feld bleibt ruhig)
+    // in Ruhe klappern die Scheren ab und zu kurz (nicht dauernd \u2013 das Feld bleibt ruhig)
     var kl = Math.pow(Math.max(0, Math.sin(u.zeit * 0.8 + g.heim.x * 1.7)), 14);
     var zl = { hub: 0, nick: 0, roll: 0, duck: 0, kneif0: 0.08 + 0.45 * kl, kneif1: 0.08 + 0.45 * Math.pow(Math.max(0, Math.sin(u.zeit * 0.8 + g.heim.x * 1.7 - 0.4)), 14), stoss0: 0, stoss1: 0, spreiz: 0, heben: 0 };
     var schnell = false, gangT = 0;
     if (lauf > 0.08 || zs === 'sturm') { gangT = (8 + 8 * lauf) * (zs === 'sturm' ? 2 : 1); zl.hub = 0.015 * Math.sin(kr.gang * 2); schnell = true; }
-    if (zs === 'angriff') {   // Schere auf – flach nach vorn schnellen – zuschnappen (abwechselnd links und rechts)
+    if (zs === 'angriff') {   // Schere auf \u2013 flach nach vorn schnellen \u2013 zuschnappen (abwechselnd links und rechts)
       if (!kr.warAngriff) kr.seite = 1 - kr.seite;
       var st = clamp(1 - g.zT / 0.6), k = kr.seite;
       if (st < 0.35) { a = weich(st / 0.35); zl['kneif' + k] = a; zl.duck = 0.3 * a; zl.spreiz = 0.15 * a; }
       else { b = weich((st - 0.35) / 0.4); zl['stoss' + k] = Math.sin(b * Math.PI); zl['kneif' + k] = st < 0.55 ? 1 : 0; zl.nick = 0.06 * Math.sin(b * Math.PI); }
       schnell = true;
     } else if (zs === 'sturmVor') { zl.duck = 0.7; zl.spreiz = 0.7; zl.kneif0 = 0.5 + 0.5 * Math.sin(u.zeit * 28); zl.kneif1 = 0.5 + 0.5 * Math.sin(u.zeit * 28 + 1.6); schnell = true; }
-    else if (zs === 'stampf') {   // stemmt sich auf den Beinen hoch – und kracht mit Panzer und Scheren auf den Boden
+    else if (zs === 'stampf') {   // stemmt sich auf den Beinen hoch \u2013 und kracht mit Panzer und Scheren auf den Boden
       var sf = clamp(1 - g.zT / g.stampfDauer), bh = sf < 0.78 ? Math.sin(sf / 0.78 * Math.PI / 2) : 1 - (sf - 0.78) / 0.22;
       zl.heben = 0.3 * bh; zl.hub = 0.28 * bh; zl.kneif0 = zl.kneif1 = bh; zl.spreiz = 0.5 * bh;
       if (sf > 0.78) { var e2 = Math.sin(clamp((sf - 0.78) / 0.22) * Math.PI); zl.duck = e2; zl.stoss0 = zl.stoss1 = e2 * 0.6; zl.kneif0 = zl.kneif1 = 0; }
       schnell = true;
     } else if (zs === 'spezial') {
       f = clamp(1 - Math.max(0, g.zT) / g.spezDauer);
-      if (g.spezArt === 'seitwaerts') {   // duckt sich, Scheren klappern – rast seitwärts die rote Spur entlang – schüttelt sich
+      if (g.spezArt === 'seitwaerts') {   // duckt sich, Scheren klappern \u2013 rast seitwärts die rote Spur entlang \u2013 schüttelt sich
         if (f < 0.4) { a = weich(f / 0.4); zl.duck = 0.5 * a; zl.spreiz = 0.6 * a; zl.kneif0 = 0.5 + 0.5 * Math.sin(u.zeit * 30); zl.kneif1 = 0.5 + 0.5 * Math.sin(u.zeit * 30 + 1.4); }
         else if (f < 0.82) { gangT = 34; zl.duck = 0.25; zl.spreiz = 0.35; zl.hub = 0.02 * Math.sin(kr.gang * 2); zl.kneif0 = zl.kneif1 = 0.8; }
         else { b = weich((f - 0.82) / 0.18); zl.roll = 0.12 * Math.sin(b * Math.PI * 3) * (1 - b); }
-      } else if (g.spezArt === 'blasen') {   // pumpt (vorn leicht hoch, wippt), dann ein Ruck nach vorn – die Blasen fliegen
+      } else if (g.spezArt === 'blasen') {   // pumpt (vorn leicht hoch, wippt), dann ein Ruck nach vorn \u2013 die Blasen fliegen
         if (f < 0.5) { a = weich(f / 0.5); zl.nick = -0.12 * a; zl.hub = 0.04 * a + 0.025 * Math.sin(u.zeit * 22) * a; zl.kneif0 = zl.kneif1 = 0.3 * a; zl.spreiz = 0.3 * a; }
         else if (f < 0.66) { b = weich((f - 0.5) / 0.16); zl.nick = -0.12 + 0.24 * b; zl.duck = 0.3 * b; zl.stoss0 = zl.stoss1 = 0.3 * b; }
         else { b = weich((f - 0.66) / 0.34); zl.nick = 0.12 * (1 - b); zl.duck = 0.3 * (1 - b); }
@@ -3536,14 +3536,14 @@ window.KK = window.KK || {};
 
   KK.KRABBE = { bauen: bauen, zeigen: zeigen, sterben: sterben };
 })();
-/* Kettenkrach – die Tempelschlange: Endgegner von Insel 8 (Der Dschungeltempel).
+/* Kettenkrach \u2013 die Tempelschlange: Endgegner von Insel 8 (Der Dschungeltempel).
    Eine riesige Kobra, sieben Meter lang. Das vordere Stück richtet sie hoch auf, dahinter liegt der Leib am Boden und folgt
    wirklich ihrer Spur (wie eine echte Schlange: wo der Kopf war, kriecht der Leib hinterher). Glänzende Schuppen, olivgrün mit
    blassgoldenen Querbändern, cremefarbener Bauch mit Bauchschilden. Vor dem Angriff spreizt sie die Haube. Auf der Stirn ein
    Schild aus Tempelgold mit rotem Stein, um den Hals ein Goldreif. Gelbe Augen, Giftzähne, die gespaltene Zunge züngelt.
    KK.SCHLANGE.bauen(T, A) -> Modell im selben Aufbau wie ein Tier (wurzel, koerper, teile, marken) + schlange (Leib, Spur, Haltung)
-   KK.SCHLANGE.zeigen(g, dt, u) – Haltung je Zustand (kriechen, zubeißen, losschnellen, aufbäumen, Gift spucken, vorschnellen)
-   KK.SCHLANGE.sterben(g, e, dt) – sackt zusammen, der Kopf sinkt zu Boden */
+   KK.SCHLANGE.zeigen(g, dt, u) \u2013 Haltung je Zustand (kriechen, zubeißen, losschnellen, aufbäumen, Gift spucken, vorschnellen)
+   KK.SCHLANGE.sterben(g, e, dt) \u2013 sackt zusammen, der Kopf sinkt zu Boden */
 (function () {
   'use strict';
   var KK = window.KK = window.KK || {};
@@ -3638,7 +3638,7 @@ window.KK = window.KK || {};
     var zt = [], st = new T.CylinderGeometry(0.009, 0.011, 0.16, 6); st.rotateX(Math.PI / 2); st.translate(0, 0, 0.08); zt.push({ g: st, m: null });
     [-1, 1].forEach(function (s) { var sp = new T.CylinderGeometry(0.004, 0.008, 0.07, 5); sp.rotateX(Math.PI / 2); sp.translate(0, 0, 0.035); sp.rotateY(s * 0.4); sp.translate(0, 0, 0.16); zt.push({ g: sp, m: null }); });
     G.zunge = W.zusammen(zt);
-    // Haube: flache, gewölbte Scheibe um den Hals; vorn cremig mit dunklem Querband, hinten olivgrün mit goldener „Brille“
+    // Haube: flache, gewölbte Scheibe um den Hals; vorn cremig mit dunklem Querband, hinten olivgrün mit goldener \u201eBrille\u201c
     var hb = new T.SphereGeometry(1, 30, 18), hp = hb.attributes.position;
     for (i = 0; i < hp.count; i++) { var hx = hp.getX(i), hy = hp.getY(i), hz = hp.getZ(i); hp.setXYZ(i, hx * 0.42, hy * 0.34 + 0.02, hz * 0.035 - 0.22 * hx * hx * 0.42 * 0.42 * 4); }
     hb.computeVertexNormals();
@@ -3655,8 +3655,8 @@ window.KK = window.KK || {};
     return G;
   }
 
-  /* Leib: ein Schlauch aus Ringen, jedes Bild neu gelegt (nur die Eckpunkte ändern sich – ein Zeichen-Aufruf).
-     c = Maße (STD oder die des Drachen); gibt das Grundgerüst von „schlange“ zurück (Kopf, Kiefer … ergänzt der Aufrufer) */
+  /* Leib: ein Schlauch aus Ringen, jedes Bild neu gelegt (nur die Eckpunkte ändern sich \u2013 ein Zeichen-Aufruf).
+     c = Maße (STD oder die des Drachen); gibt das Grundgerüst von \u201eschlange\u201c zurück (Kopf, Kiefer \u2026 ergänzt der Aufrufer) */
   function leibBauen(TH, mat, c, koerper, jetzt) {
     T = TH; var i, j, NRc = c.NR, RSc = c.RS;
     var NV = NRc * (RSc + 1), pos = new Float32Array(NV * 3), nor = new Float32Array(NV * 3), uv = new Float32Array(NV * 2), idx = [];
@@ -3735,11 +3735,11 @@ window.KK = window.KK || {};
     var sl = g.modell.schlange, k = g.modell.koerper, F = sl.fuehr, FL = sl.fL, n = 0, j, i, c = sl.c, NR = c.NR, RS = c.RS, LT = c.LT, radius = c.radius;
     var Hx = 0.25 * z.cx, Hy = z.kH, Hz = c.S0 + z.kV, Cx = z.cx, Cz = c.S0 - 1.05, Kz = Hz + 0.05;
     g.gruppe.updateMatrixWorld(true);
-    // Weltlage der Halsbasis → Spur
+    // Weltlage der Halsbasis \u2192 Spur
     var Cw = sl.v2.set(Cx, 0, Cz); k.localToWorld(Cw);
     spurPflegen(g, sl, Cw);
     // Führungslinie im Körper-Raum: Hals im Bogen vom Kopf bis zum Boden, dann die Spur
-    for (j = 0; j <= 16; j++) { var t = j / 16, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, cc = t * t; F[n++].set(a * Hx + b * Hx * 0.6 + cc * Cx, a * Hy, a * Hz + b * Kz + cc * Cz); }   // „cc“, nicht „c“: c sind die Maße
+    for (j = 0; j <= 16; j++) { var t = j / 16, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, cc = t * t; F[n++].set(a * Hx + b * Hx * 0.6 + cc * Cx, a * Hy, a * Hz + b * Kz + cc * Cz); }   // \u201ecc\u201c, nicht \u201ec\u201c: c sind die Maße
     sl.mi.copy(k.matrixWorld).invert();
     var gy = g.gruppe.position.y, sk = g.gruppe.scale.y * g.modell.wurzel.scale.y;
     for (i = 1; i < sl.spur.length && n < F.length; i++) {
@@ -3798,24 +3798,24 @@ window.KK = window.KK || {};
     var droht = zs === 'jagen' && !lauf ? 1 : 0;
     var zl = { kH: 1.15 + 0.06 * Math.sin(u.zeit * 1.1) - 0.3 * lauf, kV: 0, kP: 0.06 + 0.05 * Math.sin(u.zeit * 0.8), kief: 0.05, haube: 0.25 + 0.55 * droht + 0.2 * (ph - 1) / 2, amp: 0.3 * lauf, roll: 0, cx: 0 };
     var schnell = false, a, b, c;
-    if (zs === 'angriff') {   // zurück und hoch (Maul auf, Haube breit) – dann blitzschnell zubeißen
+    if (zs === 'angriff') {   // zurück und hoch (Maul auf, Haube breit) \u2013 dann blitzschnell zubeißen
       var st = clamp(1 - g.zT / 0.6);
       if (st < 0.45) { a = weich(st / 0.45); zl.kH += 0.25 * a; zl.kV = -0.35 * a; zl.kP = -0.25 * a; zl.kief = a; zl.haube = 1; }
       else { b = weich((st - 0.45) / 0.25); zl.kH = 1.4 - 0.75 * b; zl.kV = -0.35 + 1.0 * b; zl.kP = -0.25 + 0.7 * b; zl.kief = st < 0.8 ? 1 : 1 - (st - 0.8) / 0.2; zl.haube = 1; }
       schnell = true;
     } else if (zs === 'sturmVor') { zl.kH = 0.75 + 0.02 * Math.sin(u.zeit * 34); zl.kV = -0.4; zl.kP = 0.2; zl.kief = 0.6; zl.haube = 1; }   // zieht sich zusammen, zittert
     else if (zs === 'sturm') { zl.kH = 0.55; zl.kV = 0.45; zl.kP = 0.35; zl.kief = 0.9; zl.haube = 0.8; zl.amp = 0.12; }
-    else if (zs === 'stampf') {   // bäumt sich hoch auf – und schlägt mit dem Kopf auf den Boden
+    else if (zs === 'stampf') {   // bäumt sich hoch auf \u2013 und schlägt mit dem Kopf auf den Boden
       var sf = clamp(1 - g.zT / g.stampfDauer), bh = sf < 0.78 ? Math.sin(sf / 0.78 * Math.PI / 2) : 1 - (sf - 0.78) / 0.22, unten = sf > 0.78 ? Math.sin(clamp((sf - 0.78) / 0.22) * Math.PI) : 0;
       zl.kH = 1.1 + 1.0 * bh - 0.7 * unten; zl.kV = -0.3 * bh + (sf > 0.78 ? 0.6 : 0); zl.kP = -0.2 * bh + (sf > 0.78 ? 0.6 : 0); zl.kief = 0.8 * bh; zl.haube = 1;
       schnell = true;
     } else if (zs === 'spezial') {
       var f = clamp(1 - Math.max(0, g.zT) / g.spezDauer);
-      if (g.spezArt === 'gift') {   // hoch aufrichten, Kopf zurück, Haube breit – dann nach vorn spucken
+      if (g.spezArt === 'gift') {   // hoch aufrichten, Kopf zurück, Haube breit \u2013 dann nach vorn spucken
         if (f < 0.55) { a = weich(f / 0.55); zl.kH = 1.15 + 0.5 * a; zl.kV = -0.3 * a; zl.kP = -0.35 * a; zl.kief = 0.4 + 0.6 * a; zl.haube = 0.4 + 0.6 * a; }
         else if (f < 0.68) { b = weich((f - 0.55) / 0.13); zl.kH = 1.65 - 0.3 * b; zl.kV = -0.3 + 0.65 * b; zl.kP = -0.35 + 0.55 * b; zl.kief = 1; zl.haube = 1; }
         else { c = weich((f - 0.68) / 0.32); zl.kH = 1.35 - 0.2 * c; zl.kV = 0.35 * (1 - c); zl.kP = 0.2 * (1 - c); zl.kief = 1 - 0.9 * c; zl.haube = 1 - 0.5 * c; }
-      } else if (g.spezArt === 'vorschnellen') {   // zusammenziehen (Kopf tief und zurück) – dann mit offenem Maul die Spur entlang
+      } else if (g.spezArt === 'vorschnellen') {   // zusammenziehen (Kopf tief und zurück) \u2013 dann mit offenem Maul die Spur entlang
         if (f < 0.4) { a = weich(f / 0.4); zl.kH = 1.1 - 0.4 * a; zl.kV = -0.45 * a; zl.kP = 0.15 * a; zl.kief = 0.6 * a; zl.haube = 0.5 + 0.5 * a; zl.cx = 0.03 * Math.sin(u.zeit * 30) * a; }
         else if (f < 0.82) { zl.kH = 0.6; zl.kV = 0.7; zl.kP = 0.3; zl.kief = 1; zl.haube = 0.9; zl.amp = 0.1; }
         else { c = weich((f - 0.82) / 0.18); zl.kH = 0.6 + 0.5 * c; zl.kV = 0.7 * (1 - c); zl.kP = 0.3 - 0.25 * c; zl.kief = 1 - 0.9 * c; zl.haube = 0.9 - 0.4 * c; }
@@ -3850,13 +3850,13 @@ window.KK = window.KK || {};
 
   KK.SCHLANGE = { bauen: bauen, zeigen: zeigen, sterben: sterben, leibBauen: leibBauen, legen: legen, rahmen: rahmen, weich: weich, clamp: clamp };
 })();
-/* Kettenkrach – der Wolkendrache: Endgegner von Insel 9 (Das Kirschblütental).
+/* Kettenkrach \u2013 der Wolkendrache: Endgegner von Insel 9 (Das Kirschblütental).
    Ein langer, schlanker Drache (8,4 m). Der Leib schlängelt sich wie bei der Tempelschlange über den Boden und folgt seiner Spur
    (der Leib selbst kommt aus kette-schlange.js), dazu vier kurze, kräftige Beine mit Krallen, ein Kamm aus Rückenstacheln
    und am Schwanzende eine goldene Quaste. Schuppen tiefrot, an den Flanken heller, der Bauch aus goldenen Schilden.
    Der Kopf: lange Schnauze, buschige goldene Brauen, glühende Augen, zwei geschwungene Hörner nach hinten, lange Barteln,
    eine goldene Mähne und ein Bart. Vor dem Feuer glüht es ihm im Maul.
-   KK.DRACHE.bauen(T, A) / zeigen(g, dt, u) / sterben(g, e, dt) – wie KK.SCHLANGE */
+   KK.DRACHE.bauen(T, A) / zeigen(g, dt, u) / sterben(g, e, dt) \u2013 wie KK.SCHLANGE */
 (function () {
   'use strict';
   var KK = window.KK = window.KK || {};
@@ -4083,24 +4083,24 @@ window.KK = window.KK || {};
     var droht = zs === 'jagen' && !lauf ? 1 : 0;
     var zl = { kH: 1.0 + 0.06 * Math.sin(u.zeit * 0.9) - 0.22 * lauf + 0.12 * droht, kV: 0, kP: 0.08 + 0.05 * Math.sin(u.zeit * 0.7), kief: 0.08 + 0.3 * droht, amp: 0.32 * lauf, roll: 0, cx: 0, glut: 0 };
     var schnell = false, a, b, c;
-    if (zs === 'angriff') {   // Kopf zurück, Maul auf – dann zubeißen
+    if (zs === 'angriff') {   // Kopf zurück, Maul auf \u2013 dann zubeißen
       var st = clamp(1 - g.zT / 0.6);
       if (st < 0.45) { a = weich(st / 0.45); zl.kH += 0.2 * a; zl.kV = -0.35 * a; zl.kP = -0.25 * a; zl.kief = a; }
       else { b = weich((st - 0.45) / 0.25); zl.kH = 1.2 - 0.6 * b; zl.kV = -0.35 + 1.0 * b; zl.kP = -0.25 + 0.65 * b; zl.kief = st < 0.8 ? 1 : 1 - (st - 0.8) / 0.2; }
       schnell = true;
     } else if (zs === 'sturmVor') { zl.kH = 0.7 + 0.02 * Math.sin(u.zeit * 34); zl.kV = -0.35; zl.kP = 0.2; zl.kief = 0.5; zl.glut = 0.3; }   // duckt sich, zittert
     else if (zs === 'sturm') { zl.kH = 0.55; zl.kV = 0.4; zl.kP = 0.3; zl.kief = 0.8; zl.amp = 0.15; }
-    else if (zs === 'stampf') {   // bäumt sich hoch auf – und schlägt mit dem Kopf auf den Boden
+    else if (zs === 'stampf') {   // bäumt sich hoch auf \u2013 und schlägt mit dem Kopf auf den Boden
       var sf = clamp(1 - g.zT / g.stampfDauer), bh = sf < 0.78 ? Math.sin(sf / 0.78 * Math.PI / 2) : 1 - (sf - 0.78) / 0.22;
       zl.kH = 1.0 + 1.0 * bh - (sf > 0.78 ? 0.6 * Math.sin(clamp((sf - 0.78) / 0.22) * Math.PI) : 0); zl.kV = -0.3 * bh + (sf > 0.78 ? 0.6 : 0); zl.kP = -0.2 * bh + (sf > 0.78 ? 0.6 : 0); zl.kief = 0.8 * bh;
       schnell = true;
     } else if (zs === 'spezial') {
       var f = clamp(1 - Math.max(0, g.zT) / g.spezDauer);
-      if (g.spezArt === 'feuer') {   // aufrichten, Kopf zurück, im Maul glüht es – dann tief nach vorn: Feuer die Spur entlang
+      if (g.spezArt === 'feuer') {   // aufrichten, Kopf zurück, im Maul glüht es \u2013 dann tief nach vorn: Feuer die Spur entlang
         if (f < 0.45) { a = weich(f / 0.45); zl.kH = 1.0 + 0.6 * a; zl.kV = -0.35 * a; zl.kP = -0.35 * a; zl.kief = 0.3 + 0.5 * a; zl.glut = a; }
         else if (f < 0.86) { b = weich((f - 0.45) / 0.08); zl.kH = 1.6 - 0.8 * b; zl.kV = -0.35 + 0.75 * b; zl.kP = -0.35 + 0.55 * b; zl.kief = 1; zl.glut = 1; zl.cx = 0.03 * Math.sin(u.zeit * 25); }
         else { c = weich((f - 0.86) / 0.14); zl.kH = 0.8 + 0.2 * c; zl.kV = 0.4 * (1 - c); zl.kP = 0.2 * (1 - c); zl.kief = 1 - 0.9 * c; zl.glut = 1 - c; }
-      } else if (g.spezArt === 'feuerball') {   // hoch aufrichten (Glut im Maul) – dann nach vorn: eine Salve Feuerbälle in die roten Kreise
+      } else if (g.spezArt === 'feuerball') {   // hoch aufrichten (Glut im Maul) \u2013 dann nach vorn: eine Salve Feuerbälle in die roten Kreise
         if (f < 0.55) { a = weich(f / 0.55); zl.kH = 1.0 + 0.8 * a; zl.kV = -0.3 * a; zl.kP = -0.4 * a; zl.kief = 0.4 + 0.6 * a; zl.glut = a; }
         else if (f < 0.68) { b = weich((f - 0.55) / 0.13); zl.kH = 1.8 - 0.4 * b; zl.kV = -0.3 + 0.65 * b; zl.kP = -0.4 + 0.6 * b; zl.kief = 1; zl.glut = 1 - b; }
         else { c = weich((f - 0.68) / 0.32); zl.kH = 1.4 - 0.4 * c; zl.kV = 0.35 * (1 - c); zl.kP = 0.2 * (1 - c); zl.kief = 1 - 0.9 * c; }
@@ -4130,7 +4130,7 @@ window.KK = window.KK || {};
 
   KK.DRACHE = { bauen: bauen, zeigen: zeigen, sterben: sterben };
 })();
-/* Kettenkrach – Insel 1: die saftige Weide.
+/* Kettenkrach \u2013 Insel 1: die saftige Weide.
    Wiese mit wehendem Gras und Blumen, Bach mit Holzbrücke und Schilf, Acker der Strohwichte, Eichenhain der Keiler,
    Gatter des Schwarzen Stiers, Tränke zum Verschnaufen, Heuballen, Felsen; rundherum Wasser.
    KK.Welt(szene, renderer) -> { hoehe(x,z), frei(x,z,r), start, traenke, gatter, plaetze, tick(dt, held, kamera, renderer) }
@@ -4147,7 +4147,7 @@ window.KK = window.KK || {};
   var WASSER = -0.28;
   var BRUECKE_B = 0.95;                 // halbe Brückenbreite
   var STEG_Z = -6.0;                    // langer Holzsteg nach Osten zur Insel 2 (Herbstwald)
-  var MEIDEN1 = function () { return false; };   // Platz für Stege zu Bonus-Inseln (kette-bonus.js) – dort keine Bäume, Felsen, Heuballen, kein Gras
+  var MEIDEN1 = function () { return false; };   // Platz für Stege zu Bonus-Inseln (kette-bonus.js) \u2013 dort keine Bäume, Felsen, Heuballen, kein Gras
   function glatt(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
   function randR(a) { return 12.9 + 1.15 * Math.sin(3 * a + 1.0) + 0.65 * Math.sin(5 * a + 2.2) + 0.3 * Math.sin(9 * a + 0.4); }
   function kueste(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }   // > 0: Meter bis zum Ufer
@@ -4224,7 +4224,7 @@ window.KK = window.KK || {};
     '    if ( kkDh < 0.82 * smoothstep( uLoch.z, uLoch.z * 0.5, kkLd ) ) discard;',
     '  }',
     '}'].join('\n');
-  /* Durchsicht: Bäume vor Grollo werden rund um ihn herum gerastert durchsichtig – er verschwindet nie dahinter */
+  /* Durchsicht: Bäume vor Grollo werden rund um ihn herum gerastert durchsichtig \u2013 er verschwindet nie dahinter */
   function durchsicht(m) {
     var alt = m.onBeforeCompile, altKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : function () { return ''; };
     m.onBeforeCompile = function (sh, r) {
@@ -4278,7 +4278,7 @@ window.KK = window.KK || {};
     out.setAttribute('position', new T.Float32BufferAttribute(P, 3)); out.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); out.setAttribute('color', new T.Float32BufferAttribute(C, 3));
     out.setIndex(I); return out;
   }
-  /* viele kleine Teile (Bretter, Latten …) je Material zu einem Stück verschmelzen: spart Zeichen-Aufrufe (Akku, Handy).
+  /* viele kleine Teile (Bretter, Latten \u2026) je Material zu einem Stück verschmelzen: spart Zeichen-Aufrufe (Akku, Handy).
      Teile mit Bild (map) bleiben einzeln, weil zusammen() keine Bild-Koordinaten mitnimmt. */
   function verschmelzen(g) {
     g.updateMatrixWorld(true);
@@ -4301,7 +4301,7 @@ window.KK = window.KK || {};
     if (schrittweise) return;
     for (var s = this.bauSchritte(szene, renderer); !s.next().done;) { /* weiter */ }
   }
-  Welt.prototype.bauSchritte = function* (szene, renderer) {   // liefert nach jedem Schritt den fertigen Anteil (0 … 1)
+  Welt.prototype.bauSchritte = function* (szene, renderer) {   // liefert nach jedem Schritt den fertigen Anteil (0 \u2026 1)
     T = window.THREE;
     var self = this, zf = zufall(20261213);
     U.uHeld.value = new T.Vector3(0, -9, 0); U.uLoch.value = new T.Vector3(0, 0, 0);
@@ -4314,7 +4314,7 @@ window.KK = window.KK || {};
     var BON = KK.BonusInsel && KK.INSELBAU ? (KK.BONUS_INSELN || []) : [];
     var schritte = 4 + (KK.Insel2 ? 1 + (KK.INSELN_MEHR || []).length : 0) + BON.length, schritt = 0;
     function bonusZonen(n, lageN) { return BON.filter(function (b) { return b.an.indexOf(n) >= 0; }).map(function (b) { return KK.INSELBAU.stegZone(lageN, KK.BONUS_ANKER(b, n)); }); }
-    function mitBonus(n, lageN, opts) {   // „meiden“ und „nachbar“ einer Hauptinsel um die Bonus-Inseln erweitern
+    function mitBonus(n, lageN, opts) {   // \u201emeiden\u201c und \u201enachbar\u201c einer Hauptinsel um die Bonus-Inseln erweitern
       var zs = bonusZonen(n, lageN), m0 = opts.meiden, n0 = opts.nachbar, nb = BON.map(function (b) { return b.kueste; });
       return { meiden: function (x, z) { if (m0 && m0(x, z)) return true; for (var i = 0; i < zs.length; i++) if (zs[i](x, z)) return true; return false; },
         nachbar: function (x, z) { var k = n0 ? n0(x, z) : -1e9; for (var i = 0; i < nb.length; i++) k = Math.max(k, nb[i](x, z)); return k; } };
@@ -4327,13 +4327,13 @@ window.KK = window.KK || {};
     this.wasserBauen(szene);
     yield ++schritt / schritte;
     this.dinge(szene, zf);          // vor dem Gras: Hindernisse halten das Gras frei
-    this.muehle(szene, zf);         // Wahrzeichen: alte Windmühle hinten links (steht still – das Feld bleibt ruhig)
+    this.muehle(szene, zf);         // Wahrzeichen: alte Windmühle hinten links (steht still \u2013 das Feld bleibt ruhig)
     yield ++schritt / schritte;
     this.grasBauen(szene, zf);
     this.baeume(szene, zf);
     yield ++schritt / schritte;
     // Inseln für die Karte (Umriss, gemaltes Bodenbild, Wahrzeichen)
-    this.gepackt = [];   // Böden, die gerade gepackt werden (bodenPacken) – KK.vorbereiten wartet darauf
+    this.gepackt = [];   // Böden, die gerade gepackt werden (bodenPacken) \u2013 KK.vorbereiten wartet darauf
     this.inseln = [{ nr: 1, name: 'The Lush Meadow', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE, offen: true,
       baeume: this.baumOrte.map(function (b) { return [b.x, b.z, b.r]; }), farbeBaum: '#3f6e22',
       orte: [{ art: 'traenke', x: PLAETZE.traenke[0], z: PLAETZE.traenke[1] }, { art: 'gatter', x: GX, z: GZ, r: GR }],
@@ -4342,8 +4342,8 @@ window.KK = window.KK || {};
     bodenPacken(this, this, this.inseln[0]);
     this.heilOrte = [{ x: this.traenke.x, z: this.traenke.z, r: 1.6, heim: [this.traenke.x - 0.9, this.traenke.z + 0.5] }];
     this.inselBei = function () { return 1; };
-    this.mehrInseln = [];   // Inseln ab Nr. 3 (kette-insel3.js …), jede mit eigenem Steg von der vorigen
-    // Insel 2 (Herbstwald) mit langem Steg: Höhe und „frei“ werden aus beiden Inseln zusammengesetzt
+    this.mehrInseln = [];   // Inseln ab Nr. 3 (kette-insel3.js \u2026), jede mit eigenem Steg von der vorigen
+    // Insel 2 (Herbstwald) mit langem Steg: Höhe und \u201efrei\u201c werden aus beiden Inseln zusammengesetzt
     if (KK.Insel2) {
       var mehr = (KK.INSELN_MEHR || []).slice().sort(function (a, b) { return a.nr - b.nr; }), IB = KK.INSELBAU;
       var n3 = mehr.length && mehr[0].nr === 3 ? mehr[0] : null;
@@ -4358,7 +4358,7 @@ window.KK = window.KK || {};
       this.wahrzeichen = (this.wahrzeichen || []).concat(i2.wahrzeichen || []);
       this.inseln[0].linien.push({ art: 'steg', punkte: [[i2.steg.x1, i2.steg.z], [i2.steg.x2, i2.steg.z]] });
       yield ++schritt / schritte;
-      // Inseln 3, 4, …: jede wird an die vorige angehängt
+      // Inseln 3, 4, \u2026: jede wird an die vorige angehängt
       var vorige = i2, ex = this.mehrInseln;
       for (var k = 0; k < mehr.length; k++) {
         var m = mehr[k];
@@ -4373,7 +4373,7 @@ window.KK = window.KK || {};
       }
       if (ex.length) {
         var hB = this.hoehe, fB = this.frei, iB = this.inselBei;
-        var welche = function (x, z) {   // welche der neuen Inseln hier „zuständig“ ist (die mit der nächsten Küste), sonst -1
+        var welche = function (x, z) {   // welche der neuen Inseln hier \u201ezuständig\u201c ist (die mit der nächsten Küste), sonst -1
           var best = -1, bk = -1e9;
           for (var i = 0; i < ex.length; i++) { var e = ex[i]; if (Math.abs(x - e.mx) > e.R + 6 || Math.abs(z - e.mz) > e.R + 6) continue; var k = e.kueste(x, z); if (k > bk) { bk = k; best = i; } }
           if (best < 0) return -1;
@@ -4421,9 +4421,9 @@ window.KK = window.KK || {};
         this.inselBei = function (x, z) { var b = bonusBei(x, z === undefined ? 0 : z); return b ? b.nr : iA(x, z); };
       }
     }
-    BODEN_DA = {};   // die fertigen Bilder stecken jetzt in den Böden, der Speicher kann weg
+    bodenRest();   // die fertigen Bilder stecken jetzt in den Böden, der Speicher kann weg
   };
-  /* Speicher (26.12.): Jeder Inselboden war eine Malfläche mit 2048 × 2048 Punkten = 16 MB, und alle 19 blieben für immer liegen –
+  /* Speicher (26.12.): Jeder Inselboden war eine Malfläche mit 2048 × 2048 Punkten = 16 MB, und alle 19 blieben für immer liegen \u2013
      rund 300 MB, am Handy genug, dass das Gerät das Spiel zumacht. Die Karte braucht nur ein kleines Abbild davon (danach weg damit),
      der Boden selbst wird gepackt aufgehoben (SpielBilder.schlank in startbild.en.js). Sieht genauso aus. */
   function bodenPacken(welt, insel, info) {
@@ -4433,7 +4433,7 @@ window.KK = window.KK || {};
     x.imageSmoothingQuality = 'high'; x.drawImage(gross, 0, 0, 512, 512); k.nurKarte = true; info.bild = insel.bodenBild = k;
     var P = welt.gepackt, p = SpielBilder.schlank(m.map, 'image/jpeg', 0.93).then(function () { P.splice(P.indexOf(p), 1); }); P.push(p);
   }
-  /* Insel Nummer n (1 = Weide, 2 = Herbstwald, 3 … aus mehrInseln, ab 101 Bonus-Inseln) – fürs Spiel: Steg, Plätze, Texte */
+  /* Insel Nummer n (1 = Weide, 2 = Herbstwald, 3 \u2026 aus mehrInseln, ab 101 Bonus-Inseln) \u2013 fürs Spiel: Steg, Plätze, Texte */
   Welt.prototype.insel = function (n) {
     if (n >= 100) return (this.bonusInseln || []).filter(function (b) { return b.nr === n; })[0] || null;
     return n === 2 ? this.insel2 : n >= 3 ? this.mehrInseln[n - 3] || null : null;
@@ -4461,16 +4461,21 @@ window.KK = window.KK || {};
   };
 
   /* Die Grundfarben der Inselböden (je 1024 × 1024 Punkte mit viel Rauschen) kosteten beim Start rund 0,8 s je Insel am PC, am Handy
-     ein Vielfaches – das Spiel stand bei jedem Öffnen lange still (gemessen 25.12.). Darum liegen sie fertig gemalt bei:
+     ein Vielfaches \u2013 das Spiel stand bei jedem Öffnen lange still (gemessen 25.12.). Darum liegen sie fertig gemalt bei:
      boden\boden-N.webp, gemalt von boden-malen.js mit genau diesem Code, verpackt in kette-bilder.js. bodenLaden() holt sie vor dem
      Start herein; fehlt eines, rechnet die Insel es wie früher selbst. */
   var BODEN_DA = {};
-  function fertigerBoden(nr, gx, N) { var b = BODEN_DA[nr]; if (!b || b.naturalWidth !== N) return false; gx.drawImage(b, 0, 0); return true; }
+  function fertigerBoden(nr, gx, N) { var b = BODEN_DA[nr]; if (!b || b.width !== N) return false; gx.drawImage(b, 0, 0); delete BODEN_DA[nr]; if (b.close) b.close(); return true; }   // jeder wird genau einmal gebraucht
+  function bodenRest() { Object.keys(BODEN_DA).forEach(function (n) { if (BODEN_DA[n].close) BODEN_DA[n].close(); }); BODEN_DA = {}; }
+  /* Das Grundbild vergrößert auf die große Malfläche bringen. Nicht mit drawImage: Eine \u201eschnelle\u201c Malfläche (auf der Grafikkarte) behält jedes
+     Bild, das man ihr gibt, zusätzlich im Vorrat des Browsers (gemessen 26.12.: 60 MB, auch nach dem Verlassen). Als Punkte bleibt nichts liegen. */
+  function grundRein(g2, cv, n) { var h = document.createElement('canvas'), x; h.width = h.height = n; x = h.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.drawImage(cv, 0, 0, n, n); g2.putImageData(x.getImageData(0, 0, n, n), 0, 0); h.width = h.height = 1; }
   function bodenMerken(nr, cv) { if (KK.BODEN_SAMMELN) KK.BODEN_SAMMELN[nr] = cv; }   // nur für boden-malen.js
   KK.bodenLaden = function () {
-    var B = window.KK_BILDER || {}, alle = [];
+    var B = window.KK_BILDER || {}, alle = [], S = window.SpielBilder; bodenRest();
     Object.keys(B).forEach(function (n) {
       var m = /^boden-(\d+)\./.exec(n); if (!m) return;
+      if (S && S.bitmap) { alle.push(S.bitmap(B[n]).then(function (b) { BODEN_DA[m[1]] = b; }, function () { })); return; }   // als Bitmap: ist nach dem Malen wirklich weg, ein <img> bliebe im Vorrat des Browsers (130 MB)
       alle.push(new Promise(function (ok) {
         var b = new Image();
         b.onload = function () { (b.decode ? b.decode() : Promise.resolve()).then(function () { BODEN_DA[m[1]] = b; }).then(ok, ok); };
@@ -4485,13 +4490,13 @@ window.KK = window.KK || {};
   var X0 = -17, Z0 = -20, GROESSE = 34;
   Welt.prototype.boden = function (szene, r, zf) {
     // 1) Grundfarbe je Punkt (1024²)
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var GRAS1 = [0.19, 0.35, 0.065], GRAS2 = [0.3, 0.48, 0.09], TROCKEN = [0.44, 0.45, 0.15], KLEE = [0.13, 0.28, 0.055];
     var ERDE = [0.33, 0.22, 0.12], ERDE2 = [0.24, 0.16, 0.085], FURCHE = [0.16, 0.1, 0.055], SAND = [0.58, 0.49, 0.33], NASS = [0.32, 0.26, 0.17];
     var KIES = [0.33, 0.31, 0.27], TIEF = [0.12, 0.2, 0.19], SCHLAMM = [0.2, 0.19, 0.09];
     function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
-    var fertig = fertigerBoden(1, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = fertigerBoden(1, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -4525,7 +4530,7 @@ window.KK = window.KK || {};
     if (!fertig) { gx.putImageData(bild, 0, 0); bodenMerken(1, cv); }
     // 2) feine Dinge auf 2048²: Kiesel an Ufer und Weg, Hufspuren im Gatter, Laub unter Bäumen
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; grundRein(g2, cv, 2048);
     function wp(x, z) { return [(x - X0) / GROESSE * 2048, (z - Z0) / GROESSE * 2048]; }
     for (var i = 0; i < 5200; i++) {
       var x = X0 + zf() * GROESSE, z = Z0 + zf() * GROESSE, k = kueste(x, z), w = wegAbst(x, z), s = bachAbst(x, z);
@@ -4577,7 +4582,7 @@ window.KK = window.KK || {};
           '  normal = normalize( abs( kkDet ) * normal - kkG ); }'].join('\n'));
     };
     mat.customProgramCacheKey = function () { return 'kk-boden1-' + wieDicht + '-' + K; };
-    // Akku (13.12.): der Boden in 4×4 Stücken – gezeichnet wird nur, was gerade im Bild ist (vorher immer die ganze Insel,
+    // Akku (13.12.): der Boden in 4×4 Stücken \u2013 gezeichnet wird nur, was gerade im Bild ist (vorher immer die ganze Insel,
     // auch die Nachbarinsel). Die Stücke teilen sich Punkte, Farben und Material, sehen also genau gleich aus.
     var boden = new T.Group(), idx = geo.index.array, KT = 4;
     for (var ty = 0; ty < KT; ty++) for (var tx = 0; tx < KT; tx++) {
@@ -4631,7 +4636,7 @@ window.KK = window.KK || {};
         '  normal = normalize( ( viewMatrix * vec4( nW, 0.0 ) ).xyz ); }'].join('\n'));
     };
     m.customProgramCacheKey = function () { return 'kk-wasser1'; };
-    // groß genug für alle Inseln (bis zum Dschungeltempel im Südwesten) – die Wellen rechnen mit Weltkoordinaten, die Lage ist egal
+    // groß genug für alle Inseln (bis zum Dschungeltempel im Südwesten) \u2013 die Wellen rechnen mit Weltkoordinaten, die Lage ist egal
     var w = new T.Mesh(new T.PlaneGeometry(360, 360, 1, 1), m); w.rotation.x = -Math.PI / 2; w.position.set(25, WASSER, 40); w.renderOrder = 3; szene.add(w); this.wasserMesh = w;
   };
 
@@ -4955,7 +4960,7 @@ window.KK = window.KK || {};
       });
       im.receiveShadow = true; im.castShadow = false; im.computeBoundingSphere(); szene.add(im); this.grasStuecke.push(im);
     }
-    // Blumen: Löwenzahn, Gänseblümchen, Wiesenklee – kleine Köpfe, die über dem Gras im Wind nicken
+    // Blumen: Löwenzahn, Gänseblümchen, Wiesenklee \u2013 kleine Köpfe, die über dem Gras im Wind nicken
     var blGeo = new T.CircleGeometry(0.028, 7); blGeo.rotateX(-Math.PI / 2); blGeo.translate(0, 0.2, 0);
     var bm = new T.MeshStandardMaterial({ roughness: 0.6, side: T.DoubleSide });
     wind(bm, 0.2, 0.04);
@@ -4990,7 +4995,7 @@ window.KK = window.KK || {};
     this.baumOrte = [];
     this.laub = baeumeBauen(szene, zf, orte, null, this.baumOrte, HINDERNISSE, grund).laub;
   };
-  /* stil: { blatt: [Farben], seed, rinde(a, hy, sd) -> [r,g,b] (linear) } – auch für Insel 2 (Herbstwald) */
+  /* stil: { blatt: [Farben], seed, rinde(a, hy, sd) -> [r,g,b] (linear) } \u2013 auch für Insel 2 (Herbstwald) */
   function baeumeBauen(szene, zf, orte, stil, baumOrte, hindernisse, grund) {
     stil = stil || {};
     // Blatt-Bild: 2×2 Varianten, je ~30 Eichenblätter (gelappt) in Grüntönen, durchsichtiger Grund
@@ -5031,7 +5036,7 @@ window.KK = window.KK || {};
         var m = new T.Matrix4().compose(new T.Vector3(x, y0 + H * 0.82, z), new T.Quaternion().setFromEuler(new T.Euler(0.75 * Math.cos(w), 0, 0.75 * Math.sin(w), 'YXZ')), new T.Vector3(1, 1, 1));
         stamm.push({ g: ag, m: m });
       }
-      // Krone: 4–5 Wolken aus Blattbüscheln
+      // Krone: 4\u20135 Wolken aus Blattbüscheln
       var kx = x + 0.12 * s * Math.sin(sd), ky = y0 + H + 0.55 * s, kz = z + 0.1 * s * Math.cos(sd);
       baumOrte.push({ x: x, z: z, y: ky, r: 1.9 * s });
       var wolken = 4 + Math.floor(zf() * 2);
@@ -5090,12 +5095,12 @@ window.KK = window.KK || {};
   };
 
   KK.Welt = Welt;
-  // Bausteine für weitere Inseln (kette-insel2.js …)
+  // Bausteine für weitere Inseln (kette-insel2.js \u2026)
   KK.WELT = { glatt: glatt, fbm: fbm, vrausch: vrausch, hash2: hash2, zufall: zufall, zusammen: zusammen, verschmelzen: verschmelzen, wind: wind, durchsicht: durchsicht, U: U,
-    segAbst: segAbst, bueschel: bueschel, baeumeBauen: baeumeBauen, felsenBauen: felsenBauen, bodenNetz: bodenNetz, fertigerBoden: fertigerBoden, bodenMerken: bodenMerken,
+    segAbst: segAbst, bueschel: bueschel, baeumeBauen: baeumeBauen, felsenBauen: felsenBauen, bodenNetz: bodenNetz, fertigerBoden: fertigerBoden, grundRein: grundRein, bodenMerken: bodenMerken,
     STEG_Z: STEG_Z, WASSER: WASSER, hoehe1: function (x, z) { return hoehe(x, z); }, kueste1: function (x, z) { return kueste(x, z); } };
 })();
-/* Kettenkrach – Insel 2: Der Herbstwald.
+/* Kettenkrach \u2013 Insel 2: Der Herbstwald.
    Bunter Herbstwald östlich der Weide, über einen langen Holzsteg erreichbar (eine Kette sperrt ihn, bis der Schwarze Stier besiegt ist).
    Laub in Rot, Orange und Gold, Birken, Pilze, Farn, eine Quelle zum Verschnaufen, Pilzwichte im Süden, Rotkeiler im Norden
    und ganz im Osten die Suhle des Alten Ebers (Endgegner), umringt von umgestürzten Stämmen.
@@ -5151,8 +5156,8 @@ window.KK = window.KK || {};
     MEIDEN = opts.meiden || function () { return false; }; NACHBAR = opts.nachbar || null;
     this.nr = 2; this.mx = MX; this.mz = MZ; this.R = 13.4; this.randR = randR;
     STEG_Z = W.STEG_Z;
-    var x = 8; while (x < 20 && W.kueste1(x, STEG_Z) > 1.6) x += 0.05; SX1 = x - 0.6;   // Steg beginnt gut 2 m vor dem Ufer der Weide …
-    x = 26; while (x > 14 && kueste(x, STEG_Z) > 1.6) x -= 0.05; SX2 = x + 0.6;        // … und endet gut 2 m im Herbstwald
+    var x = 8; while (x < 20 && W.kueste1(x, STEG_Z) > 1.6) x += 0.05; SX1 = x - 0.6;   // Steg beginnt gut 2 m vor dem Ufer der Weide \u2026
+    x = 26; while (x > 14 && kueste(x, STEG_Z) > 1.6) x -= 0.05; SX2 = x + 0.6;        // \u2026 und endet gut 2 m im Herbstwald
     // Kette gleich hinter dem letzten begehbaren Stück Ufer (auch seitlich neben dem Steg): niemand kommt drumherum
     var kx = SX1;
     for (var dz = -1.6; dz <= 1.6; dz += 0.2) { x = 8; while (x < 20 && W.kueste1(x, STEG_Z + dz) > 1.2) x += 0.05; kx = Math.max(kx, x); }
@@ -5195,7 +5200,7 @@ window.KK = window.KK || {};
 
   /* Hochsitz (Kanzel): vier Rundholz-Beine, Leiter, Bretterhäuschen mit Sehschlitz und Dachpappe */
   Insel2.prototype.hochsitz = function (szene, zf) {
-    var x = 27.5, z = -8.3, g = new T.Group(); g.position.set(x, grund(x, z) - 0.05, z);   // am Rand der Lichtung, gleich nördlich vom Weg – gut zu sehen
+    var x = 27.5, z = -8.3, g = new T.Group(); g.position.set(x, grund(x, z) - 0.05, z);   // am Rand der Lichtung, gleich nördlich vom Weg \u2013 gut zu sehen
     g.rotation.y = 0.5;   // Leiter zeigt schräg zum Weg
     // durchsicht: steht Grollo dahinter, wird der Hochsitz um ihn herum durchsichtig (wie die Bäume)
     var rinde = W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ color: 0x5a4430, roughness: 0.92 }), 'holz', 0.003, 0.6, 0.4));
@@ -5233,7 +5238,7 @@ window.KK = window.KK || {};
     var lz = B + 0.08, lf = 1.35;
     [-0.24, 0.24].forEach(function (lx) { stamm(lx, 0, lz + lf, lx, H + 0.1, lz, 0.04); });
     for (var sp = 1; sp < 8; sp++) { var t = sp / 8; stamm(-0.24, H * t, lz + lf * (1 - t), 0.24, H * t, lz + lf * (1 - t), 0.022); }
-    W.verschmelzen(g); szene.add(g);   // ~60 Bretter/Stämme → 3 Zeichen-Aufrufe
+    W.verschmelzen(g); szene.add(g);   // ~60 Bretter/Stämme \u2192 3 Zeichen-Aufrufe
     this.hindernisse.push({ x: x, z: z, r: B + 0.35 });
     var lv = new T.Vector3(0, 0, lz + lf * 0.6).applyQuaternion(g.quaternion); this.hindernisse.push({ x: x + lv.x, z: z + lv.z, r: 0.3 });   // Leiterfuß
     this.wahrzeichen = [{ art: 'hochsitz', name: 'Hunting Stand', x: x, z: z }];
@@ -5283,7 +5288,7 @@ window.KK = window.KK || {};
 
   /* ---------- Boden: Waldboden mit Moos und buntem Laub, Weg, Schlamm-Suhle, Quelle, Ufer ---------- */
   Insel2.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data, alle = this.alleBaeume;
     var GRAS = [0.3, 0.29, 0.075], MOOS = [0.13, 0.2, 0.045], BODEN = [0.24, 0.16, 0.07];
     var L1 = [0.55, 0.2, 0.035], L2 = [0.4, 0.085, 0.025], L3 = [0.62, 0.42, 0.07], ERDE = [0.27, 0.18, 0.095], ERDE2 = [0.19, 0.13, 0.07];
@@ -5291,7 +5296,7 @@ window.KK = window.KK || {};
     function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
     var nahe = new Float32Array(128 * 128);   // Baumnähe grob vorrechnen (schnell)
     for (var j = 0; j < 128; j++) for (var i = 0; i < 128; i++) nahe[j * 128 + i] = baumNahe(alle, X0 + (i + 0.5) / 128 * GROESSE, Z0 + (j + 0.5) / 128 * GROESSE);
-    var fertig = W.fertigerBoden(2, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(2, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -5327,7 +5332,7 @@ window.KK = window.KK || {};
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(2, cv); }
     // feine Dinge: Blätter auf dem Boden, Kiesel am Ufer, Hufabdrücke in der Suhle
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     function wp(x, z) { return [(x - X0) / GROESSE * 2048, (z - Z0) / GROESSE * 2048]; }
     var BLATT = ['#d8742a', '#b8461e', '#e8a63a', '#8a3416', '#f0c050', '#c25a1a', '#a8401a'];
     for (var i2 = 0; i2 < 16000; i2++) {
@@ -5465,7 +5470,7 @@ window.KK = window.KK || {};
     var sc = document.createElement('canvas'); sc.width = 128; sc.height = 96; var sg = sc.getContext('2d', { willReadFrequently: true });
     var hg = sg.createLinearGradient(0, 0, 0, 96); hg.addColorStop(0, '#8a6038'); hg.addColorStop(1, '#5e3e20'); sg.fillStyle = hg; sg.fillRect(0, 0, 128, 96);
     sg.strokeStyle = '#3a2410'; sg.lineWidth = 6; sg.strokeRect(3, 3, 122, 90);
-    sg.font = '58px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('🔒', 64, 52);
+    sg.font = '58px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('\ud83d\udd12', 64, 52);
     var st = new T.CanvasTexture(sc); st.colorSpace = T.SRGBColorSpace;
     var schild = new T.Mesh(new T.PlaneGeometry(0.44, 0.33), new T.MeshStandardMaterial({ map: st, roughness: 0.8 }));
     schild.position.set(KETTE_X, Math.max(yK, hk) + 0.62, z2 + 0.13); schild.rotation.x = -0.15; schild.castShadow = true; kette.add(schild);
@@ -5557,10 +5562,10 @@ window.KK = window.KK || {};
   KK.Insel2 = Insel2;
   KK.Insel2.lage = { mx: MX, mz: MZ, kueste: kueste };   // für den Steg zur nächsten Insel (schon vor dem Bauen bekannt)
 })();
-/* Kettenkrach – Bausteine für die Inseln ab Nr. 3 (sein Wunsch 13.12.: „mindestens 20 Inseln, nach und nach“).
-   Jede neue Insel ist eine eigene Datei (kette-insel3.js …) und meldet sich an mit
-     KK.INSELN_MEHR.push({ nr: 3, bauen: function (szene, renderer, welt, vorige) { … return insel; } })
-   Die Welt (kette-welt.js) setzt daraus Höhe, „frei“, Karte und Heil-Orte zusammen.
+/* Kettenkrach \u2013 Bausteine für die Inseln ab Nr. 3 (sein Wunsch 13.12.: \u201emindestens 20 Inseln, nach und nach\u201c).
+   Jede neue Insel ist eine eigene Datei (kette-insel3.js \u2026) und meldet sich an mit
+     KK.INSELN_MEHR.push({ nr: 3, bauen: function (szene, renderer, welt, vorige) { \u2026 return insel; } })
+   Die Welt (kette-welt.js) setzt daraus Höhe, \u201efrei\u201c, Karte und Heil-Orte zusammen.
    Hier: Steg in jede Richtung (mit Sperrkette), verschneite Tannen, Berg mit Schneekappe, Eisschollen, Dampf. */
 (function () {
   'use strict';
@@ -5570,9 +5575,9 @@ window.KK = window.KK || {};
   function init() { T = window.THREE; W = KK.WELT; }
 
   /* ---------- Steg von Insel a nach Insel b ----------
-     a/b: { mx, mz, kueste(x,z) } – findet selbst die Ufer (Steg beginnt und endet gut 2 m im Land), baut Bohlen, Pfähle,
+     a/b: { mx, mz, kueste(x,z) } \u2013 findet selbst die Ufer (Steg beginnt und endet gut 2 m im Land), baut Bohlen, Pfähle,
      kniehohes Geländer und am Anfang eine Sperrkette mit Schloss-Schild. hoehe(x,z): Boden der Welt (für Pfähle/Bohlen). */
-  function stegLage(a, b) {   // nur rechnen (ohne bauen): wo der Steg liegt – braucht die vorige Insel schon beim Bauen (Platz frei halten)
+  function stegLage(a, b) {   // nur rechnen (ohne bauen): wo der Steg liegt \u2013 braucht die vorige Insel schon beim Bauen (Platz frei halten)
     var dx = b.mx - a.mx, dz = b.mz - a.mz, L0 = Math.hypot(dx, dz); dx /= L0; dz /= L0;
     var mx = (a.mx + b.mx) / 2, mz = (a.mz + b.mz) / 2, t = 0;
     while (t < L0 / 2 && a.kueste(mx - dx * t, mz - dz * t) <= 1.6) t += 0.05;
@@ -5670,7 +5675,7 @@ window.KK = window.KK || {};
     var sc = document.createElement('canvas'); sc.width = 128; sc.height = 96; var sg = sc.getContext('2d', { willReadFrequently: true });
     var hg = sg.createLinearGradient(0, 0, 0, 96); hg.addColorStop(0, '#8a6038'); hg.addColorStop(1, '#5e3e20'); sg.fillStyle = hg; sg.fillRect(0, 0, 128, 96);
     sg.strokeStyle = '#3a2410'; sg.lineWidth = 6; sg.strokeRect(3, 3, 122, 90);
-    sg.font = '58px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('🔒', 64, 52);
+    sg.font = '58px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillText('\ud83d\udd12', 64, 52);
     var st = new T.CanvasTexture(sc); st.colorSpace = T.SRGBColorSpace;
     var schild = new T.Mesh(new T.PlaneGeometry(0.44, 0.33), new T.MeshStandardMaterial({ map: st, roughness: 0.8 }));
     var sv = nz >= 0 ? SHW + 0.23 : -SHW - 0.23, sp = welt(KU, sv);   // auf der Seite zur Kamera, in Welt-Richtung zur Kamera gedreht
@@ -5679,7 +5684,7 @@ window.KK = window.KK || {};
   Steg.prototype.oeffnen = function (an) { this.gesperrt = !an; this.kette.visible = !an; this.schild.visible = !an; };
 
   /* ---------- Tannen: Stamm + 5 gestufte Nadel-Kegel mit zackigem, hängendem Rand; Schnee obenauf ----------
-     orte: [[x, z, groesse]], stil: { gruen: [r,g,b] (linear), schnee: 0..1 } – alle Tannen zusammen: 2 Zeichen-Aufrufe */
+     orte: [[x, z, groesse]], stil: { gruen: [r,g,b] (linear), schnee: 0..1 } \u2013 alle Tannen zusammen: 2 Zeichen-Aufrufe */
   function tannenBauen(szene, zf, orte, stil, baumOrte, hindernisse, grund) {
     init(); stil = stil || {};
     var GR = stil.gruen || [0.03, 0.075, 0.04], SCH = stil.schnee === undefined ? 1 : stil.schnee;
@@ -5725,7 +5730,7 @@ window.KK = window.KK || {};
   }
 
   /* ---------- Berg: zerklüfteter Fels, oben Schnee; ragt am Inselrand ins Meer (dahinter kann niemand laufen) ----------
-     o: { x, z, r, h, seed } → Mesh; Grollo kommt bis r·0,88 heran */
+     o: { x, z, r, h, seed } \u2192 Mesh; Grollo kommt bis r·0,88 heran */
   function bergBauen(szene, o) {
     init();
     var RINGE = 34, SEG = 112, P = [], C = [], I = [], z2 = W.zufall(o.seed || 7);
@@ -5765,7 +5770,7 @@ window.KK = window.KK || {};
       var fels = 0.07 + 0.08 * W.fbm(px * 0.9 + sd, pz * 0.9 + py * 0.6, 3), streif = 0.8 + 0.2 * Math.sin(py * 6 + W.vrausch(px * 2, pz * 2) * 3);   // dunkler, geschichteter Fels
       var cr = fels * streif * 0.95, cg = fels * streif * 0.96, cb = fels * streif * 1.06;
       var hoehe = py / o.h, rau = W.fbm(px * 1.3 + 9, pz * 1.3, 2) - 0.5;
-      var sA = o.schneeAb || 0.12, schnee = W.glatt(sA, sA + 0.18, hoehe + 0.2 * rau) * W.glatt(0.55, 0.8, ny + 0.15 * rau);   // Schnee bleibt nur auf flacheren Stellen liegen – steile Wände zeigen Fels
+      var sA = o.schneeAb || 0.12, schnee = W.glatt(sA, sA + 0.18, hoehe + 0.2 * rau) * W.glatt(0.55, 0.8, ny + 0.15 * rau);   // Schnee bleibt nur auf flacheren Stellen liegen \u2013 steile Wände zeigen Fels
       schnee = Math.max(schnee, W.glatt(0.7, 0.85, hoehe) * W.glatt(0.25, 0.5, ny));            // Gipfelkappe
       if (py < 0.05) { cr *= 0.6; cg *= 0.62; cb *= 0.66; }   // nass am Wasser
       C.push(cr + (0.6 - cr) * schnee, cg + (0.64 - cg) * schnee, cb + (0.71 - cb) * schnee);
@@ -5820,7 +5825,7 @@ window.KK = window.KK || {};
 
   KK.INSELBAU = { Steg: Steg, stegLage: stegLage, stegZone: stegZone, tannenBauen: tannenBauen, bergBauen: bergBauen, schollenBauen: schollenBauen, dampfBauen: dampfBauen };
 })();
-/* Kettenkrach – Insel 3: Der Frostgipfel.
+/* Kettenkrach \u2013 Insel 3: Der Frostgipfel.
    Verschneite Insel südöstlich vom Herbstwald, über einen Steg erreichbar (Kette fällt, wenn der Alte Eber besiegt ist).
    Am Nordrand ragt der schneebedeckte Gipfel ins Meer, im Westen eine Berghütte mit warmem Fensterlicht neben einer dampfenden
    heißen Quelle, verschneite Tannen am Ufer, Eisschollen auf dem Wasser. Schneewichte im Süden, graue Wölfe im Osten,
@@ -5910,10 +5915,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0xd4dee8, splitter: 'schnee' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 3: The Frost Peak', klein: 'Snow imps, gray wolves – and below the peak lives the Polar Bear.',
+      titel: 'Island 3: The Frost Peak', klein: 'Snow imps, gray wolves \u2013 and below the peak lives the Polar Bear.',
       der: 'The Frost Peak', die: 'the Frost Peak', hin: 'to the Frost Peak', hinB: 'to the <b>Frost Peak</b>',
       boss: { art: 'eisbaer', p: PLAETZE.baer, dreh: -Math.PI / 2, helfer: 'wolf',
-        texte: { schild: 'The Polar Bear', den: 'the <b>Polar Bear</b>', zum: 'the <b>Polar Bear</b>', der: 'The Polar Bear', wo: 'he lives in his ice cave below the peak.', ort: 'Ice cave by the peak', ikon: '🐻‍❄️' } },
+        texte: { schild: 'The Polar Bear', den: 'the <b>Polar Bear</b>', zum: 'the <b>Polar Bear</b>', der: 'The Polar Bear', wo: 'he lives in his ice cave below the peak.', ort: 'Ice cave by the peak', ikon: '\ud83d\udc3b\u200d\u2744\ufe0f' } },
       top: 270,
       gegner: [].concat(
         PLAETZE.schneewichte.map(function (p) { return ['schneewicht', p]; }),
@@ -5957,7 +5962,7 @@ window.KK = window.KK || {};
   /* ---------- Boden: Pulverschnee mit blauen Schatten, Harsch, durchschauendes trockenes Gras, Fels, festgetretener Weg,
      Eisfläche in der Höhle, grünes Moos an der warmen Quelle, Ufereis ---------- */
   Insel3.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data, alle = this.tannen;
     var SCHNEE = [0.5, 0.535, 0.59], BLAU = [0.3, 0.38, 0.5], HARSCH = [0.54, 0.55, 0.57], GRAS = [0.3, 0.25, 0.11], HEIDE = [0.19, 0.14, 0.1];
     var FELS = [0.17, 0.17, 0.19], WEGF = [0.44, 0.46, 0.51], MATSCH = [0.25, 0.25, 0.27], EIS = [0.36, 0.55, 0.65], EIS2 = [0.55, 0.72, 0.8];
@@ -5965,7 +5970,7 @@ window.KK = window.KK || {};
     function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
     var nahe = new Float32Array(128 * 128);
     for (var j = 0; j < 128; j++) for (var i = 0; i < 128; i++) nahe[j * 128 + i] = baumNahe(alle, X0 + (i + 0.5) / 128 * GROESSE, Z0 + (j + 0.5) / 128 * GROESSE);
-    var fertig = W.fertigerBoden(3, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(3, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -6006,7 +6011,7 @@ window.KK = window.KK || {};
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(3, cv); }
     // feine Dinge: Glitzern im Schnee, Pfotenspuren der Wölfe, Kiesel am Ufer, Fischgräten in der Höhle
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     function wp(x, z) { return [(x - X0) / GROESSE * 2048, (z - Z0) / GROESSE * 2048]; }
     for (var i2 = 0; i2 < 9000; i2++) {   // Glitzer: winzige helle Punkte
       var gxw = X0 + zf() * GROESSE, gzw = Z0 + zf() * GROESSE; if (kueste(gxw, gzw) < 1.2 || quellAbst(gxw, gzw) < QR + 1.2 || wegAbst(gxw, gzw) < 0.5) continue;
@@ -6226,11 +6231,11 @@ window.KK = window.KK || {};
   KK.Insel3 = Insel3;
   KK.INSELN_MEHR.push({ nr: 3, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel3(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 4: Die Wüsten-Oase.
+/* Kettenkrach \u2013 Insel 4: Die Wüsten-Oase.
    Sandinsel südlich vom Frostgipfel, über einen Steg erreichbar (Kette fällt, wenn der Eisbär besiegt ist).
    Goldene Dünen mit Windrippeln, im Westen eine alte Stufenpyramide halb im Meer, in der Mitte die Oase mit Palmen,
    Schilf und grünem Gras, daneben ein Wüstenzelt mit Teppich und Laterne. Im Osten die Tempelruine (Säulen und
-   Mauerreste) – dort lauert der Wüstenlöwe (Endgegner). Mumien-Wichte im Norden, Schakale im Osten und Süden,
+   Mauerreste) \u2013 dort lauert der Wüstenlöwe (Endgegner). Mumien-Wichte im Norden, Schakale im Osten und Süden,
    ein Rudel Wüstenfüchse in der Mitte, zwei Krug-Werfer.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
 (function () {
@@ -6261,7 +6266,7 @@ window.KK = window.KK || {};
   function zeltAbst(x, z) { return Math.hypot(x - HX, z - HZ); }
   var PC = Math.cos(PYR.dreh), PS = Math.sin(PYR.dreh);
   function pyrLokal(x, z) { var dx = x - PYR.x, dz = z - PYR.z; return [dx * PC + dz * PS, -dx * PS + dz * PC]; }
-  function pyrAbst(x, z) { var l = pyrLokal(x, z); return Math.max(Math.abs(l[0]), Math.abs(l[1])); }   // „Kasten-Abstand“: < halb = unter der Pyramide
+  function pyrAbst(x, z) { var l = pyrLokal(x, z); return Math.max(Math.abs(l[0]), Math.abs(l[1])); }   // \u201eKasten-Abstand\u201c: < halb = unter der Pyramide
 
   var NACHBARN = [];   // Küsten der Nachbarinseln: wo eine davon näher ist, weicht der Seegrund nach unten aus
   function grund(x, z) {
@@ -6312,7 +6317,7 @@ window.KK = window.KK || {};
     this.palmenBauen(szene, zf);
     this.pflanzen(szene, zf);
     this.baumOrte.push({ x: HX, z: HZ, y: 1.2, r: 1.6 });                     // steht Grollo hinter dem Zelt, wird es um ihn herum durchsichtig
-    this.baumOrte.push({ x: PYR.x, z: PYR.z, y: 2.6, r: PYR.halb });           // … und hinter der Pyramide auch
+    this.baumOrte.push({ x: PYR.x, z: PYR.z, y: 2.6, r: PYR.halb });           // \u2026 und hinter der Pyramide auch
     this.wahrzeichen = [{ art: 'zelt', name: 'Desert Tent', x: HX, z: HZ }, { art: 'pyramide', name: 'Pyramid', x: PYR.x, z: PYR.z }];
     // für die Karte
     this.info = { nr: 4, name: 'The Desert Oasis', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
@@ -6325,10 +6330,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0xdcb880, splitter: 'sand' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 4: The Desert Oasis', klein: 'Mummy imps, jackals, quick desert foxes – and in the temple ruins lurks the Desert Lion.',
+      titel: 'Island 4: The Desert Oasis', klein: 'Mummy imps, jackals, quick desert foxes \u2013 and in the temple ruins lurks the Desert Lion.',
       der: 'The Desert Oasis', die: 'the Desert Oasis', hin: 'to the Desert Oasis', hinB: 'to the <b>Desert Oasis</b>',
       boss: { art: 'loewe', p: PLAETZE.loewe, dreh: -Math.PI / 2, helfer: 'schakal',
-        texte: { schild: 'The Desert Lion', den: 'the <b>Desert Lion</b>', zum: 'the <b>Desert Lion</b>', der: 'The Desert Lion', wo: 'he lurks in the old temple ruins.', ort: 'Temple ruins', ikon: '🦁' } },
+        texte: { schild: 'The Desert Lion', den: 'the <b>Desert Lion</b>', zum: 'the <b>Desert Lion</b>', der: 'The Desert Lion', wo: 'he lurks in the old temple ruins.', ort: 'Temple ruins', ikon: '\ud83e\udd81' } },
       top: 800,
       gegner: [].concat(
         PLAETZE.mumien.map(function (p) { return ['mumienwicht', p]; }),
@@ -6377,7 +6382,7 @@ window.KK = window.KK || {};
   /* ---------- Boden: goldener Sand mit Windrippeln, rote Felsplatten, rissiger Lehm, Weg mit Kamelspuren, Oasen-Gras,
      Steinplatten im Tempel, nasser Sand am Ufer und türkises Flachwasser ---------- */
   Insel4.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var SAND = [0.56, 0.4, 0.2], HELL = [0.68, 0.52, 0.29], SCHATTEN = [0.42, 0.27, 0.13], ROTSAND = [0.54, 0.31, 0.15];
     var FELS = [0.3, 0.15, 0.075], FELS2 = [0.42, 0.24, 0.12], LEHM = [0.44, 0.31, 0.19], RISS = [0.15, 0.09, 0.05];
@@ -6386,7 +6391,7 @@ window.KK = window.KK || {};
     var FLACH = [0.22, 0.42, 0.38], TIEF = [0.04, 0.15, 0.19];
     function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
     var ac = Math.cos(0.33), as = Math.sin(0.33);
-    var fertig = W.fertigerBoden(4, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(4, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -6439,7 +6444,7 @@ window.KK = window.KK || {};
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(4, cv); }
     // feine Dinge: Kamelspuren auf dem Weg, Löwenspuren am Tempel, Knochen in der Ruine, Kiesel, Muscheln am Strand
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     function wp(x, z) { return [(x - X0) / GROESSE * 2048, (z - Z0) / GROESSE * 2048]; }
     g2.fillStyle = 'rgba(90,60,30,0.32)';
     for (var i2 = 0; i2 < WEG.length - 1; i2++) {   // Kamel: zwei Reihen großer, ovaler Abdrücke
@@ -6644,7 +6649,7 @@ window.KK = window.KK || {};
     [-1, 1].forEach(function (sx) { var pf = new T.Mesh(new T.BoxGeometry(0.22, eh, 0.22), mat); pf.position.set(sx * 0.58, eh / 2, PYR.halb + 0.04); pf.castShadow = true; tg.add(pf); });
   };
 
-  /* ---------- Tempelruine: niedrige Mauerreste im Kreis (Eingang im Westen), darauf Säulen – manche heil mit Kapitell,
+  /* ---------- Tempelruine: niedrige Mauerreste im Kreis (Eingang im Westen), darauf Säulen \u2013 manche heil mit Kapitell,
      manche abgebrochen; zwei hohe Torsäulen, umgestürzte Säulentrommeln davor ---------- */
   Insel4.prototype.tempel = function (szene, zf) {
     var mauer = [], saeulen = [], M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(1, 1, 1), P = new T.Vector3(), self = this;
@@ -6712,7 +6717,7 @@ window.KK = window.KK || {};
   Insel4.prototype.zelt = function (szene, zf) {
     var g = new T.Group(); g.position.set(HX, grund(HX, HZ) - 0.02, HZ); g.rotation.y = 0.35; szene.add(g);
     var BR = 1.45, TF = 1.05;   // halbe Breite (x), halbe Tiefe (z); vorn = +z
-    function dachY(u, v) {   // u: −BR..BR, v: −TF (hinten) .. +TF (vorn)
+    function dachY(u, v) {   // u: \u2212BR..BR, v: \u2212TF (hinten) .. +TF (vorn)
       var hv = 1.72 - 0.5 * Math.pow(Math.abs(v) / TF, 1.4) - (v > 0 ? 0.12 * v / TF : 0.2 * -v / TF);
       return hv - 0.13 * Math.pow(Math.sin(Math.PI * u / BR), 2);   // zwischen den Stangen hängt das Tuch durch
     }
@@ -6892,7 +6897,7 @@ window.KK = window.KK || {};
     var sm = new T.InstancedMesh(schilfGeo, schilfMat, Math.max(1, so.length));
     so.forEach(function (p, i) { var gr = 0.8 + zf() * 0.5; Q.setFromEuler(E.set(0, zf() * 6.283, 0)); M4.compose(P.set(p[0], grund(p[0], p[1]) + 0.05, p[1]), Q, S.set(gr, gr, gr)); sm.setMatrixAt(i, M4); });
     sm.computeBoundingSphere(); szene.add(sm);
-    // Wüstensträucher: dunkle, verzweigte Äste mit kleinen salbeigrünen Blattbüscheln (kein Klotz – man sieht durch)
+    // Wüstensträucher: dunkle, verzweigte Äste mit kleinen salbeigrünen Blattbüscheln (kein Klotz \u2013 man sieht durch)
     var bteile = [], bz2 = W.zufall(6161);
     for (var bi = 0; bi < 7; bi++) {
       var ba = bi / 7 * 6.283 + bz2() * 0.5, bn = 0.35 + bz2() * 0.4, bl = 0.2 + bz2() * 0.12;
@@ -6934,11 +6939,11 @@ window.KK = window.KK || {};
   KK.Insel4 = Insel4;
   KK.INSELN_MEHR.push({ nr: 4, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel4(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 5: Der Feuerberg.
+/* Kettenkrach \u2013 Insel 5: Der Feuerberg.
    Vulkaninsel westlich der Wüsten-Oase (Steg von dort; ein zweiter, langer Steg kommt vom Steinbruch). Schwarzer Basalt mit
    Strick-Lava, graue Aschefelder, rostrote Erde, ein Strand aus schwarzem Sand. Im Nordwesten steht der Feuerberg halb im
    Meer: oben glüht und raucht der Krater, ein Lavastrom fließt die Flanke hinab in den Lavasee an seinem Fuß. Im Südwesten
-   der Glutkessel – ein Ring aus Basaltsäulen, der Boden aus Sechsecken, zwischen denen die Glut heraufleuchtet: dort haust
+   der Glutkessel \u2013 ein Ring aus Basaltsäulen, der Boden aus Sechsecken, zwischen denen die Glut heraufleuchtet: dort haust
    der Magmawurm (Endgegner). Im Nordosten eine dampfende Quelle mit bunten Sinterterrassen, im Südosten eine verlassene
    Schmiede mit glimmender Esse. Asche-Wichte, Glut-Werfer, Aschewölfe, ein Rudel Feuerfüchse; dazwischen verkohlte Bäume
    und leuchtend rote Feuerlilien.
@@ -6960,7 +6965,7 @@ window.KK = window.KK || {};
   var X0 = 5, Z0 = 39, GROESSE = 30;
   var WEG = [[31.0, 50.4], [28.6, 52.0], [25.4, 53.6], [22.2, 54.6], [19.4, 56.2], [17.9, 57.2]];
   var WEG2 = [[21.8, 42.8], [21.7, 45.6], [21.9, 48.6], [22.6, 51.6], [22.2, 54.6]];
-  // Lavastrom: vom Kraterrand die Südost-Flanke hinab bis in den Lavasee ([x, z, t] – t = Abstand zur Bergmitte / Fußradius)
+  // Lavastrom: vom Kraterrand die Südost-Flanke hinab bis in den Lavasee ([x, z, t] \u2013 t = Abstand zur Bergmitte / Fußradius)
   var STROM = (function () {
     var p = [];
     for (var t = TR + 0.02; t <= 1.0001; t += 0.04) { var a = 0.85 + 0.1 * Math.sin(t * 9); p.push([VX + Math.cos(a) * VR * t, VZ + Math.sin(a) * VR * t, t]); }
@@ -7052,10 +7057,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0x5a524c, splitter: 'asche' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 5: The Fire Mountain', klein: 'Ash imps, ash wolves, quick fire foxes – and in the ember pit lurks the Magma Worm.',
+      titel: 'Island 5: The Fire Mountain', klein: 'Ash imps, ash wolves, quick fire foxes \u2013 and in the ember pit lurks the Magma Worm.',
       der: 'The Fire Mountain', die: 'the Fire Mountain', hin: 'to the Fire Mountain', hinB: 'to the <b>Fire Mountain</b>',
       boss: { art: 'magmawurm', p: PLAETZE.wurm, dreh: 2.52, helfer: 'aschewolf',
-        texte: { schild: 'The Magma Worm', den: 'the <b>Magma Worm</b>', zum: 'the <b>Magma Worm</b>', der: 'The Magma Worm', wo: 'he lives in the ember pit at the foot of the Fire Mountain.', ort: 'Ember pit', ikon: '🪱' } },
+        texte: { schild: 'The Magma Worm', den: 'the <b>Magma Worm</b>', zum: 'the <b>Magma Worm</b>', der: 'The Magma Worm', wo: 'he lives in the ember pit at the foot of the Fire Mountain.', ort: 'Ember pit', ikon: '\ud83e\udeb1' } },
       top: 2400,
       gegner: [].concat(
         PLAETZE.asche.map(function (p) { return ['aschewicht', p]; }),
@@ -7173,16 +7178,16 @@ window.KK = window.KK || {};
 
   /* ---------- Boden: schwarzer Basalt mit Strick-Lava, Aschefelder, rostrote Erde, Weg aus festgetretener Asche,
      Sechseck-Boden im Glutkessel, Sinterterrassen an der Quelle, Strand aus schwarzem Sand. Dazu ein zweites Bild nur mit
-     der Glut (Fugen im Kessel, Schein am Lavasee, glühende Erdspalten) – das leuchtet von selbst, auch nachts ---------- */
+     der Glut (Fugen im Kessel, Schein am Lavasee, glühende Erdspalten) \u2013 das leuchtet von selbst, auch nachts ---------- */
   Insel5.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var BASALT = [0.058, 0.04, 0.032], BASALT2 = [0.095, 0.064, 0.048], STRICK = [0.14, 0.1, 0.078], ASCHE = [0.1, 0.092, 0.086], ASCHE2 = [0.145, 0.132, 0.12];
     var ROST = [0.2, 0.07, 0.03], ROST2 = [0.3, 0.115, 0.045], WEGF = [0.16, 0.142, 0.126], MOOS = [0.05, 0.11, 0.025], MOOS2 = [0.13, 0.22, 0.05];
     var SAND = [0.03, 0.03, 0.034], NASS = [0.016, 0.016, 0.02], FLACH = [0.08, 0.26, 0.3], TIEF = [0.03, 0.1, 0.14];
     var SINTER = [[0.03, 0.16, 0.36], [0.08, 0.42, 0.45], [0.6, 0.52, 0.12], [0.62, 0.3, 0.05], [0.38, 0.13, 0.05]];   // von innen nach außen: tiefblau, türkis, gelb, orange, rostrot
     var KESSEL = [0.05, 0.045, 0.043], KESSEL2 = [0.095, 0.086, 0.08], FUGE = [0.01, 0.008, 0.008], KRUSTE = [0.03, 0.022, 0.02];
-    var fertig = W.fertigerBoden(5, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(5, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -7234,7 +7239,7 @@ window.KK = window.KK || {};
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(5, cv); }
     // feine Dinge: helle Bimssteinchen auf der Asche, Obsidian-Splitter, Glitzern im schwarzen Sand
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     function wp(x, z) { return [(x - X0) / GROESSE * 2048, (z - Z0) / GROESSE * 2048]; }
     var i2;
     for (i2 = 0; i2 < 2200; i2++) {
@@ -7331,7 +7336,7 @@ window.KK = window.KK || {};
     var mat = W.durchsicht(KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, emissive: 0xffffff, emissiveMap: et, emissiveIntensity: 1.2 }), 'grob', 0.006, 0.25, 0.2));
     this.baumOrte.push({ x: VX + 1.6, z: VZ + 1.8, y: 2.2, r: 2.6 });   // steht Grollo hinter dem Berg, wird er um ihn herum durchsichtig
     var berg = new T.Mesh(g, mat); berg.castShadow = true; berg.receiveShadow = true; szene.add(berg);
-    // Lava: im Krater, als Strom die Flanke hinab, im See am Fuß – ein Bild für alles, es fließt langsam (tick)
+    // Lava: im Krater, als Strom die Flanke hinab, im See am Fuß \u2013 ein Bild für alles, es fließt langsam (tick)
     var lava = lavaBild(); this.lavaBild = lava;
     var lavaM = new T.MeshBasicMaterial({ map: lava, side: T.DoubleSide });
     var kr = new T.Mesh(new T.CircleGeometry(VR * TR * 0.78, 32), lavaM); kr.rotation.x = -Math.PI / 2; kr.position.set(VX, VH - CD + 0.12, VZ); szene.add(kr);
@@ -7359,7 +7364,7 @@ window.KK = window.KK || {};
     this.rauchBerg = rauchBauen(szene, VX - 0.3, VH + 0.9, VZ - 0.6, 1.6, 9, 6, 10, 0x5e5650, 0.38);
   };
 
-  /* ---------- Glutkessel: Ring aus sechseckigen Basaltsäulen (Eingang im Nordosten). Zur Kamera hin niedrig, hinten hoch –
+  /* ---------- Glutkessel: Ring aus sechseckigen Basaltsäulen (Eingang im Nordosten). Zur Kamera hin niedrig, hinten hoch \u2013
      so sieht man immer in den Kessel hinein. Außen stehen kürzere Säulen dicht an dicht. ---------- */
   Insel5.prototype.kessel = function (szene, zf) {
     var teile = [], M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(1, 1, 1), P = new T.Vector3(), self = this;
@@ -7616,12 +7621,12 @@ window.KK = window.KK || {};
   KK.Insel5 = Insel5;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 5, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel5(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 6: Das Nebelmoor.
+/* Kettenkrach \u2013 Insel 6: Das Nebelmoor.
    Moorinsel südlich vom Feuerberg (Steg von dort). Dunkler Torfboden, leuchtend grüne und rote Torfmoos-Polster, dazwischen
    schwarze Moortümpel mit Seerosen und Entengrütze, Schilf mit Rohrkolben, weißes Wollgras. Ein Bohlenweg aus Holz führt
    vom Steg quer durchs Moor. Im Westen steht die Hexenhütte auf Stelzen über einem Tümpel (grün leuchtendes Fenster,
    Laterne, Rauch aus dem schiefen Kamin), im Nordosten eine klare Quelle zwischen bemoosten Steinen. Im Südosten die
-   Krötenlichtung: ein Ring aus Schilfbulten und morschen Baumstümpfen – dort hockt der Krötenkönig (Endgegner).
+   Krötenlichtung: ein Ring aus Schilfbulten und morschen Baumstümpfen \u2013 dort hockt der Krötenkönig (Endgegner).
    Moorbäume mit Moosbärten, tote Bäume, Totholz, leuchtende Pilze; über den Tümpeln liegt Nebel, Irrlichter glimmen.
    Moorwichte, Schlammwerfer, Moorkeiler, ein Trupp Moorkröten.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
@@ -7636,7 +7641,7 @@ window.KK = window.KK || {};
   function kueste(x, z) { var dx = x - MX, dz = z - MZ; return randR(Math.atan2(dz, dx)) - Math.hypot(dx, dz); }
   var X0 = MX - 15, Z0 = MZ - 15, GROESSE = 30;
   var TY = 0.05;                                                  // Wasserspiegel der Tümpel
-  // Tümpel: [x, z, Radius, Form] – nicht kreisrund; der erste liegt unter der Hexenhütte
+  // Tümpel: [x, z, Radius, Form] \u2013 nicht kreisrund; der erste liegt unter der Hexenhütte
   var TUEMPEL = [[23.1, 82.6, 1.5, 0.3], [26.6, 89.0, 1.2, 1.7], [37.6, 80.6, 1.4, 2.9], [25.0, 76.6, 0.9, 4.1], [39.0, 86.0, 0.85, 5.3], [32.6, 72.8, 0.7, 0.9]];
   var HX = 23.1, HZ = 82.6;                                       // Hexenhütte (über Tümpel 0), Leiter nach Osten
   var AX = 33.0, AZ = 87.0, AR = 3.3, TOR = 0.5, TORW = -2.034;   // Krötenlichtung, Eingang nach Nordwesten
@@ -7721,7 +7726,7 @@ window.KK = window.KK || {};
     this.baeumeBauen(szene, zf);
     this.pflanzen(szene, zf);
     this.stimmung(szene, zf);
-    this.wahrzeichen = [{ art: 'stelzenhuette', name: 'Witch’s Hut', x: HX, z: HZ }];
+    this.wahrzeichen = [{ art: 'stelzenhuette', name: 'Witch\u2019s Hut', x: HX, z: HZ }];
     // für die Karte
     this.info = { nr: 6, name: 'The Misty Moor', mx: MX, mz: MZ, randR: randR, bild: this.bodenBild, x0: X0, z0: Z0, groesse: GROESSE,
       baeume: this.baumKarte, farbeBaum: '#22361a',
@@ -7733,10 +7738,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0x3e3424, splitter: 'erde' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 6: The Misty Moor', klein: 'Bog imps, mud throwers, wild bog boars, a band of toads – and in the clearing squats the Toad King.',
+      titel: 'Island 6: The Misty Moor', klein: 'Bog imps, mud throwers, wild bog boars, a band of toads \u2013 and in the clearing squats the Toad King.',
       der: 'The Misty Moor', die: 'the Misty Moor', hin: 'to the Misty Moor', hinB: 'to the <b>Misty Moor</b>',
       boss: { art: 'kroetenkoenig', p: PLAETZE.koenig, dreh: -2.67, helfer: 'moorkeiler',
-        texte: { schild: 'The Toad King', den: 'the <b>Toad King</b>', zum: 'the <b>Toad King</b>', der: 'The Toad King', wo: 'he squats in Toad Clearing in the south of the moor.', ort: 'Toad Clearing', ikon: '🐸' } },
+        texte: { schild: 'The Toad King', den: 'the <b>Toad King</b>', zum: 'the <b>Toad King</b>', der: 'The Toad King', wo: 'he squats in Toad Clearing in the south of the moor.', ort: 'Toad Clearing', ikon: '\ud83d\udc38' } },
       top: 7200,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['moorwicht', p]; }),
@@ -7756,12 +7761,12 @@ window.KK = window.KK || {};
   /* ---------- Boden: dunkler Torf, Torfmoos-Polster (leuchtend grün und rostrot), nasse schwarze Stellen, Schlamm unter dem
      Bohlenweg, die Lichtung zertrampelt mit Pfützen, bemooste Ufer an den Tümpeln, ein Strand aus grauem Schlick ---------- */
   Insel6.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var TORF = [0.068, 0.048, 0.027], TORF2 = [0.11, 0.078, 0.042], MOOS = [0.11, 0.19, 0.03], MOOS2 = [0.22, 0.31, 0.06], ROT = [0.22, 0.065, 0.035], ROT2 = [0.3, 0.12, 0.05];
     var GRAS = [0.11, 0.14, 0.045], GRAS2 = [0.2, 0.2, 0.08], NASS = [0.03, 0.028, 0.016], SCHLICK = [0.085, 0.064, 0.04];
     var LICHT = [0.085, 0.066, 0.04], SAND = [0.12, 0.105, 0.075], FLACH = [0.06, 0.15, 0.12], TIEF = [0.03, 0.08, 0.08], GRUND = [0.016, 0.02, 0.01];
-    var fertig = W.fertigerBoden(6, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(6, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -7806,7 +7811,7 @@ window.KK = window.KK || {};
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(6, cv); }
     // feine Dinge: Laub und Ästchen, Moos-Sternchen, kleine Wasserlachen
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     function wp(x, z) { return [(x - X0) / GROESSE * 2048, (z - Z0) / GROESSE * 2048]; }
     var i2;
     for (i2 = 0; i2 < 2600; i2++) {
@@ -7846,9 +7851,9 @@ window.KK = window.KK || {};
     var wasser = [], blaetter = [], gruetze = [], M4 = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(1, 1, 1), P = new T.Vector3(), i, j;
     TUEMPEL.forEach(function (t, n) {
       var wg = new T.CircleGeometry(1, 40), wpa = wg.attributes.position;
-      for (i = 1; i < wpa.count; i++) { var wa = Math.atan2(wpa.getY(i), wpa.getX(i)), rr = tRand(t, -wa) + 0.12; wpa.setXY(i, Math.cos(wa) * rr, Math.sin(wa) * rr); }   // nach dem Drehen zeigt y nach −z: Winkel spiegeln
+      for (i = 1; i < wpa.count; i++) { var wa = Math.atan2(wpa.getY(i), wpa.getX(i)), rr = tRand(t, -wa) + 0.12; wpa.setXY(i, Math.cos(wa) * rr, Math.sin(wa) * rr); }   // nach dem Drehen zeigt y nach \u2212z: Winkel spiegeln
       wg.rotateX(-Math.PI / 2); wg.translate(t[0], TY, t[1]); wasser.push({ g: wg, m: null });
-      // Seerosenblätter (mit Kerbe) – nicht unter der Hütte
+      // Seerosenblätter (mit Kerbe) \u2013 nicht unter der Hütte
       var nb = n === 0 ? 3 : Math.round(4 + t[2] * 4);
       for (i = 0; i < nb; i++) {
         var ba = zf() * 6.283, br = tRand(t, ba) * (0.35 + zf() * 0.5), bx = t[0] + Math.cos(ba) * br, bz = t[1] + Math.sin(ba) * br;
@@ -7991,7 +7996,7 @@ window.KK = window.KK || {};
     W.felsenBauen(szene, zf, orte, grund, kueste, this.hindernisse, [0.12, 0.26, 0.05], 0.75);
   };
 
-  /* ---------- Krötenlichtung: Ring aus Schilfbulten und morschen Baumstümpfen (zur Kamera hin niedrig, hinten hoch –
+  /* ---------- Krötenlichtung: Ring aus Schilfbulten und morschen Baumstümpfen (zur Kamera hin niedrig, hinten hoch \u2013
      so sieht man immer hinein), am Eingang zwei bemooste Findlinge, hinten der hohle Thron-Stumpf des Krötenkönigs ---------- */
   Insel6.prototype.lichtung = function (szene, zf) {
     var stumpf = [], self = this, nL = 18, bogen = 2 * Math.PI - 2 * TOR, bulten = [];
@@ -8026,7 +8031,7 @@ window.KK = window.KK || {};
     [-1, 1].forEach(function (s) { var ga = TORW + s * (TOR + 0.1), gr2 = AR + 0.1; tl.push([AX + Math.cos(ga) * gr2, AZ + Math.sin(ga) * gr2, 0.42, s * 9]); });
     W.felsenBauen(szene, zf, tl, grund, kueste, this.hindernisse, [0.12, 0.24, 0.04], 0.8);
     this.bultOrte = bulten;
-    // Bulten: bemooste Hügel (moosgrün, oben heller, unten torfbraun) – darauf wächst das Schilf; so sieht man den Ring gut
+    // Bulten: bemooste Hügel (moosgrün, oben heller, unten torfbraun) \u2013 darauf wächst das Schilf; so sieht man den Ring gut
     var huegel = [];
     bulten.forEach(function (b, n) {
       var gr = b[2], hg = new T.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), pa = hg.attributes.position, col = [];
@@ -8108,7 +8113,7 @@ window.KK = window.KK || {};
     this.pilzOrte = pilze;
   };
 
-  /* ---------- Bäume: Moor-Erlen (dunkles, dichtes Laub, bemooste Rinde) und tote, kahle Bäume – an beiden hängen lange
+  /* ---------- Bäume: Moor-Erlen (dunkles, dichtes Laub, bemooste Rinde) und tote, kahle Bäume \u2013 an beiden hängen lange
      graugrüne Moosbärte herab ---------- */
   Insel6.prototype.baeumeBauen = function (szene, zf) {
     var self = this, orte = [], tote = [], i;
@@ -8326,13 +8331,13 @@ window.KK = window.KK || {};
   KK.Insel6 = Insel6;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 6, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel6(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 7: Die Piratenbucht.
+/* Kettenkrach \u2013 Insel 7: Die Piratenbucht.
    Sonnige Sandinsel südwestlich vom Nebelmoor (Steg von dort). Heller Strand mit Schaumkante und türkisem Flachwasser,
    im Nordwesten liegt in einer kleinen Bucht ein gestrandetes Piratenschiff auf der Seite (Loch im Rumpf, abgebrochener Mast,
    zerrissene schwarze Fahne), im Norden ein rot-weißer Leuchtturm auf einer Felsnase (die Lampe brennt, der Strahl dreht sich
    nicht). In der Mitte das Piratenlager: Lagerfeuer, Zelt aus altem Segeltuch, Fässer, Kisten, eine offene Schatztruhe,
    eine Kanone. Kokospalmen neigen sich übers Wasser, zwei türkise Lagunen im Süden, eine klare Quelle im Osten.
-   Im Südwesten das Krabbenriff: ein Ring aus Riffsteinen mit Korallen – dort wartet Käpt’n Knack (Endgegner).
+   Im Südwesten das Krabbenriff: ein Ring aus Riffsteinen mit Korallen \u2013 dort wartet Käpt\u2019n Knack (Endgegner).
    Piraten-Wichte, Kokos-Werfer, Strandkrabben, ein Trupp Rotkrabben.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
 (function () {
@@ -8461,10 +8466,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0xe6d2a2, splitter: 'strand' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 7: The Pirate Cove', klein: 'Pirate imps, coconut throwers, shore crabs, a band of red crabs – and in Crab Reef, Cap’n Snap is waiting.',
+      titel: 'Island 7: The Pirate Cove', klein: 'Pirate imps, coconut throwers, shore crabs, a band of red crabs \u2013 and in Crab Reef, Cap\u2019n Snap is waiting.',
       der: 'The Pirate Cove', die: 'the Pirate Cove', hin: 'to the Pirate Cove', hinB: 'to the <b>Pirate Cove</b>',
       boss: { art: 'kaeptnKnack', p: PLAETZE.knack, dreh: 2.356, helfer: 'strandkrabbe',
-        texte: { schild: 'Cap’n Snap', den: '<b>Cap’n Snap</b>', zum: '<b>Cap’n Snap</b>', der: 'Cap’n Snap', wo: 'he waits in Crab Reef in the southwest of the cove.', ort: 'Crab Reef', ikon: '🦀' } },
+        texte: { schild: 'Cap\u2019n Snap', den: '<b>Cap\u2019n Snap</b>', zum: '<b>Cap\u2019n Snap</b>', der: 'Cap\u2019n Snap', wo: 'he waits in Crab Reef in the southwest of the cove.', ort: 'Crab Reef', ikon: '\ud83e\udd80' } },
       top: 21600,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['piratenwicht', p]; }),
@@ -8611,12 +8616,12 @@ window.KK = window.KK || {};
   /* ---------- Boden: heller Strandsand mit Windrippeln, Grasflecken im Inneren, Trampelpfade mit Fußspuren, Asche am Feuer,
      nasser Sand und weiße Schaumkante am Wasser, türkises Flachwasser; im Riff dunkler, nasser Sand mit Pfützen ---------- */
   Insel7.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var SAND = [0.6, 0.48, 0.3], HELL = [0.74, 0.64, 0.45], DUNKEL = [0.46, 0.35, 0.21], NASS = [0.3, 0.23, 0.14], NASS2 = [0.4, 0.32, 0.2];
     var WEGF = [0.47, 0.37, 0.23], GRAS = [0.1, 0.19, 0.04], GRAS2 = [0.2, 0.3, 0.07], ASCHE = [0.07, 0.065, 0.06], RIFFF = [0.3, 0.26, 0.2], PFUETZE = [0.07, 0.2, 0.2];
     var SCHAUM = [0.86, 0.9, 0.88], FLACH = [0.13, 0.56, 0.5], MITTEL = [0.035, 0.3, 0.36], TIEF = [0.02, 0.1, 0.17];
-    var fertig = W.fertigerBoden(7, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(7, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -8658,7 +8663,7 @@ window.KK = window.KK || {};
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(7, cv); }
     // feine Dinge: Fußspuren auf den Pfaden, Krabbenspuren, Muscheln, Seetang an der Wasserkante, Kiesel
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     function wp(x, z) { return [(x - X0) / GROESSE * 2048, (z - Z0) / GROESSE * 2048]; }
     g2.fillStyle = 'rgba(92,66,36,0.3)';
     [WEG, WEG2, WEG3, WEG4].forEach(function (L) {   // Stiefelabdrücke: zwei Reihen ovaler Spuren
@@ -8708,7 +8713,7 @@ window.KK = window.KK || {};
     var wasser = [];
     LAGUNEN.forEach(function (t) {
       var wg = new T.CircleGeometry(1, 44), wpa = wg.attributes.position;
-      for (var i = 1; i < wpa.count; i++) { var wa = Math.atan2(wpa.getY(i), wpa.getX(i)), rr = lRand(t, -wa) + 0.14; wpa.setXY(i, Math.cos(wa) * rr, Math.sin(wa) * rr); }   // nach dem Drehen zeigt y nach −z: Winkel spiegeln
+      for (var i = 1; i < wpa.count; i++) { var wa = Math.atan2(wpa.getY(i), wpa.getX(i)), rr = lRand(t, -wa) + 0.14; wpa.setXY(i, Math.cos(wa) * rr, Math.sin(wa) * rr); }   // nach dem Drehen zeigt y nach \u2212z: Winkel spiegeln
       var wc = [0.55, 0.85, 0.82]; for (i = 1; i < wpa.count; i++) wc.push(1, 1, 1);   // Mitte tiefer (dunkler)
       wg.setAttribute('color', new T.Float32BufferAttribute(wc, 3));
       wg.rotateX(-Math.PI / 2); wg.translate(t[0], TY, t[1]); wasser.push({ g: wg, m: null });
@@ -8732,7 +8737,7 @@ window.KK = window.KK || {};
     toenen(st, [1.12, 1.04, 0.9]);
   };
 
-  /* ---------- Krabbenriff: Ring aus Riffsteinen (zur Kamera hin niedrig, hinten hoch – so sieht man immer hinein), darauf
+  /* ---------- Krabbenriff: Ring aus Riffsteinen (zur Kamera hin niedrig, hinten hoch \u2013 so sieht man immer hinein), darauf
      bunte Korallen, Seepocken und rosa Kalkalgen; am Eingang zwei große Riffsteine ---------- */
   Insel7.prototype.riff = function (szene, zf) {
     var nL = 20, bogen = 2 * Math.PI - 2 * TOR, steine = [], korallen = [], hirn = [];
@@ -8813,7 +8818,7 @@ window.KK = window.KK || {};
     var zy = grund(ZX, ZZ), dreh = Math.atan2(FX - ZX, FZ - ZZ), ZM = lage(ZX, zy, ZZ, 0, dreh, 0);
     [-1, 1].forEach(function (s) { var p = stab([s * 0.95, -0.05, 0.25], [s * 0.95, 1.42, 0.25], 0.05, 0.04, HOLZ); p.m.premultiply(ZM); HT.push(p); });
     var first = stab([-1.05, 1.36, 0.25], [1.05, 1.36, 0.25], 0.04, 0.04, HOLZ2); first.m.premultiply(ZM); HT.push(first);
-    function tuch(z0, y0, z1, y1, durchh) {   // Tuchbahn von (z0,y0) nach (z1,y1), quer über x = −1.08..1.08
+    function tuch(z0, y0, z1, y1, durchh) {   // Tuchbahn von (z0,y0) nach (z1,y1), quer über x = \u22121.08..1.08
       var NX = 14, NZ = 8, P = [], C = [], I = [];
       for (var a = 0; a <= NZ; a++) for (var b = 0; b <= NX; b++) {
         var u = a / NZ, xx = -1.08 + 2.16 * b / NX, zz = z0 + (z1 - z0) * u, yy = y0 + (y1 - y0) * u - durchh * Math.sin(Math.PI * u) * (1 - Math.pow(xx / 1.1, 2));
@@ -9241,13 +9246,13 @@ window.KK = window.KK || {};
   KK.Insel7 = Insel7;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 7, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel7(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 8: Der Dschungeltempel.
+/* Kettenkrach \u2013 Insel 8: Der Dschungeltempel.
    Feuchte Urwaldinsel westlich der Piratenbucht (Steg von dort). Riesige Urwaldbäume mit Brettwurzeln und still
    hängenden Lianen, Bananenstauden, Riesenblätter, Farne, rote Bromelien. Im Norden eine überwucherte Stufenpyramide
    mit Treppe, steinernen Schlangenköpfen und einem kleinen Tempelhaus, vor dem zwei Feuerschalen brennen.
    Wege aus alten Steinplatten, am Anleger ein Steintor, an der Nordostküste ein riesiger Steinkopf, umgestürzte Säulen.
    Im Südosten ein Seerosen-Teich (der Heilplatz). Im Südwesten der Tempelhof: ein Ring aus Säulen mit Schlangenreliefs,
-   dazwischen eine niedrige Mauer, im Pflaster eine eingemeißelte Schlange – dort wartet die Tempelschlange (Endgegner).
+   dazwischen eine niedrige Mauer, im Pflaster eine eingemeißelte Schlange \u2013 dort wartet die Tempelschlange (Endgegner).
    Tempel-Wichte mit Speeren, Frucht-Werfer, Jaguare, ein Schwarm Pfeilgiftfrösche.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
 (function () {
@@ -9361,10 +9366,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0x5a4a2e, splitter: 'laub' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 8: The Jungle Temple', klein: 'Temple imps with spears, fruit throwers, jaguars, a swarm of poison frogs – and in the Temple Court, the Temple Serpent is waiting.',
+      titel: 'Island 8: The Jungle Temple', klein: 'Temple imps with spears, fruit throwers, jaguars, a swarm of poison frogs \u2013 and in the Temple Court, the Temple Serpent is waiting.',
       der: 'The Jungle Temple', die: 'the Jungle Temple', hin: 'to the Jungle Temple', hinB: 'to the <b>Jungle Temple</b>',
       boss: { art: 'tempelschlange', p: PLAETZE.schlange, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'giftfrosch',
-        texte: { schild: 'The Temple Serpent', den: 'the <b>Temple Serpent</b>', zum: 'the <b>Temple Serpent</b>', der: 'The Temple Serpent', wo: 'she lurks in the Temple Court in the southwest of the island.', ort: 'Temple Court', ikon: '🐍' } },
+        texte: { schild: 'The Temple Serpent', den: 'the <b>Temple Serpent</b>', zum: 'the <b>Temple Serpent</b>', der: 'The Temple Serpent', wo: 'she lurks in the Temple Court in the southwest of the island.', ort: 'Temple Court', ikon: '\ud83d\udc0d' } },
       top: 64800,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['tempelwicht', p]; }),
@@ -9458,7 +9463,7 @@ window.KK = window.KK || {};
     return wm;
   }
 
-  /* Steinquader mit dunklen, bemoosten Fugen – je Pixel aus der Lage gerechnet (kein Bild nötig). Auf Flächen nach oben
+  /* Steinquader mit dunklen, bemoosten Fugen \u2013 je Pixel aus der Lage gerechnet (kein Bild nötig). Auf Flächen nach oben
      liegen größere Platten. kkP = Weltlage (die Teile sind zusammengefasst), kkH = Relief: Fugen liegen tiefer. */
   var MAUER = [
     'vec3 kkFn = abs( normalize( cross( dFdx( kkP ), dFdy( kkP ) ) ) );',
@@ -9506,12 +9511,12 @@ window.KK = window.KK || {};
   /* ---------- Boden: dunkle Urwalderde mit Laub und Moospolstern, Plattenwege, das Pflaster im Tempelhof mit einer
      eingemeißelten Schlange, Wurzeln an den Bäumen, nasser Schlamm am Teich, schmaler dunkler Strand ---------- */
   Insel8.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var ERDE = [0.14, 0.1, 0.058], ERDE2 = [0.22, 0.155, 0.085], LAUB = [0.34, 0.2, 0.07], LAUB2 = [0.45, 0.3, 0.11], MOOS = [0.08, 0.18, 0.035], MOOS2 = [0.17, 0.29, 0.06];
     var PLATTE = [0.33, 0.32, 0.265], SAND = [0.38, 0.31, 0.2], NASS = [0.14, 0.11, 0.075], NASS2 = [0.25, 0.2, 0.125];
     var SCHAUM = [0.8, 0.86, 0.8], FLACH = [0.09, 0.36, 0.28], MITTEL = [0.03, 0.2, 0.2], TIEF = [0.02, 0.08, 0.11];
-    var fertig = W.fertigerBoden(8, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(8, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -9542,7 +9547,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(8, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     var PPM = 2048 / GROESSE;
     function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
     function frei2(x, z) { return kueste(x, z) > 1.6 && wegAbst(x, z) > 0.8 && arenaAbst(x, z) > AR + 0.3 && pyrAbst(x, z) > 0.5 && quellAbst(x, z) > QR + 0.3; }
@@ -9764,7 +9769,7 @@ window.KK = window.KK || {};
   };
 
   /* ---------- Tempelhof: Ring aus Säulen (hinten hoch, mit Schlange im Relief und Kapitell; vorn zur Kamera abgebrochene
-     Stümpfe – so sieht man immer hinein), dazwischen eine niedrige Mauer, am Eingang zwei große Schlangenköpfe ---------- */
+     Stümpfe \u2013 so sieht man immer hinein), dazwischen eine niedrige Mauer, am Eingang zwei große Schlangenköpfe ---------- */
   function saeule(liste, x, z, h, gebrochen, relief, zf) {
     var y0 = grund(x, z) - 0.05, R = 0.23, nh = Math.max(4, Math.round(h / 0.07)), g = new T.CylinderGeometry(R * 0.94, R, h, 22, nh), ph = zf() * 6.283, sd = zf() * 10;
     g.translate(0, h / 2, 0);
@@ -10098,7 +10103,7 @@ window.KK = window.KK || {};
       if (Math.hypot(x - QH[0], z - QH[1]) < 1.0 || !self.platzFrei(x, z) || inHindernis(x, z)) return false;
       return true;
     }
-    function weitWeg(x, z, r) {   // nicht zu nah an einem Gegner-Platz – und nichts Hohes zwischen ihm und der Kamera (die schaut von Süden)
+    function weitWeg(x, z, r) {   // nicht zu nah an einem Gegner-Platz \u2013 und nichts Hohes zwischen ihm und der Kamera (die schaut von Süden)
       return !hm.some(function (h) { var dz = z - h[1]; return Math.hypot(h[0] - x, dz) < r || (r > 1 && dz > -0.4 && dz < 3.2 && Math.abs(x - h[0]) < 1.3 + dz * 0.3); });
     }
     function streuen(anz, versuche, wo) { var l = []; for (var k = 0; k < versuche && l.length < anz; k++) { var p = wo(); if (p) l.push(p); } return l; }
@@ -10134,13 +10139,13 @@ window.KK = window.KK || {};
   KK.Insel8 = Insel8;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 8, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel8(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 9: Das Kirschblütental.
+/* Kettenkrach \u2013 Insel 9: Das Kirschblütental.
    Liebliche Insel westlich des Dschungeltempels (Steg von dort). Blühende Kirschbäume mit rosa Blütenwolken (die Blätter
    liegen wie ein Teppich auf dem Rasen), drei rote Fächerahorne, Bambushaine im Norden. Im Norden eine dreistöckige Pagode
    mit roten Wänden, geschwungenen, glasierten Ziegeldächern, roten Papierlaternen an den Ecken und goldener Spitze.
    Am Anleger ein rotes Holztor, Kieswege mit Trittsteinen, Steinlaternen am Wegrand (sie leuchten ruhig, ohne Flackern).
    Im Nordosten ein Steingarten aus geharktem Kies mit drei Felsen, im Südosten ein Koi-Teich (der Heilplatz).
-   Im Südwesten der Drachenhof: Granitpflaster mit Wolkenspiralen und goldener Perle, ringsum eine niedrige Brüstung –
+   Im Südwesten der Drachenhof: Granitpflaster mit Wolkenspiralen und goldener Perle, ringsum eine niedrige Brüstung \u2013
    dort wartet der Wolkendrache (Endgegner). Bambus-Wichte mit Stäben, Pfirsich-Werfer, Tiger, Kragenbären, Rothunde.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
 (function () {
@@ -10261,10 +10266,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0x6a5a40, splitter: 'bluete' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 9: The Cherry Blossom Valley', klein: 'Bamboo imps with staffs, peach throwers, tigers, moon bears, a pack of red dogs – and in the Dragon Court, the Cloud Dragon is waiting.',
+      titel: 'Island 9: The Cherry Blossom Valley', klein: 'Bamboo imps with staffs, peach throwers, tigers, moon bears, a pack of red dogs \u2013 and in the Dragon Court, the Cloud Dragon is waiting.',
       der: 'The Cherry Blossom Valley', die: 'the Cherry Blossom Valley', hin: 'to the Cherry Blossom Valley', hinB: 'to the <b>Cherry Blossom Valley</b>',
       boss: { art: 'wolkendrache', p: PLAETZE.drache, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'rothund',
-        texte: { schild: 'The Cloud Dragon', den: 'the <b>Cloud Dragon</b>', zum: 'the <b>Cloud Dragon</b>', der: 'The Cloud Dragon', wo: 'he waits in the Dragon Court in the southwest of the island.', ort: 'Dragon Court', ikon: '🐉' } },
+        texte: { schild: 'The Cloud Dragon', den: 'the <b>Cloud Dragon</b>', zum: 'the <b>Cloud Dragon</b>', der: 'The Cloud Dragon', wo: 'he waits in the Dragon Court in the southwest of the island.', ort: 'Dragon Court', ikon: '\ud83d\udc09' } },
       top: 194400,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['bambuswicht', p]; }),
@@ -10335,7 +10340,7 @@ window.KK = window.KK || {};
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
-  function schein(szene, x, y, z, farbe, gr, deck) {   // ruhiger Lichtschein (flackert nicht – Akku)
+  function schein(szene, x, y, z, farbe, gr, deck) {   // ruhiger Lichtschein (flackert nicht \u2013 Akku)
     var s = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: farbe, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: deck }));
     s.position.set(x, y, z); s.scale.set(gr, gr, 1); szene.add(s); return s;
   }
@@ -10385,13 +10390,13 @@ window.KK = window.KK || {};
   /* ---------- Boden: frischer Rasen mit Moos, unter den Kirschbäumen ein rosa Teppich aus Blütenblättern, helle Kieswege
      mit Trittsteinen, der gepflasterte Drachenhof mit Wolkenspiralen und goldener Perle, geharkter Kies im Steingarten ---------- */
   Insel9.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var GRAS = [0.09, 0.18, 0.04], GRAS2 = [0.17, 0.28, 0.06], MOOS = [0.06, 0.14, 0.03], ERDE = [0.16, 0.11, 0.065], ROSA = [0.66, 0.36, 0.44];
     var KIES = [0.42, 0.39, 0.33], KIES2 = [0.56, 0.54, 0.49], PFL = [0.36, 0.35, 0.33], SAND = [0.55, 0.47, 0.33], NASS = [0.22, 0.18, 0.12], NASS2 = [0.35, 0.29, 0.19];
     var SCHAUM = [0.82, 0.88, 0.86], FLACH = [0.1, 0.4, 0.4], MITTEL = [0.03, 0.2, 0.26], TIEF = [0.02, 0.08, 0.14];
     var kir = this.baeume.filter(function (b) { return b[4] === 1; });
-    var fertig = W.fertigerBoden(9, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(9, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -10427,7 +10432,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(9, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     var PPM = 2048 / GROESSE, i, j;
     function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
     // Blütenblätter: viele unter den Kirschbäumen, ein paar überall (auch auf den Wegen)
@@ -10459,7 +10464,7 @@ window.KK = window.KK || {};
         }
       }
     });
-    // Drachenhof: Ringe aus Granitplatten …
+    // Drachenhof: Ringe aus Granitplatten \u2026
     var PL = ['#9a968c', '#8e8a80', '#a6a296', '#85817a', '#939085'];
     function platte(ecken, n) {
       g2.fillStyle = PL[n % PL.length]; g2.beginPath(); ecken.forEach(function (e, jj) { var q = wp(e[0], e[1]); if (jj) g2.lineTo(q[0], q[1]); else g2.moveTo(q[0], q[1]); }); g2.closePath(); g2.fill();
@@ -10473,7 +10478,7 @@ window.KK = window.KK || {};
         platte([[AX + Math.cos(w0) * r0, AZ + Math.sin(w0) * r0], [AX + Math.cos(w1) * r0, AZ + Math.sin(w1) * r0], [AX + Math.cos(w1) * r1, AZ + Math.sin(w1) * r1], [AX + Math.cos(w0) * r1, AZ + Math.sin(w0) * r1]], np++);
       }
     }
-    // … in der Mitte ein dunkler Kreis mit goldenem Rand, darin vier Wolkenspiralen und die goldene Perle
+    // \u2026 in der Mitte ein dunkler Kreis mit goldenem Rand, darin vier Wolkenspiralen und die goldene Perle
     var mp = wp(AX, AZ);
     g2.fillStyle = '#4a4640'; g2.beginPath(); g2.arc(mp[0], mp[1], 1.36 * PPM, 0, 7); g2.fill();
     g2.strokeStyle = '#c8962a'; g2.lineWidth = 0.07 * PPM; g2.beginPath(); g2.arc(mp[0], mp[1], 1.33 * PPM, 0, 7); g2.stroke();
@@ -10738,7 +10743,7 @@ window.KK = window.KK || {};
     GT.push(stab([PX, sy, PZ], [PX, sy + 1.2, PZ], 0.04, 0.025, [1, 1, 1], 8));
     for (i = 0; i < 5; i++) { var ring = new T.TorusGeometry(0.15 - i * 0.02, 0.022, 6, 18); ring.rotateX(Math.PI / 2); ring.translate(PX, sy + 0.28 + i * 0.13, PZ); GT.push({ g: ring, m: null }); }
     var perle = new T.SphereGeometry(0.075, 12, 8); perle.translate(PX, sy + 1.24, PZ); GT.push({ g: perle, m: null });
-    // rote Papierlaternen an den Ecken der unteren beiden Dächer – sie leuchten ruhig
+    // rote Papierlaternen an den Ecken der unteren beiden Dächer \u2013 sie leuchten ruhig
     var self = this;
     [D1, D2].forEach(function (D, n) {
       [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (e) {
@@ -10784,8 +10789,8 @@ window.KK = window.KK || {};
     var ob2 = new T.BoxGeometry(0.26, 0.06, 2 * w + 1.4, 1, 1, 16), op2 = ob2.attributes.position;
     for (i = 0; i < op2.count; i++) { var t2 = op2.getZ(i) / (w + 0.7); op2.setY(i, op2.getY(i) + 0.17 * Math.pow(Math.abs(t2), 3)); }
     farbig(ob2, [0.06, 0.16, 0.14]); ob2.translate(GX, y0 + 2.69, GZ); HT.push({ g: ob2, m: null });
-    holzKlotz(HT, 0.07, 0.32, 0.56, lage(GX, y0 + 2.29, GZ), [0.03, 0.06, 0.2]);   // blaue Tafel …
-    var rah = new T.BoxGeometry(0.045, 0.42, 0.66); rah.translate(GX, y0 + 2.29, GZ); GT.push({ g: rah, m: null });   // … mit Goldrand
+    holzKlotz(HT, 0.07, 0.32, 0.56, lage(GX, y0 + 2.29, GZ), [0.03, 0.06, 0.2]);   // blaue Tafel \u2026
+    var rah = new T.BoxGeometry(0.045, 0.42, 0.66); rah.translate(GX, y0 + 2.29, GZ); GT.push({ g: rah, m: null });   // \u2026 mit Goldrand
   };
 
   /* ---------- Steinlaternen: Sockel, Säule, Lichtkasten (warm leuchtend), geschwungene Kappe mit Knauf ---------- */
@@ -10858,7 +10863,7 @@ window.KK = window.KK || {};
   };
 
   /* ---------- Kirschbäume (knorrig, dunkle Rinde mit waagrechten Bändern, breite Krone aus rosa Blütenwolken), rote
-     Fächerahorne, Bambushaine (Halme mit Knoten, Blätter oben) – Blüten und Blätter bewegen sich kaum ---------- */
+     Fächerahorne, Bambushaine (Halme mit Knoten, Blätter oben) \u2013 Blüten und Blätter bewegen sich kaum ---------- */
   function bluetenBild() {   // 4 Felder: 2× Kirschblüten-Büschel, 1× Ahornblätter, 1× Bambusblätter
     var cv = document.createElement('canvas'); cv.width = cv.height = 512; var g = cv.getContext('2d'), z2 = W.zufall(9131);
     function bluete(x, y, r, farbe, rand) {
@@ -10875,7 +10880,7 @@ window.KK = window.KK || {};
     var FARBEN = [['#ffd6e2', '#f4a6c0'], ['#fbc4d6', '#e8889e'], ['#fff0f4', '#f8bcd0'], ['#f7b0c8', '#e07898']];
     for (var zelle = 0; zelle < 2; zelle++) {
       var ox = zelle * 256;
-      for (var k = 0; k < 13; k++) {   // Büschel: 5–8 Blüten eng beieinander, dazwischen ein paar junge Blätter
+      for (var k = 0; k < 13; k++) {   // Büschel: 5\u20138 Blüten eng beieinander, dazwischen ein paar junge Blätter
         var cx = ox + 40 + z2() * 176, cy = 40 + z2() * 176;
         if (z2() < 0.5) { g.fillStyle = '#6a9a30'; g.beginPath(); g.ellipse(cx + 16, cy + 10, 6, 13, z2() * 3, 0, 7); g.fill(); }
         for (var b = 0; b < 5 + Math.floor(z2() * 4); b++) { var f = FARBEN[Math.floor(z2() * 4)]; bluete(cx + (z2() - 0.5) * 42, cy + (z2() - 0.5) * 42, 10 + z2() * 5, f[0], f[1]); }
@@ -10988,7 +10993,7 @@ window.KK = window.KK || {};
   /* ---------- Pflanzen: Azaleen-Büsche (rosa, pink, weiß), Funkien mit hellem Blattrand, Gras ---------- */
   function azaleeGeo(seed, bluete) {
     var z2 = W.zufall(seed), teile = [];
-    for (var k = 0; k < 7; k++) {   // knubbelige Laubballen (grün), darauf Blütentupfer – kein Zuckerwatte-Ball
+    for (var k = 0; k < 7; k++) {   // knubbelige Laubballen (grün), darauf Blütentupfer \u2013 kein Zuckerwatte-Ball
       var g = new T.IcosahedronGeometry(1, 3), a = k / 7 * 6.283, r = k ? 0.17 : 0, s = 0.15 + z2() * 0.06, p = g.attributes.position, c = [], i;
       for (i = 0; i < p.count; i++) { var ux = p.getX(i), uy = p.getY(i), uz = p.getZ(i), kn = 1 + 0.16 * (vrausch(ux * 4.1 + seed + k, uz * 4.1 + uy * 3.3) - 0.5) + 0.07 * (vrausch(ux * 11 + k, uy * 11 + uz * 9) - 0.5); p.setXYZ(i, ux * kn, uy * kn, uz * kn); }
       g.scale(s, s * 0.8, s); g.translate(Math.cos(a) * r, 0.13 + (k ? 0 : 0.08) + z2() * 0.04, Math.sin(a) * r);   // Normalen bleiben die der runden Kugel (weich beleuchtet), nur der Umriss wird knubbelig
@@ -11051,12 +11056,12 @@ window.KK = window.KK || {};
   KK.Insel9 = Insel9;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 9, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel9(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 10: Das Urzeittal.
+/* Kettenkrach \u2013 Insel 10: Das Urzeittal.
    Goldene Steppe südlich des Kirschblütentals (Steg von dort). Am Anleger ein Bogen aus zwei riesigen Mammut-Stoßzähnen,
    im Nordwesten ein Steinkreis aus hohen Menhiren mit einem Dolmen in der Mitte, im Nordosten ein Felshügel mit Höhle,
-   davor ein ruhiges Lagerfeuer (flackert nicht – Akku), Sitzstämme und ein Trockengestell mit Fell. Im Südosten eine warme
+   davor ein ruhiges Lagerfeuer (flackert nicht \u2013 Akku), Sitzstämme und ein Trockengestell mit Fell. Im Südosten eine warme
    Quelle mit ockerfarbenem Sinterrand und leisem Dampf (der Heilplatz). Im Südwesten der Knochenplatz: festgetretene Erde,
-   ringsum eine Trockenmauer aus Feldsteinen mit aufragenden Stoßzähnen – dort wartet das Mammut (Endgegner).
+   ringsum eine Trockenmauer aus Feldsteinen mit aufragenden Stoßzähnen \u2013 dort wartet das Mammut (Endgegner).
    Lärchen in Herbstgold, Birken, Wacholder, Heide und hohes, trockenes Steppengras; Findlinge liegen verstreut.
    Urzeit-Wichte mit Knochenkeulen, Steinwerfer, Säbelzahntiger, Höhlenbären, ein Rudel Steppenwölfe.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
@@ -11179,10 +11184,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0x8a7650, splitter: 'steppe' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 10: The Primeval Valley', klein: 'Stone-age imps with bone clubs, stone throwers, sabre-toothed cats, cave bears, a pack of steppe wolves – and on the Bone Yard, the Mammoth is waiting.',
+      titel: 'Island 10: The Primeval Valley', klein: 'Stone-age imps with bone clubs, stone throwers, sabre-toothed cats, cave bears, a pack of steppe wolves \u2013 and on the Bone Yard, the Mammoth is waiting.',
       der: 'The Primeval Valley', die: 'the Primeval Valley', hin: 'to the Primeval Valley', hinB: 'to the <b>Primeval Valley</b>',
       boss: { art: 'mammut', p: PLAETZE.mammut, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'steppenwolf',
-        texte: { schild: 'The Mammoth', den: 'the <b>Mammoth</b>', zum: 'the <b>Mammoth</b>', der: 'The Mammoth', wo: 'it waits on the Bone Yard in the southwest of the island.', ort: 'Bone Yard', ikon: '🦣' } },
+        texte: { schild: 'The Mammoth', den: 'the <b>Mammoth</b>', zum: 'the <b>Mammoth</b>', der: 'The Mammoth', wo: 'it waits on the Bone Yard in the southwest of the island.', ort: 'Bone Yard', ikon: '\ud83e\udda3' } },
       top: 583200,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['urzeitwicht', p]; }),
@@ -11193,7 +11198,7 @@ window.KK = window.KK || {};
     };
   }
   Insel10.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
-  Insel10.prototype.tick = function (dt, held) {   // Dampf über der Quelle – nur, wenn Grollo in der Nähe ist (Akku)
+  Insel10.prototype.tick = function (dt, held) {   // Dampf über der Quelle \u2013 nur, wenn Grollo in der Nähe ist (Akku)
     if (this.dampf && held && Math.abs(held.x - QX) < 22 && Math.abs(held.z - QZ) < 22) this.dampf.tick(dt);
   };
 
@@ -11246,7 +11251,7 @@ window.KK = window.KK || {};
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
-  function schein(szene, x, y, z, farbe, gr, deck) {   // ruhiger Lichtschein (flackert nicht – Akku)
+  function schein(szene, x, y, z, farbe, gr, deck) {   // ruhiger Lichtschein (flackert nicht \u2013 Akku)
     var s = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: farbe, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: deck }));
     s.position.set(x, y, z); s.scale.set(gr, gr, 1); szene.add(s); return s;
   }
@@ -11290,13 +11295,13 @@ window.KK = window.KK || {};
   /* ---------- Boden: goldene Steppe mit grünen Flecken, Heide, festgetretene Pfade, Knochenplatz mit Trittspuren,
      Asche ums Feuer, Sinter an der Quelle, kurzes Gras im Steinkreis, grauer Kiesstrand ---------- */
   Insel10.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var GOLD = [0.34, 0.25, 0.08], GOLD2 = [0.5, 0.38, 0.13], GRUEN = [0.13, 0.16, 0.05], ERDE = [0.15, 0.1, 0.055], HEIDE = [0.2, 0.07, 0.15], HEIDE2 = [0.12, 0.08, 0.06];
     var PFAD = [0.24, 0.17, 0.095], PFAD2 = [0.32, 0.24, 0.14], PLATZ = [0.17, 0.115, 0.065], ASCHE = [0.07, 0.065, 0.06], SINTER = [0.62, 0.3, 0.06], KRUSTE = [0.7, 0.66, 0.56];
     var KIES = [0.38, 0.36, 0.32], NASS = [0.18, 0.16, 0.13], NASS2 = [0.3, 0.27, 0.22];
     var SCHAUM = [0.82, 0.88, 0.86], FLACH = [0.1, 0.4, 0.4], MITTEL = [0.03, 0.2, 0.26], TIEF = [0.02, 0.08, 0.14];
-    var fertig = W.fertigerBoden(10, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(10, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -11330,7 +11335,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(10, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     var PPM = 2048 / GROESSE, i, j;
     function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
     // trockene Halme überall in der Steppe: kurze helle und dunkle Striche, vom Wind alle etwas nach Osten gelegt
@@ -11735,13 +11740,13 @@ window.KK = window.KK || {};
   KK.Insel10 = Insel10;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 10, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel10(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 11: Der Fjord.
+/* Kettenkrach \u2013 Insel 11: Der Fjord.
    Grüne Insel südlich des Urzeittals (Steg von dort). Von Westen schneidet ein schmaler Fjord tief hinein. An seiner Nordseite
    ragt ein dunkler Berg mit Schneekappe auf, an dessen Fuß ein Wasserfall in den Fjord stürzt (das Wasser läuft nur, wenn
-   Grollo in der Nähe ist – Akku). Im stillen Ende des Fjords liegt ein Drachenboot mit rot-weißem Segel und Rundschilden,
+   Grollo in der Nähe ist \u2013 Akku). Im stillen Ende des Fjords liegt ein Drachenboot mit rot-weißem Segel und Rundschilden,
    am Ufer festgebunden. Im Norden Runensteine am Weg, ein Langhaus mit Grasdach und ein Gestell mit Stockfisch.
    Im Osten eine klare, kalte Quelle (der Heilplatz). Im Südwesten die Walrossbucht: Kiesel, große runde Steine und
-   Treibholz-Pfähle ringsum – dort wartet das Walross (Endgegner). Fichten, Birken, Heidelbeeren, Farn und saftiges Gras.
+   Treibholz-Pfähle ringsum \u2013 dort wartet das Walross (Endgegner). Fichten, Birken, Heidelbeeren, Farn und saftiges Gras.
    Wikinger-Wichte mit Bartäxten, Heringswerfer, Luchse, Elche, ein Rudel Polarfüchse.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
 (function () {
@@ -11882,10 +11887,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0x5a6248, splitter: 'fjord' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 11: The Fjord', klein: 'Viking imps with bearded axes, herring throwers, lynxes, moose, a pack of arctic foxes – and in Walrus Cove the Walrus is waiting.',
+      titel: 'Island 11: The Fjord', klein: 'Viking imps with bearded axes, herring throwers, lynxes, moose, a pack of arctic foxes \u2013 and in Walrus Cove the Walrus is waiting.',
       der: 'The Fjord', die: 'the Fjord', hin: 'to the Fjord', hinB: 'to the <b>Fjord</b>',
       boss: { art: 'walross', p: PLAETZE.walross, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'polarfuchs',
-        texte: { schild: 'The Walrus', den: 'the <b>Walrus</b>', zum: 'the <b>Walrus</b>', der: 'The Walrus', wo: 'it waits in Walrus Cove in the southwest of the island.', ort: 'Walrus Cove', ikon: '🦭' } },
+        texte: { schild: 'The Walrus', den: 'the <b>Walrus</b>', zum: 'the <b>Walrus</b>', der: 'The Walrus', wo: 'it waits in Walrus Cove in the southwest of the island.', ort: 'Walrus Cove', ikon: '\ud83e\uddad' } },
       top: 1749600,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['wikingerwicht', p]; }),
@@ -11938,7 +11943,7 @@ window.KK = window.KK || {};
     v.addColorStop(0, 'rgba(255,255,255,0.95)'); v.addColorStop(0.35, 'rgba(255,255,255,0.4)'); v.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64);
     GLUT_TEX = new T.CanvasTexture(c); GLUT_TEX.colorSpace = T.SRGBColorSpace; return GLUT_TEX;
   }
-  function schein(szene, x, y, z, farbe, gr, deck, normal) {   // ruhiger Lichtschein (flackert nicht – Akku); normal = weiße Gischt statt Leuchten
+  function schein(szene, x, y, z, farbe, gr, deck, normal) {   // ruhiger Lichtschein (flackert nicht \u2013 Akku); normal = weiße Gischt statt Leuchten
     var s = new T.Sprite(new T.SpriteMaterial({ map: glutTex(), color: farbe, transparent: true, depthWrite: false, blending: normal ? T.NormalBlending : T.AdditiveBlending, opacity: deck }));
     s.position.set(x, y, z); s.scale.set(gr, gr, 1); szene.add(s); return s;
   }
@@ -11985,13 +11990,13 @@ window.KK = window.KK || {};
   /* ---------- Boden: saftige Wiese mit Moosflecken und Blumen, graue Granitbuckel an den Fjordufern, Pfade, Kiesel in der Bucht,
      dunkles, tiefes Fjordwasser ---------- */
   Insel11.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var GRUEN = [0.07, 0.17, 0.035], GRUEN2 = [0.13, 0.27, 0.05], MOOS = [0.1, 0.15, 0.04], ERDE = [0.09, 0.07, 0.045], FELS = [0.2, 0.2, 0.19], FELS2 = [0.32, 0.32, 0.3];
     var PFAD = [0.19, 0.145, 0.09], PFAD2 = [0.27, 0.21, 0.14], KIES = [0.33, 0.33, 0.31], KIES2 = [0.2, 0.2, 0.19], TANG = [0.07, 0.08, 0.03];
     var NASS = [0.14, 0.14, 0.13], NASS2 = [0.25, 0.25, 0.23];
     var SCHAUM = [0.82, 0.88, 0.9], FLACH = [0.07, 0.3, 0.34], MITTEL = [0.02, 0.14, 0.2], TIEF = [0.01, 0.05, 0.11];
-    var fertig = W.fertigerBoden(11, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(11, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -12024,7 +12029,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(11, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     var PPM = 2048 / GROESSE, i;
     function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
     function wiese(x, z) { return kueste(x, z) > 2.0 && wegAbst(x, z) > 0.6 && arenaAbst(x, z) > AR + 0.5 && quellAbst(x, z) > QR + 0.6 && hausAbst(x, z) > 0.7 && bergAbst(x, z) > BERG.r * 1.25 && fjordK(x, z) > 1.8 && fallAbst(x, z) > 1.9; }
@@ -12090,7 +12095,7 @@ window.KK = window.KK || {};
   };
 
   /* ---------- Wasserfall: Felsen am Bergfuß, über die Kante stürzt ein heller Wasserschleier nach Süden in den Fjord,
-     unten Gischt und weißer Schaum (nur zwei Bilder wandern nach unten – Akku) ---------- */
+     unten Gischt und weißer Schaum (nur zwei Bilder wandern nach unten \u2013 Akku) ---------- */
   function fallBild(dicht) {
     var c = document.createElement('canvas'); c.width = 64; c.height = 256; var g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = 'rgba(200,230,245,' + (dicht ? 0.55 : 0.0) + ')'; g.fillRect(0, 0, 64, 256);
@@ -12277,7 +12282,7 @@ window.KK = window.KK || {};
     }
     for (i = 0; i < NX; i++) for (j = 0; j < NQ; j++) { var q2 = i * (NQ + 1) + j; I2.push(q2, q2 + NQ + 1, q2 + 1, q2 + 1, q2 + NQ + 1, q2 + NQ + 2); }
     RT.push({ g: geoAus(P2, C2, I2), m: null });
-    [-1, 1].forEach(function (s) {   // Sodenkante unter der Traufe (braun) – damit das Dach dick aussieht
+    [-1, 1].forEach(function (s) {   // Sodenkante unter der Traufe (braun) \u2013 damit das Dach dick aussieht
       var P3 = [], C3 = [], I3 = [];
       for (i = 0; i <= NX; i++) { var x = -LR + 2 * LR * i / NX, zt = traufZ(x); P3.push(LX + x, y0 + traufY + 0.01, LZ + s * zt, LX + x, y0 + traufY - 0.16, LZ + s * (zt - 0.04)); C3.push(0.13, 0.085, 0.04, 0.07, 0.045, 0.025); }
       for (i = 0; i < NX; i++) { var q3 = i * 2; I3.push(q3, q3 + 1, q3 + 2, q3 + 1, q3 + 3, q3 + 2); }
@@ -12529,12 +12534,12 @@ window.KK = window.KK || {};
   KK.Insel11 = Insel11;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 11, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel11(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 12: Die Mangroven.
+/* Kettenkrach \u2013 Insel 12: Die Mangroven.
    Warme, feuchte Insel östlich vom Fjord (Steg von dort). Ringsum am Ufer Mangroven: ihre Stelzwurzeln stehen im Schlamm und im
    Wasser, aus dem Watt ragen die spitzen Atemwurzeln. Im Norden eine stille Lagune mit Seerosen (ein Kanal führt hinaus aufs Meer),
    an ihrem Ostufer ein Pfahlhaus mit Palmdach und Veranda, davor liegt ein Einbaum im Wasser. Ein Bohlenweg führt durch den Sumpf.
    Im Osten eine Süßwasserquelle mit Bambusrohr (der Heilplatz). Im Süden der Krokodilsumpf: Schlamm und Pfützen, ringsum halb
-   versunkene Baumstämme und Schilf – dort lauert das Krokodil (Endgegner). Nipapalmen, Schilf, Rohrkolben, Farn, Hibiskus.
+   versunkene Baumstämme und Schilf \u2013 dort lauert das Krokodil (Endgegner). Nipapalmen, Schilf, Rohrkolben, Farn, Hibiskus.
    Sumpf-Wichte mit Paddeln, Muschelwerfer, schwarze Panther, Kaimane, ein Trupp Winkerkrabben.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
 (function () {
@@ -12662,10 +12667,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0x5a4a32, splitter: 'mangrove' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 12: The Mangroves', klein: 'Swamp imps with paddles, mussel throwers, black panthers, caimans, a troop of fiddler crabs – and in Crocodile Swamp the Crocodile lurks.',
+      titel: 'Island 12: The Mangroves', klein: 'Swamp imps with paddles, mussel throwers, black panthers, caimans, a troop of fiddler crabs \u2013 and in Crocodile Swamp the Crocodile lurks.',
       der: 'The Mangroves', die: 'the Mangroves', hin: 'to the Mangroves', hinB: 'to the <b>Mangroves</b>',
       boss: { art: 'krokodil', p: PLAETZE.krokodil, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'winkerkrabbe',
-        texte: { schild: 'The Crocodile', den: 'the <b>Crocodile</b>', zum: 'the <b>Crocodile</b>', der: 'The Crocodile', wo: 'it lurks in Crocodile Swamp in the south of the island.', ort: 'Crocodile Swamp', ikon: '🐊' } },
+        texte: { schild: 'The Crocodile', den: 'the <b>Crocodile</b>', zum: 'the <b>Crocodile</b>', der: 'The Crocodile', wo: 'it lurks in Crocodile Swamp in the south of the island.', ort: 'Crocodile Swamp', ikon: '\ud83d\udc0a' } },
       top: 5248800,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['sumpfwicht', p]; }),
@@ -12676,7 +12681,7 @@ window.KK = window.KK || {};
     };
   }
   Insel12.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
-  Insel12.prototype.tick = function () {};   // nichts bewegt sich (Akku) – nur das Wasser kräuselt sich im Shader
+  Insel12.prototype.tick = function () {};   // nichts bewegt sich (Akku) \u2013 nur das Wasser kräuselt sich im Shader
 
   /* ---------- kleine Helfer ---------- */
   function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
@@ -12764,13 +12769,13 @@ window.KK = window.KK || {};
   /* ---------- Boden: sattes Grün im Inneren, zum Wasser hin dunkles, nasses Watt mit Algen und glänzenden Pfützen, Pfade aus
      festgetretener Erde, im Krokodilsumpf Schlamm mit Schleifspuren; das Meer türkis, die Lagune brackig grün ---------- */
   Insel12.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var GRUEN = [0.06, 0.15, 0.035], GRUEN2 = [0.12, 0.24, 0.05], MOOS = [0.07, 0.13, 0.035];
     var SCHLAMM = [0.075, 0.056, 0.036], SCHLAMM2 = [0.12, 0.09, 0.055], NASS = [0.045, 0.04, 0.03], ALGE = [0.07, 0.13, 0.045];
     var PFAD = [0.17, 0.13, 0.08], PFAD2 = [0.24, 0.19, 0.12];
     var SCHAUM = [0.6, 0.68, 0.6], FLACH = [0.05, 0.28, 0.24], MITTEL = [0.02, 0.15, 0.15], TIEF = [0.01, 0.06, 0.09], BRACK = [0.06, 0.13, 0.07], BRACK2 = [0.03, 0.08, 0.05];
-    var fertig = W.fertigerBoden(12, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(12, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -12806,7 +12811,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(12, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     var PPM = 2048 / GROESSE, i;
     function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
     function wiese(x, z) { return kueste(x, z) > 2.6 && wegAbst(x, z) > 0.6 && arenaAbst(x, z) > AR + 0.6 && quellAbst(x, z) > QR + 0.6 && hausAbst(x, z) > 0.9 && bohlenAbst(x, z) > 1.3; }
@@ -13226,12 +13231,12 @@ window.KK = window.KK || {};
   KK.Insel12 = Insel12;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 12, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel12(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 13: Die Savanne.
+/* Kettenkrach \u2013 Insel 13: Die Savanne.
    Weite, warme Insel östlich der Mangroven (Steg von dort). Goldenes Gras, dazwischen rote Erde, Schirmakazien mit flachen Kronen.
    Im Nordwesten ein Wasserloch (der Heilplatz) mit schlammigem Rand voller Hufspuren, daneben Termitenhügel. Im Norden ein
    Safari-Lager: Zelt aus Segeltuch, Feuerstelle mit Kessel, Kisten. Im Nordosten ein alter Baobab, im Osten eine Felsenkuppe aus
    rundem Granit. Im Südosten der Nashornplatz: roter Staub, eine Schlammsuhle in der Mitte, ein blank gescheuerter Baumstumpf,
-   ein Büffelschädel – dort wartet das Nashorn (Endgegner).
+   ein Büffelschädel \u2013 dort wartet das Nashorn (Endgegner).
    Safari-Wichte mit Wanderstöcken, Eierwerfer, Hyänen, Gnus, eine Rotte Warzenschweine.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
 (function () {
@@ -13348,10 +13353,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0xa0704a, splitter: 'savanne' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 13: The Savanna', klein: 'Safari imps with walking sticks, egg throwers, hyenas, wildebeest, a sounder of warthogs – and on Rhino Square the Rhino is waiting.',
+      titel: 'Island 13: The Savanna', klein: 'Safari imps with walking sticks, egg throwers, hyenas, wildebeest, a sounder of warthogs \u2013 and on Rhino Square the Rhino is waiting.',
       der: 'The Savanna', die: 'the Savanna', hin: 'to the Savanna', hinB: 'to the <b>Savanna</b>',
       boss: { art: 'nashorn', p: PLAETZE.nashorn, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'warzenschwein',
-        texte: { schild: 'The Rhino', den: 'the <b>Rhino</b>', zum: 'the <b>Rhino</b>', der: 'The Rhino', wo: 'it waits on Rhino Square in the southeast of the island.', ort: 'Rhino Square', ikon: '🦏' } },
+        texte: { schild: 'The Rhino', den: 'the <b>Rhino</b>', zum: 'the <b>Rhino</b>', der: 'The Rhino', wo: 'it waits on Rhino Square in the southeast of the island.', ort: 'Rhino Square', ikon: '\ud83e\udd8f' } },
       top: 15746400,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['safariwicht', p]; }),
@@ -13362,7 +13367,7 @@ window.KK = window.KK || {};
     };
   }
   Insel13.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
-  Insel13.prototype.tick = function () {};   // nichts bewegt sich (Akku) – nur Wasser und Gras im Shader
+  Insel13.prototype.tick = function () {};   // nichts bewegt sich (Akku) \u2013 nur Wasser und Gras im Shader
 
   /* ---------- kleine Helfer ---------- */
   function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
@@ -13441,14 +13446,14 @@ window.KK = window.KK || {};
   /* ---------- Boden: goldenes, trockenes Gras, dazwischen Flecken roter Erde, am Strand heller Sand; Pfade aus roter Erde,
      der Nashornplatz roter Staub mit Nashorn-Spuren, am Wasserloch Schlamm voller Hufspuren; das Meer türkis ---------- */
   Insel13.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var GRAS = [0.4, 0.29, 0.1], GRAS2 = [0.55, 0.42, 0.16], GRUENLICH = [0.24, 0.24, 0.08];
     var ERDE = [0.34, 0.12, 0.045], ERDE2 = [0.47, 0.19, 0.07], PFAD = [0.42, 0.18, 0.08], PFAD2 = [0.55, 0.27, 0.12];
     var STAUB = [0.52, 0.26, 0.12], STAUB2 = [0.62, 0.36, 0.18], SCHLAMM = [0.13, 0.075, 0.035], NASS = [0.08, 0.05, 0.025];
     var SAND = [0.66, 0.5, 0.3], SAND2 = [0.78, 0.64, 0.42], FELS = [0.36, 0.3, 0.26];
     var SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.32, 0.3], MITTEL = [0.02, 0.16, 0.17], TIEF = [0.01, 0.06, 0.1];
-    var fertig = W.fertigerBoden(13, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(13, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -13480,7 +13485,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(13, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     var PPM = 2048 / GROESSE, i;
     function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
     function wiese(x, z) { return kueste(x, z) > 2.6 && wegAbst(x, z) > 0.6 && arenaAbst(x, z) > AR + 0.6 && quellAbst(x, z) > QR + 0.9 && lagerAbst(x, z) > 0.8; }
@@ -13834,12 +13839,12 @@ window.KK = window.KK || {};
   KK.Insel13 = Insel13;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 13, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel13(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 14: Der Canyon.
+/* Kettenkrach \u2013 Insel 14: Der Canyon.
    Rote Felseninsel nordöstlich der Savanne (Steg von dort). Im Norden ragt ein Tafelberg aus geschichtetem Sandstein auf
    (tiefrot, orange, cremefarben, oben ein heller Deckfels), darin der Stolleneingang einer alten Goldmine mit Schienen und
    einer Lore voller Goldnuggets. Am Fuß der Felswand eine Wasserstelle (der Heilplatz), daraus läuft ein ausgetrocknetes
-   Flussbett nach Westen – unter einem Felsbogen hindurch. Im Nordosten Felsnadeln, ein Planwagen; im Südosten die Koppel:
-   ein staubiger Platz mit Holzzaun (nur hinten, die Kamera-Seite bleibt frei) – dort wartet der Bison (Endgegner).
+   Flussbett nach Westen \u2013 unter einem Felsbogen hindurch. Im Nordosten Felsnadeln, ein Planwagen; im Südosten die Koppel:
+   ein staubiger Platz mit Holzzaun (nur hinten, die Kamera-Seite bleibt frei) \u2013 dort wartet der Bison (Endgegner).
    Saguaro-Kakteen, Feigenkakteen, Agaven, Beifuß, Wacholder und ein paar Steppenläufer.
    Goldgräber-Wichte mit Spitzhacken, Kaktusfeigen-Werfer, Pumas, Dickhornschafe, ein Rudel Kojoten.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
@@ -13971,10 +13976,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0xb8683a, splitter: 'canyon' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 14: The Canyon', klein: 'Gold-digger imps with pickaxes, prickly-pear throwers, pumas, bighorn sheep, a pack of coyotes – and in the corral the Bison is waiting.',
+      titel: 'Island 14: The Canyon', klein: 'Gold-digger imps with pickaxes, prickly-pear throwers, pumas, bighorn sheep, a pack of coyotes \u2013 and in the corral the Bison is waiting.',
       der: 'The Canyon', die: 'the Canyon', hin: 'to the Canyon', hinB: 'to the <b>Canyon</b>',
       boss: { art: 'bison', p: PLAETZE.bison, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'kojote',
-        texte: { schild: 'The Bison', den: 'the <b>Bison</b>', zum: 'the <b>Bison</b>', der: 'The Bison', wo: 'it waits in the corral in the southeast of the island.', ort: 'Corral', ikon: '🦬' } },
+        texte: { schild: 'The Bison', den: 'the <b>Bison</b>', zum: 'the <b>Bison</b>', der: 'The Bison', wo: 'it waits in the corral in the southeast of the island.', ort: 'Corral', ikon: '\ud83e\uddac' } },
       top: 47239200,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['goldgraeber', p]; }),
@@ -13985,7 +13990,7 @@ window.KK = window.KK || {};
     };
   }
   Insel14.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
-  Insel14.prototype.tick = function () {};   // nichts bewegt sich (Akku) – nur Wasser und Gras im Shader
+  Insel14.prototype.tick = function () {};   // nichts bewegt sich (Akku) \u2013 nur Wasser und Gras im Shader
 
   /* ---------- kleine Helfer ---------- */
   function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
@@ -14010,7 +14015,7 @@ window.KK = window.KK || {};
     return wm;
   }
   // Sandstein einfärben: Schichten nach der Höhe (tiefrot, orange, creme, rot, heller Deckfels), feine Schichtlinien,
-  // dunkle Streifen von „Wüstenlack“, die von oben herablaufen, auf Absätzen heller Sand, unten am Fuß etwas dunkler
+  // dunkle Streifen von \u201eWüstenlack\u201c, die von oben herablaufen, auf Absätzen heller Sand, unten am Fuß etwas dunkler
   var SCHICHTEN = [[-9, [0.26, 0.1, 0.05]], [0.06, [0.5, 0.17, 0.08]], [0.72, [0.66, 0.3, 0.13]], [1.32, [0.74, 0.52, 0.32]], [1.96, [0.56, 0.21, 0.09]], [3.02, [0.7, 0.44, 0.24]]];
   function sandstein(x, y, z, ny, y0) {
     var n = fbm(x * 0.9 + y * 0.3, z * 0.9 - y * 0.5, 2), v = vrausch(x * 5 + z * 3, y * 7), hy = y - y0, c = SCHICHTEN[0][1], k;
@@ -14058,13 +14063,13 @@ window.KK = window.KK || {};
   /* ---------- Boden: rotoranger Sand, dunklere rote Erde, helle Kalkflecken; Pfade festgetreten; das trockene Flussbett
      hell mit runden Kieseln und aufgesprungenem Schlamm; die Koppel staubig mit Hufspuren; das Meer türkis ---------- */
   Insel14.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var SAND = [0.44, 0.16, 0.06], SAND2 = [0.54, 0.23, 0.09], ROT = [0.3, 0.09, 0.035], ROT2 = [0.38, 0.13, 0.05], KALK = [0.6, 0.42, 0.27];
     var PFAD = [0.42, 0.22, 0.11], PFAD2 = [0.52, 0.3, 0.16], STAUB = [0.5, 0.28, 0.15], STAUB2 = [0.6, 0.36, 0.2], BETT = [0.66, 0.48, 0.32], BETT2 = [0.54, 0.38, 0.25];
     var GERO = [0.34, 0.13, 0.06], SCHLAMM = [0.2, 0.1, 0.05], NASS = [0.12, 0.06, 0.03], GRUEN = [0.16, 0.22, 0.06];
     var STRAND = [0.64, 0.44, 0.28], STRAND2 = [0.74, 0.56, 0.38], SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.3, 0.3], MITTEL = [0.02, 0.15, 0.17], TIEF = [0.01, 0.06, 0.1];
-    var fertig = W.fertigerBoden(14, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(14, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -14094,7 +14099,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(14, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     var PPM = 2048 / GROESSE, i;
     function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
     function land(x, z) { return kueste(x, z) > 2.4 && wegAbst(x, z) > 0.6 && arenaAbst(x, z) > AR + 0.6 && quellAbst(x, z) > QR + 0.9 && arrAbst(x, z) > 0.9 && wandAbst(x, z) > 0.2; }
@@ -14140,7 +14145,7 @@ window.KK = window.KK || {};
     function drin(x, z) { return z < klippe(x) && kueste(x, z) > -1.3; }
     var rO = [];
     for (i = 0; i < NA; i++) { var a = i / NA * 6.283, ca = Math.cos(a), sa = Math.sin(a), r = 0.3; while (r < 14 && drin(CMX + ca * r, CMZ + sa * r)) r += 0.04; rO.push(r); }
-    // Ringe: (Höhe, wie weit die Wand dort zurückspringt, Schicht) – je zwei dicht übereinander bilden einen Absatz
+    // Ringe: (Höhe, wie weit die Wand dort zurückspringt, Schicht) \u2013 je zwei dicht übereinander bilden einen Absatz
     var LV = [[-1.5, -0.35, 0], [-0.3, -0.2, 0], [0.0, -0.12, 0], [0.7, 0.0, 0], [0.73, 0.2, 1], [1.3, 0.25, 1], [1.33, 0.32, 2], [1.94, 0.4, 2], [1.97, 0.56, 3], [3.0, 0.65, 3], [3.03, 0.8, 4], [3.6, 0.86, 4], [3.82, 1.08, 4], [3.9, 1.6, 4]];
     var P = [], I = [], NR = LV.length, radien = [];
     for (i = 0; i < NA; i++) {
@@ -14408,7 +14413,7 @@ window.KK = window.KK || {};
     holz.push(stab(A, Bp, 0.13 * s, 0.1 * s, RINDE, 8)); holz.push(stab(Bp, Cp, 0.1 * s, 0.07 * s, RINDE, 7));
     var enden = [Cp];
     for (var i = 0; i < 5; i++) { var a = la + i * 1.3 + z2() * 0.6, E = [Bp[0] + Math.cos(a) * (0.42 + z2() * 0.18) * s, Bp[1] + (0.25 + z2() * 0.45) * s, Bp[2] + Math.sin(a) * (0.42 + z2() * 0.18) * s]; holz.push(stab(Bp, E, 0.06 * s, 0.03 * s, RINDE, 6)); enden.push(E); }
-    enden.forEach(function (E, n) {   // je Astende 2–3 dichte, zerzauste Nadelbüschel (blaugrün, oben heller, mit ein paar bläulichen Beeren)
+    enden.forEach(function (E, n) {   // je Astende 2\u20133 dichte, zerzauste Nadelbüschel (blaugrün, oben heller, mit ein paar bläulichen Beeren)
       for (var bb = 0; bb < (n ? 2 : 3); bb++) {
         var g = new T.IcosahedronGeometry(1, 2), p = g.attributes.position, c = [], k, gr = (n ? 0.27 + z2() * 0.1 : 0.34) * s, ox = (z2() - 0.5) * 0.3 * s, oz = (z2() - 0.5) * 0.3 * s, oy = (z2() - 0.3) * 0.18 * s;
         for (k = 0; k < p.count; k++) { var ux = p.getX(k), uy = p.getY(k), uz = p.getZ(k), kn = 1 + 0.22 * (vrausch(ux * 3 + seed + n * 7 + bb, uz * 3 + uy * 2) - 0.5) + 0.16 * (vrausch(ux * 11 + seed, uz * 11 + uy * 9) - 0.5); p.setXYZ(k, ux * kn, uy * kn, uz * kn); }
@@ -14564,12 +14569,12 @@ window.KK = window.KK || {};
   KK.Insel14 = Insel14;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 14, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel14(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Insel 15: Das Lavendelland.
+/* Kettenkrach \u2013 Insel 15: Das Lavendelland.
    Sanfte Hügel östlich des Canyons (Steg von dort), ganz in Lila: geschwungene Lavendelreihen, dazwischen rote Erde.
    Im Nordwesten eine weiß gekalkte Windmühle auf ihrem Hügel (die Flügel stehen still), im Nordosten ein Bauernhaus aus
    hellem Stein mit Ziegeldach und blauen Fensterläden, daneben ein Sonnenblumenfeld. Mitten auf dem Dorfplatz ein runder
    Brunnen (der Heilplatz), bunte Bienenkästen am Feldrand, dunkle Zypressen, silbrige Olivenbäume, zwei Pinien.
-   Im Südosten die Hirschwiese: roter Mohn im Gras, eine Trockenmauer nur hinten – dort wartet der Hirsch (Endgegner).
+   Im Südosten die Hirschwiese: roter Mohn im Gras, eine Trockenmauer nur hinten \u2013 dort wartet der Hirsch (Endgegner).
    Lavendel-Wichte mit Sicheln, Tomatenwerfer, Wildschweine, Hirschkühe, ein Rudel Rotfüchse.
    Meldet sich bei KK.INSELN_MEHR an; Bausteine aus kette-welt.js (KK.WELT) und kette-inselbau.js (KK.INSELBAU). */
 (function () {
@@ -14629,7 +14634,7 @@ window.KK = window.KK || {};
     function h(cx, cz, H, r) { var d2 = ((x - cx) * (x - cx) + (z - cz) * (z - cz)) / (r * r); return d2 > 9 ? 0 : H * Math.exp(-d2); }
     return h(MUE.x, MUE.z, 1.05, 3.4) + h(MX - 0.6, MZ - 9.8, 0.45, 3.6) + h(MX - 8.0, MZ + 6.6, 0.38, 3.0) + h(MX + 10.8, MZ + 6.8, 0.3, 2.6);
   }
-  /* Lavendelfeld an (x, z)? Liefert { nr, e (0 Mitte … 1 Rand), d (0 = mitten auf einer Reihe … 0,5 = zwischen zwei Reihen) } oder null */
+  /* Lavendelfeld an (x, z)? Liefert { nr, e (0 Mitte \u2026 1 Rand), d (0 = mitten auf einer Reihe \u2026 0,5 = zwischen zwei Reihen) } oder null */
   function feld(x, z) {
     for (var i = 0; i < FELDER.length; i++) {
       var F = FELDER[i], dx = x - F.x, dz = z - F.z;
@@ -14718,10 +14723,10 @@ window.KK = window.KK || {};
     this.bodenArt = { staub: 0xb89a6a, splitter: 'lavendel' };
     // Spiel: Texte, Endgegner, Gegner (Grundstärke = Stärke auf Stufe 1)
     this.spiel = {
-      titel: 'Island 15: The Lavender Land', klein: 'Lavender imps with sickles, tomato throwers, wild boars, does, a pack of red foxes – and the Stag is waiting in the deer meadow.',
+      titel: 'Island 15: The Lavender Land', klein: 'Lavender imps with sickles, tomato throwers, wild boars, does, a pack of red foxes \u2013 and the Stag is waiting in the deer meadow.',
       der: 'The Lavender Land', die: 'the Lavender Land', hin: 'to the Lavender Land', hinB: 'to the <b>Lavender Land</b>',
       boss: { art: 'hirsch', p: PLAETZE.hirsch, dreh: Math.atan2(Math.cos(TORW), Math.sin(TORW)), helfer: 'rotfuchs',
-        texte: { schild: 'The Stag', den: 'the <b>Stag</b>', zum: 'to the <b>Stag</b>', der: 'The Stag', wo: 'it is waiting in the deer meadow in the southeast of the island.', ort: 'Deer Meadow', ikon: '🦌' } },
+        texte: { schild: 'The Stag', den: 'the <b>Stag</b>', zum: 'to the <b>Stag</b>', der: 'The Stag', wo: 'it is waiting in the deer meadow in the southeast of the island.', ort: 'Deer Meadow', ikon: '\ud83e\udd8c' } },
       top: 141717600,
       gegner: [].concat(
         PLAETZE.wichte.map(function (p) { return ['lavendelwicht', p]; }),
@@ -14732,7 +14737,7 @@ window.KK = window.KK || {};
     };
   }
   Insel15.prototype.oeffnen = function (an) { this.steg.oeffnen(an); };
-  Insel15.prototype.tick = function () {};   // nichts bewegt sich (Akku) – nur Wasser und Gras im Shader
+  Insel15.prototype.tick = function () {};   // nichts bewegt sich (Akku) \u2013 nur Wasser und Gras im Shader
 
   /* ---------- kleine Helfer ---------- */
   function farbig(g, c) { var n = g.attributes.position.count, a = []; for (var i = 0; i < n; i++) a.push(c[0], c[1], c[2]); g.setAttribute('color', new T.Float32BufferAttribute(a, 3)); return g; }
@@ -14772,7 +14777,7 @@ window.KK = window.KK || {};
     g.scale(sx, sy, sz); g.applyMatrix4(lage(x, y, z, kipp || 0, dreh || 0, 0));
     kalkFaerben(g, 0.15, undefined, faktor); L.push({ g: g, m: null });
   }
-  function holzBrett(g, farbe, fugen, achse) {   // Bretter mit dunklen Fugen (achse: 'x' oder 'y' – in welche Richtung die Fugen laufen)
+  function holzBrett(g, farbe, fugen, achse) {   // Bretter mit dunklen Fugen (achse: 'x' oder 'y' \u2013 in welche Richtung die Fugen laufen)
     var p = g.attributes.position, c = [];
     for (var i = 0; i < p.count; i++) { var w = achse === 'y' ? p.getY(i) : p.getX(i), ln = Math.abs((w / fugen) % 1) < 0.08 || Math.abs((w / fugen) % 1) > 0.92 ? 0.62 : 1, nn = 0.88 + 0.18 * vrausch(p.getX(i) * 7 + p.getZ(i) * 5, p.getY(i) * 3); c.push(farbe[0] * ln * nn, farbe[1] * ln * nn, farbe[2] * ln * nn); }
     g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); return g;
@@ -14807,14 +14812,14 @@ window.KK = window.KK || {};
   /* ---------- Boden: saftiges Sommergras mit trockenen Flecken, Lavendelfelder (rote Erde zwischen den Reihen), helle Kieswege,
      der Dorfplatz gepflastert, die Hirschwiese voller Mohn, am Sonnenblumenfeld dunkle Erde, das Meer türkis ---------- */
   Insel15.prototype.boden = function (szene, r, zf) {
-    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d');
+    var N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true });
     var bild = gx.createImageData(N, N), d = bild.data;
     var GRAS = [0.07, 0.14, 0.025], GRAS2 = [0.13, 0.2, 0.035], TROCKEN = [0.28, 0.23, 0.08], TROCKEN2 = [0.36, 0.29, 0.11];
     var ERDE = [0.25, 0.1, 0.045], ERDE2 = [0.32, 0.14, 0.055], REIHE = [0.12, 0.07, 0.12], SONNEN = [0.18, 0.1, 0.04];
     var PFAD = [0.42, 0.34, 0.22], PFAD2 = [0.52, 0.43, 0.28], PLATZ = [0.44, 0.4, 0.32], PLATZ2 = [0.54, 0.49, 0.38], WIESE = [0.05, 0.14, 0.025], WIESE2 = [0.1, 0.19, 0.035];
     var HOF = [0.38, 0.31, 0.2], NASS = [0.1, 0.08, 0.05];
     var STRAND = [0.7, 0.6, 0.44], STRAND2 = [0.8, 0.71, 0.54], SCHAUM = [0.62, 0.7, 0.66], FLACH = [0.06, 0.3, 0.3], MITTEL = [0.02, 0.15, 0.17], TIEF = [0.01, 0.06, 0.1];
-    var fertig = W.fertigerBoden(15, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var fertig = W.fertigerBoden(15, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * GROESSE;
       for (var px = 0; px < N; px++) {
@@ -14850,7 +14855,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(15, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 2048; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 2048, 2048);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 2048);
     var PPM = 2048 / GROESSE, i;
     function wp(x, z) { return [(x - X0) * PPM, (z - Z0) * PPM]; }
     function wiese(x, z) { var fd = feld(x, z); return kueste(x, z) > 2.4 && wegAbst(x, z) > 0.6 && quellAbst(x, z) > QR + 2.0 && masAbst(x, z) > 1.4 && sonneAbst(x, z) > 0.3 && !(fd && feldFrei(x, z)); }
@@ -14899,7 +14904,7 @@ window.KK = window.KK || {};
   };
 
   /* ---------- Windmühle: runder, nach oben schlanker Turm aus weiß gekalktem Bruchstein, eine dunkle Holztür, kleine Fenster,
-     darauf die Kappe aus verwittertem Holz; vorn (zur Kamera hin) vier Flügel aus Holzgittern mit Segeltuch – sie stehen still ---------- */
+     darauf die Kappe aus verwittertem Holz; vorn (zur Kamera hin) vier Flügel aus Holzgittern mit Segeltuch \u2013 sie stehen still ---------- */
   Insel15.prototype.muehle = function (zf) {
     var x = MUE.x, z = MUE.z, y0 = grund(x, z) - 0.25, KT = this.kalkTeile, HT = this.holzTeile, SF = this.stoffTeile, DK = this.dunkelTeile, i, j;
     var H = 3.9, NP = 22, prof = [];
@@ -15009,7 +15014,7 @@ window.KK = window.KK || {};
     fenster(-1.35, 1.05, 0.5, 0.78); fenster(1.35, 1.05, 0.5, 0.78);
     fenster(-1.35, 2.12, 0.44, 0.6); fenster(0, 2.12, 0.44, 0.6); fenster(1.35, 2.12, 0.44, 0.6);
     fenster(0.4, 1.9, 0.44, 0.6, -1);
-    // Haustür: blaue Bretter, Steinrahmen, eine Laterne daneben (leuchtet nicht – es ist Tag)
+    // Haustür: blaue Bretter, Steinrahmen, eine Laterne daneben (leuchtet nicht \u2013 es ist Tag)
     var tu = new T.BoxGeometry(0.9, 1.78, 0.06, 7, 1, 1); holzBrett(tu, [BLAU[0] * 0.85, BLAU[1] * 0.85, BLAU[2] * 0.85], 0.13, 'x'); tu.translate(0, 0.89, vorn + 0.01); teil(HT, tu);
     [-1, 1].forEach(function (s) { var tr = new T.BoxGeometry(0.14, 1.9, 0.1); kalkFaerben(tr, 0.6); tr.translate(s * 0.52, 0.95, vorn + 0.02); teil(KT, tr); });
     var ts = new T.BoxGeometry(1.18, 0.16, 0.12); kalkFaerben(ts, 0.6); ts.translate(0, 1.96, vorn + 0.02); teil(KT, ts);
@@ -15047,7 +15052,7 @@ window.KK = window.KK || {};
   };
 
   /* ---------- Brunnen auf dem Dorfplatz: runder Steintrog voll klarem Wasser, in der Mitte eine Säule mit einer Schale,
-     aus vier Röhren plätschert Wasser (die Strahlen stehen still – Akku); zwei Steinbänke ---------- */
+     aus vier Röhren plätschert Wasser (die Strahlen stehen still \u2013 Akku); zwei Steinbänke ---------- */
   Insel15.prototype.brunnen = function (szene, zf) {
     var y0 = grund(QX, QZ) - 0.04, KT = this.kalkTeile, TN = this.tonTeile, WT = this.wasserTeile, i;
     var rand = [[QR + 0.16, -0.12], [QR + 0.1, 0.04], [QR + 0.11, 0.46], [QR + 0.06, 0.54], [QR - 0.1, 0.54], [QR - 0.15, 0.48], [QR - 0.15, 0.3]].map(function (q) { return new T.Vector2(q[0], q[1]); });
@@ -15094,7 +15099,7 @@ window.KK = window.KK || {};
     });
   };
 
-  /* ---------- Hirschwiese: eine Trockenmauer aus Kalksteinen nur hinten (Norden) – vorn bleibt alles frei; am Tor zwei Pfeiler
+  /* ---------- Hirschwiese: eine Trockenmauer aus Kalksteinen nur hinten (Norden) \u2013 vorn bleibt alles frei; am Tor zwei Pfeiler
      mit Steinkugeln ---------- */
   Insel15.prototype.mauer = function (zf) {
     var KT = this.kalkTeile, self = this, RZ = AR + 0.5, a0 = -Math.PI + 0.2, a1 = -0.2, i, r, a;
@@ -15340,12 +15345,12 @@ window.KK = window.KK || {};
   KK.Insel15 = Insel15;
   (KK.INSELN_MEHR = KK.INSELN_MEHR || []).push({ nr: 15, mx: MX, mz: MZ, kueste: kueste, bauen: function (szene, renderer, welt, vorige, opts) { return new Insel15(szene, renderer, welt, vorige, opts); } });
 })();
-/* Kettenkrach – Bonus-Inseln (seine Wünsche 13.12.: „Bonusinseln, wo man sich nur Taler holen kann, indem man Steine oder
-   Eis oder … klopft“ und „Wege von Insel zu Insel – ich will auch von drei auf eins kommen“).
+/* Kettenkrach \u2013 Bonus-Inseln (seine Wünsche 13.12.: \u201eBonusinseln, wo man sich nur Taler holen kann, indem man Steine oder
+   Eis oder \u2026 klopft\u201c und \u201eWege von Insel zu Insel \u2013 ich will auch von drei auf eins kommen\u201c).
    Keine Gegner, nur Dinge zum Draufhauen: jeder Treffer bringt Taler, ist es kaputt, gibt es eine Handvoll obendrauf,
-   nach ein, zwei Minuten wächst es nach. In der Mitte liegt der Steinbruch mit Stegen zu allen vier Hauptinseln – so kommt
+   nach ein, zwei Minuten wächst es nach. In der Mitte liegt der Steinbruch mit Stegen zu allen vier Hauptinseln \u2013 so kommt
    man von jeder Insel auf jede andere. Dazu hat jede Hauptinsel ab der zweiten eine kleine Bonus-Insel mit eigenem Look.
-   Nummern ab 101 (die Hauptinseln zählen 1, 2, 3 …). kette-welt.js baut sie nach den Hauptinseln, kette-spiel.en.js macht die
+   Nummern ab 101 (die Hauptinseln zählen 1, 2, 3 \u2026). kette-welt.js baut sie nach den Hauptinseln, kette-spiel.en.js macht die
    Klopf-Dinge lebendig (Treffer, Taler, Nachwachsen). */
 (function () {
   'use strict';
@@ -15359,17 +15364,17 @@ window.KK = window.KK || {};
     d.R = Math.max(d.A, d.B) * 1.1;
     return d;
   }
-  // Lage im Browser ausgerechnet: überall mindestens 4,5 m Wasser zu den Nachbarn, Stege 9–13 m, Anleger frei von Hütte, Höhle, Tempel
+  // Lage im Browser ausgerechnet: überall mindestens 4,5 m Wasser zu den Nachbarn, Stege 9\u201313 m, Anleger frei von Hütte, Höhle, Tempel
   var DEFS = [
     // versatz: der Steg zu Insel 3 zielt 4 m weiter südlich (sonst endet er direkt an der Berghütte), der zu Insel 4 etwas
     // nordöstlich (sonst läuft man gegen die Pyramidenecke)
-    { nr: 101, art: 'stein', name: 'The Quarry', ikon: '⛏️', mx: 25, mz: 20, A: 13, B: 9, w0: Math.atan2(23.5, 25), an: [1, 2, 3, 4, 5], seed: 1, versatz: { 3: [0, 4], 4: [4, -2] } },
-    { nr: 102, art: 'kuerbis', name: 'The Pumpkin Patch', ikon: '🎃', mx: 30, mz: -29.5, A: 8.6, B: 6.9, w0: 0.2, an: [2], seed: 2 },
-    { nr: 103, art: 'eis', name: 'The Ice Floe', ikon: '🧊', mx: 78.6, mz: 23.6, A: 8.2, B: 7.0, w0: 0.4, an: [3], seed: 3 },
-    { nr: 104, art: 'kristall', name: 'Crystal Island', ikon: '💎', mx: 56.6, mz: 68.2, A: 8.6, B: 7.4, w0: -0.3, an: [4], seed: 4 }
+    { nr: 101, art: 'stein', name: 'The Quarry', ikon: '\u26cf\ufe0f', mx: 25, mz: 20, A: 13, B: 9, w0: Math.atan2(23.5, 25), an: [1, 2, 3, 4, 5], seed: 1, versatz: { 3: [0, 4], 4: [4, -2] } },
+    { nr: 102, art: 'kuerbis', name: 'The Pumpkin Patch', ikon: '\ud83c\udf83', mx: 30, mz: -29.5, A: 8.6, B: 6.9, w0: 0.2, an: [2], seed: 2 },
+    { nr: 103, art: 'eis', name: 'The Ice Floe', ikon: '\ud83e\uddca', mx: 78.6, mz: 23.6, A: 8.2, B: 7.0, w0: 0.4, an: [3], seed: 3 },
+    { nr: 104, art: 'kristall', name: 'Crystal Island', ikon: '\ud83d\udc8e', mx: 56.6, mz: 68.2, A: 8.6, B: 7.4, w0: -0.3, an: [4], seed: 4 }
   ].map(form);
   KK.BONUS_INSELN = DEFS;
-  // Zielpunkt eines Stegs auf der Bonus-Insel (meist die Mitte, mit „versatz“ etwas daneben) – Welt und Insel rechnen gleich
+  // Zielpunkt eines Stegs auf der Bonus-Insel (meist die Mitte, mit \u201eversatz\u201c etwas daneben) \u2013 Welt und Insel rechnen gleich
   function anker(d, n) { var v = (d.versatz && d.versatz[n]) || [0, 0]; return { mx: d.mx + v[0], mz: d.mz + v[1], kueste: d.kueste }; }
   KK.BONUS_ANKER = anker;
 
@@ -15394,12 +15399,12 @@ window.KK = window.KK || {};
     stein: {
       klopf: [['gold', 2], ['stein', 10]],
       licht: { nebel: 0xcdc6b6, oben: 0xf0ece0, unten: 0x7a7060 }, bodenArt: { staub: 0xb8ae9a, splitter: 'stein' },
-      titel: '⛏️ Bonus Island: The Quarry', klein: 'No enemies! Smash the boulders – every hit brings coins, gold veins lots of them. From here, bridges lead to every island.',
+      titel: '\u26cf\ufe0f Bonus Island: The Quarry', klein: 'No enemies! Smash the boulders \u2013 every hit brings coins, gold veins lots of them. From here, bridges lead to every island.',
       wort: 'boulders', nass: [0.2, 0.19, 0.16], flach: [0.2, 0.4, 0.38], tief: [0.04, 0.15, 0.19],
       hoehe: function (x, z) { return 0.2 + 0.06 * fbm(x * 0.22 + 3, z * 0.22, 3) + 0.025 * Math.sin(x * 0.9 + z * 0.4); },
       farbe: function (x, z, k, n1, n2, n3) {
         // Schotter in warmem Grau-Braun, heller Abbau-Staub in Flecken, wenige gesägte Platten (wo schon abgebaut wurde),
-        // dunkle feuchte Senken, Moos und Gras am Rand – keine Fliesen-Optik
+        // dunkle feuchte Senken, Moos und Gras am Rand \u2013 keine Fliesen-Optik
         var KIES = [0.16, 0.14, 0.115], KIES2 = [0.25, 0.22, 0.18], STAUB = [0.38, 0.34, 0.27], PLATTE = [0.33, 0.3, 0.25], PLATTE2 = [0.26, 0.235, 0.2], FUGE = [0.08, 0.07, 0.055];
         var SENKE = [0.09, 0.075, 0.06], MOOS = [0.07, 0.11, 0.035], GRAS = [0.11, 0.17, 0.045], ROST = [0.3, 0.17, 0.08];
         var f = mix(KIES, KIES2, n1 * 0.75 + n3 * 0.25);
@@ -15424,7 +15429,7 @@ window.KK = window.KK || {};
     kuerbis: {
       klopf: [['goldkuerbis', 1], ['fass', 2], ['kuerbis', 7]],
       licht: { nebel: 0xe8cca8, oben: 0xffe2bc, unten: 0x6a4a28 }, bodenArt: { staub: 0x7a5a38, splitter: 'erde' },
-      titel: '🎃 Bonus Island: The Pumpkin Patch', klein: 'No enemies! Smash pumpkins and barrels – every hit brings coins, the golden pumpkin the most.',
+      titel: '\ud83c\udf83 Bonus Island: The Pumpkin Patch', klein: 'No enemies! Smash pumpkins and barrels \u2013 every hit brings coins, the golden pumpkin the most.',
       wort: 'pumpkins', nass: [0.13, 0.09, 0.05], flach: [0.2, 0.36, 0.3], tief: [0.04, 0.14, 0.16],
       reihe: function (x, z, d) { return (x - d.mx) * Math.cos(d.w0 + 1.2) + (z - d.mz) * Math.sin(d.w0 + 1.2); },
       hoehe: function (x, z, d) { return 0.24 + 0.04 * fbm(x * 0.3, z * 0.3, 2) + 0.035 * Math.sin(this.reihe(x, z, d) * 5.7); },
@@ -15440,7 +15445,7 @@ window.KK = window.KK || {};
     eis: {
       klopf: [['goldeis', 1], ['eis', 8]],
       licht: { nebel: 0xdcecf8, oben: 0xeaf4ff, unten: 0xa8c4d8 }, bodenArt: { staub: 0xf2f8ff, splitter: 'schnee' },
-      titel: '🧊 Bonus Island: The Ice Floe', klein: 'No enemies! Crack open the ice blocks – inside are coins and fish, and in the golden ice a whole treasure.',
+      titel: '\ud83e\uddca Bonus Island: The Ice Floe', klein: 'No enemies! Crack open the ice blocks \u2013 inside are coins and fish, and in the golden ice a whole treasure.',
       wort: 'ice blocks', nass: [0.4, 0.52, 0.6], flach: [0.3, 0.55, 0.62], tief: [0.05, 0.17, 0.24],
       hoehe: function (x, z) { return 0.2 + 0.09 * fbm(x * 0.25 + 7, z * 0.25, 3); },
       farbe: function (x, z, k, n1, n2, n3) {
@@ -15458,7 +15463,7 @@ window.KK = window.KK || {};
     kristall: {
       klopf: [['riesenkristall', 1], ['kristall', 8]],
       licht: { nebel: 0xc8bce0, oben: 0xefe2ff, unten: 0x4a3e66 }, bodenArt: { staub: 0x9a8cb8, splitter: 'kristall' },
-      titel: '💎 Bonus Island: Crystal Island', klein: 'No enemies! Knock off the glowing crystals – every hit brings coins, the giant crystal the most.',
+      titel: '\ud83d\udc8e Bonus Island: Crystal Island', klein: 'No enemies! Knock off the glowing crystals \u2013 every hit brings coins, the giant crystal the most.',
       wort: 'crystals', nass: [0.1, 0.09, 0.14], flach: [0.2, 0.34, 0.44], tief: [0.04, 0.12, 0.2],
       hoehe: function (x, z) { return 0.22 + 0.08 * fbm(x * 0.3 + 2, z * 0.3, 3); },
       farbe: function (x, z, k, n1, n2, n3) {
@@ -15512,7 +15517,7 @@ window.KK = window.KK || {};
 
   /* ---------- Modelle der Klopf-Dinge (Ursprung = Boden-Mitte) ---------- */
   // Felsbrocken: gebrochen mit glatten Spaltflächen (wie im Steinbruch abgeschlagen), Goldader mit Nuggets
-  // Gesteinsarten (Farben vor dem Quadrieren): Granit grau, Sandstein warm, Schiefer dunkel – jeder Brocken etwas anders
+  // Gesteinsarten (Farben vor dem Quadrieren): Granit grau, Sandstein warm, Schiefer dunkel \u2013 jeder Brocken etwas anders
   var GESTEIN = [[0.56, 0.54, 0.52], [0.62, 0.53, 0.42], [0.5, 0.47, 0.44], [0.6, 0.5, 0.44]];
   function brocken(zf, gold, dunkel) {
     var g = new T.IcosahedronGeometry(1, 3), pa = g.attributes.position, v = new T.Vector3(), sd = zf() * 50, schnitte = [], rad = [];
@@ -15580,7 +15585,7 @@ window.KK = window.KK || {};
     var deckel = new T.Mesh(faerben(new T.CircleGeometry(0.85, 24), function () { return [0.2, 0.12, 0.05]; }), mats().holz); deckel.rotation.x = -Math.PI / 2; deckel.position.y = 1.97; gr.add(deckel);
     gr.scale.set(0.5, 0.5, 0.5); var aussen = new T.Group(); aussen.add(gr); return aussen;
   }
-  // Eisblock: kantig mit weichen Ecken, Schneehaube obendrauf, drin ein Fisch, Taler – oder (Goldeis) eine kleine Schatztruhe
+  // Eisblock: kantig mit weichen Ecken, Schneehaube obendrauf, drin ein Fisch, Taler \u2013 oder (Goldeis) eine kleine Schatztruhe
   function eisblock(zf, gold) {
     var g = new T.BoxGeometry(1.7, 1.7, 1.7, 5, 5, 5), pa = g.attributes.position, v = new T.Vector3(), sd = zf() * 30;
     for (var j = 0; j < pa.count; j++) {
@@ -15682,7 +15687,7 @@ window.KK = window.KK || {};
     // Brunnen etwas hinter der Mitte (vom Spieler aus gesehen), davor Platz zum Verschnaufen
     var BX = d.mx + (d.art === 'stein' ? -1.2 : 0), BZ = d.mz - (d.art === 'stein' ? 0.4 : 0.6);
     this.quelle = { x: BX, z: BZ, r: 2.1, heim: [BX + 0.15, BZ + 2.0] };
-    // Stege zu den Hauptinseln: die Kette sitzt auf der Seite der Hauptinsel – zu, bis diese Insel offen ist
+    // Stege zu den Hauptinseln: die Kette sitzt auf der Seite der Hauptinsel \u2013 zu, bis diese Insel offen ist
     this.stege = an.map(function (h) {
       var hb = function (x, z) { return h.kueste(x, z) > kueste(x, z) ? h.hoehe(x, z) : grund(x, z); };
       var st = new B.Steg(szene, zf, h, anker(d, h.nr), hb); st.haupt = h.nr; return st;
@@ -15724,8 +15729,8 @@ window.KK = window.KK || {};
   /* ---------- Boden: gemaltes Bild + Höhen ---------- */
   BonusInsel.prototype.boden = function (szene, r, zf, th, grund) {
     var d = this.def, kueste = d.kueste, X0 = this.X0, Z0 = this.Z0, G = this.GROESSE, N = Math.min(768, Math.round(G * 24 / 16) * 16);
-    var cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d'), bild = gx.createImageData(N, N), px8 = bild.data;
-    var fertig = W.fertigerBoden(d.nr, gx, N);   // liegt fertig gemalt bei (boden-malen.js) – sonst hier rechnen
+    var cv = document.createElement('canvas'); cv.width = cv.height = N; var gx = cv.getContext('2d', { willReadFrequently: true }), bild = gx.createImageData(N, N), px8 = bild.data;
+    var fertig = W.fertigerBoden(d.nr, gx, N);   // liegt fertig gemalt bei (boden-malen.js) \u2013 sonst hier rechnen
     for (var py = fertig ? N : 0; py < N; py++) {
       var z = Z0 + (py + 0.5) / N * G;
       for (var px = 0; px < N; px++) {
@@ -15744,7 +15749,7 @@ window.KK = window.KK || {};
     }
     if (!fertig) { gx.putImageData(bild, 0, 0); W.bodenMerken(d.nr, cv); }
     var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 1024; var g2 = cv2.getContext('2d');
-    g2.imageSmoothingEnabled = true; g2.drawImage(cv, 0, 0, 1024, 1024);
+    g2.imageSmoothingEnabled = true; W.grundRein(g2, cv, 1024);
     function wp(x, z) { return [(x - X0) / G * 1024, (z - Z0) / G * 1024]; }
     var i, q;
     if (d.art === 'stein') {   // Kiesel und Splitter
@@ -15770,7 +15775,7 @@ window.KK = window.KK || {};
     var d = this.def, self = this, liste = [], orte = [];
     th.klopf.forEach(function (e) { for (var i = 0; i < e[1]; i++) liste.push(e[0]); });
     function segAbst(x, z) { var m = 1e9; self.reserviert.forEach(function (s) { m = Math.min(m, W.segAbst(x, z, s[0], s[1], s[2], s[3])); }); return m; }
-    // jedes Ding bekommt eigene Versuche – passt eins nicht mehr hin, kommt das nächste dran (früher blieb alles am ersten hängen)
+    // jedes Ding bekommt eigene Versuche \u2013 passt eins nicht mehr hin, kommt das nächste dran (früher blieb alles am ersten hängen)
     for (var li = 0; li < liste.length; li++) {
       var art = liste[li], K = KLOPF[art];
       for (var v = 0; v < 700; v++) {
@@ -15998,7 +16003,7 @@ window.KK = window.KK || {};
 
   KK.BonusInsel = BonusInsel;
 })();
-/* Kettenkrach – Geräusche (alles selbst erzeugt, keine Dateien, keine Stimme).
+/* Kettenkrach \u2013 Geräusche (alles selbst erzeugt, keine Dateien, keine Stimme).
    Ketten rasseln, Wucht-Treffer, Säge, Haken, Klirren, Stroh, Mampfen, Stärker-werden, Endgegner, Sieg.
    Viele Treffer auf einmal werden gebündelt (schont Ohren und Akku). KK.Ton -> { an, spiel(art, x), stimmung(an) } */
 (function () {
@@ -16052,7 +16057,7 @@ window.KK = window.KK || {};
           this.krach(t, 0.26, 0.05, 'bandpass', 700, 2400, 1.2, 0.05);
           for (i = 0; i < 4; i++) this.klingel(t + 0.02 + i * 0.035 + Math.random() * 0.02, 1700 + Math.random() * 900, 0.018, 0.08);
           break;
-        case 'treffer': {   // x = { st: Wucht 0..1.8, stoff: 'stroh'|'fell', waffe } – jede Waffe klingt beim Einschlag anders
+        case 'treffer': {   // x = { st: Wucht 0..1.8, stoff: 'stroh'|'fell', waffe } \u2013 jede Waffe klingt beim Einschlag anders
           if (!this.darf('treffer', 0.045)) return;
           var st = Math.min(1.8, (x && x.st) || 1), w = (x && x.waffe) || '', stroh = x && x.stoff === 'stroh';
           // Körper des Treffers (dumpfer Schlag), bei allen
@@ -16080,7 +16085,7 @@ window.KK = window.KK || {};
           }
           break;
         }
-        case 'zisch': {    // Waffe reißt los: Luft saust – Ton je Waffe (Gewicht, Form)
+        case 'zisch': {    // Waffe reißt los: Luft saust \u2013 Ton je Waffe (Gewicht, Form)
           if (!this.darf('zisch' + ((x && x.waffe) || ''), 0.08)) return;
           var zw = (x && x.waffe) || '';
           if (zw === 'stachelkugel') { this.krach(t, 0.24, 0.1, 'bandpass', 280, 1300, 1.2, 0.09); this.osz('sine', 140, 85, t + 0.04, 0.16, 0.03); }
@@ -16109,7 +16114,7 @@ window.KK = window.KK || {};
           break;
         }
         case 'puff': this.krach(t, 0.45, 0.12, 'lowpass', 1800, 200, 0.7, 0.02); this.osz('sine', 220, 90, t, 0.3, 0.05); break;
-        case 'klopf': {   // Bonus-Inseln: x = { art: 'stein'|'eis'|'kristall'|'kuerbis'|'holz', st } – jedes Ding klingt beim Draufhauen anders
+        case 'klopf': {   // Bonus-Inseln: x = { art: 'stein'|'eis'|'kristall'|'kuerbis'|'holz', st } \u2013 jedes Ding klingt beim Draufhauen anders
           if (!this.darf('klopf', 0.05)) return;
           var ka = (x && x.art) || 'stein', kst = Math.min(1.6, (x && x.st) || 1);
           if (ka === 'stein') { this.krach(t, 0.09, 0.16 * kst, 'bandpass', 1900, 900, 1.6, 0.001); this.osz('sine', 260, 110, t, 0.12, 0.1); this.klingel(t, 1250, 0.012, 0.08); }   // Klock
@@ -16194,12 +16199,12 @@ window.KK = window.KK || {};
           this.krach(t, 1.0, 0.14, 'bandpass', 420, 180, 1.4, 0.08); this.osz('sine', 48, 26, t + 0.1, 0.9, 0.3);
           break;
         case 'stampf': this.osz('sine', 60, 24, t, 0.6, 0.32); this.krach(t, 0.5, 0.22, 'lowpass', 700, 60, 0.7, 0.002); break;
-        case 'eisspitze':   // Eisbär: ein Eisstachel bricht aus dem Boden – Knacken + helles Klirren
+        case 'eisspitze':   // Eisbär: ein Eisstachel bricht aus dem Boden \u2013 Knacken + helles Klirren
           if (!this.darf('eisspitze', 0.06)) return;
           this.krach(t, 0.16, 0.13, 'highpass', 3200, 1400, 0.9, 0.002); this.osz('sine', 190, 70, t, 0.16, 0.09);
           for (i = 0; i < 3; i++) this.klingel(t + 0.02 + i * 0.03, 2200 + Math.random() * 2600, 0.016, 0.3);
           break;
-        case 'schlamm':   // Alter Eber: Schlammbrocken klatscht auf – nass und dumpf
+        case 'schlamm':   // Alter Eber: Schlammbrocken klatscht auf \u2013 nass und dumpf
           if (!this.darf('schlamm', 0.07)) return;
           this.krach(t, 0.24, 0.2, 'lowpass', 900, 180, 1.4, 0.003); this.osz('sine', 140, 55, t, 0.18, 0.12); this.krach(t + 0.05, 0.18, 0.06, 'bandpass', 600, 1300, 2.2, 0.01);
           break;
@@ -16225,7 +16230,7 @@ window.KK = window.KK || {};
           this.krach(t + 0.1, 0.7, 0.06, 'highpass', 3600, 2200, 0.7, 0.05);
           break;
         case 'wuehlenTief': if (!this.darf('wuehlenTief', 0.22)) return; this.krach(t, 0.3, 0.07, 'lowpass', 260, 120, 1.0, 0.04); this.osz('sine', 46, 40, t, 0.3, 0.06); break;   // Wurm gräbt sich unter der Erde voran
-        case 'quak':   // Moorkröte: kurzes, knarrendes „Ööörp“ (Kehlsack schwingt)
+        case 'quak':   // Moorkröte: kurzes, knarrendes \u201eÖöörp\u201c (Kehlsack schwingt)
           if (!this.darf('quak', 0.35)) return;
           for (i = 0; i < 5; i++) this.osz('square', 230 - i * 6, 190 - i * 6, t + i * 0.035, 0.032, 0.022);
           this.osz('sine', 150, 120, t, 0.2, 0.05);
@@ -16235,7 +16240,7 @@ window.KK = window.KK || {};
           for (i = 0; i < 11; i++) this.osz('square', 96 - i * 2, 84 - i * 2, t + i * 0.05, 0.045, 0.03);
           this.osz('sine', 62, 46, t, 0.6, 0.12); this.krach(t, 0.55, 0.05, 'bandpass', 260, 180, 3, 0.04);
           break;
-        case 'zunge':   // Zunge schnellt heraus: scharfes Sausen – und ein klebriges Schlupp
+        case 'zunge':   // Zunge schnellt heraus: scharfes Sausen \u2013 und ein klebriges Schlupp
           this.krach(t, 0.16, 0.12, 'bandpass', 900, 3400, 2.2, 0.004); this.osz('sine', 520, 160, t + 0.12, 0.12, 0.06);
           this.krach(t + 0.14, 0.12, 0.08, 'lowpass', 700, 200, 2, 0.003);
           break;
@@ -16248,7 +16253,7 @@ window.KK = window.KK || {};
           if (!this.darf('klack', 0.3)) return;
           this.krach(t, 0.03, 0.09, 'bandpass', 3200, 2600, 3, 0.001); this.krach(t + 0.09, 0.03, 0.08, 'bandpass', 3600, 3000, 3, 0.001);
           break;
-        case 'klackTief':   // Käpt’n Knack: schwere Scheren schlagen zusammen, darunter ein Knirschen aus dem Panzer
+        case 'klackTief':   // Käpt\u2019n Knack: schwere Scheren schlagen zusammen, darunter ein Knirschen aus dem Panzer
           if (!this.darf('klackTief', 0.9)) return;
           for (i = 0; i < 3; i++) this.krach(t + i * 0.12, 0.05, 0.16, 'bandpass', 1500 - i * 150, 1200, 2.4, 0.001);
           this.osz('sine', 90, 60, t, 0.35, 0.1); this.krach(t + 0.05, 0.45, 0.05, 'bandpass', 700, 400, 2, 0.05);
@@ -16256,7 +16261,7 @@ window.KK = window.KK || {};
         case 'trippeln':   // Krabbe rast seitwärts: viele schnelle Beinchen-Klicks
           for (i = 0; i < 14; i++) this.krach(t + i * 0.045 + Math.random() * 0.01, 0.018, 0.045, 'bandpass', 2400 + Math.random() * 1400, 2000, 3, 0.001);
           break;
-        case 'kokos':   // Kokosnuss schlägt auf: hohles „Tok“, dann rollt sie kurz
+        case 'kokos':   // Kokosnuss schlägt auf: hohles \u201eTok\u201c, dann rollt sie kurz
           if (!this.darf('kokos', 0.08)) return;
           this.osz('sine', 340, 260, t, 0.09, 0.16); this.krach(t, 0.08, 0.1, 'bandpass', 900, 600, 3, 0.001); this.krach(t + 0.06, 0.25, 0.03, 'bandpass', 500, 300, 1.5, 0.02);
           break;
@@ -16264,7 +16269,7 @@ window.KK = window.KK || {};
           if (!this.darf('blubb', 0.05)) return;
           this.osz('sine', 520, 980, t, 0.07, 0.08); this.krach(t + 0.02, 0.18, 0.05, 'highpass', 2600, 1800, 0.8, 0.005);
           break;
-        case 'schaeumen':   // Käpt’n Knack pumpt Schaum: blubbert, gurgelt
+        case 'schaeumen':   // Käpt\u2019n Knack pumpt Schaum: blubbert, gurgelt
           for (i = 0; i < 8; i++) this.osz('sine', 260 + Math.random() * 300, 420 + Math.random() * 400, t + i * 0.08 + Math.random() * 0.03, 0.05, 0.035);
           this.krach(t, 0.7, 0.03, 'bandpass', 900, 600, 1.2, 0.1);
           break;
@@ -16275,7 +16280,7 @@ window.KK = window.KK || {};
           if (!this.darf('zischTief', 0.9)) return;
           this.krach(t, 1.1, 0.1, 'highpass', 3900, 2700, 0.6, 0.12); this.krach(t, 1.0, 0.05, 'bandpass', 1800, 1300, 1.1, 0.18); this.osz('sine', 58, 42, t, 0.9, 0.09);
           break;
-        case 'spucken':   // Gift spritzt aus dem Maul: scharfes „Pfft“
+        case 'spucken':   // Gift spritzt aus dem Maul: scharfes \u201ePfft\u201c
           this.krach(t, 0.2, 0.13, 'bandpass', 1500, 3200, 1.6, 0.004); this.osz('sine', 320, 130, t, 0.1, 0.05);
           break;
         case 'aetzen': if (!this.darf('aetzen', 0.45)) return; this.krach(t, 0.4, 0.05, 'highpass', 3200, 2200, 0.9, 0.03); for (i = 0; i < 4; i++) this.osz('sine', 600 + Math.random() * 500, 900 + Math.random() * 400, t + i * 0.07, 0.04, 0.025); break;   // Grollo steht im Gift: blubbert und zischt
@@ -16297,11 +16302,11 @@ window.KK = window.KK || {};
           this.krach(t, 1.0, 0.16, 'bandpass', 380, 1500, 0.8, 0.08); this.krach(t, 1.0, 0.07, 'lowpass', 300, 160, 0.9, 0.06); this.osz('sine', 60, 48, t, 0.9, 0.08);
           for (i = 0; i < 9; i++) this.krach(t + 0.1 + i * 0.1 + Math.random() * 0.05, 0.03, 0.05, 'bandpass', 2400 + Math.random() * 2400, 2000, 2.5, 0.001);
           break;
-        case 'feuerball':   // Feuerbälle verlassen das Maul: dumpfes „Wuff“ und Fauchen
+        case 'feuerball':   // Feuerbälle verlassen das Maul: dumpfes \u201eWuff\u201c und Fauchen
           this.krach(t, 0.35, 0.14, 'bandpass', 500, 1400, 1.0, 0.01); this.osz('sine', 110, 55, t, 0.2, 0.12);
           break;
         // Insel 10: Urzeittal
-        case 'troete': {   // Mammut: rauer Trompetenstoß durch den Rüssel (steigt an, zittert, bricht ab) – ein Tierlaut, keine Stimme
+        case 'troete': {   // Mammut: rauer Trompetenstoß durch den Rüssel (steigt an, zittert, bricht ab) \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('troete', 1.2)) return;
           var A2 = this.A, o = A2.createOscillator(), vib = A2.createOscillator(), vg = A2.createGain(), fl = A2.createBiquadFilter(), g = A2.createGain();
           o.type = 'sawtooth'; o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.22); o.frequency.setValueAtTime(520, t + 0.62); o.frequency.exponentialRampToValueAtTime(380, t + 0.9);
@@ -16312,7 +16317,7 @@ window.KK = window.KK || {};
           this.krach(t, 0.9, 0.05, 'bandpass', 1500, 1900, 2.0, 0.1); this.osz('sine', 62, 48, t, 0.8, 0.07);
           break;
         }
-        case 'beben':   // Stampfwelle: der Boden bebt – tiefes Rollen, darin knirscht Geröll
+        case 'beben':   // Stampfwelle: der Boden bebt \u2013 tiefes Rollen, darin knirscht Geröll
           this.osz('sine', 46, 24, t, 0.9, 0.34); this.krach(t, 0.85, 0.2, 'lowpass', 500, 60, 0.8, 0.004);
           for (i = 0; i < 6; i++) this.krach(t + 0.08 + i * 0.09 + Math.random() * 0.04, 0.07, 0.05, 'bandpass', 900 + Math.random() * 800, 500, 1.5, 0.003);
           break;
@@ -16322,7 +16327,7 @@ window.KK = window.KK || {};
           for (i = 0; i < 4; i++) this.krach(t + 0.04 + i * 0.05, 0.06, 0.05, 'bandpass', 1500 + Math.random() * 900, 800, 1.5, 0.002);
           break;
         // Insel 11: Der Fjord
-        case 'walross': {   // Walross: tiefes, blubberndes Brummen aus dem Bauch, dazu zwei dumpfe Glocken-Klopfer (so „läuten“ Walrosse) – ein Tierlaut, keine Stimme
+        case 'walross': {   // Walross: tiefes, blubberndes Brummen aus dem Bauch, dazu zwei dumpfe Glocken-Klopfer (so \u201eläuten\u201c Walrosse) \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('walross', 1.2)) return;
           var A3 = this.A, o3 = A3.createOscillator(), tr = A3.createOscillator(), tg = A3.createGain(), g3 = A3.createGain(), fl3 = A3.createBiquadFilter();
           o3.type = 'sawtooth'; o3.frequency.setValueAtTime(78, t); o3.frequency.linearRampToValueAtTime(96, t + 0.3); o3.frequency.exponentialRampToValueAtTime(62, t + 0.85);
@@ -16344,7 +16349,7 @@ window.KK = window.KK || {};
           this.krach(t + 0.05, 1.1, 0.12, 'bandpass', 900, 2200, 0.7, 0.12);
           for (i = 0; i < 5; i++) this.krach(t + 0.3 + i * 0.12 + Math.random() * 0.05, 0.09, 0.05, 'bandpass', 600 + Math.random() * 600, 400, 2, 0.004);
           break;
-        case 'roehr':   // Elch: tiefes, gedehntes Röhren – ein Tierlaut, keine Stimme
+        case 'roehr':   // Elch: tiefes, gedehntes Röhren \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('roehr', 1.0)) return;
           this.osz('sawtooth', 120, 84, t, 0.8, 0.035); this.osz('sawtooth', 124, 80, t + 0.03, 0.75, 0.025); this.krach(t, 0.7, 0.07, 'bandpass', 380, 220, 1.8, 0.1);
           break;
@@ -16352,7 +16357,7 @@ window.KK = window.KK || {};
           this.krach(t, 0.12, 0.16, 'bandpass', 1500, 600, 1.0, 0.002); this.krach(t + 0.02, 0.2, 0.07, 'highpass', 2500, 1500, 0.6, 0.01);
           break;
         // Insel 12: Die Mangroven
-        case 'kroko': {   // Krokodil: tiefes, grollendes Brummen (so tief, dass das Wasser zittert), danach ein heiseres Fauchen – ein Tierlaut, keine Stimme
+        case 'kroko': {   // Krokodil: tiefes, grollendes Brummen (so tief, dass das Wasser zittert), danach ein heiseres Fauchen \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('kroko', 1.2)) return;
           var A4 = this.A, o4 = A4.createOscillator(), tr4 = A4.createOscillator(), tg4 = A4.createGain(), g4 = A4.createGain(), fl4 = A4.createBiquadFilter();
           o4.type = 'sawtooth'; o4.frequency.setValueAtTime(44, t); o4.frequency.linearRampToValueAtTime(52, t + 0.35); o4.frequency.exponentialRampToValueAtTime(38, t + 0.9);
@@ -16372,7 +16377,7 @@ window.KK = window.KK || {};
           this.osz('sine', 80, 28, t + 0.18, 0.5, 0.3); this.krach(t + 0.18, 0.4, 0.22, 'lowpass', 1100, 120, 0.9, 0.002);
           break;
         // Insel 13: Die Savanne
-        case 'nashorn':   // Nashorn: zwei kräftige Schnauber durch die Nase, dazu ein tiefes, kehliges Grunzen – ein Tierlaut, keine Stimme
+        case 'nashorn':   // Nashorn: zwei kräftige Schnauber durch die Nase, dazu ein tiefes, kehliges Grunzen \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('nashorn', 1.2)) return;
           this.krach(t, 0.22, 0.13, 'bandpass', 700, 380, 1.3, 0.02); this.krach(t + 0.3, 0.28, 0.15, 'bandpass', 650, 320, 1.3, 0.02);
           this.osz('sawtooth', 70, 52, t + 0.05, 0.5, 0.04); this.osz('sine', 58, 40, t + 0.05, 0.55, 0.12);
@@ -16382,7 +16387,7 @@ window.KK = window.KK || {};
           this.osz('sine', 40, 30, t, 1.6, 0.2); this.krach(t, 1.6, 0.12, 'lowpass', 300, 140, 0.8, 0.3);
           for (i = 0; i < 26; i++) { var th = t + 0.1 + i * 0.055 + Math.random() * 0.04; this.osz('sine', 95 + Math.random() * 40, 45, th, 0.07, 0.06 + 0.04 * Math.sin(i / 26 * Math.PI)); }
           break;
-        case 'muh':   // Gnu: kurzes, nasales Grunzen („gnu“) – ein Tierlaut, keine Stimme
+        case 'muh':   // Gnu: kurzes, nasales Grunzen (\u201egnu\u201c) \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('muh', 0.9)) return;
           this.osz('sawtooth', 150, 110, t, 0.28, 0.03); this.krach(t, 0.25, 0.05, 'bandpass', 520, 380, 2.2, 0.03);
           break;
@@ -16390,7 +16395,7 @@ window.KK = window.KK || {};
           this.krach(t, 0.05, 0.22, 'highpass', 3000, 2200, 0.8, 0.001); this.krach(t + 0.03, 0.18, 0.12, 'bandpass', 900, 400, 1.2, 0.01);
           break;
         // Insel 14: Der Canyon
-        case 'bison':   // Bison: tiefes, rollendes Grunzen aus der Brust, am Ende ein Schnauben – ein Tierlaut, keine Stimme
+        case 'bison':   // Bison: tiefes, rollendes Grunzen aus der Brust, am Ende ein Schnauben \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('bison', 1.2)) return;
           this.osz('sawtooth', 62, 48, t, 0.75, 0.045); this.osz('sawtooth', 66, 46, t + 0.02, 0.7, 0.03); this.osz('sine', 50, 36, t, 0.8, 0.14);
           this.krach(t, 0.7, 0.06, 'bandpass', 260, 180, 2.0, 0.12); this.krach(t + 0.75, 0.25, 0.12, 'bandpass', 700, 380, 1.3, 0.02);
@@ -16404,7 +16409,7 @@ window.KK = window.KK || {};
           if (!this.darf('windhose', 1.4)) return;
           this.krach(t, 1.4, 0.12, 'bandpass', 500, 1400, 1.6, 0.5); this.krach(t + 0.1, 1.2, 0.06, 'highpass', 2200, 3500, 0.7, 0.4);
           break;
-        case 'bloek':   // Dickhornschaf: kurzes, raues Blöken – ein Tierlaut, keine Stimme
+        case 'bloek':   // Dickhornschaf: kurzes, raues Blöken \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('bloek', 0.9)) return;
           this.osz('sawtooth', 240, 200, t, 0.32, 0.025); this.osz('sawtooth', 247, 196, t + 0.01, 0.3, 0.018); this.krach(t, 0.3, 0.04, 'bandpass', 900, 700, 2.5, 0.03);
           break;
@@ -16412,11 +16417,11 @@ window.KK = window.KK || {};
           this.krach(t, 0.14, 0.14, 'bandpass', 1100, 500, 1.2, 0.002); this.krach(t + 0.02, 0.16, 0.06, 'highpass', 2600, 1600, 0.7, 0.01);
           break;
         // Insel 15: Die Lavendelhügel
-        case 'hirsch':   // Hirsch: kurzes, raues Brummen aus der Kehle – ein Tierlaut, keine Stimme
+        case 'hirsch':   // Hirsch: kurzes, raues Brummen aus der Kehle \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('hirsch', 1.1)) return;
           this.osz('sawtooth', 96, 70, t, 0.55, 0.035); this.osz('sawtooth', 100, 66, t + 0.02, 0.5, 0.025); this.krach(t, 0.5, 0.06, 'bandpass', 420, 260, 1.8, 0.08);
           break;
-        case 'roehren':   // Hirsch röhrt: langes, tiefes Röhren – steigt an, bricht oben, fällt ab, am Ende ein paar kurze Stöße (ein Tierlaut, keine Stimme)
+        case 'roehren':   // Hirsch röhrt: langes, tiefes Röhren \u2013 steigt an, bricht oben, fällt ab, am Ende ein paar kurze Stöße (ein Tierlaut, keine Stimme)
           if (!this.darf('roehren', 1.6)) return;
           this.osz('sawtooth', 78, 132, t, 0.55, 0.05); this.osz('sawtooth', 132, 70, t + 0.55, 0.7, 0.05); this.osz('sawtooth', 82, 128, t + 0.02, 0.5, 0.032); this.osz('sawtooth', 128, 66, t + 0.55, 0.7, 0.032);
           this.osz('sine', 60, 44, t, 1.3, 0.16); this.krach(t, 1.25, 0.08, 'bandpass', 360, 520, 1.6, 0.25);
@@ -16425,7 +16430,7 @@ window.KK = window.KK || {};
         case 'schallwelle':   // die Schallwelle rollt: dumpfes, tiefes Wummern
           this.osz('sine', 70, 34, t, 0.5, 0.26); this.krach(t, 0.45, 0.1, 'lowpass', 600, 120, 0.8, 0.02);
           break;
-        case 'fiep':   // Hirschkuh: kurzes, helles Fiepen – ein Tierlaut, keine Stimme
+        case 'fiep':   // Hirschkuh: kurzes, helles Fiepen \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('fiep', 0.9)) return;
           this.osz('triangle', 900, 1250, t, 0.12, 0.04); this.osz('triangle', 1250, 820, t + 0.12, 0.14, 0.035);
           break;
@@ -16433,7 +16438,7 @@ window.KK = window.KK || {};
           this.krach(t, 0.12, 0.16, 'bandpass', 900, 400, 1.1, 0.002); this.krach(t + 0.02, 0.18, 0.07, 'highpass', 2200, 1400, 0.7, 0.01);
           break;
         // Insel 16: Der Teeberg
-        case 'elefant':   // Elefant: tiefes, rollendes Grollen aus dem Bauch – ein Tierlaut, keine Stimme
+        case 'elefant':   // Elefant: tiefes, rollendes Grollen aus dem Bauch \u2013 ein Tierlaut, keine Stimme
           if (!this.darf('elefant', 1.3)) return;
           this.osz('sine', 46, 38, t, 0.9, 0.2); this.osz('sawtooth', 52, 44, t, 0.8, 0.03); this.krach(t, 0.8, 0.05, 'lowpass', 300, 160, 0.9, 0.15);
           break;
@@ -16461,11 +16466,11 @@ window.KK = window.KK || {};
   Ton.prototype.dumpf = function (an) { if (!this.A) return; var f = this.filter.frequency, t = this.A.currentTime; f.cancelScheduledValues(t); f.setTargetAtTime(an ? 650 : 20000, t, 0.08); };
   KK.Ton = Ton;
 })();
-/* Kettenkrach – das Spiel. Erste Insel: die saftige Weide.
+/* Kettenkrach \u2013 das Spiel. Erste Insel: die saftige Weide.
    Ziehen (oder WASD/Pfeile) bewegt Grollo, er kämpft ganz von selbst: Ketten schlagen zu, wenn ein Gegner nah ist, die Fäuste,
    wenn er ganz nah ist. Besiegte Gegner werden zu Braten (Haxe) oder Rüben, der Haken reißt sie heran, Grollo verputzt sie und
    wird stärker. Endgegner: der Schwarze Stier im Gatter (letzter Treffer in Zeitlupe).
-   KK.spielStart(box, { probe, speicher }) – probe = eigener Spielstand zum Testen, speicher = eigener Schlüssel (jede App ihren eigenen),
+   KK.spielStart(box, { probe, speicher }) \u2013 probe = eigener Spielstand zum Testen, speicher = eigener Schlüssel (jede App ihren eigenen),
    heim = Spiele-Seite: es gibt den gemeinsamen Startbildschirm, von dem es zu allen Spielen geht (beimStart: wird jedes Mal gerufen, wenn er kommt).
    Gibt { weiter, back, startDa, zumStart } zurück: ist die Spielfläche nicht mehr im Dokument (App: anderer Bereich offen), schläft das Spiel;
    weiter() weckt es wieder auf, back() schließt ein offenes Fenster bzw. die große Karte (true = etwas geschlossen). */
@@ -16477,10 +16482,10 @@ window.KK = window.KK || {};
   var KETTE_CD = { stachelkugel: 1.5, haken: 1.7, saege: 1.35, amboss: 2.0 };
 
   /* Werkstatt: Verbesserungen, die man sich über Tage erkämpft. Taler gibt es für jeden besiegten Gegner,
-     jede Stufe kostet 50 % mehr als die vorige – die ersten gehen schnell, die letzten brauchen Tage. */
-  /* ⭐ Meister-Sterne (sein Wunsch 13.12.: „Meisterstufen ohne Ende, ich will daddeln“): ist eine Verbesserung ganz oben,
+     jede Stufe kostet 50 % mehr als die vorige \u2013 die ersten gehen schnell, die letzten brauchen Tage. */
+  /* \u2b50 Meister-Sterne (sein Wunsch 13.12.: \u201eMeisterstufen ohne Ende, ich will daddeln\u201c): ist eine Verbesserung ganz oben,
      geht es mit Sternen ohne Ende weiter. Wucht, Fell und Hunger wachsen einfach weiter (kleinere Schritte);
-     Füße, Ketten, Haken und Wirbel bekämen sonst Unsinn (Kreisel-Grollo) – sie bringen als Meister etwas Neues (m). */
+     Füße, Ketten, Haken und Wirbel bekämen sonst Unsinn (Kreisel-Grollo) \u2013 sie bringen als Meister etwas Neues (m). */
   /* Sterne wirken mit langsam kleiner werdenden Schritten (Logarithmus). Mit festen Schritten lief die Rechen-Probe davon
      (Sterne wachsen mit den Insel-Stufen mit und hebeln die Stufen-Bremse aus); so: etwa doppelt so weit wie ohne, ohne Ende. */
   function sternWert(S, a, k) { return a * Math.log(1 + S / k); }
@@ -16490,54 +16495,54 @@ window.KK = window.KK || {};
   function kritMal(S) { return 2 + sternWert(Math.max(0, S - 15), 0.25, 5); }
   function kritText(wort, S) { return wort + ' ' + Math.round(kritChance(S) * 100) + ' %' + (S > 15 ? ' · ×' + kritMal(S).toFixed(2).replace('.', '.') : ''); }
   function wirbelWucht(S) { return 1 + sternWert(S, 0.3, 10); }
-  var REICH_M = 1.45, REICH_MAX_F = 2;   // 📏 Lange Ketten: so weit greifen die Ketten ohne Verbesserung (m bis zum Gegner-Rand); ganz oben doppelt
+  var REICH_M = 1.45, REICH_MAX_F = 2;   // \ud83d\udccf Lange Ketten: so weit greifen die Ketten ohne Verbesserung (m bis zum Gegner-Rand); ganz oben doppelt
   var VERB = [
-    // sein Wunsch 14.12.: „spürbar schneller“ – je Stufe +5 % (vorher +3,3 %), ganz oben doppelt so schnell wie am Anfang
-    { id: 'lauf',   ico: '👟', name: 'Quick Feet',     was: 'Grollo runs faster.',                    basis: 12, max: 20,
+    // sein Wunsch 14.12.: \u201espürbar schneller\u201c \u2013 je Stufe +5 % (vorher +3,3 %), ganz oben doppelt so schnell wie am Anfang
+    { id: 'lauf',   ico: '\ud83d\udc5f', name: 'Quick Feet',     was: 'Grollo runs faster.',                    basis: 12, max: 20,
       wert: function (L) { return 1.2 * (1 + 0.05 * L); },       zeig: function (L) { return 'Speed ' + (100 + 5 * L) + ' %'; },
-      m: { ico: '🪙', name: 'Golden Soles', was: 'Each star: +5% coins for every enemy.', zeig: function (S) { return 'Coins +' + 5 * S + ' %'; } } },
-    { id: 'kette',  ico: '⛓️', name: 'Fast Chains', was: 'The chains strike more often.',               basis: 18, max: 20,
+      m: { ico: '\ud83e\ude99', name: 'Golden Soles', was: 'Each star: +5% coins for every enemy.', zeig: function (S) { return 'Coins +' + 5 * S + ' %'; } } },
+    { id: 'kette',  ico: '\u26d3\ufe0f', name: 'Fast Chains', was: 'The chains strike more often.',               basis: 18, max: 20,
       wert: function (L) { return 1.18 * Math.pow(0.965, L); },  zeig: function (L) { return 'Pace ' + Math.round(100 / Math.pow(0.965, L)) + ' %'; },
-      m: { ico: '💥', name: 'Crushing Blow', was: 'Some hits strike twice as hard. Each star: more often – later even harder.', zeig: function (S) { return kritText('Crushing Blow', S); } } },
-    // sein Wunsch 14.12. abends: „Reichweite der Waffen als Upgrade, min. nochmal 100 % drum rum“ – ganz oben reichen die Ketten doppelt
+      m: { ico: '\ud83d\udca5', name: 'Crushing Blow', was: 'Some hits strike twice as hard. Each star: more often \u2013 later even harder.', zeig: function (S) { return kritText('Crushing Blow', S); } } },
+    // sein Wunsch 14.12. abends: \u201eReichweite der Waffen als Upgrade, min. nochmal 100 % drum rum\u201c \u2013 ganz oben reichen die Ketten doppelt
     // so weit (auch im Wirbel); als Meister hauen die Ketten-Waffen dann härter
-    { id: 'reich',  ico: '📏', name: 'Long Chains',    was: 'The chain weapons reach further – even when spinning.', basis: 14, max: 20,
+    { id: 'reich',  ico: '\ud83d\udccf', name: 'Long Chains',    was: 'The chain weapons reach further \u2013 even when spinning.', basis: 14, max: 20,
       wert: function (L) { return 1 + 0.05 * L; },               zeig: function (L) { return 'Reach ' + (100 + 5 * L) + ' %'; },
-      m: { ico: '🎯', name: 'Chain Power', was: 'Every star: the chain weapons hit harder.', zeig: function (S) { return 'Chain power +' + pz(100 * sternWert(S, 0.2, 10)) + ' %'; } } },
-    { id: 'kraft',  ico: '💪', name: 'Mighty Blows',  was: 'Every hit does more damage – strength goes up.', basis: 10, max: 30,
+      m: { ico: '\ud83c\udfaf', name: 'Chain Power', was: 'Every star: the chain weapons hit harder.', zeig: function (S) { return 'Chain power +' + pz(100 * sternWert(S, 0.2, 10)) + ' %'; } } },
+    { id: 'kraft',  ico: '\ud83d\udcaa', name: 'Mighty Blows',  was: 'Every hit does more damage \u2013 strength goes up.', basis: 10, max: 30,
       wert: function (L, S) { return 1 + 0.08 * L + sternWert(S || 0, 0.15, 10); }, zeig: function (L, S) { return 'Power ' + pz(100 + 8 * L + 100 * sternWert(S || 0, 0.15, 10)) + ' %'; },
-      m: { ico: '💪', name: 'Master Blows', was: 'Each star: more power – strength goes up.' } },
-    { id: 'leben',  ico: '❤️', name: 'Thick Hide',     was: 'More health.',                           basis: 8,  max: 30,
+      m: { ico: '\ud83d\udcaa', name: 'Master Blows', was: 'Each star: more power \u2013 strength goes up.' } },
+    { id: 'leben',  ico: '\u2764\ufe0f', name: 'Thick Hide',     was: 'More health.',                           basis: 8,  max: 30,
       wert: function (L, S) { return 1 + 0.1 * L + sternWert(S || 0, 0.4, 10); }, zeig: function (L, S) { return 'Hide ' + pz(100 + 10 * L + 100 * sternWert(S || 0, 0.4, 10)) + ' %'; },
-      m: { ico: '❤️', name: 'Master Hide', was: 'Each star: more health.' } },
-    { id: 'hunger', ico: '🍖', name: 'Big Appetite',   was: 'Every meal makes him stronger than before.',       basis: 25, max: 25,
+      m: { ico: '\u2764\ufe0f', name: 'Master Hide', was: 'Each star: more health.' } },
+    { id: 'hunger', ico: '\ud83c\udf56', name: 'Big Appetite',   was: 'Every meal makes him stronger than before.',       basis: 25, max: 25,
       wert: function (L, S) { return 1 + 0.06 * L + sternWert(S || 0, 0.15, 10); }, zeig: function (L, S) { return 'Food ' + pz(100 + 6 * L + 100 * sternWert(S || 0, 0.15, 10)) + ' %'; },
-      m: { ico: '🍖', name: 'Master Appetite', was: 'Each star: food makes him even stronger.' } },
-    { id: 'haken',  ico: '🪝', name: 'Long Hook',    was: 'Grabs loot from farther away.',                  basis: 15, max: 15,
+      m: { ico: '\ud83c\udf56', name: 'Master Appetite', was: 'Each star: food makes him even stronger.' } },
+    { id: 'haken',  ico: '\ud83e\ude9d', name: 'Long Hook',    was: 'Grabs loot from farther away.',                  basis: 15, max: 15,
       wert: function (L) { return 3 + 0.2 * L; },                zeig: function (L) { return (3 + 0.2 * L).toFixed(1).replace('.', '.') + ' m reach'; },
-      m: { ico: '🍀', name: 'Golden Grab', was: 'Some loot counts double (food and chests). Each star: more often – later even more.', zeig: function (S) { return kritText('Golden Grab', S); } } },
-    { id: 'wirbel', ico: '🌀', name: 'Wild Spin',   was: 'Spins longer and is ready again sooner.', basis: 30, max: 15,
+      m: { ico: '\ud83c\udf40', name: 'Golden Grab', was: 'Some loot counts double (food and chests). Each star: more often \u2013 later even more.', zeig: function (S) { return kritText('Golden Grab', S); } } },
+    { id: 'wirbel', ico: '\ud83c\udf00', name: 'Wild Spin',   was: 'Spins longer and is ready again sooner.', basis: 30, max: 15,
       wert: function (L) { return { dauer: 3.6 + 0.15 * L, pause: 11 * Math.pow(0.96, L) }; },
       zeig: function (L) { return (3.6 + 0.15 * L).toFixed(1).replace('.', '.') + ' s spin'; },
-      m: { ico: '🌪️', name: 'Spin Power', was: 'Each star: the spin hits harder.', zeig: function (S) { return 'Spin Power +' + pz(100 * (wirbelWucht(S) - 1)) + ' %'; } } }
+      m: { ico: '\ud83c\udf2a\ufe0f', name: 'Spin Power', was: 'Each star: the spin hits harder.', zeig: function (S) { return 'Spin Power +' + pz(100 * (wirbelWucht(S) - 1)) + ' %'; } } }
   ];
-  // jede Stufe kostet 50 % mehr (vorher 30 %): Taler wachsen mit den Insel-Stufen mit – so reicht die Werkstatt für viele Stunden.
-  // Meister-Sterne: ab der letzten Stufe je Stern nur noch 30 % mehr – damit es oft etwas zu kaufen gibt, ohne Ende (Rechen-Probe kk-sim.js, sf 1,3).
+  // jede Stufe kostet 50 % mehr (vorher 30 %): Taler wachsen mit den Insel-Stufen mit \u2013 so reicht die Werkstatt für viele Stunden.
+  // Meister-Sterne: ab der letzten Stufe je Stern nur noch 30 % mehr \u2013 damit es oft etwas zu kaufen gibt, ohne Ende (Rechen-Probe kk-sim.js, sf 1,3).
   function verbPreis(v, L) {
     var p = L < v.max ? v.basis * Math.pow(1.5, L) : v.basis * Math.pow(1.5, v.max - 1) * Math.pow(1.3, L - v.max + 1);
     return p < 100 ? Math.round(p) : (p < 1000 ? Math.round(p / 5) * 5 : (p < 1e5 ? Math.round(p / 50) * 50 : Math.round(p / Math.pow(10, Math.floor(Math.log10(p)) - 2)) * Math.pow(10, Math.floor(Math.log10(p)) - 2)));
   }
-  /* Fortschritt in Stufen (13.12., nach seinem „ging zu schnell“ – vorher wuchsen die Gegner mit Grollo mit, das lief wie Zinseszins):
+  /* Fortschritt in Stufen (13.12., nach seinem \u201eging zu schnell\u201c \u2013 vorher wuchsen die Gegner mit Grollo mit, das lief wie Zinseszins):
      Jeder Sieg über den Endgegner einer Insel hebt ihre Stufe, alles dort wird 12 % stärker. Was ein Gegner beim Essen bringt, steht
-     fest (mindestens +1) und wird je Stufe etwas knapper: die ersten Stufen dauern 1–2 Minuten, nach 20 Stunden rund 10, nach
+     fest (mindestens +1) und wird je Stufe etwas knapper: die ersten Stufen dauern 1\u20132 Minuten, nach 20 Stunden rund 10, nach
      100 Stunden rund 20. Zahlen bleiben lesbar (nach 100 Stunden einige Billionen). Durchgerechnet mit kk-sim.js. */
   var STUFE_F = 1.12, TOP = { 1: 16, 2: 90 };   // TOP = stärkster gewöhnlicher Gegner je Insel (Endgegner bringt 10 solche Happen)
   KK.STUFE_F = STUFE_F;
   KK.VERB = VERB; KK.verbPreis = verbPreis;
-  /* 🏅 Meilensteine + 🏆 Trophäen (sein Wunsch 14.12.: „von dem ganzen Upgrade verdienen highlevel low level Kram da müssen wir
-     i-wie mehr reinbringen“). Für Einsteiger: alle paar Käufe ein Meilenstein (Stufe 5, 10, 15 …) mit Jubel, Belohnung und für immer
+  /* \ud83c\udfc5 Meilensteine + \ud83c\udfc6 Trophäen (sein Wunsch 14.12.: \u201evon dem ganzen Upgrade verdienen highlevel low level Kram da müssen wir
+     i-wie mehr reinbringen\u201c). Für Einsteiger: alle paar Käufe ein Meilenstein (Stufe 5, 10, 15 \u2026) mit Jubel, Belohnung und für immer
      mehr Taler. Für Profis: alle 10 Meister-Sterne wieder einer, dazu Trophäen je Endgegner in 5 Stufen (1, 5, 15, 40, 100 Siege).
-     Beides hängt nur an Stufen und Siegen, die im Spielstand schon stehen – alte Spielstände bekommen es gleich mit. */
+     Beides hängt nur an Stufen und Siegen, die im Spielstand schon stehen \u2013 alte Spielstände bekommen es gleich mit. */
   var MEIL_STUFEN = [5, 10, 15, 20, 25, 30], MEIL_STERNE = 10, MEIL_TALER = 0.04;
   function meilAnzahl(v, L) {
     var n = 0; MEIL_STUFEN.forEach(function (m) { if (m <= v.max && L >= m) n++; });
@@ -16552,28 +16557,28 @@ window.KK = window.KK || {};
   var TROPH_DING = { 1: 'Bull Horn', 2: 'Boar Tusk', 3: 'Polar Bear Claw', 4: 'Lion Mane', 5: 'Magma Scale', 6: 'Toad Crown', 7: 'Crab Claw', 8: 'Serpent Fang', 9: 'Dragon Scale', 10: 'Mammoth Tusk', 11: 'Walrus Moustache', 12: 'Crocodile Tooth', 13: 'Rhino Horn', 14: 'Bison Horn', 15: 'Stag Antlers', 16: 'Elephant Tusk' };
   function trophStufe(siege) { var n = 0; TROPH_STUFEN.forEach(function (t) { if (siege >= t.ab) n++; }); return n; }
   KK.meilAnzahl = meilAnzahl; KK.trophStufe = trophStufe;
-  /* ⭐ Erfolge: lebenslange Zähler in 5 Stufen (Bronze bis Rubin) – die ersten kommen schon in der ersten Viertelstunde,
-     die letzten erst nach vielen Wochen. Jede Stufe gibt für immer Taler +1 %. Zu sehen im Knopf „Aufgaben“. */
+  /* \u2b50 Erfolge: lebenslange Zähler in 5 Stufen (Bronze bis Rubin) \u2013 die ersten kommen schon in der ersten Viertelstunde,
+     die letzten erst nach vielen Wochen. Jede Stufe gibt für immer Taler +1 %. Zu sehen im Knopf \u201eAufgaben\u201c. */
   var ERFOLGE = [
-    { art: 'gegner',  ico: '⚔️', text: function (z) { return kurzZahl(z) + ' enemies defeated'; },           ziel: [100, 1000, 10000, 100000, 1000000] },
-    { art: 'haxe',    ico: '🍖', text: function (z) { return kurzZahl(z) + ' hams and turnips gobbled'; },  ziel: [100, 1000, 10000, 100000, 1000000] },
-    { art: 'boss',    ico: '👑', text: function (z) { return kurzZahl(z) + (z === 1 ? ' boss defeated' : ' boss wins'); }, ziel: [1, 10, 50, 250, 1000] },
-    { art: 'kombo',   ico: '🔥', text: function (z) { return 'A combo of ' + z; },                       ziel: [10, 25, 50, 100, 200], hoechst: true },
-    { art: 'raserei', ico: '😤', text: function (z) { return kurzZahl(z) + '× in a frenzy'; },               ziel: [5, 25, 100, 500, 2000] },
-    { art: 'wirbel',  ico: '🌀', text: function (z) { return kurzZahl(z) + '× spun around'; },           ziel: [10, 100, 500, 2500, 10000] },
-    { art: 'truhe',   ico: '🧰', text: function (z) { return kurzZahl(z) + (z === 1 ? ' treasure chest' : ' treasure chests') + ' opened'; }, ziel: [5, 25, 100, 500, 2000] },
-    { art: 'trank',   ico: '🧪', text: function (z) { return kurzZahl(z) + ' magic potions drunk'; },    ziel: [5, 25, 100, 500, 2000] },
-    { art: 'sauber',  ico: '🧹', text: function (z) { return kurzZahl(z) + (z === 1 ? ' island cleared' : ' islands cleared'); }, ziel: [1, 5, 25, 100, 500] },
-    { art: 'klopf',   ico: '⛏️', text: function (z) { return kurzZahl(z) + ' rocks and such smashed'; },  ziel: [25, 250, 2500, 25000, 250000] }
+    { art: 'gegner',  ico: '\u2694\ufe0f', text: function (z) { return kurzZahl(z) + ' enemies defeated'; },           ziel: [100, 1000, 10000, 100000, 1000000] },
+    { art: 'haxe',    ico: '\ud83c\udf56', text: function (z) { return kurzZahl(z) + ' hams and turnips gobbled'; },  ziel: [100, 1000, 10000, 100000, 1000000] },
+    { art: 'boss',    ico: '\ud83d\udc51', text: function (z) { return kurzZahl(z) + (z === 1 ? ' boss defeated' : ' boss wins'); }, ziel: [1, 10, 50, 250, 1000] },
+    { art: 'kombo',   ico: '\ud83d\udd25', text: function (z) { return 'A combo of ' + z; },                       ziel: [10, 25, 50, 100, 200], hoechst: true },
+    { art: 'raserei', ico: '\ud83d\ude24', text: function (z) { return kurzZahl(z) + '× in a frenzy'; },               ziel: [5, 25, 100, 500, 2000] },
+    { art: 'wirbel',  ico: '\ud83c\udf00', text: function (z) { return kurzZahl(z) + '× spun around'; },           ziel: [10, 100, 500, 2500, 10000] },
+    { art: 'truhe',   ico: '\ud83e\uddf0', text: function (z) { return kurzZahl(z) + (z === 1 ? ' treasure chest' : ' treasure chests') + ' opened'; }, ziel: [5, 25, 100, 500, 2000] },
+    { art: 'trank',   ico: '\ud83e\uddea', text: function (z) { return kurzZahl(z) + ' magic potions drunk'; },    ziel: [5, 25, 100, 500, 2000] },
+    { art: 'sauber',  ico: '\ud83e\uddf9', text: function (z) { return kurzZahl(z) + (z === 1 ? ' island cleared' : ' islands cleared'); }, ziel: [1, 5, 25, 100, 500] },
+    { art: 'klopf',   ico: '\u26cf\ufe0f', text: function (z) { return kurzZahl(z) + ' rocks and such smashed'; },  ziel: [25, 250, 2500, 25000, 250000] }
   ];
   var ERF_TALER = 0.01;
   function kurzZahl(z) { return z.toLocaleString('en-US'); }
   function erfStufe(E, wert) { var n = 0; E.ziel.forEach(function (z) { if (wert >= z) n++; }); return n; }
-  /* ⚔️ Waffen-Meisterschaft (Nachtschicht 14./15.12.): jede der sechs Waffen sammelt ihre eigenen Treffer und steigt ohne Ende auf.
+  /* \u2694\ufe0f Waffen-Meisterschaft (Nachtschicht 14./15.12.): jede der sechs Waffen sammelt ihre eigenen Treffer und steigt ohne Ende auf.
      Jede Stufe: diese Waffe haut 3 % härter. Gemessen trifft jede Waffe im Spiel rund 300-mal pro Stunde: Stufe 1 nach 15 Treffern
      (ein paar Minuten), Stufe 3 nach gut 200 (rund 40 Min.), Stufe 5 nach gut 700 (gut 2 Std.), Stufe 10 nach knapp 3.800, Stufe 20
-     nach knapp 20.000 – danach immer langsamer, für Profis wochenlang. Alle 5 Stufen gibt es ein Meister-Schild.
-     Auf den Bonus-Inseln zählt jeder Schlag auf Felsen & Co. mit – dort kann man seine Waffen gezielt üben. */
+     nach knapp 20.000 \u2013 danach immer langsamer, für Profis wochenlang. Alle 5 Stufen gibt es ein Meister-Schild.
+     Auf den Bonus-Inseln zählt jeder Schlag auf Felsen & Co. mit \u2013 dort kann man seine Waffen gezielt üben. */
   var WAFFEN = [
     { id: 'hackebeil',    name: 'Cleaver' },
     { id: 'klopfer',      name: 'Meat Mallet' },
@@ -16587,7 +16592,7 @@ window.KK = window.KK || {};
   function wmStufe(t) { var n = 0; while (t >= wmBraucht(n + 1)) n++; return n; }
   function wmRang(L) { return L >= 50 ? 4 : L >= 35 ? 3 : L >= 20 ? 2 : L >= 10 ? 1 : L >= 5 ? 0 : -1; }   // Rahmenfarbe: Bronze ab 5, Silber 10, Gold 20, Diamant 35, Rubin 50
   KK.wmBraucht = wmBraucht; KK.wmStufe = wmStufe;
-  /* WAFFE-BILD-ANFANG (erzeugt von kette_waffenbilder.py: die echten 3D-Waffen, einmal im Browser gerendert – kostet am Handy nichts) */
+  /* WAFFE-BILD-ANFANG (erzeugt von kette_waffenbilder.py: die echten 3D-Waffen, einmal im Browser gerendert \u2013 kostet am Handy nichts) */
   var WAFFE_BILD = {
     hackebeil: 'data:image/webp;base64,UklGRsgJAABXRUJQVlA4WAoAAAAwAAAAnwAAnwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBIkwEAAAEnIBBI4WYXEZEBxMa23USkAmIBmwogFeDw+u/Jhud/pXv4ZpMU0X8HbttGktPZ3dTau84jFv/l62MPUxexRqmNiBtKfUTECqRt3PUF0htRDy1PoO1HbUBtPBqkGD0ukBoemAwQiDVISkbFwGS8gEmqGVi/JM23ARI1Scf6gUuQkU7+C5ikioHJqBlYvVHU8pLEA3mjqH/UGnSTWpxunIOfBTr4GeQo3y05k2hiYUDa2sZUHSBBml4QcHoxwMJCgIVaUYR6n6w8kRBgiQGAtHWKcq05IGVo3lV8KzcoaGNWO6j8Dm5Qad2gZLhBxXCDiuEGpdYMSsKBRzeoGG5QGR32UanMNrMhtW7hoh7Si5pBKepm8CkMs3hGL0XdDEqGGdRanmFO0gwbUtTNklpzkqSom0HN8ILPYcxwkniGWdqd9+RrL+qV1ppBKep1MWJ2jW2vGd6sn0XDvKnNIvNm8cFtlHvzKhiAzWIL2DwXWkTteq01H1npRe1HdsLA1Ht68CjIe1z6bIDwaxyzMH/gYfG7VwsAVlA4ID4GAAAQIwCdASqgAKAAPj0ejESiIaER+K0AIAPEsrdwuUVn+bf1XzRa82QugPLC5b/43Sj8wX9VelJ5gPOl9F/oAfuF1lnoAeWZ7HH91/7f7d5kCxz/CyMB8A7rU1NVjNK/6PlW+r/+37g38n/tn/C7BnobfpmQST2Btk+dmAHuobqZwhQ2pXRXki9d9MO4z/WL7VDHYwSaluxWBWin7Xg5A8j0NqWKOgN7nrMCsB8f9e9wwvzYv+Vs2U/LJcr9YyRiKB4tXulwlPsEu9m0wFtIm+14VawFejDsVIdMz5T7ARLHSPeQsCtCSUsXEZDVlraVh8riVXY6UQ6wAmUlyQR8XmDZUC9htCuHp5smWxDBrZtk8wzyb3KJ7/k+Pxr7iOYpAIgAAP7/wWyhv/wYYV3lg1BWmepF9iS3/bfINApOL//Y1z6+DCwxVDFy/EoLxWKQT8mrFzLibzPXqkIP//IiCtaugm37/Tt6uKqsT/iXwN92BHFjcVNdxfk7mcmkl0CZgr4H5ncaJwb1vzg5MDrI9HVEEV2eGSIbhTDeDwNtOdVDZ2hsgbBjcnaWHa2+kf8oZqz+qcoZbGAMi3L3+Rb87kwQcgwlPOgPawUVaY5m0AAEdB/D64fh4LA8LOC04+sI3jIR0wmO1Mvy9nzskIsfDn92hEq8gcfMf/JP5M69ayIPhXjjjx+q49a6g/AD5CgK/nfjeCPxuA/oSMHPMJQJf0YsG78kxZr0Qr15nxJA2eWKJKDa8Od/1213+R6vsIsQ4rfHJz7Ir0BPyAhl66Xgm76IlOWW0s7fchWXJg7Z6WR3KKlny/3rbsWMrTTaTwa3O4hm7++kJkJN0XP98sr2+sXsrtUqnwZyCO9B+zWHIr+a5HvVRDIVSCEfs1v6f9Ch45/6XjRUXZRh2Ln/5V3+/mzlosi9Bt6GNDA1xyfuyf//noS3/1MfSwVv8GnLSnD0G128ctzwH2igiIxrBPuYnLz8yWItLdzvqqLkmFbKiRoqXDMGJ0IGtvZova4JS8GV9Ww1hxSYjTff6HmAe/7AQshar4uxl+ksX6r9YGQip3AmqLe7bPo1ce6WXJ0R/4Y8TgEY5jHYRwGzoONShQMKzDcJqQPT5S5Q13dMyRJ0irP9YwU0Clc7ZHwpmo/EjJiDPhV0jB+FPCpzkdDqyccHQIObnsDmYZliFP3blWwHEz6fTxWBTrSu+aitFFCmJG4Ixyf4iEYcyVvPwyTyiRxJaF4a4jckcUy0BTndE7lJWQds//AggTJz7O0l/bnfsjjm4I8E2sGJSce3coa62u8RPjvX0rXXo4XIR0PeBr1l1yR0Dnl0enhZ5yAzYh3ckoKwRu/h5HIai1ATukr6xuSPI7VNYGppp8QBMKHziAUrzXejTdEohv0xeOTVzLhTbV8AzrnHlmWj0GcGJQZjW3ZlukIXv3rFpnhFDU1K06Zv+YshCIlBm9n0UW4JVs4EtM+PWzlzT568h+NELAiJNN0WwCMoBMaHbD+CvSsrHJQX8ENAe7eCdHclvf8ycD1mbUUydIArXaL5in7uvJDXtzY1pBOsz8gFeJv1uhYWWGMwf8EWxSLn127XKV98bIBZrzQsl3ySWr7VxRVe31hqOR5i9VZQlmXJWT8PmRmpmDiz2LbgFwl1MK6992PM7TUp7Hz+CmTUER74SELdO10zcw28nNpaxVH5267Jgv3MV4l6JOwu7PzeyvKwI6GQDvBNFD4WO8RAu74azAUpgUCU4UAn7fhMOmc5cVWunwS+nST7t71TQN81bdkYm8s+zYsSPw2kq3eGRztzkjYBWtmiP8rKzh20CdikzvV6oRhQAGhQhlPtQiX7SkUNU8VndFAp8f/BuT/VtPEWx/iSGK0zBNFFyz18W8kIS+YB5fLOQcyEmcX03LmW8JMlPQQFxGVLwslK8fIWytPK8RNFW+5KC2VyAF8VjL0gzEHcCB42gL8oByaYew8qF3pFczRX+wH1OKnidR7w8fnPBAqaueIVQjZa3z1osnpg2Vgc/YuBSAAMnoFYVIpeDJaR2E0pjihk/qb/i1+101nu+gGu2jnuT0/5Rq6Wog9G9kXM1LZd+8u3rP/dzdXdjfc4l+z9Ed66Be0X9EwCjuY/5uPiNKlVLaAAAA==',
     klopfer: 'data:image/webp;base64,UklGRvYJAABXRUJQVlA4WAoAAAAwAAAAnwAAnwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZBTFBIuwEAAAEnIBBI4WYXEZEB7Nq24jYXrAKQlQJwQgEaKECC239TTiLesPKZFdH/CcC/xhOA4MQC7AHrArTFh15D45JZQ2MNHjTWTnZ+W2cXbi72rjvF3nmnusMaLCUA6y1+WFoX5OMeLWXWFwc+TI2thtIgRjsYNblTDPVBNBIAtFHRRl+wd1caa+foyYpgsXFJ0MYpEv8EWWRSl8SKuvMI6+bKSnbKqssUj+4UbckdyDFq63KTtiZX3OEcdF0KWHSdGhgUfO5PVZNcJvn13aqiyHWSfH6TVDBIJX5bj2cAmoootX73Xr82Z7RC+tQX3SlSWR/9iUJo+opU7mTVRSmk/RNp65qi1I/zoacGHUDauhIWLQDmQweLHiBtXQMXRQBehwIGVUBW8KEMTY5RWVZQlKHJMSq7FEzuFHeobNUQdUFDUHbJVSjPctSG+RAL2oAuFfWd7mR30Nw5hR4GssTuDtJuAU0gwqY/pztZ4GEE/jR3zkEHOVnJg5B2M2hjAgwPipayO7jcSUMeprCNmGyhuXPdwatbW/sdIBgD5varAA/T8ZvoApA2b4DDHaRXf3v4AeS3yROkrTsDYH568/9CAFZQOCBEBgAAMCYAnQEqoACgAD49Ho1EIiGhkwqM/CADxLO3cLjwgbjSsPwPU7lFLUg6+3X8xvnUelf/G75nvIn+QwE36APKT/KZH/uFd4kf6yrUG6RpJ7l4jHyggFZO5eIx4RmsAHf8FLkbUu0d9Dx1HQyH7H4OnOM/keuMIBPaicW1JLunlS4Kqq+oMpj3C7i6+KYRscbEdTlWovgqL5U66cruTR5eQSuhFOsN4CL8F2q7Pv7ie80Gge8xHXaCJkvIFLI1GhVyo4cLVWMa4lO1dBnnMQMMiaW5knG3vBWH+xGsNCQ4i4yeMb1q6ZyYPh5bsln1ecDTFT/Okhqe/4e23L2wj6bSZgDezOgEUPcs8CMmCcNsp0t9qnXh7ke2fWX5baMvxkQdS1Hb888wConDLqCH/xq8h4Wb6hPh3LxGOwAA/v+xzAAxP9ulbf7YUmBVMTmVlC+LbIw4NZ5aYOc1H1iaw6u20S6eEnviOewwC+CNlPgpg+JF+aZEd8SlHmkSrlWh+eQZT4hllviNW2uzjn1WZfaygY9uJZCIzbHxFqSwvB86FDlcb9nPIDPtaQ7jnU3MKUy9O+I6nZoinyYmQ/7TWU//t1DcNtffmSgSVLYDV0HSLa8UDKi0hA4YIdhAZjoyItJdCq734jCRFZF037UFSlv2pj4vcg+MlvipH4OMMDVpKPSWaQ/uuKFVeWVkk3TWM5aLIuhPzBouL2s2/6iB8dfxPal0+qH9AHkkg0y7ai3x/b+yS1Eh0GLwCROMoCSkiaAVUpErOIMF+3xxi9xDi88gTb3X5+qj6D464WxMWqzHrbgKEkIUUft1/E62T7oG2WK4vZw/DzCR3+DiHxRIAp9yrZnFtYx13pN2xdfwoVpTVXbKIB+GEaEpbRIOjfC/CY2JnZICaK7TN/5v+og23uYZIHnluRr3GRfxGY77TZiuInA1z8zzsNO779dJ9l3b/iGpCd+smqqQrzsYRMkDVlXNxYq8KAUUZ5nZYyIqMjztcqbiVCGtyjx/2eDlTPFHIZh/38d/Wcl2s+2E7vo/f4lGO9za5rJxFsyRtRGfRLTYX9qnalft6/Pw6fXJlV8QrX8iVFtQgib6zDuF/77iBg8Sg38VvyBR58vOc8RXP4tKLGpku8SLd5AeMfpEkxjrWk5BP4eY1oqJ2xGYubJDYmi8hLnW/qLiX/gW4VGswwTgnGXcMfyMaND5QP/lAXZqrmQc2/h1LI6wBG/6jvRN07roMCKX/EF5t12d7ltUEluLgQ5YEwc5BHIQUf0x9aLKzdWJ5yk6XqdhF8VJRG/rdDPAs8PvJIjGq+7MgxwWC8rONFH+R8NYKPjAIsGXoJr60kDNLAUhI399wfMsIIP3wHnrg5DhF8CaMWJmZmVf32xuiD8BGyIR3H0IJIdBfRotR2RNdQyLhcJfbnmJNgNgBtLN47+Qd56a8L7Ij9X40711bYLFK0odZFpNYeiGgwE7olAmX6OL26fGNT0p5MZTO91shkA8CNYf38q+PKy9DLb88UrE+loxuMeFWWozNZlDW1oWJ3fAlgJI5PXn+xKmncnCQ/r0aaFszrUeCTJqN0HFNc2nDEnLaXiBpg+/U9vbkmR2ze5fTxOIwE7v72i1mLvNdnGFSeH9ClTHCatao82IkXPe/BGr57nPLb6eOWnROkVClqzNu0wp/UwgqDIFBGqtKqXr8wJZqeWLYctGlGthd5aJ39isqpGeST/tDWNbXzho0kn/hpsS2Z8+oYd2b+6dtnqwCYFV4pL+wvHGx7tR8ptnjff/C3zP3F2vdnSWMKSkeionuAFMRLjMeKMMe9vi+OSOP9hSCCAUtady/sTuOOKYywcnPfSGK1PTfQs9tVmxTjDGaV6DYei4VW27eYVI4tnlG592uHfP35tFfK3Dd6bObCt4rDBEimNDvwCq+OfWzDgD02hVbjxb9w3Mhq2VvRal8ERSXtcmPS1SuH6WocrSuIZQ1ytCegpoIvJpWTm60GDVeAMM6xrcYino+fN3Ua3W6Yq9bARGG/XyofH9d/wQxEQuX8/fBewAiZ7x2n8uEYf1WDRCT5Mnc8OmRkf5dPde2/+DrBQBQdyYv7aabx38YN0poCRgHxSfVPH0cpXnuSCmeX+nb7/ieuyCY5lKAAAAAAA=',
@@ -16598,20 +16603,20 @@ window.KK = window.KK || {};
   };
   /* WAFFE-BILD-ENDE */
 
-  /* Bühne: das 3D-Bild und eine leere Szene – getrennt vom Spiel, damit die Welt schon vorher gebaut werden kann */
+  /* Bühne: das 3D-Bild und eine leere Szene \u2013 getrennt vom Spiel, damit die Welt schon vorher gebaut werden kann */
   function buehneBauen() {
     var T = window.THREE, handy = matchMedia('(pointer: coarse)').matches, b = { malen: null };
     var r = b.r = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     if (window.SpielBilder) SpielBilder.drei(T, r, function () { if (b.malen) b.malen(); });   // nach einem Handy-Ausfall: Licht und Spiegelungen neu
     r.setPixelRatio(Math.min(devicePixelRatio || 1, handy ? 1.75 : 2));
-    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;   // (das weiche PCFSoft gibt es in dieser three-Fassung nicht mehr – war schon dasselbe)
+    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap;   // (das weiche PCFSoft gibt es in dieser three-Fassung nicht mehr \u2013 war schon dasselbe)
     r.shadowMap.autoUpdate = false;   // Akku: die Hauptschleife sagt, wann die Schatten neu gezeichnet werden (schattenNeu)
     r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.06;
     r.domElement.className = 'kk-bild';
     b.sz = new T.Scene(); b.kam = new T.PerspectiveCamera(40, 1, 0.1, 140);
     return b;
   }
-  /* Baut die Welt Insel für Insel und meldet den Anteil (0 … 1): So läuft der Ladebalken weiter, statt dass das Handy lange stillsteht.
+  /* Baut die Welt Insel für Insel und meldet den Anteil (0 \u2026 1): So läuft der Ladebalken weiter, statt dass das Handy lange stillsteht.
      Das Ergebnis kommt als opts.vorbereitet in KK.spielStart; ohne baut spielStart alles in einem Rutsch wie früher. */
   KK.vorbereiten = function (melden) {
     return new Promise(function (ok, nein) {
@@ -16642,17 +16647,17 @@ window.KK = window.KK || {};
     }
     function stufe(id) { return stand.upg[id] || 0; }
     function verb(id) { for (var i = 0; i < VERB.length; i++) if (VERB[i].id === id) { var L = stufe(id), v = VERB[i]; return v.wert(Math.min(L, v.max), Math.max(0, L - v.max)); } }
-    function sterne(id) { for (var i = 0; i < VERB.length; i++) if (VERB[i].id === id) return Math.max(0, stufe(id) - VERB[i].max); return 0; }   // ⭐ Meister-Sterne über der letzten Stufe
+    function sterne(id) { for (var i = 0; i < VERB.length; i++) if (VERB[i].id === id) return Math.max(0, stufe(id) - VERB[i].max); return 0; }   // \u2b50 Meister-Sterne über der letzten Stufe
     function kraft() { return Math.round(stand.S * verb('kraft')); }   // gezeigte Stärke = gegessene Stärke × Wucht aus der Werkstatt
-    var zuEnde = false;   // nach „Spielstand zurücksetzen“: nichts mehr speichern, die Seite lädt gleich neu
+    var zuEnde = false;   // nach \u201eSpielstand zurücksetzen\u201c: nichts mehr speichern, die Seite lädt gleich neu
     function speichern() { if (zuEnde) return; try { localStorage.setItem(SCHLUESSEL, JSON.stringify(stand)); } catch (e) {} }
-    if (stand.bal !== 2) {   // Spielstand von vor den Stufen: Stufen so setzen, dass beide Endgegner gerade eben zu schaffen sind – die Stärke bleibt
+    if (stand.bal !== 2) {   // Spielstand von vor den Stufen: Stufen so setzen, dass beide Endgegner gerade eben zu schaffen sind \u2013 die Stärke bleibt
       var kJetzt = Math.max(1, kraft());
       stand.runde = Math.max(0, Math.floor(Math.log(kJetzt / 30) / Math.log(STUFE_F)));
       stand.runde2 = (stand.stierBesiegt || 0) > 0 ? Math.max(0, Math.floor(Math.log(kJetzt / 150) / Math.log(STUFE_F))) : 0;
       stand.bal = 2; speichern();
     }
-    /* Viele Inseln (sein Wunsch 13.12.: „mindestens 20, nach und nach“): Stufe und Siege je Insel.
+    /* Viele Inseln (sein Wunsch 13.12.: \u201emindestens 20, nach und nach\u201c): Stufe und Siege je Insel.
        Insel 1 und 2 behalten ihre alten Felder im Spielstand (runde/stierBesiegt, runde2/eberBesiegt), ab Insel 3 stehen sie in runden/siege. */
     function inselStufe(n) { return n === 1 || !n ? (stand.runde || 0) : n === 2 ? (stand.runde2 || 0) : ((stand.runden || {})[n] || 0); }
     function stufeSetzen(n, v) { if (n === 1) stand.runde = v; else if (n === 2) stand.runde2 = v; else (stand.runden = stand.runden || {})[n] = v; }
@@ -16661,23 +16666,23 @@ window.KK = window.KK || {};
       if (n === 1) stand.stierBesiegt = siege(1) + 1; else if (n === 2) stand.eberBesiegt = siege(2) + 1; else (stand.siege = stand.siege || {})[n] = siege(n) + 1;
       stufeSetzen(n, inselStufe(n) + 1);
     }
-    /* Ab Insel 3: wer weit ist, findet keine leichte Insel vor – sie beginnt so, dass ihr Endgegner gut doppelt so stark ist wie der der vorigen */
+    /* Ab Insel 3: wer weit ist, findet keine leichte Insel vor \u2013 sie beginnt so, dass ihr Endgegner gut doppelt so stark ist wie der der vorigen */
     function startStufe(n) {
       if (n < 3 || (stand.runden || {})[n] !== undefined) return false;
       stufeSetzen(n, Math.max(0, Math.round(inselStufe(n - 1) - 4.6))); return true;
     }
     function essAnteil(insel) { return 0.0019 / (1 + 0.125 * inselStufe(insel)); }
-    // 🏅 + 🏆 zusammen: so viel mehr Taler (und bei Trophäen etwas mehr Kraft aus dem Essen) gibt es für immer
+    // \ud83c\udfc5 + \ud83c\udfc6 zusammen: so viel mehr Taler (und bei Trophäen etwas mehr Kraft aus dem Essen) gibt es für immer
     function meilSumme() { var n = 0; VERB.forEach(function (v) { n += meilAnzahl(v, stufe(v.id)); }); return n; }
     function trophSumme() { var n = 0; for (var k in BOSS_VON) n += trophStufe(siege(+k)); return n; }
-    function erfStand() {   // ⭐ lebenslange Zähler; alter Spielstand: Endgegner-Siege gleich mitzählen
+    function erfStand() {   // \u2b50 lebenslange Zähler; alter Spielstand: Endgegner-Siege gleich mitzählen
       if (!stand.erf) { var b = 0; for (var k in BOSS_VON) b += siege(+k); stand.erf = { boss: b }; }
       return stand.erf;
     }
     function erfSumme() { var e = erfStand(), n = 0; ERFOLGE.forEach(function (E) { n += erfStufe(E, e[E.art] || 0); }); return n; }
     function talerBonus() { return 1 + MEIL_TALER * meilSumme() + TROPH_TALER * trophSumme() + ERF_TALER * erfSumme(); }
     function essBonus() { return 1 + TROPH_ESSEN * trophSumme(); }
-    // 📈 Taler pro Minute: was in den letzten 3 Minuten Spielzeit hereinkam (Werkstatt zeigt es, dazu „in ~4 Min.“ an jedem Kauf)
+    // \ud83d\udcc8 Taler pro Minute: was in den letzten 3 Minuten Spielzeit hereinkam (Werkstatt zeigt es, dazu \u201ein ~4 Min.\u201c an jedem Kauf)
     var talerLog = [], talerLogStart = null;
     function talerZaehlen(n) { if (talerLogStart === null) talerLogStart = zeit; talerLog.push([zeit, n]); if (talerLog.length > 600) talerLog.shift(); }
     function talerProMin() {
@@ -16687,7 +16692,7 @@ window.KK = window.KK || {};
       return s / Math.min(180, Math.max(45, zeit - talerLogStart)) * 60;
     }
     /* große Zahlen kurz wie in den großen Idle-Spielen (sein Wunsch 14.12.): bis 9.999 genau, dann 12,3K · 4,56M · 7,8B · 1,2T,
-       danach ohne Ende aa, ab, ac … az, ba, bb … (je Schritt ×1000). Gleich in allen Sprachen. */
+       danach ohne Ende aa, ab, ac \u2026 az, ba, bb \u2026 (je Schritt ×1000). Gleich in allen Sprachen. */
     var KURZ_E = ['', 'K', 'M', 'B', 'T'];
     function kurzZeichen(g) {   // g = Tausender-Gruppe (1 = K, 5 = aa)
       if (g < KURZ_E.length) return KURZ_E[g];
@@ -16696,9 +16701,9 @@ window.KK = window.KK || {};
     KK.kurzZeichen = kurzZeichen;
     function kurz(n) {
       n = Math.round(n); var a = Math.abs(n); if (a < 1e4) return n.toLocaleString('en-US');
-      if (!isFinite(a)) return '∞';
+      if (!isFinite(a)) return '\u221e';
       var g = Math.floor(Math.log10(a) / 3), x = n / Math.pow(1000, g);
-      if (Math.abs(x) >= 999.5) { g++; x = n / Math.pow(1000, g); }   // 999.999 → 1M statt 1.000K
+      if (Math.abs(x) >= 999.5) { g++; x = n / Math.pow(1000, g); }   // 999.999 \u2192 1M statt 1.000K
       return x.toLocaleString('en-US', { maximumFractionDigits: Math.abs(x) < 10 ? 2 : (Math.abs(x) < 100 ? 1 : 0) }) + kurzZeichen(g);
     }
     KK.kurz = kurz;
@@ -16761,12 +16766,12 @@ window.KK = window.KK || {};
     }, beiPeitsche: function (name) { ton.spiel('zisch', { waffe: name }); },
     beiKnall: function (name, p, wucht) { ton.spiel('knall', { waffe: name, st: wucht }); wackel = Math.max(wackel, (name === 'amboss' ? 0.02 : 0.012) * wucht); } });
     ausr.kamera = kam; ausr.standardZiele = null;
-    function reichPlus() { return REICH_M * (Math.min(REICH_MAX_F, verb('reich')) - 1); }   // 📏 Meter, die die Ketten weiter greifen
+    function reichPlus() { return REICH_M * (Math.min(REICH_MAX_F, verb('reich')) - 1); }   // \ud83d\udccf Meter, die die Ketten weiter greifen
     ausr.reichPlus = reichPlus();
 
-    /* Aufheller nur für Grollo (wie beim Film): etwas eigenes Umlicht auf Haut und Ausrüstung – auf hellem Gras ging er sonst als
+    /* Aufheller nur für Grollo (wie beim Film): etwas eigenes Umlicht auf Haut und Ausrüstung \u2013 auf hellem Gras ging er sonst als
        dunkler Fleck unter (sein Eindruck am Handy 13.12.). Wirkt wie mehr Licht von allen Seiten, die Welt bleibt, wie sie ist. */
-    var HELD_HELL = { value: 0.8 };   // gemessen: Grollo-Fläche 92 → 124 (Helligkeit 0–255), Boden unverändert
+    var HELD_HELL = { value: 0.8 };   // gemessen: Grollo-Fläche 92 \u2192 124 (Helligkeit 0\u2013255), Boden unverändert
     held.gruppe.traverse(function (o) {
       if (!o.isMesh) return;
       (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
@@ -16793,7 +16798,7 @@ window.KK = window.KK || {};
       ton.spiel('schritt', 0.8);
     };
 
-    /* Kontur: dünner dunkler Rand um Grollo und seine großen Waffen – am Handy klein noch klar lesbar */
+    /* Kontur: dünner dunkler Rand um Grollo und seine großen Waffen \u2013 am Handy klein noch klar lesbar */
     var konturU = { uDicke: { value: 0 }, uAufl: { value: new T.Vector2(1, 1) } }, konturTeile = [];
     var konturMat = new T.MeshBasicMaterial({ color: 0x0d0907, side: T.BackSide });
     konturMat.onBeforeCompile = function (s) {
@@ -16832,17 +16837,17 @@ window.KK = window.KK || {};
     var gegner = [], bosse = [];
     // Endgegner-Texte je Insel
     var BOSS = {
-      stier: { schild: 'Black Bull', den: 'the <b>Black Bull</b>', zum: 'the <b>Black Bull</b>', der: 'The Black Bull', wo: 'he waits in the pen at the very top.', ort: 'Pen at the top', ikon: '🐂' },
-      eber: { schild: 'The Old Boar', den: 'the <b>Old Boar</b>', zum: 'the <b>Old Boar</b>', der: 'The Old Boar', wo: 'he wallows in his mud hole in the far east.', ort: 'Mud hole in the east', ikon: '🐗' }
+      stier: { schild: 'Black Bull', den: 'the <b>Black Bull</b>', zum: 'the <b>Black Bull</b>', der: 'The Black Bull', wo: 'he waits in the pen at the very top.', ort: 'Pen at the top', ikon: '\ud83d\udc02' },
+      eber: { schild: 'The Old Boar', den: 'the <b>Old Boar</b>', zum: 'the <b>Old Boar</b>', der: 'The Old Boar', wo: 'he wallows in his mud hole in the far east.', ort: 'Mud hole in the east', ikon: '\ud83d\udc17' }
     };
     var INSEL = {
-      1: { titel: 'Island 1: The Lush Meadow', klein: 'Straw imps, boars – and up in the pen, the Black Bull.' },
-      2: { titel: 'Island 2: The Autumn Forest', klein: 'Mushroom imps, red boars – and in the far east, the Old Boar in his mud hole.' }
+      1: { titel: 'Island 1: The Lush Meadow', klein: 'Straw imps, boars \u2013 and up in the pen, the Black Bull.' },
+      2: { titel: 'Island 2: The Autumn Forest', klein: 'Mushroom imps, red boars \u2013 and in the far east, the Old Boar in his mud hole.' }
     };
     var ANZ = welt.anzahl ? welt.anzahl() : (welt.insel2 ? 2 : 1), NRN = [];
     for (var ni = 1; ni <= ANZ; ni++) NRN.push(ni);
     var SAUBER = { 1: { der: 'The Meadow', die: 'the Meadow', hin: 'to the Meadow' }, 2: { der: 'The Autumn Forest', die: 'the Autumn Forest', hin: 'to the Autumn Forest', hinB: 'to the <b>Autumn Forest</b>' } };
-    NRN.forEach(function (n) {   // ab Insel 3 bringt jede Insel ihre Texte selbst mit (kette-insel3.js …)
+    NRN.forEach(function (n) {   // ab Insel 3 bringt jede Insel ihre Texte selbst mit (kette-insel3.js \u2026)
       var w = n >= 3 && welt.insel(n); if (!w) return;
       INSEL[n] = { titel: w.spiel.titel, klein: w.spiel.klein };
       SAUBER[n] = { der: w.spiel.der, die: w.spiel.die, hin: w.spiel.hin, hinB: w.spiel.hinB };
@@ -16859,14 +16864,14 @@ window.KK = window.KK || {};
     function inselOffen(n) { if (n === 1) return true; var w = stegVon(n); return !!w && !w.gesperrt; }
     function offeneInseln() { return NRN.filter(inselOffen); }
     NRN.forEach(function (n) { if (n >= 3 && siege(n - 1) > 0 && startStufe(n)) speichern(); });   // Insel ist schon offen (alter Spielstand), war aber noch nie da
-    // Grollo wacht auf der Insel auf, auf der er zuletzt war (an ihrer Quelle) – bei vielen Inseln sonst ein weiter Weg
+    // Grollo wacht auf der Insel auf, auf der er zuletzt war (an ihrer Quelle) \u2013 bei vielen Inseln sonst ein weiter Weg
     (function () {
       var n = stand.insel, w = n >= 100 ? welt.insel(n) : n > 1 && siege(n - 1) > 0 && (n === 2 ? welt.insel2 : welt.insel(n));
       if (!w || !w.quelle || !w.quelle.heim || (w.bonus && w.gesperrt)) return;
       hp.set(w.quelle.heim[0], welt.hoehe(w.quelle.heim[0], w.quelle.heim[1]), w.quelle.heim[1]);
       if (ausr.zuruecksetzen) ausr.zuruecksetzen();
     })();
-    /* Licht je Insel: auf dem Frostgipfel kühler Dunst und helles Schnee-Licht von unten – weich überblendet beim Wechsel */
+    /* Licht je Insel: auf dem Frostgipfel kühler Dunst und helles Schnee-Licht von unten \u2013 weich überblendet beim Wechsel */
     var LICHT = {}, lichtVon = null, lichtNach = null, lichtT = 1;
     function lichtFarben(n) {
       if (!LICHT[n]) { var w = n >= 3 && welt.insel(n), l = (w && w.licht) || {}; LICHT[n] = { nebel: new T.Color(l.nebel !== undefined ? l.nebel : 0xcfe4f2), oben: new T.Color(l.oben !== undefined ? l.oben : 0xd2e4ff), unten: new T.Color(l.unten !== undefined ? l.unten : 0x5e6e38) }; }
@@ -16886,53 +16891,53 @@ window.KK = window.KK || {};
     ausr.effekte.bodenArt = function (x, z) { var n = welt.inselBei(x, z), w = n >= 3 && welt.insel(n); return (w && w.bodenArt) || null; };
     function gegnerStaerke(s, insel) { return Math.max(1, Math.round(s * Math.pow(STUFE_F, inselStufe(insel)))); }
 
-    /* ---------- Insel säubern (sein Wunsch 13.12.: „dann ist die Insel mal 15–20 Minuten sauber“) ----------
-       Je nach Insel-Stufe 1–5 Durchgänge (jeder gewöhnliche Gegner der Insel einmal besiegt). Ist das geschafft, kommt keiner
-       mehr nach; sind auch die letzten besiegt, ist die Insel sauber und hat 15 Minuten Ruhe – Zeit für die andere Insel.
+    /* ---------- Insel säubern (sein Wunsch 13.12.: \u201edann ist die Insel mal 15\u201320 Minuten sauber\u201c) ----------
+       Je nach Insel-Stufe 1\u20135 Durchgänge (jeder gewöhnliche Gegner der Insel einmal besiegt). Ist das geschafft, kommt keiner
+       mehr nach; sind auch die letzten besiegt, ist die Insel sauber und hat 15 Minuten Ruhe \u2013 Zeit für die andere Insel.
        Endgegner sind davon frei (über sie steigt die Stufe). Damit nie beide Inseln leer sind, wacht die andere auf, sobald
-       eine sauber wird. Erst wenn der Steg offen ist – vorher gäbe es nichts anderes zu tun. */
+       eine sauber wird. Erst wenn der Steg offen ist \u2013 vorher gäbe es nichts anderes zu tun. */
     if (!stand.saeubern) stand.saeubern = {};
     if (!stand.ruhe) stand.ruhe = {};
     if (!stand.lage) stand.lage = {};
-    /* Abwechslung (sein Wunsch 13.12.: „mehr Unterschiede, mal mehr schwere Gegner, nicht immer 85 pro Insel, Welten, die schwer
-       sind“): Jedes Mal, wenn eine Insel aufwacht, ist dort eine andere Lage. st = Stärke der gewöhnlichen Gegner, ziel = Anteil am
-       Säuber-Ziel, anf = Anführer-Chance, warte = Wiederkehr-Zeit. Unterm Strich bringt jede Lage etwa gleich viel – die schweren etwas mehr. */
+    /* Abwechslung (sein Wunsch 13.12.: \u201emehr Unterschiede, mal mehr schwere Gegner, nicht immer 85 pro Insel, Welten, die schwer
+       sind\u201c): Jedes Mal, wenn eine Insel aufwacht, ist dort eine andere Lage. st = Stärke der gewöhnlichen Gegner, ziel = Anteil am
+       Säuber-Ziel, anf = Anführer-Chance, warte = Wiederkehr-Zeit. Unterm Strich bringt jede Lage etwa gleich viel \u2013 die schweren etwas mehr. */
     var LAGEN = {
-      normal: { ikon: '⚔️', name: 'Mixed', st: 1, ziel: 1, anf: 0.07, warte: 1, text: 'strong and weak mixed' },
-      gewimmel: { ikon: '🐜', name: 'Swarm', st: 0.7, ziel: 1.6, anf: 0.03, warte: 0.7, text: 'lots of weak ones – they come back fast' },
-      brocken: { ikon: '💪', name: 'Tough Guys', st: 1.8, ziel: 0.6, anf: 0.2, warte: 1.2, text: 'few but strong enemies – often with a leader' },
-      gefahr: { ikon: '⚡', name: 'Dangerous', st: 3, ziel: 0.4, anf: 0.25, warte: 1.3, text: 'very strong enemies – hard to beat without the workshop, but it pays well' }
+      normal: { ikon: '\u2694\ufe0f', name: 'Mixed', st: 1, ziel: 1, anf: 0.07, warte: 1, text: 'strong and weak mixed' },
+      gewimmel: { ikon: '\ud83d\udc1c', name: 'Swarm', st: 0.7, ziel: 1.6, anf: 0.03, warte: 0.7, text: 'lots of weak ones \u2013 they come back fast' },
+      brocken: { ikon: '\ud83d\udcaa', name: 'Tough Guys', st: 1.8, ziel: 0.6, anf: 0.2, warte: 1.2, text: 'few but strong enemies \u2013 often with a leader' },
+      gefahr: { ikon: '\u26a1', name: 'Dangerous', st: 3, ziel: 0.4, anf: 0.25, warte: 1.3, text: 'very strong enemies \u2013 hard to beat without the workshop, but it pays well' }
     };
     function lageVon(n) { return LAGEN[stand.lage[n]] ? stand.lage[n] : 'normal'; }
     function lage(n) { return LAGEN[lageVon(n)]; }
-    function lageWuerfeln(n) {   // nie zweimal hintereinander dieselbe (außer „gemischt“); „gefährlich“ erst ab Stufe 3
+    function lageWuerfeln(n) {   // nie zweimal hintereinander dieselbe (außer \u201egemischt\u201c); \u201egefährlich\u201c erst ab Stufe 3
       var alt = lageVon(n), topf = [['normal', 35], ['gewimmel', 25], ['brocken', 25], ['gefahr', inselStufe(n) >= 2 ? 15 : 0]].filter(function (l) { return l[0] === 'normal' || l[0] !== alt; });
       var summe = topf.reduce(function (a, l) { return a + l[1]; }, 0), z = Math.random() * summe;
       for (var i = 0; i < topf.length; i++) { z -= topf[i][1]; if (z <= 0) { stand.lage[n] = topf[i][0]; return; } }
       stand.lage[n] = 'normal';
     }
     function normalStaerke(g, mal) { return Math.max(1, Math.round(gegnerStaerke(g.grund, g.insel) * lage(g.insel).st * (mal || 1))); }
-    /* Ruhe nach dem Säubern (sein Wunsch 13.12.: „Zeiten ausgewogen gestalten“): je mehr Inseln offen sind, desto länger, damit man
-       die anderen in Ruhe abarbeiten kann, bevor die erste wieder wach wird – 2 Inseln 14 Min., 5 Inseln 23 Min., höchstens 30 Min. */
+    /* Ruhe nach dem Säubern (sein Wunsch 13.12.: \u201eZeiten ausgewogen gestalten\u201c): je mehr Inseln offen sind, desto länger, damit man
+       die anderen in Ruhe abarbeiten kann, bevor die erste wieder wach wird \u2013 2 Inseln 14 Min., 5 Inseln 23 Min., höchstens 30 Min. */
     function ruheMs() { return Math.min(30, 8 + 3 * offeneInseln().length) * 60000; }
     function ruheText() { return Math.round(ruheMs() / 60000) + ' min'; }
     function saeuberGegner(n) { return gegner.filter(function (g) { return g.insel === n && !g.boss && !g.gold && !g.helferVon; }); }
     function saeuberDurch(n) { return Math.min(5, 1 + Math.floor(inselStufe(n) / 8)); }
-    // Ziel: wächst mit der Stufe nur noch halb so schnell wie früher (Gemischt: 17 → höchstens 51 statt 85), je nach Lage mehr oder weniger
+    // Ziel: wächst mit der Stufe nur noch halb so schnell wie früher (Gemischt: 17 \u2192 höchstens 51 statt 85), je nach Lage mehr oder weniger
     function saeuberZiel(n) { var c = saeuberGegner(n).length; return Math.max(Math.ceil(c * 0.35), Math.round(c * lage(n).ziel * (1 + 0.5 * (saeuberDurch(n) - 1)))); }
     function saeubernAn() { return offeneInseln().length >= 2; }
     function inselRuht(n) { return (stand.ruhe[n] || 0) > Date.now(); }
-    /* Die Zahl muss stimmen (sein Wunsch 13.12.: „es dürfen nicht mehr als Rest spawnen“): besiegte + lebende Gegner reichen nie
-       über das Ziel hinaus – wer die Zahl erreicht, hat die Insel sauber. */
+    /* Die Zahl muss stimmen (sein Wunsch 13.12.: \u201ees dürfen nicht mehr als Rest spawnen\u201c): besiegte + lebende Gegner reichen nie
+       über das Ziel hinaus \u2013 wer die Zahl erreicht, hat die Insel sauber. */
     function nochFrei(n) { return saeuberZiel(n) - (stand.saeubern[n] || 0) - lebendeAuf(n); }
     function inselEndspurt(n) { return saeubernAn() && !inselRuht(n) && nochFrei(n) <= 0; }
     function keinerNach(n) { return inselRuht(n) || inselEndspurt(n); }
     function saeuberRest(n, ohne) { return saeuberGegner(n).filter(function (g) { return g !== ohne && g.lebt(); }).length; }
     var endspurtGemeldet = {};
-    /* Ampel je Insel (sein Wunsch 13.12.: „machbare, halb machbare und nicht machbare Inseln auf der Karte erkennen“) – wie die
+    /* Ampel je Insel (sein Wunsch 13.12.: \u201emachbare, halb machbare und nicht machbare Inseln auf der Karte erkennen\u201c) \u2013 wie die
        Gegner-Punkte: grün = alle gewöhnlichen Gegner schaffst du, rot = mehr als die Hälfte ist zu stark, sonst gelb.
-       ⭐ = die schwerste Insel, die gerade noch geht: dort bringt jeder Gegner am meisten. */
-    var AMPEL = { gruen: { farbe: '#59d63a', ikon: '🟢', wort: 'easy' }, gelb: { farbe: '#ffc533', ikon: '🟡', wort: 'tricky' }, rot: { farbe: '#ff5238', ikon: '🔴', wort: 'too strong' } };
+       \u2b50 = die schwerste Insel, die gerade noch geht: dort bringt jeder Gegner am meisten. */
+    var AMPEL = { gruen: { farbe: '#59d63a', ikon: '\ud83d\udfe2', wort: 'easy' }, gelb: { farbe: '#ffc533', ikon: '\ud83d\udfe1', wort: 'tricky' }, rot: { farbe: '#ff5238', ikon: '\ud83d\udd34', wort: 'too strong' } };
     function inselAmpel(n) {
       var kr = kraft(), gs = saeuberGegner(n), f = lage(n).st, gruen = 0, rot = 0;
       if (!gs.length) return 'gruen';
@@ -16945,9 +16950,9 @@ window.KK = window.KK || {};
       offeneInseln().forEach(function (n) { if (inselRuht(n) || inselAmpel(n) === 'rot') return; var w = inselWert(n); if (w > bw) { bw = w; best = n; } });
       return best;
     }
-    function inselKurz(n) {   // „Stufe 4 · 💪 Starke Brocken · 🟡 halb machbar“
+    function inselKurz(n) {   // \u201eStufe 4 · \ud83d\udcaa Starke Brocken · \ud83d\udfe1 halb machbar\u201c
       var a = AMPEL[inselAmpel(n)], l = lage(n);
-      return 'Level ' + (inselStufe(n) + 1) + (saeubernAn() ? ' · ' + l.ikon + ' ' + l.name : '') + ' · ' + a.ikon + ' ' + a.wort + (lohntInsel() === n && offeneInseln().length > 1 ? ' · ⭐ worth it' : '');
+      return 'Level ' + (inselStufe(n) + 1) + (saeubernAn() ? ' · ' + l.ikon + ' ' + l.name : '') + ' · ' + a.ikon + ' ' + a.wort + (lohntInsel() === n && offeneInseln().length > 1 ? ' · \u2b50 worth it' : '');
     }
     function saeuberZaehlen(g) {
       var n = g.insel; if (!saeubernAn() || inselRuht(n)) return;
@@ -16956,12 +16961,12 @@ window.KK = window.KK || {};
       if (stand.saeubern[n] >= ziel && rest === 0) { inselSauber(n); return; }
       if (stand.saeubern[n] + rest >= ziel && rest > 0 && !endspurtGemeldet[n]) {
         endspurtGemeldet[n] = true;
-        banner('<b>🧹 Almost done!</b><small>No more are coming – beat the last <b>' + rest + '</b> and ' + SAUBER[n].die + ' is clear.</small>', 3.4);
+        banner('<b>\ud83e\uddf9 Almost done!</b><small>No more are coming \u2013 beat the last <b>' + rest + '</b> and ' + SAUBER[n].die + ' is clear.</small>', 3.4);
       }
     }
     function andereInsel(n) {   // wohin, wenn Insel n ruht: die neueste offene Insel, die nicht ruht (sonst die, deren Ruhe am ehesten endet)
       var offen = offeneInseln().filter(function (m) { return m !== n; }), wach = offen.filter(function (m) { return !inselRuht(m); });
-      var lo = lohntInsel(); if (lo !== null && lo !== n && wach.indexOf(lo) >= 0) return lo;   // am liebsten die ⭐-Insel (schwerste, die noch geht)
+      var lo = lohntInsel(); if (lo !== null && lo !== n && wach.indexOf(lo) >= 0) return lo;   // am liebsten die \u2b50-Insel (schwerste, die noch geht)
       if (wach.length) return wach[wach.length - 1];
       return offen.reduce(function (a, m) { return a === null || (stand.ruhe[m] || 0) < (stand.ruhe[a] || 0) ? m : a; }, null) || (n === 1 ? 2 : 1);
     }
@@ -16973,18 +16978,18 @@ window.KK = window.KK || {};
       speichern(); ton.spiel('sieg'); tagZaehlen('sauber', 1);
       var m = new T.Vector3(hp.x, hp.y + 1.4, hp.z);
       konfetti.spruehen(m, 110, { farben: KONFETTI, tempo: 3, hoch: 4, schwer: 3, dauer: 3, gr: 0.1, flatter: 1, streu: 1 });
-      banner('<b>🧹 ' + SAUBER[n].der + ' is clear!</b><small>Peace and quiet here for ' + min + ' – ' + (weckt ? SAUBER[andere].die + ' is awake again, ' : '') + 'off you go ' + SAUBER[andere].hin + '! (Tap an island on the map = travel there)</small>', 5);
+      banner('<b>\ud83e\uddf9 ' + SAUBER[n].der + ' is clear!</b><small>Peace and quiet here for ' + min + ' \u2013 ' + (weckt ? SAUBER[andere].die + ' is awake again, ' : '') + 'off you go ' + SAUBER[andere].hin + '! (Tap an island on the map = travel there)</small>', 5);
     }
-    function inselWach(n, still) {   // Ruhe vorbei: die Gegner kommen nach und nach zurück (nicht alle auf einen Schlag) – mit neuer Lage
+    function inselWach(n, still) {   // Ruhe vorbei: die Gegner kommen nach und nach zurück (nicht alle auf einen Schlag) \u2013 mit neuer Lage
       stand.ruhe[n] = 0; stand.saeubern[n] = 0; endspurtGemeldet[n] = false;
       lageWuerfeln(n);
       saeuberGegner(n).forEach(function (g) { if (g.zustand === 'weg') g.wegT = Math.max(0, (g.wegWarte || 54) - 2 - Math.random() * 12); });
       var l = lage(n);
-      if (!still) banner('<b>🐗 ' + SAUBER[n].der + ' is awake again!</b><small>This time: ' + l.ikon + ' <b>' + l.name + '</b> – ' + l.text + '.</small>', 3.6);
+      if (!still) banner('<b>\ud83d\udc17 ' + SAUBER[n].der + ' is awake again!</b><small>This time: ' + l.ikon + ' <b>' + l.name + '</b> \u2013 ' + l.text + '.</small>', 3.6);
     }
     function ruheMinuten(n) { return Math.max(1, Math.ceil(((stand.ruhe[n] || 0) - Date.now()) / 60000)); }
-    /* Nachschub (sein Wunsch 13.12.: „Insel eben schnell leer gemacht und dann steht man da“): sind kaum noch Gegner da,
-       kommen sie schneller zurück – Insel ganz leer: 6× so schnell (alle in gut 9 s wieder da), nur noch 1–2 übrig: doppelt so schnell.
+    /* Nachschub (sein Wunsch 13.12.: \u201eInsel eben schnell leer gemacht und dann steht man da\u201c): sind kaum noch Gegner da,
+       kommen sie schneller zurück \u2013 Insel ganz leer: 6× so schnell (alle in gut 9 s wieder da), nur noch 1\u20132 übrig: doppelt so schnell.
        Gilt nicht, solange die Insel ruht oder im Endspurt ist (dort soll ja keiner mehr kommen). */
     function lebendeAuf(n) { return saeuberGegner(n).filter(function (g) { return g.lebt(); }).length; }
     function eilTempo(n) { var l = lebendeAuf(n); return l === 0 ? 6 : (l <= 2 ? 2 : 1); }
@@ -17002,7 +17007,7 @@ window.KK = window.KK || {};
       staub: function (p, st) { ausr.effekte.aufprall(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.03, p.z), st, false, true); if (st > 0.6) ton.spiel('schnaub'); }
     };
     function neuerGegner(art, p, insel) {
-      var istBoss = !!(KK.GEGNER_ARTEN[art] || {}).boss;   // gewöhnliche Gegner: Stärke auch nach der Lage der Insel (Gewimmel, Starke Brocken …)
+      var istBoss = !!(KK.GEGNER_ARTEN[art] || {}).boss;   // gewöhnliche Gegner: Stärke auch nach der Lage der Insel (Gewimmel, Starke Brocken \u2026)
       var g = new KK.Gegner(sz, art, p[0], p[1], Math.max(1, Math.round(gegnerStaerke(p[2], insel) * (istBoss ? 1 : lage(insel).st))), gopts); g.insel = insel; g.grund = p[2]; gegner.push(g);   // grund = Stärke auf Stufe 1
       if (g.boss) { bosse.push(g); g.texte = BOSS[art]; g.gesehen = false; }
       return g;
@@ -17047,7 +17052,7 @@ window.KK = window.KK || {};
     gegner.forEach(function (g) { if (g.gold || g.helferVon) { g.zustand = 'weg'; g.gruppe.visible = false; g.ziel.aktiv = false; } });
     NRN.forEach(function (n) {   // Insel hat noch Ruhe (Spiel war kurz zu): ihre Gegner bleiben weg
       if (inselRuht(n)) saeuberGegner(n).forEach(function (g) { g.zustand = 'weg'; g.gruppe.visible = false; g.ziel.aktiv = false; g.wegT = 0; g.wegWarte = 54; });
-      else if (saeubernAn()) {   // mehr da, als bis zum Ziel fehlen (z. B. „Starke Brocken“: nur wenige)? Dann bleiben die übrigen weg
+      else if (saeubernAn()) {   // mehr da, als bis zum Ziel fehlen (z. B. \u201eStarke Brocken\u201c: nur wenige)? Dann bleiben die übrigen weg
         var zuViel = -nochFrei(n);
         saeuberGegner(n).sort(function () { return Math.random() - 0.5; }).forEach(function (g) {
           if (zuViel <= 0 || !g.lebt()) return;
@@ -17059,7 +17064,7 @@ window.KK = window.KK || {};
     function bossHier() { return BOSS_VON[welt.inselBei(hp.x, hp.z)] || stier; }
     ausr.ziele = gegner.map(function (g) { return g.ziel; });
 
-    /* ---------- Bonus-Inseln: Klopf-Dinge (sein Wunsch 13.12.) – keine Gegner, jeder Schlag bringt Taler, kaputt gibt's extra,
+    /* ---------- Bonus-Inseln: Klopf-Dinge (sein Wunsch 13.12.) \u2013 keine Gegner, jeder Schlag bringt Taler, kaputt gibt's extra,
        nach anderthalb bis zweieinhalb Minuten wächst es nach. Grollo haut von selbst drauf, wie bei Gegnern. ---------- */
     var klopf = [];
     BONUS.forEach(function (b) {
@@ -17072,7 +17077,7 @@ window.KK = window.KK || {};
       });
     });
     ausr.ziele = ausr.ziele.concat(klopf.map(function (k) { return k.ziel; }));
-    function klopfTaler(k) {   // Grundbetrag: wie ein halb so starker Gegner der neuesten offenen Insel – wächst also mit
+    function klopfTaler(k) {   // Grundbetrag: wie ein halb so starker Gegner der neuesten offenen Insel \u2013 wächst also mit
       var t = 1; NRN.forEach(function (n) { if (inselOffen(n)) t = n; });
       var b = 2 + gegnerStaerke((TOP[t] || 16) * 0.5, t) * 0.35;
       return Math.max(1, Math.round(b * 0.4 * k.wert * (1 + komboBonus()) * (wirkt.goldregen > 0 ? 2 : 1) * talerBonus()));
@@ -17082,7 +17087,7 @@ window.KK = window.KK || {};
       var st = Math.min(1.6, h.st || 1), kaputt = ++k.schlaege >= k.max, plus = klopfTaler(k) * (kaputt ? 4 : 1);
       komboTreffer(); k.wackelT = 0.3;
       stand.taler = (stand.taler || 0) + plus; talerZaehlen(plus); speichern(); anzeige();
-      zahl(h.wo.clone().add(new T.Vector3(0, 0.25, 0)), '+' + kurz(plus) + ' 🪙', kaputt ? 'gold' : 'taler');
+      zahl(h.wo.clone().add(new T.Vector3(0, 0.25, 0)), '+' + kurz(plus) + ' \ud83e\ude99', kaputt ? 'gold' : 'taler');
       ausr.effekte.splitterWerfen(h.wo, st, k.splitter, null, 5 + Math.round(st * 4));
       ton.spiel('klopf', { art: k.stoff, st: st });
       setTimeout(function () { ton.spiel('muenze'); }, 90);
@@ -17097,7 +17102,7 @@ window.KK = window.KK || {};
       ausr.effekte.aufprall(new T.Vector3(k.x, k.gruppe.position.y + 0.05, k.z), 1.2, false, true);
       glanz.spruehen(m, k.glanz ? 64 : 26, { farben: GOLD, tempo: k.glanz ? 2.2 : 1.5, hoch: 3, schwer: 4, dauer: 1.1, gr: 0.1 });
       ton.spiel('zerbricht', { art: k.stoff });
-      if (k.glanz) { ton.spiel('gold'); banner('<b>✨ ' + k.name + ' cracked!</b><small>That brings loads of coins.</small>', 2.4); }
+      if (k.glanz) { ton.spiel('gold'); banner('<b>\u2728 ' + k.name + ' cracked!</b><small>That brings loads of coins.</small>', 2.4); }
       tagZaehlen('klopf', 1);
     }
     function klopfTick(dt) {
@@ -17105,7 +17110,7 @@ window.KK = window.KK || {};
         var k = klopf[i];
         if (!k.da) {
           k.wegT += dt;
-          if (k.wegT > k.warte && Math.hypot(hp.x - k.x, hp.z - k.z) > 3.5) {   // wächst nach – nie direkt neben Grollo
+          if (k.wegT > k.warte && Math.hypot(hp.x - k.x, hp.z - k.z) > 3.5) {   // wächst nach \u2013 nie direkt neben Grollo
             k.da = true; k.ziel.aktiv = true; k.gruppe.visible = true; k.wachsT = 0; k.gruppe.scale.setScalar(0.05);
             k.innen.scale.copy(k.s0); k.innen.position.x = 0; k.innen.rotation.z = 0;
             if (Math.hypot(hp.x - k.x, hp.z - k.z) < 14) ton.spiel('wieder');
@@ -17121,11 +17126,11 @@ window.KK = window.KK || {};
     }
     function bonusZeile(nr) {
       var w = welt.insel(nr), ks = klopf.filter(function (k) { return k.insel === nr; }), da = ks.filter(function (k) { return k.da; }).length;
-      var html = w.def.ikon + ' <b>Bonus Island</b> – every hit brings 🪙';
+      var html = w.def.ikon + ' <b>Bonus Island</b> \u2013 every hit brings \ud83e\ude99';
       if (da > 0) html += '<small class="kk-saeub">Still <b>' + da + '</b> ' + w.spiel.wort + ' to smash</small>';
       else {
         var t = Math.min.apply(null, ks.map(function (k) { return Math.max(0, k.warte - k.wegT); }));
-        html += '<small class="kk-saeub">⏳ Everything grows back – the first in <b>' + Math.max(1, Math.ceil(t)) + ' s</b></small>';
+        html += '<small class="kk-saeub">\u23f3 Everything grows back \u2013 the first in <b>' + Math.max(1, Math.ceil(t)) + ' s</b></small>';
       }
       return html;
     }
@@ -17176,13 +17181,13 @@ window.KK = window.KK || {};
       return g;
     })();
     var TRAENKE = {
-      flink:  { ico: '👟', name: 'Swift Potion',  farbe: 0x3a9ae8, was: 'Run faster for 15 seconds', dauer: 15 },
-      magnet: { ico: '🧲', name: 'Magnet Potion', farbe: 0xc04ae8, was: 'For 15 seconds the hook grabs loot from far away', dauer: 15 },
-      wirbel: { ico: '🌀', name: 'Spin Potion', farbe: 0x3ad87a, was: 'Spin ready again right away', dauer: 0 },
-      // neu (sein Wunsch 13.12.: „andere Bonussachen“)
-      feuer:  { ico: '🔥', name: 'Fire Chain Potion', farbe: 0xff5a14, was: 'For 15 seconds the chains glow – every hit 1.5 times as hard', dauer: 15 },
-      frost:  { ico: '❄️', name: 'Frost Potion', farbe: 0x7ad8ff, was: 'For 10 seconds all nearby enemies are really slow', dauer: 10 },
-      goldregen: { ico: '💰', name: 'Gold Rain Potion', farbe: 0xffc23a, was: 'For 20 seconds you get twice as many coins – when smashing, too', dauer: 20 }
+      flink:  { ico: '\ud83d\udc5f', name: 'Swift Potion',  farbe: 0x3a9ae8, was: 'Run faster for 15 seconds', dauer: 15 },
+      magnet: { ico: '\ud83e\uddf2', name: 'Magnet Potion', farbe: 0xc04ae8, was: 'For 15 seconds the hook grabs loot from far away', dauer: 15 },
+      wirbel: { ico: '\ud83c\udf00', name: 'Spin Potion', farbe: 0x3ad87a, was: 'Spin ready again right away', dauer: 0 },
+      // neu (sein Wunsch 13.12.: \u201eandere Bonussachen\u201c)
+      feuer:  { ico: '\ud83d\udd25', name: 'Fire Chain Potion', farbe: 0xff5a14, was: 'For 15 seconds the chains glow \u2013 every hit 1.5 times as hard', dauer: 15 },
+      frost:  { ico: '\u2744\ufe0f', name: 'Frost Potion', farbe: 0x7ad8ff, was: 'For 10 seconds all nearby enemies are really slow', dauer: 10 },
+      goldregen: { ico: '\ud83d\udcb0', name: 'Gold Rain Potion', farbe: 0xffc23a, was: 'For 20 seconds you get twice as many coins \u2013 when smashing, too', dauer: 20 }
     };
     function trankModell(art) {   // bauchige Flasche mit leuchtendem Saft und Korken
       var g = new T.Group(), f = TRAENKE[art].farbe;
@@ -17194,10 +17199,10 @@ window.KK = window.KK || {};
       var band = new T.Mesh(new T.TorusGeometry(0.02, 0.004, 6, 16), new T.MeshStandardMaterial({ color: 0xc8302a, roughness: 0.6 })); band.rotation.x = Math.PI / 2; band.position.y = 0.1; g.add(band);   // rotes Bändchen am Hals
       saft.castShadow = true; return g;
     }
-    /* 🗺️ Schatzkarte (sein Wunsch 13.12.: „andere Bonussachen“): selten von Gegnern. Grollo hakt sie sich, dann liegt irgendwo
-       auf einer offenen Insel – gern auf einer anderen – ein Schatz vergraben, mit rotem ✖ auf dem Boden und auf der Karte.
+    /* \ud83d\uddfa\ufe0f Schatzkarte (sein Wunsch 13.12.: \u201eandere Bonussachen\u201c): selten von Gegnern. Grollo hakt sie sich, dann liegt irgendwo
+       auf einer offenen Insel \u2013 gern auf einer anderen \u2013 ein Schatz vergraben, mit rotem \u2716 auf dem Boden und auf der Karte.
        Wer draufsteht, gräbt ihn aus: eine große Truhe. Bleibt gespeichert, bis er gefunden ist. */
-    function karteModell() {   // halb aufgerollte Pergament-Karte mit rotem ✖, Siegelband
+    function karteModell() {   // halb aufgerollte Pergament-Karte mit rotem \u2716, Siegelband
       var g = new T.Group(), cv = document.createElement('canvas'); cv.width = 128; cv.height = 96; var c = cv.getContext('2d', { willReadFrequently: true });
       c.fillStyle = '#e6cf96'; c.fillRect(0, 0, 128, 96);
       for (var i = 0; i < 60; i++) { c.fillStyle = 'rgba(150,110,50,' + (0.05 + Math.random() * 0.1) + ')'; c.beginPath(); c.arc(Math.random() * 128, Math.random() * 96, 2 + Math.random() * 9, 0, 7); c.fill(); }
@@ -17216,7 +17221,7 @@ window.KK = window.KK || {};
       return g;
     }
     var schatzMarke = null, schatzGrabT = 0, schatzGlT = 0;
-    function schatzMarkeBauen() {   // rotes ✖ aus zwei bemalten Brettern, daneben ein Erdhügel mit Schaufel
+    function schatzMarkeBauen() {   // rotes \u2716 aus zwei bemalten Brettern, daneben ein Erdhügel mit Schaufel
       if (schatzMarke) { sz.remove(schatzMarke); schatzMarke = null; }
       var s = stand.schatz; if (!s) return;
       var g = new T.Group(), rot = new T.MeshStandardMaterial({ color: 0xc81e16, roughness: 0.55, emissive: 0x4a0604, emissiveIntensity: 0.5 });
@@ -17231,14 +17236,14 @@ window.KK = window.KK || {};
     function inselName(n) { var w = n >= 2 ? welt.insel(n) : null; return w && w.info ? w.info.name : (n === 1 ? 'The Lush Meadow' : ''); }
     function schatzLegen() {
       var offen = NRN.filter(function (n) { return inselOffen(n); }), hier = welt.inselBei(hp.x, hp.z);
-      var wahl = offen.length > 1 ? offen.filter(function (n) { return n !== hier; }) : offen;   // lieber auf einer anderen Insel – dann lohnt sich der Weg
+      var wahl = offen.length > 1 ? offen.filter(function (n) { return n !== hier; }) : offen;   // lieber auf einer anderen Insel \u2013 dann lohnt sich der Weg
       for (var v = 0; v < 400; v++) {
         var n = wahl[Math.floor(Math.random() * wahl.length)], ins = welt.inseln.filter(function (i) { return i.nr === n; })[0]; if (!ins) continue;
         var a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * ins.randR(a) * 0.72, x = ins.mx + Math.cos(a) * r, z = ins.mz + Math.sin(a) * r;
         if (welt.inselBei(x, z) !== n || !welt.frei(x, z, 0.9) || inArena(x, z) || Math.hypot(x - hp.x, z - hp.z) < 8) continue;
         if (welt.heilOrte.some(function (o) { return Math.hypot(o.x - x, o.z - z) < 3; })) continue;
         stand.schatz = { x: x, z: z, n: n }; speichern(); schatzMarkeBauen(); anzeige();
-        banner('<b>🗺️ A treasure map!</b><small>A treasure is buried – ' + (n === hier ? 'right here on this island' : 'on island ' + n + ' „' + inselName(n) + '“') + '. Find the red ✖ (also on the map) and stand on it!</small>', 4);
+        banner('<b>\ud83d\uddfa\ufe0f A treasure map!</b><small>A treasure is buried \u2013 ' + (n === hier ? 'right here on this island' : 'on island ' + n + ' \u201e' + inselName(n) + '\u201c') + '. Find the red \u2716 (also on the map) and stand on it!</small>', 4);
         return true;
       }
       return false;
@@ -17254,20 +17259,20 @@ window.KK = window.KK || {};
       var n = s.n, wo = new T.Vector3(s.x + 0.2, 0, s.z + 0.9);
       sz.remove(schatzMarke); schatzMarke = null; stand.schatz = null; schatzGrabT = 0; speichern();
       ausr.effekte.aufprall(new T.Vector3(s.x, welt.hoehe(s.x, s.z) + 0.05, s.z), 1.3, false, true);
-      beuteDazu('truhe', wo, { boss: true, gold: true, staerke: gegnerStaerke(TOP[n] || 16, n), insel: n });   // Truhe wie vom Endgegner – und dreifach
-      ton.spiel('gold'); banner('<b>🎉 Treasure dug up!</b><small>A huge chest full of coins – Grollo grabs it.</small>', 2.6);
+      beuteDazu('truhe', wo, { boss: true, gold: true, staerke: gegnerStaerke(TOP[n] || 16, n), insel: n });   // Truhe wie vom Endgegner \u2013 und dreifach
+      ton.spiel('gold'); banner('<b>\ud83c\udf89 Treasure dug up!</b><small>A huge chest full of coins \u2013 Grollo grabs it.</small>', 2.6);
       anzeige();
     }
     schatzMarkeBauen();   // ein noch nicht gefundener Schatz liegt nach dem Neustart wieder da
-    var beute = [], hakenBeute = null, hakenT = 0, wirkt = {};   // wirkt = laufende Tränke { flink: Restzeit, … }
+    var beute = [], hakenBeute = null, hakenT = 0, wirkt = {};   // wirkt = laufende Tränke { flink: Restzeit, \u2026 }
     function beuteLegen(g) {
       var p = g.gruppe.position, wo = new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.1, p.z), z = Math.random();
       var typ = g.boss ? 'haxe' : (z < 0.06 ? 'gold' : (z < 0.12 ? 'truhe' : (z < 0.18 ? 'trank' : 'haxe')));
-      if (typ === 'haxe' && !g.boss && z < 0.2 && !stand.schatz && !beute.some(function (b) { return b.typ === 'karte'; })) typ = 'karte';   // 🗺️ selten eine Schatzkarte (nie zwei auf einmal)
+      if (typ === 'haxe' && !g.boss && z < 0.2 && !stand.schatz && !beute.some(function (b) { return b.typ === 'karte'; })) typ = 'karte';   // \ud83d\uddfa\ufe0f selten eine Schatzkarte (nie zwei auf einmal)
       if (g.gold) typ = 'truhe';   // der Glücks-Wicht hat immer eine Truhe dabei
-      if (g.anfuehrer && typ !== 'haxe' && typ !== 'gold') typ = 'haxe';   // Anführer: immer etwas zu essen …
+      if (g.anfuehrer && typ !== 'haxe' && typ !== 'gold') typ = 'haxe';   // Anführer: immer etwas zu essen \u2026
       beuteDazu(typ, wo, g);
-      if (g.boss || g.anfuehrer) beuteDazu('truhe', wo.clone().add(new T.Vector3(0.9, 0, 0.5)), g);   // … und wie der Endgegner zusätzlich eine Truhe
+      if (g.boss || g.anfuehrer) beuteDazu('truhe', wo.clone().add(new T.Vector3(0.9, 0, 0.5)), g);   // \u2026 und wie der Endgegner zusätzlich eine Truhe
     }
     function beuteDazu(typ, wo, g) {
       var m, gr0 = 2.2, b = { p: wo.clone(), t: 0, zustand: 'liegt', gewinn: gewinnFuer(g), mal: (typ === 'gold' ? 4 : 1) * (g.anfuehrer ? 5 : 1), boss: g.boss && typ === 'haxe', bossTaler: g.zuletztTaler || 0, art: g.art, insel: g.insel || 1, typ: typ, von: new T.Vector3() };
@@ -17283,14 +17288,14 @@ window.KK = window.KK || {};
         if (typ === 'gold' || typ === 'truhe') ton.spiel('glueck');
       }
     }
-    /* Was das Essen bringt (vor „Großer Hunger“, beim Essen mindestens +1): fest je Gegner und Insel-Stufe, nicht nach Grollos Stärke.
+    /* Was das Essen bringt (vor \u201eGroßer Hunger\u201c, beim Essen mindestens +1): fest je Gegner und Insel-Stufe, nicht nach Grollos Stärke.
        Endgegner = 10 Happen des stärksten gewöhnlichen Gegners seiner Insel. */
     function gewinnFuer(g) {
       var a = essAnteil(g.insel || 1);
       if (g.boss) return 10 * Math.max(1, gegnerStaerke(TOP[g.insel] || 16, g.insel) * a);
       return (g.anfuehrer ? g.staerke / 2.5 : g.staerke) * a;
     }
-    /* 👑 Anführer: kommt ab und zu statt eines gewöhnlichen Gegners zurück – 2,5× so stark, größer, bringt 5× so viel + eine Truhe */
+    /* \ud83d\udc51 Anführer: kommt ab und zu statt eines gewöhnlichen Gegners zurück \u2013 2,5× so stark, größer, bringt 5× so viel + eine Truhe */
     function anfuehrer(g, an) {
       if (g.radius0 === undefined) { g.radius0 = g.radius; g.zielR0 = g.ziel.r; g.halb0 = g.ziel.halb.slice(); }
       var f = an ? 1.28 : 1; g.anfuehrer = !!an; g.gruppe.scale.setScalar(f);
@@ -17300,65 +17305,65 @@ window.KK = window.KK || {};
     /* ---------- Zahlen, Schilder, Anzeige ---------- */
     var hud = document.createElement('div'); hud.className = 'kk-hud';
     hud.innerHTML =
-      '<div class="kk-links"><div class="kk-tafel"><div class="kk-staerke" title="Strength: how hard Grollo hits. He easily beats enemies with a smaller number.">💪 <b id="kkS">5</b><small>Strength</small></div>' +
+      '<div class="kk-links"><div class="kk-tafel"><div class="kk-staerke" title="Strength: how hard Grollo hits. He easily beats enemies with a smaller number.">\ud83d\udcaa <b id="kkS">5</b><small>Strength</small></div>' +
       '<div class="kk-leben" title="Health: drops when you get hit, refills when resting, at the trough and when eating."><i id="kkL"></i><span id="kkLT">80</span></div>' +
-      '<div class="kk-taler" title="Coins: you get them for every defeated enemy. In the workshop they make Grollo faster and stronger.">🪙 <b id="kkTaler">0</b><small>Coins</small></div></div>' +
+      '<div class="kk-taler" title="Coins: you get them for every defeated enemy. In the workshop they make Grollo faster and stronger.">\ud83e\ude99 <b id="kkTaler">0</b><small>Coins</small></div></div>' +
       '<div class="kk-wirkt" id="kkWirkt"></div></div>' +
       // Kombo: schmale, halb durchsichtige Leiste senkrecht am linken Rand (sein Wunsch 13.12.: mehr Platz)
-      '<div class="kk-kombo" id="kkKombo" title="Combo: hits in a row. From 10 on you get more coins. When the rage bar is full, Grollo goes into a frenzy."><span>🔥<b id="kkKomboZ">–</b></span><small>Combo</small><i><u id="kkWut"></u></i></div>' +
+      '<div class="kk-kombo" id="kkKombo" title="Combo: hits in a row. From 10 on you get more coins. When the rage bar is full, Grollo goes into a frenzy."><span>\ud83d\udd25<b id="kkKomboZ">\u2013</b></span><small>Combo</small><i><u id="kkWut"></u></i></div>' +
       '<div class="kk-ziel" id="kkZiel"></div>' +
-      '<button class="kk-minikarte" id="kkKarte" title="Map: tap = big, tap again = small (M key)"><canvas id="kkKarteBild"></canvas><em id="kkKarteText">⤢ Map</em>' +
-        '<span class="kk-kzoom" id="kkKZoom"><span data-kz="+" title="Zoom in (mouse wheel, two fingers or + key)">＋ Zoom in</span><span data-kz="-" title="Zoom out (mouse wheel, two fingers or − key)">− Zoom out</span><span data-kz="0" title="Show all islands at once">⤢ Show all</span></span></button>' +
+      '<button class="kk-minikarte" id="kkKarte" title="Map: tap = big, tap again = small (M key)"><canvas id="kkKarteBild"></canvas><em id="kkKarteText">\u2922 Map</em>' +
+        '<span class="kk-kzoom" id="kkKZoom"><span data-kz="+" title="Zoom in (mouse wheel, two fingers or + key)">\uff0b Zoom in</span><span data-kz="-" title="Zoom out (mouse wheel, two fingers or \u2212 key)">\u2212 Zoom out</span><span data-kz="0" title="Show all islands at once">\u2922 Show all</span></span></button>' +
       // alle kleinen Knöpfe unten in einer Reihe links neben dem Wirbel (sein Wunsch 13.12.: oben störten sie)
-      '<div class="kk-unten"><button class="kk-knopf kk-werk" id="kkWerk" title="Workshop: make Grollo faster and stronger with coins"><b>🔨</b>Workshop<em id="kkWerkZ"></em></button>' +
-      '<button class="kk-knopf kk-werk kk-aufg" id="kkAufg" title="Daily tasks: three new tasks every day with coin rewards"><b>📜</b>Tasks<em id="kkAufgZ"></em></button>' +
-      // Ton, Tag/Nacht und „Ich hänge fest“ wohnen in den Einstellungen (sein Wunsch 13.12.: Loskomm-Knopf in die Einstellungen)
-      '<button class="kk-knopf kk-mehr" id="kkMehr" title="Settings: sound, day or night – and help if Grollo gets stuck somewhere"><b>⚙️</b>Settings</button></div>' +
-      '<button class="kk-wirbel" id="kkWirbel" title="Grollo spins – all chains fly in a circle and hit everything around"><b>🌀</b>Spin<i id="kkWirbelUhr"></i></button>' +
+      '<div class="kk-unten"><button class="kk-knopf kk-werk" id="kkWerk" title="Workshop: make Grollo faster and stronger with coins"><b>\ud83d\udd28</b>Workshop<em id="kkWerkZ"></em></button>' +
+      '<button class="kk-knopf kk-werk kk-aufg" id="kkAufg" title="Daily tasks: three new tasks every day with coin rewards"><b>\ud83d\udcdc</b>Tasks<em id="kkAufgZ"></em></button>' +
+      // Ton, Tag/Nacht und \u201eIch hänge fest\u201c wohnen in den Einstellungen (sein Wunsch 13.12.: Loskomm-Knopf in die Einstellungen)
+      '<button class="kk-knopf kk-mehr" id="kkMehr" title="Settings: sound, day or night \u2013 and help if Grollo gets stuck somewhere"><b>\u2699\ufe0f</b>Settings</button></div>' +
+      '<button class="kk-wirbel" id="kkWirbel" title="Grollo spins \u2013 all chains fly in a circle and hit everything around"><b>\ud83c\udf00</b>Spin<i id="kkWirbelUhr"></i></button>' +
       '<div class="kk-stick" id="kkStick"><i></i></div>' +
       '<div class="kk-hinweis" id="kkHinweis"></div>' +
       '<div class="kk-banner" id="kkBanner"></div>' +
       '<div class="kk-rot" id="kkRot"></div><div class="kk-glut"></div><div class="kk-dunkel" id="kkDunkel"></div>' +
       '<div class="kk-fenster" id="kkWerkFenster"><div class="kk-brett">' +
-        '<div class="kk-brett-kopf"><h2>🔨 Workshop</h2><div class="kk-geld">🪙 <b id="kkWerkGeld">0</b> coins</div></div>' +
-        '<p class="kk-brett-tipp">You get coins for every defeated enemy. Every level makes Grollo a bit better – every 5 levels there is a 🏅 milestone. Maxed out? Then you get ⭐ master stars – endlessly.</p>' +
+        '<div class="kk-brett-kopf"><h2>\ud83d\udd28 Workshop</h2><div class="kk-geld">\ud83e\ude99 <b id="kkWerkGeld">0</b> coins</div></div>' +
+        '<p class="kk-brett-tipp">You get coins for every defeated enemy. Every level makes Grollo a bit better \u2013 every 5 levels there is a \ud83c\udfc5 milestone. Maxed out? Then you get \u2b50 master stars \u2013 endlessly.</p>' +
         '<details class="kk-boni" id="kkBoni"><summary id="kkBoniZ"></summary><div class="kk-troph" id="kkTroph"></div></details>' +
         '<div class="kk-karten" id="kkKarten"></div>' +
         '<div class="kk-jubel" id="kkJubel"></div>' +
-        '<button class="kk-zu" id="kkWerkZu">⚔️ Keep fighting</button></div></div>' +
+        '<button class="kk-zu" id="kkWerkZu">\u2694\ufe0f Keep fighting</button></div></div>' +
       '<div class="kk-fenster" id="kkAufgFenster"><div class="kk-brett">' +
-        '<div class="kk-brett-kopf"><h2>📜 Daily Tasks</h2><div class="kk-geld" id="kkSerie"></div></div>' +
-        '<p class="kk-brett-tipp">Every day there are three new tasks. Finish all three and a bonus chest awaits. Come back every day – the daily gift keeps getting bigger!</p>' +
+        '<div class="kk-brett-kopf"><h2>\ud83d\udcdc Daily Tasks</h2><div class="kk-geld" id="kkSerie"></div></div>' +
+        '<p class="kk-brett-tipp">Every day there are three new tasks. Finish all three and a bonus chest awaits. Come back every day \u2013 the daily gift keeps getting bigger!</p>' +
         '<details class="kk-boni" id="kkErf"><summary id="kkErfZ"></summary><div class="kk-troph" id="kkErfListe"></div></details>' +
         '<div class="kk-karten" id="kkAufgKarten"></div>' +
-        '<button class="kk-zu" id="kkAufgZu">⚔️ Keep fighting</button></div></div>' +
+        '<button class="kk-zu" id="kkAufgZu">\u2694\ufe0f Keep fighting</button></div></div>' +
       '<div class="kk-fenster" id="kkMehrFenster"><div class="kk-brett kk-schmal">' +
-        '<div class="kk-brett-kopf"><h2>⚙️ Settings</h2></div>' +
+        '<div class="kk-brett-kopf"><h2>\u2699\ufe0f Settings</h2></div>' +
         '<div class="kk-einst">' +
-          '<button id="kkTon" title="Sound on or off"><b>🔊</b><span>Sound is on<small>Tap: sound off</small></span></button>' +
-          '<button id="kkNacht" title="Day or night: at night the ground is dark, and Grollo, the enemies and everything on it light up"><b>🌙</b><span>Night view<small>Tap: day view</small></span></button>' +
-          '<button id="kkLos" class="kk-los" title="Grollo can’t get any further? This button puts him next to the well (💧) of the island he’s on."><b>🆘</b><span>I’m stuck!<small>Grollo back to this island’s well 💧</small></span></button>' +          // Spiele-Seite: von hier zurück zum Startbildschirm (dort geht es zu allen Spielen)
-          (startDa() ? '<button id="kkStart" title="Pause the game and go to the start screen – from there you can reach all games"><b>🏠</b><span>Start screen<small>Pause – and all games</small></span></button>' : '') +
+          '<button id="kkTon" title="Sound on or off"><b>\ud83d\udd0a</b><span>Sound is on<small>Tap: sound off</small></span></button>' +
+          '<button id="kkNacht" title="Day or night: at night the ground is dark, and Grollo, the enemies and everything on it light up"><b>\ud83c\udf19</b><span>Night view<small>Tap: day view</small></span></button>' +
+          '<button id="kkLos" class="kk-los" title="Grollo can\u2019t get any further? This button puts him next to the well (\ud83d\udca7) of the island he\u2019s on."><b>\ud83c\udd98</b><span>I\u2019m stuck!<small>Grollo back to this island\u2019s well \ud83d\udca7</small></span></button>' +          // Spiele-Seite: von hier zurück zum Startbildschirm (dort geht es zu allen Spielen)
+          (startDa() ? '<button id="kkStart" title="Pause the game and go to the start screen \u2013 from there you can reach all games"><b>\ud83c\udfe0</b><span>Start screen<small>Pause \u2013 and all games</small></span></button>' : '') +
         '</div><div class="kk-einst" id="kkVonVorn"></div>' +
-        '<p class="kk-brett-tipp kk-zahlen">🔢 <b>Big numbers:</b> K = thousand · M = million · B = billion · T = trillion – after that it goes on with aa, ab, ac … (each step ×1000).</p>' +
-        '<button class="kk-zu" id="kkMehrZu">⚔️ Keep fighting</button></div></div>';
+        '<p class="kk-brett-tipp kk-zahlen">\ud83d\udd22 <b>Big numbers:</b> K = thousand · M = million · B = billion · T = trillion \u2013 after that it goes on with aa, ab, ac \u2026 (each step ×1000).</p>' +
+        '<button class="kk-zu" id="kkMehrZu">\u2694\ufe0f Keep fighting</button></div></div>';
     box.appendChild(hud);
     // eigene Ebene ganz unten im HUD: Gegner-Schilder und Zahlen liegen nie über Knöpfen, Tafel oder dem Abblenden
     var ebene = document.createElement('div'); ebene.className = 'kk-hud'; hud.insertBefore(ebene, hud.firstChild);
     var $ = function (id) { return document.getElementById(id); };
-    // 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht in den Einstellungen)
+    // 19.12.: \u21ba Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht in den Einstellungen)
     var vonVorn = window.SpielStand ? window.SpielStand.fuer({
       platz: box, opts: opts, key: SCHLUESSEL, welt: { a: '#6a3c18', b: '#1e1006', c: '#ffb347', g: ['#fff1b8', '#ffc94a'], l: ['#ffb070', '#d8641c', '#8a3a0c'] },
       frisch: { S: 5, runde: 0, stierBesiegt: 0, ton: true, neu: true, taler: 0, upg: {} }, behalten: ['ton', 'nacht'], bleibt: 'sound and day/night view',
-      kurz: function () { return '💪 ' + kurz(kraft()) + ' · 🪙 ' + kurz(stand.taler); },
-      weg: function () { return [['💪', 'Grollo’s strength: ' + kurz(kraft())], ['🪙', 'Coins: ' + kurz(stand.taler)], ['🔨', 'Everything from the workshop'], ['🏝️', 'Your journey across the islands']]; },
+      kurz: function () { return '\ud83d\udcaa ' + kurz(kraft()) + ' · \ud83e\ude99 ' + kurz(stand.taler); },
+      weg: function () { return [['\ud83d\udcaa', 'Grollo\u2019s strength: ' + kurz(kraft())], ['\ud83e\ude99', 'Coins: ' + kurz(stand.taler)], ['\ud83d\udd28', 'Everything from the workshop'], ['\ud83c\udfdd\ufe0f', 'Your journey across the islands']]; },
       leer: function () { return !!stand.neu && !stand.taler; },
       beende: function () { stand.zuletzt = Date.now(); speichern(); zuEnde = true; }
     }) : null;
     if (vonVorn) vonVorn.fuelle($('kkVonVorn'), function (sym, titel, unter) { return '<button type="button"><b>' + sym + '</b><span>' + titel + '<small>' + unter + '</small></span></button>'; });
     var schilder = gegner.map(function (g) {
       var d = document.createElement('div'); d.className = 'kk-schild' + (g.boss ? ' boss' : '') + (g.gold ? ' gold' : '');
-      d.innerHTML = (g.boss ? '<em>' + g.texte.schild + '</em>' : (g.gold ? '<em>✨ Golden Gnome</em>' : '<em class="kk-anf">👑 Leader</em>')) + '<span>💪 <b></b></span><i><u></u></i>'; d.style.display = 'none'; ebene.appendChild(d);
+      d.innerHTML = (g.boss ? '<em>' + g.texte.schild + '</em>' : (g.gold ? '<em>\u2728 Golden Gnome</em>' : '<em class="kk-anf">\ud83d\udc51 Leader</em>')) + '<span>\ud83d\udcaa <b></b></span><i><u></u></i>'; d.style.display = 'none'; ebene.appendChild(d);
       g.schildSpan = d.querySelector('span');
       return { d: d, b: d.querySelector('b'), u: d.querySelector('u'), em: d.querySelector('em'), alt: '', altL: -1, an: false };
     });
@@ -17372,7 +17377,7 @@ window.KK = window.KK || {};
     // wichtig = Erklärung eines neuen Angriffs: wird nicht von der nächsten Meldung verdrängt, die wartet kurz
     // Meldung = kleines Schildchen oben (sein Wunsch 14.12.: nichts mehr mitten über Grollo). Das Zeichen vorn im Titel wandert
     // ins runde Medaillon links; Belohnungen bekommen einen goldenen Rand, Warnungen einen roten.
-    var BANNER_GOLD = ['🏆', '🎉', '✨', '💰', '⭐', '🏅', '⚔️'], BANNER_WARN = ['😠'];
+    var BANNER_GOLD = ['\ud83c\udfc6', '\ud83c\udf89', '\u2728', '\ud83d\udcb0', '\u2b50', '\ud83c\udfc5', '\u2694\ufe0f'], BANNER_WARN = ['\ud83d\ude20'];
     function banner(html, sek, wichtig) {
       if (bannerT > 0.3 && bannerWichtig && !wichtig) { if (bannerNach.length < 2) bannerNach.push([html, sek]); return; }
       var b = $('kkBanner'); b.innerHTML = '<span class="kk-btext">' + html + '</span>';
@@ -17403,23 +17408,23 @@ window.KK = window.KK || {};
       var z = $('kkZiel'), hier = welt.inselBei(hp.x, hp.z), b = bossHier(), tx = b.texte, html;
       // kurz und knapp (sein Wunsch 13.12.: die Zeile soll nichts verdecken)
       if (hier >= 100) html = bonusZeile(hier);
-      else if (!b.lebt() && b.wegT >= 0) html = '🏆 ' + tx.der + ' is beaten – but will come back stronger';
-      else if (inselOffen(b.insel + 1) && siege(b.insel + 1) === 0 && siege(b.insel) > 0) html = '🌉 Bridge open – off ' + (SAUBER[b.insel + 1].hinB || SAUBER[b.insel + 1].hin) + '!';
-      else if (kr < b.staerke) html = '🎯 Goal: <span style="white-space:nowrap">💪 <b>' + kurz(b.staerke) + '</b></span> to beat ' + tx.den;
-      else html = '💪 Go get ' + tx.zum + '! <span style="white-space:nowrap">(' + tx.ort + ')</span>';
+      else if (!b.lebt() && b.wegT >= 0) html = '\ud83c\udfc6 ' + tx.der + ' is beaten \u2013 but will come back stronger';
+      else if (inselOffen(b.insel + 1) && siege(b.insel + 1) === 0 && siege(b.insel) > 0) html = '\ud83c\udf09 Bridge open \u2013 off ' + (SAUBER[b.insel + 1].hinB || SAUBER[b.insel + 1].hin) + '!';
+      else if (kr < b.staerke) html = '\ud83c\udfaf Goal: <span style="white-space:nowrap">\ud83d\udcaa <b>' + kurz(b.staerke) + '</b></span> to beat ' + tx.den;
+      else html = '\ud83d\udcaa Go get ' + tx.zum + '! <span style="white-space:nowrap">(' + tx.ort + ')</span>';
       // zweite Zeile: wie weit die Insel, auf der Grollo steht, vom Säubern ist (oder wie lange sie noch ruht)
       var n = b.insel, andere = andereInsel(n);
       // Insel leer gemacht? Dann sieht man, wann die nächsten kommen (sein Wunsch 13.12.)
       var nachT = !keinerNach(n) && lebendeAuf(n) === 0 ? naechsterIn(n) : Infinity;
-      var warte = nachT < Infinity ? '⏳ New enemies ' + (nachT < 1 ? '<b>soon</b>' : 'in <b>' + Math.ceil(nachT) + ' s</b>') : '';
+      var warte = nachT < Infinity ? '\u23f3 New enemies ' + (nachT < 1 ? '<b>soon</b>' : 'in <b>' + Math.ceil(nachT) + ' s</b>') : '';
       if (hier >= 100) { /* Bonus-Insel: nichts zu säubern */ }
       else if (saeubernAn()) {
-        if (inselRuht(n)) html += '<small class="kk-saeub">😴 Quiet for another <b>' + ruheMinuten(n) + ' min</b> – off ' + SAUBER[andere].hin + '!</small>';
-        else if (inselEndspurt(n)) html += '<small class="kk-saeub">🧹 Just <b>' + saeuberRest(n) + '</b> enemies left, then it’s quiet here!</small>';
-        else if (warte) html += '<small class="kk-saeub">' + warte + ' · 🧹 <b>' + (stand.saeubern[n] || 0) + ' / ' + saeuberZiel(n) + '</b></small>';
-        else html += '<small class="kk-saeub">🧹 ' + lage(n).ikon + ' Clear <b>' + (stand.saeubern[n] || 0) + ' / ' + saeuberZiel(n) + '</b> → ' + ruheText() + ' of quiet</small>';
+        if (inselRuht(n)) html += '<small class="kk-saeub">\ud83d\ude34 Quiet for another <b>' + ruheMinuten(n) + ' min</b> \u2013 off ' + SAUBER[andere].hin + '!</small>';
+        else if (inselEndspurt(n)) html += '<small class="kk-saeub">\ud83e\uddf9 Just <b>' + saeuberRest(n) + '</b> enemies left, then it\u2019s quiet here!</small>';
+        else if (warte) html += '<small class="kk-saeub">' + warte + ' · \ud83e\uddf9 <b>' + (stand.saeubern[n] || 0) + ' / ' + saeuberZiel(n) + '</b></small>';
+        else html += '<small class="kk-saeub">\ud83e\uddf9 ' + lage(n).ikon + ' Clear <b>' + (stand.saeubern[n] || 0) + ' / ' + saeuberZiel(n) + '</b> \u2192 ' + ruheText() + ' of quiet</small>';
       } else if (warte) html += '<small class="kk-saeub">' + warte + '</small>';
-      if (stand.schatz) html += '<small class="kk-saeub">🗺️ Treasure buried ' + (stand.schatz.n === hier ? '<b>right here on this island</b>' : 'on <b>island ' + stand.schatz.n + '</b>') + ' – red ✖</small>';
+      if (stand.schatz) html += '<small class="kk-saeub">\ud83d\uddfa\ufe0f Treasure buried ' + (stand.schatz.n === hier ? '<b>right here on this island</b>' : 'on <b>island ' + stand.schatz.n + '</b>') + ' \u2013 red \u2716</small>';
       var neu = html !== anzeigeAlt.ziel; if (neu) { anzeigeAlt.ziel = html; z.innerHTML = html; }
       anzeigeAlt.messT = (anzeigeAlt.messT || 0) - 1;
       if (neu || anzeigeAlt.messT <= 0) {   // Höhe nur nach einer Änderung messen (und zur Sicherheit alle 2 s, z. B. nach dem Drehen)
@@ -17429,7 +17434,7 @@ window.KK = window.KK || {};
     }
     anzeige();
 
-    // ⚔️ Waffen-Meisterschaft: jeder Treffer zählt für seine Waffe; neue Stufe = goldene Zahl über Grollo, alle 5 Stufen ein Schildchen
+    // \u2694\ufe0f Waffen-Meisterschaft: jeder Treffer zählt für seine Waffe; neue Stufe = goldene Zahl über Grollo, alle 5 Stufen ein Schildchen
     var wmL = {};
     function wmStand() { return stand.wm || (stand.wm = {}); }
     function wmStufeVon(id) { if (wmL[id] === undefined) wmL[id] = wmStufe(wmStand()[id] || 0); return wmL[id]; }
@@ -17439,22 +17444,22 @@ window.KK = window.KK || {};
       var w = wmStand(), alt = wmStufeVon(id); w[id] = (w[id] || 0) + 1;
       if (w[id] < wmBraucht(alt + 1)) return;
       var L = wmL[id] = wmStufe(w[id]);
-      zahl(kopfPos(), '⚔️ ' + wmName(id) + ' ' + L, 'waffe'); ton.spiel(L % 5 ? 'staerker' : 'glueck');
-      if (L % 5 === 0) banner('<b>⚔️ Weapon master: ' + wmName(id) + ' level ' + L + '!</b><small>Now hits ' + (WM_PLUS * 100 * L) + ' % harder. You can find all weapons in the workshop.</small>', 3.6);
+      zahl(kopfPos(), '\u2694\ufe0f ' + wmName(id) + ' ' + L, 'waffe'); ton.spiel(L % 5 ? 'staerker' : 'glueck');
+      if (L % 5 === 0) banner('<b>\u2694\ufe0f Weapon master: ' + wmName(id) + ' level ' + L + '!</b><small>Now hits ' + (WM_PLUS * 100 * L) + ' % harder. You can find all weapons in the workshop.</small>', 3.6);
     }
     function schadenGeben(h, name) {
       var g = h.g; wmZaehlen(name); if (g.klopf) { klopfTreffer(h); return; }
       if (!g.lebt()) return;
       var st = Math.min(1.6, h.st || 1), dmg = Math.max(1, Math.round(kraft() * (WAFFE_F[name] || 1) * (1 + WM_PLUS * wmStufeVon(name)) * (0.7 + 0.35 * st) * (0.9 + Math.random() * 0.2) * (raserei() ? 1.25 : 1)));
-      var vS = sterne('kette'), voll = vS > 0 && Math.random() < kritChance(vS);   // ⭐ Volltreffer (Meister der Schnellen Ketten)
+      var vS = sterne('kette'), voll = vS > 0 && Math.random() < kritChance(vS);   // \u2b50 Volltreffer (Meister der Schnellen Ketten)
       if (voll) dmg = Math.round(dmg * kritMal(vS));
-      if (wirbelT > 0 && sterne('wirbel')) dmg = Math.round(dmg * wirbelWucht(sterne('wirbel')));   // ⭐ Wirbel-Wucht
-      if (KETTE_CD[name] && sterne('reich')) dmg = Math.round(dmg * (1 + sternWert(sterne('reich'), 0.2, 10)));   // ⭐ Ketten-Wucht (Meister der Langen Ketten)
-      if (wirkt.feuer > 0) { dmg = Math.round(dmg * 1.5); glanz.spruehen(h.wo, 10, { farben: GLUT, tempo: 1.6, hoch: 1.8, schwer: 2, dauer: 0.6, gr: 0.08 }); }   // 🔥 Feuer-Ketten: Glut sprüht
+      if (wirbelT > 0 && sterne('wirbel')) dmg = Math.round(dmg * wirbelWucht(sterne('wirbel')));   // \u2b50 Wirbel-Wucht
+      if (KETTE_CD[name] && sterne('reich')) dmg = Math.round(dmg * (1 + sternWert(sterne('reich'), 0.2, 10)));   // \u2b50 Ketten-Wucht (Meister der Langen Ketten)
+      if (wirkt.feuer > 0) { dmg = Math.round(dmg * 1.5); glanz.spruehen(h.wo, 10, { farben: GLUT, tempo: 1.6, hoch: 1.8, schwer: 2, dauer: 0.6, gr: 0.08 }); }   // \ud83d\udd25 Feuer-Ketten: Glut sprüht
       komboTreffer();
       var flach = new T.Vector3(h.r.x, 0, h.r.z); if (flach.lengthSq() < 1e-6) flach.set(g.gruppe.position.x - hp.x, 0, g.gruppe.position.z - hp.z); flach.normalize();
       var war = g.leben, tot = g.schaden(dmg, flach, 0.6 + 0.5 * st);
-      zahl(h.wo, (voll ? '💥 ' : '') + '-' + kurz(Math.min(dmg, war)), voll || dmg >= g.lebenMax * 0.4 ? 'gross' : (raserei() ? 'wut' : ''));
+      zahl(h.wo, (voll ? '\ud83d\udca5 ' : '') + '-' + kurz(Math.min(dmg, war)), voll || dmg >= g.lebenMax * 0.4 ? 'gross' : (raserei() ? 'wut' : ''));
       if (voll && stoppSperre <= 0) { stopp = 0.06; stoppSperre = 0.3; }
       // Treffer-Blitz am Einschlag + das Schild über dem Gegner hüpft kurz
       glanz.spruehen(h.wo, 1, { farben: [raserei() ? 0xffa050 : 0xfff4e0], tempo: 0, hoch: 0, schwer: 0, dauer: 0.11, gr: 0.45 + 0.25 * st });
@@ -17479,20 +17484,20 @@ window.KK = window.KK || {};
     }
     function heldPause() {   // kein Sterben: Grollo braucht eine Verschnaufpause und wacht an der Tränke wieder auf
       heldLebt = false; leben = 0; pauseT = 0; ausr.wirbel(false); wirbelT = 0;
-      ton.spiel('erschoepft'); hinweis(''); banner('<b>Phew – Grollo needs a break!</b><small>He catches his breath at the ' + (welt.inselBei(hp.x, hp.z) === 1 ? 'trough' : 'spring') + '. Eat more, then you’ll beat them!</small>', 3.2);
+      ton.spiel('erschoepft'); hinweis(''); banner('<b>Phew \u2013 Grollo needs a break!</b><small>He catches his breath at the ' + (welt.inselBei(hp.x, hp.z) === 1 ? 'trough' : 'spring') + '. Eat more, then you\u2019ll beat them!</small>', 3.2);
     }
     function gegnerWeg(g) {
       var p = g.gruppe.position;
       ausr.effekte.aufprall(new T.Vector3(p.x, p.y + 0.05, p.z), g.boss ? 1.6 : 1.0, false, true);
-      var taler = Math.round((g.boss ? 25 + g.staerke * 1.2 : 2 + g.staerke * 0.35) * (1 + komboBonus()) * (1 + 0.05 * sterne('lauf')) * (wirkt.goldregen > 0 ? 2 : 1) * talerBonus());   // Taler für die Werkstatt (+ Kombo-Bonus, + ⭐ Goldene Sohlen, 💰 Goldregen-Trank, 🏅/🏆 Dauer-Bonus; ein Anführer bringt durch seine Stärke von selbst mehr)
+      var taler = Math.round((g.boss ? 25 + g.staerke * 1.2 : 2 + g.staerke * 0.35) * (1 + komboBonus()) * (1 + 0.05 * sterne('lauf')) * (wirkt.goldregen > 0 ? 2 : 1) * talerBonus());   // Taler für die Werkstatt (+ Kombo-Bonus, + \u2b50 Goldene Sohlen, \ud83d\udcb0 Goldregen-Trank, \ud83c\udfc5/\ud83c\udfc6 Dauer-Bonus; ein Anführer bringt durch seine Stärke von selbst mehr)
       talerZaehlen(taler);
       g.zuletztTaler = taler;
       beuteLegen(g); g.wegT = 0;
-      // Wiederkehr (seine Wünsche 13.12.: erst „ein Tick länger“, dann „doppelt so lange“): normale Gegner 48–60 s, Endgegner 60 s – leicht gestreut, damit nicht alle auf einmal auftauchen
+      // Wiederkehr (seine Wünsche 13.12.: erst \u201eein Tick länger\u201c, dann \u201edoppelt so lange\u201c): normale Gegner 48\u201360 s, Endgegner 60 s \u2013 leicht gestreut, damit nicht alle auf einmal auftauchen
       g.wegWarte = g.boss ? 60 : (48 + Math.random() * 12) * (g.insel ? lage(g.insel).warte : 1);
       if (!g.boss && !g.gold && !g.helferVon) saeuberZaehlen(g);
       stand.taler = (stand.taler || 0) + taler; speichern();
-      zahl(new T.Vector3(p.x, p.y + (g.boss ? 1.6 : 0.9), p.z), '+' + kurz(taler) + ' 🪙', 'taler');
+      zahl(new T.Vector3(p.x, p.y + (g.boss ? 1.6 : 0.9), p.z), '+' + kurz(taler) + ' \ud83e\ude99', 'taler');
       setTimeout(function () { ton.spiel('muenze'); }, 120);
       tagZaehlen('gegner', 1);
       if (g.boss) {   // Sieg über einen Endgegner: Konfetti-Regen und ein Kranz aus Goldfunken
@@ -17505,7 +17510,7 @@ window.KK = window.KK || {};
       if (g.boss && BOSS_VON[g.insel] === g) {
         var bn = g.insel, nw = stegVon(bn + 1);
         siegZaehlen(bn); speichern();
-        if (trophStufe(siege(bn)) > trophStufe(siege(bn) - 1)) trophWartet = { n: bn, st: trophStufe(siege(bn)) };   // 🏆 neue Trophäe – gefeiert wird nach dem Sieges-Banner
+        if (trophStufe(siege(bn)) > trophStufe(siege(bn) - 1)) trophWartet = { n: bn, st: trophStufe(siege(bn)) };   // \ud83c\udfc6 neue Trophäe \u2013 gefeiert wird nach dem Sieges-Banner
         if (nw && nw.gesperrt) {   // erster Sieg: die Kette am Steg zur nächsten Insel fällt sofort (Banner kommt beim Fressen)
           if (startStufe(bn + 1)) stufeNeu(bn + 1);
           nw.oeffnen(true); stegFrischOffen = bn + 1; speichern();
@@ -17561,11 +17566,11 @@ window.KK = window.KK || {};
       b.phase = n; ton.spiel('phase'); wackel = Math.max(wackel, 0.08);
       b.stampfen(1.15); b.stampfT = 6;
       if (n === 2) {
-        banner('<b>😠 ' + b.texte.der + ' gets angry!</b>' + (b.A.modell === 'schlange' ? '<small>She rears up and slams her head onto the ground – get out of the red circle! And she calls for help …</small>'
-          : b.A.modell === 'mammut' || b.A.modell === 'nashorn' ? '<small>It rears up and stomps – get out of the red circle! And it calls for help …</small>'
-          : b.A.modell === 'walross' ? '<small>It rears up and belly-flops onto the ground – get out of the red circle! And it calls for help …</small>'
-          : b.A.modell === 'krokodil' && b.boss ? '<small>It heaves itself up and slams its jaws into the ground – get out of the red circle! And it calls for help …</small>'
-          : '<small>He rears up and ' + (b.wurm ? 'slams onto the ground' : b.A.modell === 'kroete' ? 'belly-flops onto the ground' : b.A.modell === 'krabbe' ? 'slams his claws onto the ground' : b.A.modell === 'drache' ? 'slams his head onto the ground' : 'stomps') + ' – get out of the red circle! And he calls for help …</small>'), 3.2);
+        banner('<b>\ud83d\ude20 ' + b.texte.der + ' gets angry!</b>' + (b.A.modell === 'schlange' ? '<small>She rears up and slams her head onto the ground \u2013 get out of the red circle! And she calls for help \u2026</small>'
+          : b.A.modell === 'mammut' || b.A.modell === 'nashorn' ? '<small>It rears up and stomps \u2013 get out of the red circle! And it calls for help \u2026</small>'
+          : b.A.modell === 'walross' ? '<small>It rears up and belly-flops onto the ground \u2013 get out of the red circle! And it calls for help \u2026</small>'
+          : b.A.modell === 'krokodil' && b.boss ? '<small>It heaves itself up and slams its jaws into the ground \u2013 get out of the red circle! And it calls for help \u2026</small>'
+          : '<small>He rears up and ' + (b.wurm ? 'slams onto the ground' : b.A.modell === 'kroete' ? 'belly-flops onto the ground' : b.A.modell === 'krabbe' ? 'slams his claws onto the ground' : b.A.modell === 'drache' ? 'slams his head onto the ground' : 'stomps') + ' \u2013 get out of the red circle! And he calls for help \u2026</small>'), 3.2);
         var p = b.gruppe.position;
         b.helfer.forEach(function (h, i) {
           if (h.lebt()) return;
@@ -17575,7 +17580,7 @@ window.KK = window.KK || {};
           ausr.effekte.aufprall(new T.Vector3(x, welt.hoehe(x, z) + 0.03, z), 1.1, false, true);
         });
         setTimeout(function () { ton.spiel('grunz'); }, 500);
-      } else banner('<b>🔥 ' + b.texte.der + ' is raging!</b><small>Now he charges ' + (b.art === 'stier' ? 'three times' : 'twice') + ' in a row – watch the red arrow on the ground!</small>', 3.2);
+      } else banner('<b>\ud83d\udd25 ' + b.texte.der + ' is raging!</b><small>Now he charges ' + (b.art === 'stier' ? 'three times' : 'twice') + ' in a row \u2013 watch the red arrow on the ground!</small>', 3.2);
     }
     function bossTick(dt) {
       bosse.forEach(function (b) {
@@ -17625,7 +17630,7 @@ window.KK = window.KK || {};
       var m = new T.Mesh(new T.LatheGeometry(pr, 12), new T.MeshStandardMaterial({ color: 0xa8582c, roughness: 0.75 })); m.castShadow = true;
       var g = new T.Group(); g.add(m); return g;
     })();
-    var KOKOS = (function () {   // Kokosnuss (Piratenbucht): faserig-braun, etwas länglich, drei dunkle „Augen“ an einem Ende
+    var KOKOS = (function () {   // Kokosnuss (Piratenbucht): faserig-braun, etwas länglich, drei dunkle \u201eAugen\u201c an einem Ende
       var geo = new T.SphereGeometry(0.06, 14, 10), pa = geo.attributes.position, col = [], v = new T.Vector3();
       for (var i = 0; i < pa.count; i++) {
         v.fromBufferAttribute(pa, i); var fa = 1 + 0.06 * Math.sin(v.x * 260 + v.z * 90) * Math.sin(v.y * 200); v.set(v.x * fa, v.y * fa * 1.18, v.z * fa); pa.setXYZ(i, v.x, v.y, v.z);
@@ -17711,7 +17716,7 @@ window.KK = window.KK || {};
       g.add(new T.Mesh(new T.SphereGeometry(0.15, 14, 10), new T.MeshBasicMaterial({ color: 0xff4a10, transparent: true, opacity: 0.45, depthWrite: false, blending: T.AdditiveBlending })));
       return g;
     })();
-    var BLASE = (function () {   // Schaumblase von Käpt’n Knack: durchsichtig, schimmert bläulich, heller Lichtpunkt
+    var BLASE = (function () {   // Schaumblase von Käpt\u2019n Knack: durchsichtig, schimmert bläulich, heller Lichtpunkt
       var g = new T.Group();
       g.add(new T.Mesh(new T.SphereGeometry(0.11, 18, 12), new T.MeshStandardMaterial({ color: 0xd8f6ff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.45, emissive: 0x2a5a6a, emissiveIntensity: 0.5, depthWrite: false })));
       var p = new T.Mesh(new T.SphereGeometry(0.025, 8, 6), new T.MeshBasicMaterial({ color: 0xffffff })); p.position.set(-0.04, 0.05, 0.07); g.add(p);
@@ -17726,7 +17731,7 @@ window.KK = window.KK || {};
     }
     gopts.wirft = function (g) {
       var von = g.ziel.p.clone(); von.y += 0.2;
-      var nach = new T.Vector3(hp.x + heldV.x * 0.5, 0, hp.z + heldV.z * 0.5); nach.y = welt.hoehe(nach.x, nach.z);   // etwas vorausgeworfen – wer die Richtung wechselt, weicht aus
+      var nach = new T.Vector3(hp.x + heldV.x * 0.5, 0, hp.z + heldV.z * 0.5); nach.y = welt.hoehe(nach.x, nach.z);   // etwas vorausgeworfen \u2013 wer die Richtung wechselt, weicht aus
       var korb = g.A.korb, m = (korb === 'zapfen' ? ZAPFEN : korb === 'schneeball' ? SCHNEEBALL : korb === 'krug' ? KRUG : korb === 'glut' ? GLUT_STEIN : korb === 'schlamm' ? SCHLAMM_BROCKEN : korb === 'kokos' ? KOKOS : korb === 'frucht' ? FRUCHT : korb === 'pfirsich' ? PFIRSICH : korb === 'stein' ? STEIN : korb === 'hering' ? HERING : korb === 'muschel' ? MUSCHEL : korb === 'ei' ? EI : korb === 'feige' ? FEIGE : korb === 'tomate' ? TOMATE : korb === 'mango' ? MANGO : RUEBE).clone(); m.scale.setScalar(korb === 'feige' || korb === 'tomate' || korb === 'mango' ? 1.6 : korb === 'hering' ? 1.6 : korb === 'muschel' ? 1.8 : korb === 'ei' ? 1.5 : korb === 'stein' ? 1.25 : korb === 'zapfen' ? 1.6 : korb === 'schneeball' ? 1.7 : korb === 'krug' ? 1.5 : korb === 'glut' ? 1.7 : korb === 'schlamm' ? 2.1 : korb === 'kokos' || korb === 'frucht' || korb === 'pfirsich' ? 1.5 : 1.8); m.position.copy(von); sz.add(m);
       var k = wurfKreis(); k.position.set(nach.x, nach.y + 0.04, nach.z); k.scale.setScalar(WURF_R); sz.add(k);
       wuerfe.push({ g: g, m: m, k: k, von: von, nach: nach, t: 0, dauer: 0.75 + von.distanceTo(nach) * 0.06, schaden: g.schlagWert, schnee: korb === 'schneeball', krug: korb === 'krug', glut: korb === 'glut', schlamm: korb === 'schlamm', kokos: korb === 'kokos', frucht: korb === 'frucht' || korb === 'pfirsich', pfirsich: korb === 'pfirsich', stein: korb === 'stein', hering: korb === 'hering', muschel: korb === 'muschel', ei: korb === 'ei', feige: korb === 'feige', tomate: korb === 'tomate', mango: korb === 'mango' });   // Moor-Schlamm hinterlässt eine Pfütze wie beim Eber
@@ -17751,7 +17756,7 @@ window.KK = window.KK || {};
             ton.spiel('lava'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.8, false, true);
             ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.1), 0.9, 'glut', null, 12);
             lavaFleckLegen(w.nach.x, w.nach.z, w.g);
-          } else if (w.blase) {   // Schaumblase von Käpt’n Knack: platzt mit einem Spritzer
+          } else if (w.blase) {   // Schaumblase von Käpt\u2019n Knack: platzt mit einem Spritzer
             ton.spiel('blubb'); ausr.effekte.aufprall(w.nach.clone().setY(w.nach.y + 0.04), 0.6, false, true);
             ausr.effekte.splitterWerfen(w.nach.clone().setY(w.nach.y + 0.12), 0.9, 'gischt', null, 14);
           } else if (w.kokos) {   // Kokosnuss: hohles Tok, Schale und Fruchtfleisch fliegen
@@ -17801,64 +17806,64 @@ window.KK = window.KK || {};
       }
     }
 
-    /* ---------- Spezial-Angriffe: jeder Endgegner hat seinen eigenen (sein Wunsch 13.12.: „der Endgegner anders – geb dir Mühe“) ----------
-       🐂 Schwarzer Stier: rast vor Wut dreimal hintereinander los (Ansturm-Serie, siehe bossTick)
-       🐗 Alter Eber: wühlt im Boden und schleudert Schlammbrocken – wo sie landen, bleibt eine Pfütze, darin wird Grollo langsam
-       🐻‍❄️ Eisbär: kracht mit den Tatzen auf den Boden – eine Spur aus Eisstacheln schießt auf Grollo zu (ab Wut 2 bzw. 3 Spuren)
-       🦁 Löwe: duckt sich und springt mit einem Satz in den roten Kreis (vor Wut zweimal hintereinander)
-       Jede Gefahr steht vorher als roter Kreis am Boden – wer aufpasst, weicht aus. */
+    /* ---------- Spezial-Angriffe: jeder Endgegner hat seinen eigenen (sein Wunsch 13.12.: \u201eder Endgegner anders \u2013 geb dir Mühe\u201c) ----------
+       \ud83d\udc02 Schwarzer Stier: rast vor Wut dreimal hintereinander los (Ansturm-Serie, siehe bossTick)
+       \ud83d\udc17 Alter Eber: wühlt im Boden und schleudert Schlammbrocken \u2013 wo sie landen, bleibt eine Pfütze, darin wird Grollo langsam
+       \ud83d\udc3b\u200d\u2744\ufe0f Eisbär: kracht mit den Tatzen auf den Boden \u2013 eine Spur aus Eisstacheln schießt auf Grollo zu (ab Wut 2 bzw. 3 Spuren)
+       \ud83e\udd81 Löwe: duckt sich und springt mit einem Satz in den roten Kreis (vor Wut zweimal hintereinander)
+       Jede Gefahr steht vorher als roter Kreis am Boden \u2013 wer aufpasst, weicht aus. */
     var SPEZ = {
-      eber: { cd: [7, 5.5, 4.5], weit: 7, nah: 1.2, text: '<b>🟤 The Old Boar is digging!</b><small>Mud is about to fly – get out of the red circles! In the puddle Grollo slows down.</small>' },
-      eisbaer: { cd: [7.5, 6, 5], weit: 8, nah: 1.4, text: '<b>🧊 The Polar Bear pounds the ground!</b><small>Ice spikes shoot along the red trail – step aside!</small>' },
-      loewe: { cd: [7, 5.5, 4.5], weit: 6.8, nah: 2.0, text: '<b>🦁 The Lion crouches!</b><small>He’s about to leap into the red circle – get away, quick!</small>' },
-      // 🪱 Magmawurm (Insel 5): abwechselnd Lava spucken und abtauchen – jedes erklärt sich beim ersten Mal selbst
+      eber: { cd: [7, 5.5, 4.5], weit: 7, nah: 1.2, text: '<b>\ud83d\udfe4 The Old Boar is digging!</b><small>Mud is about to fly \u2013 get out of the red circles! In the puddle Grollo slows down.</small>' },
+      eisbaer: { cd: [7.5, 6, 5], weit: 8, nah: 1.4, text: '<b>\ud83e\uddca The Polar Bear pounds the ground!</b><small>Ice spikes shoot along the red trail \u2013 step aside!</small>' },
+      loewe: { cd: [7, 5.5, 4.5], weit: 6.8, nah: 2.0, text: '<b>\ud83e\udd81 The Lion crouches!</b><small>He\u2019s about to leap into the red circle \u2013 get away, quick!</small>' },
+      // \ud83e\udeb1 Magmawurm (Insel 5): abwechselnd Lava spucken und abtauchen \u2013 jedes erklärt sich beim ersten Mal selbst
       magmawurm: { cd: [6.5, 5.5, 4.5], weit: 8, nah: 0, text: {
-        lava: '<b>🔥 The Magma Worm spits lava!</b><small>Get out of the red circles – where the lava lands, the ground burns for a while.</small>',
-        abtauchen: '<b>🪱 The Magma Worm dives down!</b><small>He’s digging his way to you – run when the red circle grows under you!</small>' } },
-      // 🐸 Krötenkönig (Insel 6): abwechselnd die Zunge schleudern (zieht Grollo heran) und mit dem Bauch voran springen (Schlamm)
+        lava: '<b>\ud83d\udd25 The Magma Worm spits lava!</b><small>Get out of the red circles \u2013 where the lava lands, the ground burns for a while.</small>',
+        abtauchen: '<b>\ud83e\udeb1 The Magma Worm dives down!</b><small>He\u2019s digging his way to you \u2013 run when the red circle grows under you!</small>' } },
+      // \ud83d\udc38 Krötenkönig (Insel 6): abwechselnd die Zunge schleudern (zieht Grollo heran) und mit dem Bauch voran springen (Schlamm)
       kroetenkoenig: { cd: [6, 5, 4.2], weit: 8, nah: 0, text: {
-        zunge: '<b>👅 The Toad King aims his tongue!</b><small>It shoots along the red trail and pulls you in – step aside!</small>',
-        sprung: '<b>🐸 The Toad King jumps!</b><small>He’s about to belly-flop into the red circle – get out fast! Afterwards it’s all mud there.</small>' } },
-      // 🦀 Käpt’n Knack (Insel 7): abwechselnd seitwärts über eine rote Spur rasen und Schaumblasen spucken
+        zunge: '<b>\ud83d\udc45 The Toad King aims his tongue!</b><small>It shoots along the red trail and pulls you in \u2013 step aside!</small>',
+        sprung: '<b>\ud83d\udc38 The Toad King jumps!</b><small>He\u2019s about to belly-flop into the red circle \u2013 get out fast! Afterwards it\u2019s all mud there.</small>' } },
+      // \ud83e\udd80 Käpt\u2019n Knack (Insel 7): abwechselnd seitwärts über eine rote Spur rasen und Schaumblasen spucken
       kaeptnKnack: { cd: [5.8, 4.8, 4.0], weit: 8.5, nah: 0, text: {
-        seitwaerts: '<b>🦀 Cap’n Snap gets into position!</b><small>He’s about to dash sideways along the red trail – step aside!</small>',
-        blasen: '<b>🫧 Cap’n Snap is foaming!</b><small>Foam bubbles are about to fly into the red circles – get out!</small>' } },
-      // 🐍 Tempelschlange (Insel 8): abwechselnd die rote Spur entlang vorschnellen und Gift spucken (wo es landet, ätzt der Boden)
+        seitwaerts: '<b>\ud83e\udd80 Cap\u2019n Snap gets into position!</b><small>He\u2019s about to dash sideways along the red trail \u2013 step aside!</small>',
+        blasen: '<b>\ud83e\udee7 Cap\u2019n Snap is foaming!</b><small>Foam bubbles are about to fly into the red circles \u2013 get out!</small>' } },
+      // \ud83d\udc0d Tempelschlange (Insel 8): abwechselnd die rote Spur entlang vorschnellen und Gift spucken (wo es landet, ätzt der Boden)
       tempelschlange: { cd: [5.8, 4.8, 4.0], weit: 8.5, nah: 0, text: {
-        vorschnellen: '<b>🐍 The Temple Serpent coils up!</b><small>She’s about to shoot along the red trail – step aside!</small>',
-        gift: '<b>☠️ The Temple Serpent spits poison!</b><small>Get out of the red circles – where the poison lands, the ground burns for a while.</small>' } },
-      // 🐉 Wolkendrache (Insel 9): abwechselnd Feuer die rote Spur entlang speien und Feuerbälle in die roten Kreise spucken
+        vorschnellen: '<b>\ud83d\udc0d The Temple Serpent coils up!</b><small>She\u2019s about to shoot along the red trail \u2013 step aside!</small>',
+        gift: '<b>\u2620\ufe0f The Temple Serpent spits poison!</b><small>Get out of the red circles \u2013 where the poison lands, the ground burns for a while.</small>' } },
+      // \ud83d\udc09 Wolkendrache (Insel 9): abwechselnd Feuer die rote Spur entlang speien und Feuerbälle in die roten Kreise spucken
       wolkendrache: { cd: [5.8, 4.8, 4.0], weit: 8.5, nah: 0, text: {
-        feuer: '<b>🐉 The Cloud Dragon takes a deep breath!</b><small>He’s about to breathe fire along the red trail – step aside!</small>',
-        feuerball: '<b>🔥 The Cloud Dragon spits fireballs!</b><small>Get out of the red circles – where a fireball lands, the ground burns for a while.</small>' } },
-      // 🦣 Mammut (Insel 10): abwechselnd aufbäumen und stampfen (der Boden bebt ringsum – nur in den Lücken ist man sicher), Felsen schleudern
+        feuer: '<b>\ud83d\udc09 The Cloud Dragon takes a deep breath!</b><small>He\u2019s about to breathe fire along the red trail \u2013 step aside!</small>',
+        feuerball: '<b>\ud83d\udd25 The Cloud Dragon spits fireballs!</b><small>Get out of the red circles \u2013 where a fireball lands, the ground burns for a while.</small>' } },
+      // \ud83e\udda3 Mammut (Insel 10): abwechselnd aufbäumen und stampfen (der Boden bebt ringsum \u2013 nur in den Lücken ist man sicher), Felsen schleudern
       mammut: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
-        beben: '<b>🦣 The Mammoth rears up!</b><small>The ground is about to shake in the red area – run out or stand in a gap!</small>',
-        fels: '<b>🪨 The Mammoth hurls rocks!</b><small>With its trunk it throws boulders into the red circles – get away quickly!</small>' } },
-      // 🦭 Walross (Insel 11): abwechselnd einen Wasserstrahl die rote Spur entlang spritzen und einen Bauchplatscher machen (die Welle rollt ringsum – nur in den Lücken ist man sicher)
+        beben: '<b>\ud83e\udda3 The Mammoth rears up!</b><small>The ground is about to shake in the red area \u2013 run out or stand in a gap!</small>',
+        fels: '<b>\ud83e\udea8 The Mammoth hurls rocks!</b><small>With its trunk it throws boulders into the red circles \u2013 get away quickly!</small>' } },
+      // \ud83e\uddad Walross (Insel 11): abwechselnd einen Wasserstrahl die rote Spur entlang spritzen und einen Bauchplatscher machen (die Welle rollt ringsum \u2013 nur in den Lücken ist man sicher)
       walross: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
-        strahl: '<b>🦭 The Walrus takes a deep breath!</b><small>Any moment it will spray a jet of water along the red trail – step aside!</small>',
-        platsch: '<b>🌊 The Walrus rears up!</b><small>Any moment it will belly-flop and a wave will roll through the red field – run out or stand in a gap!</small>' } },
-      // 🐊 Krokodil (Insel 12): abwechselnd abtauchen (es schwimmt unter dem Schlamm zu Grollo und schnappt aus dem roten Kreis heraus) und mit dem Schwanz herumpeitschen (eine Schlammwelle rollt ringsum – nur in den Lücken ist man sicher)
+        strahl: '<b>\ud83e\uddad The Walrus takes a deep breath!</b><small>Any moment it will spray a jet of water along the red trail \u2013 step aside!</small>',
+        platsch: '<b>\ud83c\udf0a The Walrus rears up!</b><small>Any moment it will belly-flop and a wave will roll through the red field \u2013 run out or stand in a gap!</small>' } },
+      // \ud83d\udc0a Krokodil (Insel 12): abwechselnd abtauchen (es schwimmt unter dem Schlamm zu Grollo und schnappt aus dem roten Kreis heraus) und mit dem Schwanz herumpeitschen (eine Schlammwelle rollt ringsum \u2013 nur in den Lücken ist man sicher)
       krokodil: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
-        abtauchen: '<b>🐊 The Crocodile dives!</b><small>It swims under the mud towards you – run when the red circle grows beneath you!</small>',
-        peitsche: '<b>🐊 The Crocodile swings its tail!</b><small>Any moment it will lash around and a wave of mud will roll through the red field – run out or stand in a gap!</small>' } },
-      // 🦏 Nashorn (Insel 13): abwechselnd eine Gnu-Herde rufen (sie donnert über rote Bahnen quer über Grollos Platz – zwischen den Bahnen ist man sicher) und Erdbrocken mit dem Horn schleudern
+        abtauchen: '<b>\ud83d\udc0a The Crocodile dives!</b><small>It swims under the mud towards you \u2013 run when the red circle grows beneath you!</small>',
+        peitsche: '<b>\ud83d\udc0a The Crocodile swings its tail!</b><small>Any moment it will lash around and a wave of mud will roll through the red field \u2013 run out or stand in a gap!</small>' } },
+      // \ud83e\udd8f Nashorn (Insel 13): abwechselnd eine Gnu-Herde rufen (sie donnert über rote Bahnen quer über Grollos Platz \u2013 zwischen den Bahnen ist man sicher) und Erdbrocken mit dem Horn schleudern
       nashorn: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
-        herde: '<b>🦏 The Rhino snorts loudly!</b><small>Any moment a herd of wildebeest will thunder along the red lanes – run out or stand between two lanes!</small>',
-        hornwurf: '<b>🦏 The Rhino lowers its horn!</b><small>Any moment it will fling clods of earth into the red circles – get out of there!</small>' } },
-      // 🦬 Bison (Insel 14): abwechselnd den Boden aufreißen (Erdspalten laufen die roten Strahlen entlang – zwischen zwei Strahlen ist man sicher) und eine Windhose aufwirbeln (sie jagt Grollo)
+        herde: '<b>\ud83e\udd8f The Rhino snorts loudly!</b><small>Any moment a herd of wildebeest will thunder along the red lanes \u2013 run out or stand between two lanes!</small>',
+        hornwurf: '<b>\ud83e\udd8f The Rhino lowers its horn!</b><small>Any moment it will fling clods of earth into the red circles \u2013 get out of there!</small>' } },
+      // \ud83e\uddac Bison (Insel 14): abwechselnd den Boden aufreißen (Erdspalten laufen die roten Strahlen entlang \u2013 zwischen zwei Strahlen ist man sicher) und eine Windhose aufwirbeln (sie jagt Grollo)
       bison: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
-        spalten: '<b>🦬 The Bison rears up!</b><small>Any moment the ground will crack open along the red rays – stand between two rays or run far away!</small>',
-        staubteufel: '<b>🌪️ The Bison paws the ground!</b><small>It whips up a whirlwind – it chases you, run away from it!</small>' } },
-      // 🦌 Hirsch (Insel 15): abwechselnd röhren (Schallwellen rollen durch den roten Fächer und werfen Grollo um) und eine Sprungkette (er springt von Kreis zu Kreis auf Grollo zu)
+        spalten: '<b>\ud83e\uddac The Bison rears up!</b><small>Any moment the ground will crack open along the red rays \u2013 stand between two rays or run far away!</small>',
+        staubteufel: '<b>\ud83c\udf2a\ufe0f The Bison paws the ground!</b><small>It whips up a whirlwind \u2013 it chases you, run away from it!</small>' } },
+      // \ud83e\udd8c Hirsch (Insel 15): abwechselnd röhren (Schallwellen rollen durch den roten Fächer und werfen Grollo um) und eine Sprungkette (er springt von Kreis zu Kreis auf Grollo zu)
       hirsch: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
-        roehren: '<b>🦌 The Stag takes a deep breath!</b><small>Its roar is about to knock you over in the red fan – step aside!</small>',
-        sprungkette: '<b>🦌 The Stag crouches to leap!</b><small>It jumps from circle to circle towards you – get out of the red circles!</small>' } },
-      // 🐘 Elefant (Insel 16): abwechselnd trompeten (vom Teeberg rollen Baumstämme die roten Bahnen entlang) und ein Rüssel-Rundschlag (er dreht sich, der Rüssel fegt alles aus dem roten Kreis)
+        roehren: '<b>\ud83e\udd8c The Stag takes a deep breath!</b><small>Its roar is about to knock you over in the red fan \u2013 step aside!</small>',
+        sprungkette: '<b>\ud83e\udd8c The Stag crouches to leap!</b><small>It jumps from circle to circle towards you \u2013 get out of the red circles!</small>' } },
+      // \ud83d\udc18 Elefant (Insel 16): abwechselnd trompeten (vom Teeberg rollen Baumstämme die roten Bahnen entlang) und ein Rüssel-Rundschlag (er dreht sich, der Rüssel fegt alles aus dem roten Kreis)
       elefant: { cd: [6.0, 5.0, 4.2], weit: 8.5, nah: 0, text: {
-        trompeten: '<b>🐘 The Elephant trumpets!</b><small>Logs are about to roll down the red lanes – stand in a gap!</small>',
-        rundschlag: '<b>🐘 The Elephant lowers its head!</b><small>It spins all the way around and sweeps with its trunk – get out of the red circle!</small>' } }
+        trompeten: '<b>\ud83d\udc18 The Elephant trumpets!</b><small>Logs are about to roll down the red lanes \u2013 stand in a gap!</small>',
+        rundschlag: '<b>\ud83d\udc18 The Elephant lowers its head!</b><small>It spins all the way around and sweeps with its trunk \u2013 get out of the red circle!</small>' } }
     };
     var kreisVorrat = [];
     function kreisHer() { var k = kreisVorrat.pop() || wurfKreis(); k.f.scale.setScalar(0.3); sz.add(k); return k; }
@@ -18021,7 +18026,7 @@ window.KK = window.KK || {};
         }
         b.spezNr = (b.spezNr || 0) + 1; ton.spiel('walross'); return true;
       }
-      if (b.art === 'loewe' && Math.hypot(hp.x - p.x, hp.z - p.z) < SPEZ.loewe.nah) {   // zu nah: mit einem Satz zurück – gleich danach kommt der Angriffssprung
+      if (b.art === 'loewe' && Math.hypot(hp.x - p.x, hp.z - p.z) < SPEZ.loewe.nah) {   // zu nah: mit einem Satz zurück \u2013 gleich danach kommt der Angriffssprung
         var ra = Math.atan2(p.x - hp.x, p.z - hp.z);
         for (var v = 0; v < 7; v++) {
           var rw = ra + (v % 2 ? 1 : -1) * Math.ceil(v / 2) * 0.45, zx = p.x + Math.sin(rw) * 3.4, zz = p.z + Math.cos(rw) * 3.4, frei = welt.inselBei(zx, zz) === b.insel && welt.frei(zx, zz, b.radius);
@@ -18045,7 +18050,7 @@ window.KK = window.KK || {};
       }
       return false;
     }
-    /* 🐸 Krötenkönig: rote Spur vom Maul bis kurz hinter Grollo – dort schnellt gleich die Zunge entlang. Sie endet an Bäumen,
+    /* \ud83d\udc38 Krötenkönig: rote Spur vom Maul bis kurz hinter Grollo \u2013 dort schnellt gleich die Zunge entlang. Sie endet an Bäumen,
        Tümpeln und der Hütte (die Zunge fliegt nicht hindurch). */
     function zungenSpur(b) {
       var p = b.gruppe.position, zx = hp.x + heldV.x * 0.3, zz = hp.z + heldV.z * 0.3, r = Math.atan2(zx - p.x, zz - p.z), d = Math.hypot(zx - p.x, zz - p.z);
@@ -18060,11 +18065,11 @@ window.KK = window.KK || {};
       var sk = b.A.skala || 1;
       return { punkte: punkte, r: r, ende: ende + 0.3, len: Math.max(0.5, ende + 0.25 - 1.14 * sk), geschnellt: false, traf: false };
     }
-    function kroetenSprung(b) {   // wie der Löwe: in den roten Kreis dort, wo Grollo gleich ist – nur weiter und mit Bauchklatscher
+    function kroetenSprung(b) {   // wie der Löwe: in den roten Kreis dort, wo Grollo gleich ist \u2013 nur weiter und mit Bauchklatscher
       var p = b.gruppe.position, x = hp.x + heldV.x * 0.35, z = hp.z + heldV.z * 0.35, d = Math.hypot(x - p.x, z - p.z);
       if (d > 7) { x = p.x + (x - p.x) / d * 7; z = p.z + (z - p.z) / d * 7; }
       var ok = function (qx, qz) { return welt.inselBei(qx, qz) === b.insel && welt.frei(qx, qz, b.radius * 0.8); };
-      if (!ok(x, z)) {   // Grollo steht am Rand (Bulten, Ufer): dann landet sie ein Stück davor – der rote Kreis erwischt ihn trotzdem
+      if (!ok(x, z)) {   // Grollo steht am Rand (Bulten, Ufer): dann landet sie ein Stück davor \u2013 der rote Kreis erwischt ihn trotzdem
         var gx = x, gz = z, gd = Math.hypot(gx - p.x, gz - p.z), gef = false;
         for (var t = 0.4; t < gd - 1.2 && !gef; t += 0.35) { x = gx + (p.x - gx) * t / gd; z = gz + (p.z - gz) * t / gd; gef = ok(x, z); }
         if (!gef) return false;
@@ -18076,7 +18081,7 @@ window.KK = window.KK || {};
       b.spez = { von: [p.x, p.z], nach: [x, z], R: R, k: k, ab: false, gelandet: false, hub: 0.7 + 0.2 * L, platsch: true };
       b.spezR = Math.atan2(x - p.x, z - p.z); return true;
     }
-    /* 🦀 Käpt’n Knack: rote Spur von der Krabbe durch Grollo hindurch (etwas darüber hinaus) – dort rast sie gleich seitwärts
+    /* \ud83e\udd80 Käpt\u2019n Knack: rote Spur von der Krabbe durch Grollo hindurch (etwas darüber hinaus) \u2013 dort rast sie gleich seitwärts
        entlang. Die Spur endet an Felsen, Palmen, Wasser und Lager: die Krabbe muss überall durchpassen. */
     function seitSpur(b) {
       var p = b.gruppe.position, zx = hp.x + heldV.x * 0.3, zz = hp.z + heldV.z * 0.3, r = Math.atan2(zx - p.x, zz - p.z), d = Math.hypot(zx - p.x, zz - p.z);
@@ -18090,12 +18095,12 @@ window.KK = window.KK || {};
       if (punkte.length < 3) { punkte.forEach(function (q) { kreisWeg(q.k); }); return null; }
       return { punkte: punkte, r: r, von: [p.x, p.z], nach: [p.x + Math.sin(r) * ende, p.z + Math.cos(r) * ende], traf: false, los: false, staubT: 0 };
     }
-    function feuerSpur(b) {   // Reihe roter Kreise vom Maul des Drachen zu Grollo (und ein Stück darüber hinaus) – dort brennt gleich das Feuer
+    function feuerSpur(b) {   // Reihe roter Kreise vom Maul des Drachen zu Grollo (und ein Stück darüber hinaus) \u2013 dort brennt gleich das Feuer
       var p = b.gruppe.position, zx = hp.x + heldV.x * 0.3, zz = hp.z + heldV.z * 0.3, r = Math.atan2(zx - p.x, zz - p.z), d = Math.hypot(zx - p.x, zz - p.z);
       var len = Math.min(8, d + 1.6), punkte = [], ende = 0;
       for (var s = b.radius + 0.35; s <= len; s += 0.6) {
         var x = p.x + Math.sin(r) * s, z = p.z + Math.cos(r) * s;
-        if (welt.inselBei(x, z) !== b.insel || welt.hoehe(x, z) < -0.1) break;   // das Feuer fegt über niedrige Mauern und Büsche – nur am Wasser ist Schluss
+        if (welt.inselBei(x, z) !== b.insel || welt.hoehe(x, z) < -0.1) break;   // das Feuer fegt über niedrige Mauern und Büsche \u2013 nur am Wasser ist Schluss
         var k = kreisHer(); k.position.set(x, welt.hoehe(x, z) + 0.04, z); k.scale.setScalar(0.55);
         punkte.push({ x: x, z: z, k: k, da: false }); ende = s;
       }
@@ -18140,7 +18145,7 @@ window.KK = window.KK || {};
     }
     function wasserStrahlWeg(sp) { if (!sp.strahl) return; sz.remove(sp.strahl); sp.strahl.geometry.dispose(); sp.strahl.material.dispose(); sp.strahl = null; }
     var WELLE_PROF = [[-0.46, 0, 0.3], [-0.24, 0.2, 0.45], [-0.06, 0.4, 0.85], [0.08, 0.44, 1.0], [0.2, 0.26, 0.9], [0.34, 0.06, 0.6], [0.44, 0, 0.35]];   // Abstand zur Front, Höhe, Schaum
-    function welleBauen(bf, schlamm) {   // Walross: eine Wasserwelle als Ring (nicht in den Lücken) – der Kamm schäumt weiß, die Flanken sind blau und durchsichtig; Krokodil: eine Schlammwelle (braun, Kamm hell)
+    function welleBauen(bf, schlamm) {   // Walross: eine Wasserwelle als Ring (nicht in den Lücken) \u2013 der Kamm schäumt weiß, die Flanken sind blau und durchsichtig; Krokodil: eine Schlammwelle (braun, Kamm hell)
       var N = 72, nP = WELLE_PROF.length, P = [], C = [], I = [], A = [], sec = [], i, j;
       for (i = 0; i < N; i++) sec.push(!bf.inLuecke((i + 0.5) / N * 6.283));
       for (i = 0; i <= N; i++) for (j = 0; j < nP; j++) { var s = WELLE_PROF[j][2]; P.push(0, 0, 0); A.push(i / N * 6.283); var s2 = s * s * s; if (schlamm) C.push(0.07 + 0.22 * s2, 0.048 + 0.16 * s2, 0.022 + 0.09 * s2); else C.push(0.06 + 0.94 * s2, 0.32 + 0.68 * s2, 0.58 + 0.42 * s2); }
@@ -18156,7 +18161,7 @@ window.KK = window.KK || {};
       pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere();
     }
     function welleWeg(sp) { if (!sp.welle) return; sz.remove(sp.welle); sp.welle.geometry.dispose(); sp.welle.material.dispose(); sp.welle = null; }
-    function feuerSpucken(b, sp) {   // eine Salve Feuerbälle in die roten Kreise – wo sie landen, brennt der Boden (wie die Lava)
+    function feuerSpucken(b, sp) {   // eine Salve Feuerbälle in die roten Kreise \u2013 wo sie landen, brennt der Boden (wie die Lava)
       var von = feuerMund(b).clone();
       sp.punkte.forEach(function (q) {
         var nach = new T.Vector3(q.x, welt.hoehe(q.x, q.z), q.z), m = FEUERBALL.clone(); m.position.copy(von); sz.add(m);
@@ -18179,7 +18184,7 @@ window.KK = window.KK || {};
       for (var i = 0; ins && i < ins.length; i++) if (ins[i].tuempelBei(x, z)) return true;
       return false;
     }
-    function eisSpuren(b, ph) {   // Reihe(n) roter Kreise vom Bären zu Grollo – dort brechen gleich nacheinander Eisstacheln heraus
+    function eisSpuren(b, ph) {   // Reihe(n) roter Kreise vom Bären zu Grollo \u2013 dort brechen gleich nacheinander Eisstacheln heraus
       var p = b.gruppe.position, rh = Math.atan2(hp.x - p.x, hp.z - p.z), d = Math.hypot(hp.x - p.x, hp.z - p.z), punkte = [];
       var winkel = ph >= 3 ? [-0.45, 0, 0.45] : (ph === 2 ? [0, (Math.random() < 0.5 ? -1 : 1) * 0.5] : [0]);
       winkel.forEach(function (dw) {
@@ -18222,7 +18227,7 @@ window.KK = window.KK || {};
     function pfuetzeLegen(x, z) {
       if (welt.inselBei(x, z) < 1 || !welt.frei(x, z, 0.1)) return;
       // Farben sind linear (0,2 ist schon hell): Mitte nass und glänzend wie Himmel im Schlammwasser, dann satt braun, außen ein heller,
-      // angetrockneter Rand – so hebt sich die Pfütze auch vom dunklen Waldboden ab
+      // angetrockneter Rand \u2013 so hebt sich die Pfütze auch vom dunklen Waldboden ab
       var N = 26, pos = [0, 0, 0], col = [0.1, 0.068, 0.04, 0.96], idx = [], r0 = 0.85 + Math.random() * 0.25, ph = Math.random() * 6;
       var RINGE = [[0.45, 0.07, 0.042, 0.02, 0.96], [0.84, 0.042, 0.022, 0.009, 0.96], [1.0, 0.15, 0.085, 0.03, 0.93], [1.2, 0.16, 0.1, 0.04, 0]];
       for (var i = 0; i < N; i++) {
@@ -18277,9 +18282,9 @@ window.KK = window.KK || {};
       var m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0x3a2412, roughness: 0.3, metalness: 0.02 })); m.castShadow = true;
       var g = new T.Group(); g.add(m); return g;
     })();
-    /* ---------- 🪱 Magmawurm: Lava-Brocken und glühende Lava-Flecken ----------
+    /* ---------- \ud83e\udeb1 Magmawurm: Lava-Brocken und glühende Lava-Flecken ----------
        Die roten Kreise stehen schon, während er Luft holt (gut 1 s Vorwarnung). Wo ein Brocken landet, bleibt ein Lava-Fleck:
-       6 s heiß – darin brennt es Grollo alle 0,7 s ein bisschen –, dann kühlt er zu schwarzer Kruste ab und verschwindet. */
+       6 s heiß \u2013 darin brennt es Grollo alle 0,7 s ein bisschen \u2013, dann kühlt er zu schwarzer Kruste ab und verschwindet. */
     var LAVA_BROCKEN = (function () {
       var geo = new T.IcosahedronGeometry(0.1, 1), pa = geo.attributes.position, v = new T.Vector3(), col = [];
       for (var i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); var k = 1 + 0.22 * Math.sin(v.x * 80 + v.z * 50) * Math.cos(v.y * 60); v.multiplyScalar(k); pa.setXYZ(i, v.x, v.y, v.z); var h = k > 1.05 ? 0.25 : 1; col.push(1 * h, 0.42 * h, 0.06 * h); }
@@ -18311,7 +18316,7 @@ window.KK = window.KK || {};
       });
       ton.spiel('lava'); glanz.spruehen(von, 14, { farben: GLUT, tempo: 1.4, hoch: 1.6, schwer: 2.5, dauer: 0.6, gr: 0.09 });
     }
-    /* ---------- 🐍 Tempelschlange: Gift-Tropfen und ätzende Gift-Pfützen (wie die Lava-Flecken, nur giftgrün) ---------- */
+    /* ---------- \ud83d\udc0d Tempelschlange: Gift-Tropfen und ätzende Gift-Pfützen (wie die Lava-Flecken, nur giftgrün) ---------- */
     var GIFT_TROPFEN = (function () {
       var g = new T.Group(), geo = new T.SphereGeometry(0.07, 14, 10); geo.scale(1, 1, 1.5);
       var m = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0x4ad018, roughness: 0.1, metalness: 0.05, emissive: 0x1a6a04, emissiveIntensity: 0.9, transparent: true, opacity: 0.88 }));
@@ -18326,7 +18331,7 @@ window.KK = window.KK || {};
       });
       ton.spiel('spucken'); ausr.effekte.splitterWerfen(von, 0.6, 'gift', null, 10);
     }
-    /* ---------- 🦣 Mammut: Bebenfeld (rotes Feld rings ums Mammut mit sicheren Lücken) und Felsbrocken aus dem Rüssel ---------- */
+    /* ---------- \ud83e\udda3 Mammut: Bebenfeld (rotes Feld rings ums Mammut mit sicheren Lücken) und Felsbrocken aus dem Rüssel ---------- */
     var FELS_R = 1.0, RUESSEL_V = new T.Vector3();
     var FELS_BROCKEN = (function () {   // kantiger, grauer Findling mit hellen Kanten und dunklen Rissen
       var geo = new T.IcosahedronGeometry(0.2, 1), pa = geo.attributes.position, v = new T.Vector3(), col = [];
@@ -18349,7 +18354,7 @@ window.KK = window.KK || {};
       var m = new T.Mesh(geo, KK.mitRelief(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'grob', 0.005, 0.5, 0.3)); m.castShadow = true;
       var g = new T.Group(); g.add(m); return g;
     })();
-    function ruesselSpitze(b) {   // wo der Rüssel endet (dort hält es den Felsen) – sonst vorn am Kopf; Nashorn: an der Hornspitze
+    function ruesselSpitze(b) {   // wo der Rüssel endet (dort hält es den Felsen) \u2013 sonst vorn am Kopf; Nashorn: an der Hornspitze
       var t = b.modell && b.modell.teile && b.modell.teile.kopf;
       if (t && b.art === 'nashorn' && b.modell.marken.horn) { var mh = b.modell.marken.horn, mk = b.modell.marken.kopf; t.updateMatrixWorld(true); return t.localToWorld(RUESSEL_V.set(mh[0] - mk[0], mh[1] - mk[1] + 0.08, mh[2] - mk[2])); }
       if (t) { t.updateMatrixWorld(true); return t.localToWorld(RUESSEL_V.set(0, -1.2, 0.62)); }
@@ -18389,7 +18394,7 @@ window.KK = window.KK || {};
       });
       ton.spiel('wurf'); ausr.effekte.splitterWerfen(von, 0.6, erde ? 'savanne' : 'erde', null, 6);
     }
-    /* ---------- 🦏 Nashorn: Gnu-Herde – rote Bahnen quer über Grollos Platz (Pfeile zeigen die Laufrichtung), dann donnern Gnus hindurch ---------- */
+    /* ---------- \ud83e\udd8f Nashorn: Gnu-Herde \u2013 rote Bahnen quer über Grollos Platz (Pfeile zeigen die Laufrichtung), dann donnern Gnus hindurch ---------- */
     var HERDE_B = 1.3, HERDE_LUECKE = 1.15, HERDE_L = 15, HERDE_WARN = 1.5, HERDE_V = 11.5, HERDE_DAUER = 3.5;
     var STAUB_SAV = [0xe0c098, 0xc89a68, 0xa87448, 0x8a5a38], herdeVorrat = [];
     function gnuHer() {   // Gnu-Modell aus dem Vorrat (wird nur einmal gebaut)
@@ -18402,7 +18407,7 @@ window.KK = window.KK || {};
     }
     function herdeBahnen(b, ph) {
       var nB = ph >= 3 ? 4 : (ph === 2 ? 3 : 2), p = b.gruppe.position, cx = hp.x + heldV.x * 0.4, cz = hp.z + heldV.z * 0.4;
-      var zb = Math.atan2(p.x - cx, p.z - cz), a = zb + (Math.random() - 0.5) * 0.7;   // die Herde läuft ungefähr quer zur Linie Grollo–Nashorn (nie durchs Nashorn)
+      var zb = Math.atan2(p.x - cx, p.z - cz), a = zb + (Math.random() - 0.5) * 0.7;   // die Herde läuft ungefähr quer zur Linie Grollo\u2013Nashorn (nie durchs Nashorn)
       var ux = Math.cos(a), uz = -Math.sin(a), qx = Math.sin(a), qz = Math.cos(a), dB = Math.max(0, (p.x - cx) * qx + (p.z - cz) * qz), rich = Math.random() < 0.5 ? 1 : -1;
       function land(r) { var n = 0; for (var s = 0; s < 6; s++) { var ls = -r * (HERDE_L / 2 - s * 0.9), lx = cx + ux * ls, lz = cz + uz * ls; if (welt.inselBei(lx, lz) === b.insel && welt.hoehe(lx, lz) > 0) n++; } return n; }
       var l1 = land(1), l2 = land(-1); if (l1 !== l2) rich = l1 > l2 ? 1 : -1;   // die Herde kommt vom Land her (nicht aus dem Meer)
@@ -18459,14 +18464,14 @@ window.KK = window.KK || {};
         if (!sp.traf && heldLebt && Math.abs(hq - gn.o) < HERDE_B / 2 + 0.2 && Math.abs(hs - s) < 0.8) {
           sp.traf = true;
           heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(h.ux * h.rich + (hq > gn.o ? 1 : -1) * h.qx * 0.5, 0, h.uz * h.rich + (hq > gn.o ? 1 : -1) * h.qz * 0.5).normalize(), 1.9);
-          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🦬 Trampled!', 'aua');
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83e\uddac Trampled!', 'aua');
           ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.3, hp.z), 0.9, 'savanne', null, 10);
         }
       });
       h.m.material.opacity = Math.max(0, 1 - Math.max(0, tl - 0.9) / 0.9);
       if (alle) herdeWeg(sp);
     }
-    /* ---------- 🦬 Bison: Erdspalten – rote Strahlen ringsum (einer zeigt auf Grollo), dann reißt der Boden die Strahlen entlang auf ---------- */
+    /* ---------- \ud83e\uddac Bison: Erdspalten \u2013 rote Strahlen ringsum (einer zeigt auf Grollo), dann reißt der Boden die Strahlen entlang auf ---------- */
     var SPALT_L = 7.5, SPALT_B = 0.9, SPALT_KR = 1.0, SPALT_LAUF = 0.45;
     var STAUB_CAN = [0xe0a070, 0xc87a48, 0xa85a32, 0x8a4426];
     function spaltenFeld(b, ph) {
@@ -18546,7 +18551,7 @@ window.KK = window.KK || {};
               if (sl <= 0 || Math.abs(qv) > SPALT_B / 2 + 0.15) return false;
               sp.traf = true; var sd = qv >= 0 ? 1 : -1;
               heldGetroffen(b, Math.round(b.schlagWert * 1.25), new T.Vector3(ca - sa * sd * 0.7, 0, sa + ca * sd * 0.7).normalize(), 1.6);
-              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '💥 Ground crack!', 'aua');
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udca5 Ground crack!', 'aua');
               ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.3, hp.z), 0.9, 'canyon', null, 10);
               return true;
             });
@@ -18556,7 +18561,7 @@ window.KK = window.KK || {};
       f.m.material.opacity = Math.max(0, 1 - Math.max(0, tw - 0.5) / 0.6);
       f.riss.material.opacity = Math.max(0, 1 - Math.max(0, sp.zeit - 1.85) / 0.35);
     }
-    /* ---------- 🌪️ Windhose des Bisons: ein wirbelnder Staubtrichter mit rotem Kreis darunter – jagt Grollo eine Weile, dann verweht sie ---------- */
+    /* ---------- \ud83c\udf2a\ufe0f Windhose des Bisons: ein wirbelnder Staubtrichter mit rotem Kreis darunter \u2013 jagt Grollo eine Weile, dann verweht sie ---------- */
     var WIND_R = 0.65, windhosen = [], WIND_TEX = null, WIND_M = null, WIND_GEO = null;
     function windVorbereiten() {
       if (WIND_M) return;
@@ -18606,13 +18611,13 @@ window.KK = window.KK || {};
         if (w.staubT <= 0) { w.staubT = 0.07; glanz.spruehen(new T.Vector3(w.x, y + 0.15, w.z), 2, { farben: STAUB_CAN, tempo: 1.1, hoch: 1.5, schwer: -0.15, dauer: 0.8, gr: 0.16, streu: 0.35 }); }
         if (w.ende < 0 && heldLebt && w.t > 0.4 && Math.hypot(hp.x - w.x, hp.z - w.z) < WIND_R + 0.25) {
           heldGetroffen(w.b, Math.round(w.b.schlagWert * 1.15), new T.Vector3(hp.x - w.x + 0.01, 0, hp.z - w.z).normalize(), 1.8);
-          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🌪️ Whirled around!', 'aua');
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83c\udf2a\ufe0f Whirled around!', 'aua');
           ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.5, hp.z), 0.9, 'canyon', null, 10);
           w.ende = w.t;
         }
       }
     }
-    /* ---------- 🦌 Hirsch: Röhren – ein roter Fächer zu Grollo hin; dann rollen helle Schallwellen hindurch (wer drinsteht, fliegt um) ---------- */
+    /* ---------- \ud83e\udd8c Hirsch: Röhren \u2013 ein roter Fächer zu Grollo hin; dann rollen helle Schallwellen hindurch (wer drinsteht, fliegt um) ---------- */
     var ROEHR_L = 7.5, ROEHR_KR = 0.95, ROEHR_LAUF = 0.85;
     var BLUETE_LAV = [0xc0a4e8, 0x9a78d0, 0x7a58b8, 0xeee4f8];
     function roehrenFeld(b, ph) {
@@ -18682,14 +18687,14 @@ window.KK = window.KK || {};
           if (hd > f.R0 - 0.4 && hd < front && hd > front - 1.0 && hd < f.R0 + ROEHR_L + 0.3 && Math.abs(dw) < f.halb + 0.3 / Math.max(1, hd)) {
             sp.traf = true;
             heldGetroffen(b, Math.round(b.schlagWert * 1.2), new T.Vector3(hx / (hd || 1), 0, hz / (hd || 1)), 2.0);
-            zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🔊 Roared over!', 'aua');
+            zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udd0a Roared over!', 'aua');
             glanz.spruehen(new T.Vector3(hp.x, hp.y + 0.8, hp.z), 8, { farben: BLUETE_LAV, tempo: 1.5, hoch: 1.2, schwer: 0.2, dauer: 0.9, gr: 0.12, streu: 0.5 });
           }
         }
       }
       f.m.material.opacity = Math.max(0, 1 - Math.max(0, tw - 0.5) / 0.6);
     }
-    /* ---------- 🦌 Hirsch: Sprungkette – rote Kreise hintereinander auf Grollo zu; er springt von Kreis zu Kreis, bei jeder Landung kracht es ---------- */
+    /* ---------- \ud83e\udd8c Hirsch: Sprungkette \u2013 rote Kreise hintereinander auf Grollo zu; er springt von Kreis zu Kreis, bei jeder Landung kracht es ---------- */
     var SK_VOR = 0.6, SK_HOP = 0.62;
     function sprungKette(b, ph) {
       var p = b.gruppe.position, n = ph >= 3 ? 4 : 3, tx = hp.x + heldV.x * 0.3, tz = hp.z + heldV.z * 0.3;
@@ -18735,11 +18740,11 @@ window.KK = window.KK || {};
         if (heldLebt && sp.traf < 1 && Math.hypot(hp.x - p.x, hp.z - p.z) < sp.R + 0.2) {
           sp.traf++;
           heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(hp.x - p.x + 0.01, 0, hp.z - p.z).normalize(), 1.7);
-          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🦌 Trampled!', 'aua');
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83e\udd8c Trampled!', 'aua');
         }
       }
     }
-    /* ---------- 🐘 Elefant: Stammlawine – er trompetet, rote Bahnen mit Pfeilen erscheinen, dann rollen Baumstämme vom Land her hindurch ---------- */
+    /* ---------- \ud83d\udc18 Elefant: Stammlawine \u2013 er trompetet, rote Bahnen mit Pfeilen erscheinen, dann rollen Baumstämme vom Land her hindurch ---------- */
     var STAMM_B = 1.2, STAMM_LUECKE = 1.3, STAMM_L = 15, STAMM_WARN = 1.6, STAMM_V = 8.0, STAMM_R = 0.26, STAMM_DAUER = 3.9;
     var STAUB_TEE = [0x8a4a2a, 0x6a3a1e, 0x3e7a22, 0x5a8a2a], stammVorrat = [], STAMM_MAT = null;
     function stammHer() {   // ein Baumstamm aus dem Vorrat: Rinde mit Längsrissen, an den Enden helles Holz mit Jahresringen
@@ -18755,13 +18760,13 @@ window.KK = window.KK || {};
         geo.setAttribute('color', new T.Float32BufferAttribute(c, 3)); geo.rotateZ(Math.PI / 2); geo.computeVertexNormals();
         g = new T.Group(); var m = new T.Mesh(geo, STAMM_MAT); m.castShadow = true; g.add(m); g.rolle = m;
         var ast = new T.Mesh(new T.CylinderGeometry(0.035, 0.05, 0.16, 6), STAMM_MAT); ast.geometry.setAttribute('color', new T.Float32BufferAttribute(new Array(ast.geometry.attributes.position.count * 3).fill(0.26), 3));
-        ast.position.set(0.2, STAMM_R + 0.05, 0); ast.rotation.z = -0.4; m.add(ast);   // ein abgebrochener Aststummel – so sieht man, dass er rollt
+        ast.position.set(0.2, STAMM_R + 0.05, 0); ast.rotation.z = -0.4; m.add(ast);   // ein abgebrochener Aststummel \u2013 so sieht man, dass er rollt
       }
       g.visible = false; sz.add(g); return g;
     }
     function stammBahnen(b, ph) {
       var nB = ph >= 3 ? 4 : (ph === 2 ? 3 : 2), p = b.gruppe.position, cx = hp.x + heldV.x * 0.4, cz = hp.z + heldV.z * 0.4;
-      var zb = Math.atan2(p.x - cx, p.z - cz), a = zb + (Math.random() - 0.5) * 0.7;   // quer zur Linie Grollo–Elefant (nie durch den Elefanten)
+      var zb = Math.atan2(p.x - cx, p.z - cz), a = zb + (Math.random() - 0.5) * 0.7;   // quer zur Linie Grollo\u2013Elefant (nie durch den Elefanten)
       var ux = Math.cos(a), uz = -Math.sin(a), qx = Math.sin(a), qz = Math.cos(a), dB = Math.max(0, (p.x - cx) * qx + (p.z - cz) * qz), rich = Math.random() < 0.5 ? 1 : -1;
       function land(r) { var n = 0; for (var s = 0; s < 6; s++) { var ls = -r * (STAMM_L / 2 - s * 0.9), lx = cx + ux * ls, lz = cz + uz * ls; if (welt.inselBei(lx, lz) === b.insel && welt.hoehe(lx, lz) > 0) n++; } return n; }
       var l1 = land(1), l2 = land(-1); if (l1 !== l2) rich = l1 > l2 ? 1 : -1;   // die Stämme kommen vom Land her (nicht aus dem Meer)
@@ -18814,14 +18819,14 @@ window.KK = window.KK || {};
         if (!sp.traf && heldLebt && Math.abs(hq - st.o) < STAMM_B / 2 + 0.2 && Math.abs(hs - s) < 0.6) {
           sp.traf = true;
           heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(h.ux * h.rich + (hq > st.o ? 1 : -1) * h.qx * 0.5, 0, h.uz * h.rich + (hq > st.o ? 1 : -1) * h.qz * 0.5).normalize(), 1.9);
-          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🪵 Flattened!', 'aua');
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83e\udeb5 Flattened!', 'aua');
           ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.3, hp.z), 0.9, 'tee', null, 10);
         }
       });
       h.m.material.opacity = Math.max(0, 1 - Math.max(0, tl - 1.0) / 0.9);
       if (alle) stammWeg(sp);
     }
-    /* ---------- 🐘 Elefant: Rüssel-Rundschlag – roter Kreis um ihn herum, dann dreht er sich (in der Wut zweimal) und der Rüssel fegt alles weg ---------- */
+    /* ---------- \ud83d\udc18 Elefant: Rüssel-Rundschlag \u2013 roter Kreis um ihn herum, dann dreht er sich (in der Wut zweimal) und der Rüssel fegt alles weg ---------- */
     var RS_WARN = 1.1, RS_DREH = 0.85;
     function rundTick(b, sp, dt) {
       var p = b.gruppe.position, y0 = welt.hoehe(p.x, p.z);
@@ -18842,7 +18847,7 @@ window.KK = window.KK || {};
           sp.traf = runde + 1;
           var tg = new T.Vector3(hx / (hd || 1) + rz * sp.dir * 0.6, 0, hz / (hd || 1) - rx * sp.dir * 0.6).normalize();
           heldGetroffen(b, Math.round(b.schlagWert * 1.25), tg, 2.1);
-          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🐘 Flung away!', 'aua');
+          zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udc18 Flung away!', 'aua');
           ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.3, hp.z), 0.9, 'tee', null, 10);
         }
       } else {
@@ -18894,12 +18899,12 @@ window.KK = window.KK || {};
           ton.spiel(drin.gift ? 'aetzen' : 'brutzel');
           if (q) heldGetroffen(q, Math.max(1, Math.round(q.schlagWert * 0.35)), new T.Vector3(hp.x - drin.x + 0.01, 0, hp.z - drin.z).normalize(), 0.25);
         }
-        if (heissZahlT <= 0) { heissZahlT = 4; zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), drin.gift ? '☠️ Poison! Get out of the puddle!' : '🔥 Hot! Get out of the lava!', 'aua'); }
+        if (heissZahlT <= 0) { heissZahlT = 4; zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), drin.gift ? '\u2620\ufe0f Poison! Get out of the puddle!' : '\ud83d\udd25 Hot! Get out of the lava!', 'aua'); }
       }
     }
     gopts.spezialTick = function (b, dt, f) {
       var sp = b.spez, p = b.gruppe.position; if (!sp) return;
-      if (b.spezArt === 'zunge') {   // zielen: die Spur wird kräftiger – dann schnellt die Zunge heraus; wen sie trifft, den zieht sie heran
+      if (b.spezArt === 'zunge') {   // zielen: die Spur wird kräftiger \u2013 dann schnellt die Zunge heraus; wen sie trifft, den zieht sie heran
         if (f < 0.45) { sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.45); }); return; }
         if (!sp.geschnellt) { sp.geschnellt = true; ton.spiel('zunge'); }
         if (!sp.traf && f >= 0.5 && f < 0.62 && heldLebt) {
@@ -18909,13 +18914,13 @@ window.KK = window.KK || {};
             var zu = new T.Vector3(-hx, 0, -hz).normalize();
             heldGetroffen(b, Math.round(b.schlagWert * 1.1), zu, 1.3);
             stoss.addScaledVector(zu, Math.min(10, Math.max(0, s - b.radius - 0.9) * 7));   // klebt fest und wird ein Stück zur Kröte gezogen
-            zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '👅 Gotcha!', 'aua');
+            zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udc45 Gotcha!', 'aua');
           }
         }
         if (f >= 0.62) sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } });
         return;
       }
-      if (b.spezArt === 'seitwaerts') {   // zielen: die Spur wird kräftiger – dann rast die Krabbe quer die Spur entlang; wen sie erwischt, den rennt sie um
+      if (b.spezArt === 'seitwaerts') {   // zielen: die Spur wird kräftiger \u2013 dann rast die Krabbe quer die Spur entlang; wen sie erwischt, den rennt sie um
         if (f < 0.4) { sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.4); }); return; }
         if (f < 0.82) {
           if (!sp.los) { sp.los = true; ton.spiel('trippeln'); }
@@ -18928,14 +18933,14 @@ window.KK = window.KK || {};
             sp.traf = true;
             var qx = Math.cos(sp.r), qz = -Math.sin(sp.r), sd = (hp.x - p.x) * qx + (hp.z - p.z) * qz >= 0 ? 1 : -1;
             heldGetroffen(b, Math.round(b.schlagWert * 1.35), new T.Vector3(qx * sd + Math.sin(sp.r) * 0.6, 0, qz * sd + Math.cos(sp.r) * 0.6).normalize(), 1.6);
-            zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🦀 Knocked over!', 'aua');
+            zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83e\udd80 Knocked over!', 'aua');
           }
           return;
         }
         sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } });
         return;
       }
-      if (b.spezArt === 'vorschnellen') {   // zusammenziehen: die Spur wird kräftiger – dann schnellt die Schlange mit offenem Maul die Spur entlang
+      if (b.spezArt === 'vorschnellen') {   // zusammenziehen: die Spur wird kräftiger \u2013 dann schnellt die Schlange mit offenem Maul die Spur entlang
         if (f < 0.4) {
           sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.4); });
           sp.staubT -= dt; if (sp.staubT <= 0) { sp.staubT = 0.5; ton.spiel('zischen'); }
@@ -18953,7 +18958,7 @@ window.KK = window.KK || {};
             if (Math.hypot(hp.x - kx, hp.z - kz) < 0.75 || Math.hypot(hp.x - p.x, hp.z - p.z) < b.radius + 0.3) {
               sp.traf = true;
               heldGetroffen(b, Math.round(b.schlagWert * 1.4), new T.Vector3(Math.sin(sp.r), 0, Math.cos(sp.r)), 1.6);
-              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🐍 Bitten!', 'aua');
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udc0d Bitten!', 'aua');
             }
           }
           return;
@@ -18961,7 +18966,7 @@ window.KK = window.KK || {};
         sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } });
         return;
       }
-      if (b.spezArt === 'feuer') {   // Luft holen (im Maul glüht es, die Spur wird kräftiger) – dann speit der Drache Feuer die Spur entlang
+      if (b.spezArt === 'feuer') {   // Luft holen (im Maul glüht es, die Spur wird kräftiger) \u2013 dann speit der Drache Feuer die Spur entlang
         var mu = feuerMund(b);
         if (f < 0.45) {
           sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.45); });
@@ -18986,7 +18991,7 @@ window.KK = window.KK || {};
             if (sH > 0.2 && sH < vorn + 0.3 && quer < 0.65) {
               sp.traf = true;
               heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(ux, 0, uz), 1.2);
-              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🔥 Singed!', 'aua');
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udd25 Singed!', 'aua');
             }
           }
           return;
@@ -18997,7 +19002,7 @@ window.KK = window.KK || {};
         }
         return;
       }
-      if (b.spezArt === 'feuerball') {   // aufrichten (Glut im Maul) – dann eine Salve Feuerbälle in die roten Kreise
+      if (b.spezArt === 'feuerball') {   // aufrichten (Glut im Maul) \u2013 dann eine Salve Feuerbälle in die roten Kreise
         sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
         if (f < 0.55) {
           sp.funkT -= dt;
@@ -19005,7 +19010,7 @@ window.KK = window.KK || {};
         } else if (!sp.gespuckt) { sp.gespuckt = true; feuerSpucken(b, sp); }
         return;
       }
-      if (b.spezArt === 'strahl') {   // Walross: Luft holen (die Spur wird kräftiger, aus den Nasenlöchern dampft es) – dann schießt der Wasserstrahl die Spur entlang
+      if (b.spezArt === 'strahl') {   // Walross: Luft holen (die Spur wird kräftiger, aus den Nasenlöchern dampft es) \u2013 dann schießt der Wasserstrahl die Spur entlang
         var muW = feuerMund(b);
         if (f < 0.45) {
           sp.punkte.forEach(function (q) { q.k.f.scale.setScalar(0.3 + 0.7 * f / 0.45); });
@@ -19036,7 +19041,7 @@ window.KK = window.KK || {};
             if (sHW > 0.2 && sHW < vornW + 0.3 && querW < 0.65) {
               sp.traf = true;
               heldGetroffen(b, Math.round(b.schlagWert * 1.3), new T.Vector3(uxW, 0, uzW), 1.8);
-              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '💦 Washed away!', 'aua');
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udca6 Washed away!', 'aua');
               ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.8, hp.z), 0.9, 'gischt', null, 10);
             }
           }
@@ -19045,7 +19050,7 @@ window.KK = window.KK || {};
         if (!sp.aus) { sp.aus = true; wasserStrahlWeg(sp); sp.punkte.forEach(function (q) { if (!q.da) { q.da = true; kreisWeg(q.k); } }); }
         return;
       }
-      if (b.spezArt === 'beben' || b.spezArt === 'platsch' || b.spezArt === 'peitsche') {   // aufbäumen (das rote Feld wird kräftiger) – mit Wucht aufstampfen – die Bebenwelle läuft nach außen (Walross: Bauchplatscher, eine Wasserwelle rollt; Krokodil: Schwanzschlag, eine Schlammwelle rollt)
+      if (b.spezArt === 'beben' || b.spezArt === 'platsch' || b.spezArt === 'peitsche') {   // aufbäumen (das rote Feld wird kräftiger) \u2013 mit Wucht aufstampfen \u2013 die Bebenwelle läuft nach außen (Walross: Bauchplatscher, eine Wasserwelle rollt; Krokodil: Schwanzschlag, eine Schlammwelle rollt)
         var bf = sp.feld, nass = b.spezArt === 'platsch', matsch = b.spezArt === 'peitsche'; sp.zeit += dt;
         if (!bf || !bf.m) return;
         var KR = 0.9, WL = 0.5;
@@ -19079,7 +19084,7 @@ window.KK = window.KK || {};
             if (hd > bf.R0 - 0.5 && hd < front + 0.25 && hd < bf.R1 + 0.3 && !bf.inLuecke(Math.atan2(hdz, hdx))) {
               sp.traf = true;
               heldGetroffen(b, Math.round(b.schlagWert * 1.35), new T.Vector3(hdx + 0.01, 0, hdz).normalize(), 1.7);
-              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), matsch ? '🐊 Swept away!' : nass ? '🌊 Swept over!' : '💥 Knocked down!', 'aua');
+              zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), matsch ? '\ud83d\udc0a Swept away!' : nass ? '\ud83c\udf0a Swept over!' : '\ud83d\udca5 Knocked down!', 'aua');
             }
           }
         }
@@ -19097,7 +19102,7 @@ window.KK = window.KK || {};
       if (b.spezArt === 'trompeten') { stammTick(b, sp, dt); return; }
       if (b.spezArt === 'rundschlag') { rundTick(b, sp, dt); return; }
       if (b.spezArt === 'sprungkette') { sprungTick(b, sp, dt); return; }
-      if (b.spezArt === 'staubteufel') {   // der Bison scharrt (Staub wirbelt an den Vorderhufen auf) – dann steigt die Windhose auf
+      if (b.spezArt === 'staubteufel') {   // der Bison scharrt (Staub wirbelt an den Vorderhufen auf) \u2013 dann steigt die Windhose auf
         var vrS = b.gruppe.rotation.y, fxS = p.x + Math.sin(vrS) * b.radius * 0.8, fzS = p.z + Math.cos(vrS) * b.radius * 0.8;
         sp.staubT -= dt;
         if (f < 0.7 && sp.staubT <= 0) { sp.staubT = 0.08; glanz.spruehen(new T.Vector3(fxS, welt.hoehe(fxS, fzS) + 0.1, fzS), 2, { farben: STAUB_CAN, tempo: 0.7, hoch: 0.9, schwer: 0.2, dauer: 0.8, gr: 0.16, streu: 0.3 }); }
@@ -19112,7 +19117,7 @@ window.KK = window.KK || {};
         }
         return;
       }
-      if (b.spezArt === 'fels' || b.spezArt === 'hornwurf') {   // Rüssel holt einen Felsbrocken aus dem Boden, Kopf hoch – und weg damit in die roten Kreise (Nashorn: spießt einen Erdbrocken aufs Horn)
+      if (b.spezArt === 'fels' || b.spezArt === 'hornwurf') {   // Rüssel holt einen Felsbrocken aus dem Boden, Kopf hoch \u2013 und weg damit in die roten Kreise (Nashorn: spießt einen Erdbrocken aufs Horn)
         sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
         if (f < 0.55) {
           var rs = ruesselSpitze(b), hw = b.spezArt === 'hornwurf';
@@ -19121,7 +19126,7 @@ window.KK = window.KK || {};
         } else if (!sp.geworfen) { sp.geworfen = true; felsWerfen(b, sp); }
         return;
       }
-      if (b.spezArt === 'gift') {   // hoch aufrichten (Gift tropft aus dem Maul) – dann eine Salve Gift in die roten Kreise
+      if (b.spezArt === 'gift') {   // hoch aufrichten (Gift tropft aus dem Maul) \u2013 dann eine Salve Gift in die roten Kreise
         sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
         if (f < 0.55) {
           sp.tropfT -= dt;
@@ -19129,7 +19134,7 @@ window.KK = window.KK || {};
         } else if (!sp.gespuckt) { sp.gespuckt = true; giftSpucken(b, sp); }
         return;
       }
-      if (b.spezArt === 'blasen') {   // Schaum pumpen (Bläschen steigen auf) – dann eine Salve Blasen in die roten Kreise
+      if (b.spezArt === 'blasen') {   // Schaum pumpen (Bläschen steigen auf) \u2013 dann eine Salve Blasen in die roten Kreise
         sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
         if (f < 0.55) {
           sp.schaumT -= dt;
@@ -19137,7 +19142,7 @@ window.KK = window.KK || {};
         } else if (!sp.gespuckt) { sp.gespuckt = true; blasenSpucken(b, sp); }
         return;
       }
-      if (b.spezArt === 'lava') {   // Luft holen (die Glut steigt, Funken aus dem Maul) – dann ausspucken
+      if (b.spezArt === 'lava') {   // Luft holen (die Glut steigt, Funken aus dem Maul) \u2013 dann ausspucken
         sp.punkte.forEach(function (q) { if (!q.da) q.k.f.scale.setScalar(0.3 + 0.7 * Math.min(1, f / 0.55)); });
         if (f < 0.55) {
           sp.funkT -= dt;
@@ -19152,7 +19157,7 @@ window.KK = window.KK || {};
           if (sp.buddelT <= 0) { sp.buddelT = 0.1; ausr.effekte.splitterWerfen(new T.Vector3(p.x, welt.hoehe(p.x, p.z) + 0.08, p.z), 0.6, nassK ? 'mangrove' : 'asche', null, 4); ton.spiel(nassK ? 'blubb' : 'wuehlenTief'); }
           return;
         }
-        if (!sp.unten) {   // jetzt ist er weg: das Ziel steht fest (dort, wo Grollo gleich ist) – der rote Kreis wächst
+        if (!sp.unten) {   // jetzt ist er weg: das Ziel steht fest (dort, wo Grollo gleich ist) \u2013 der rote Kreis wächst
           sp.unten = true; if (!nassK) b.hubY = 1; else b.taucht = true;
           var zx = hp.x + heldV.x * 0.5, zz = hp.z + heldV.z * 0.5;
           if (b.arena) { var ad = Math.hypot(zx - b.arena.x, zz - b.arena.z), mr = b.arena.r + 2.5; if (ad > mr) { zx = b.arena.x + (zx - b.arena.x) / ad * mr; zz = b.arena.z + (zz - b.arena.z) / ad * mr; } }
@@ -19184,7 +19189,7 @@ window.KK = window.KK || {};
           if (nassK) glanz.spruehen(new T.Vector3(p.x, y + 0.2, p.z), 18, { farben: MATSCH, tempo: 1.2, hoch: 1.6, schwer: 1.4, dauer: 0.7, gr: 0.12, streu: 0.6 });
           if (heldLebt && Math.hypot(hp.x - p.x, hp.z - p.z) < sp.R + 0.2) {
             heldGetroffen(b, Math.round(b.schlagWert * 1.5), new T.Vector3(hp.x - p.x + 0.01, 0, hp.z - p.z).normalize(), 1.8);
-            if (nassK) zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🐊 Snapped!', 'aua');
+            if (nassK) zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udc0a Snapped!', 'aua');
           }
         }
         return;
@@ -19278,7 +19283,7 @@ window.KK = window.KK || {};
     }
     function spezTick(b, dt) {   // aus bossTick: Abklingzeit, und los, wenn Grollo in Reichweite ist
       var S = SPEZ[b.art]; if (!S) return;
-      if (b.spez && b.zustand !== 'spezial') spezAufraeumen(b);   // unterbrochen (Grollo braucht Pause, Endgegner umgefallen …)
+      if (b.spez && b.zustand !== 'spezial') spezAufraeumen(b);   // unterbrochen (Grollo braucht Pause, Endgegner umgefallen \u2026)
       if (b.spezCD === undefined) b.spezCD = 2.5;
       if (!b.gesehen || !heldLebt) return;
       if (b.zustand !== 'spezial') b.spezCD -= dt;   // läuft auch während Nahkampf, Ansturm und Stampfen weiter
@@ -19298,7 +19303,7 @@ window.KK = window.KK || {};
     function inArena(x, z) { return bosse.some(function (b) { return b.arena && Math.hypot(x - b.arena.x, z - b.arena.z) < b.arena.r + 1.5; }); }
     function glueckLos() {
       var insel = welt.inselBei(hp.x, hp.z);
-      if (insel >= 100) return false;   // auf Bonus-Inseln gibt es keine Gegner – auch keinen Glücks-Wicht
+      if (insel >= 100) return false;   // auf Bonus-Inseln gibt es keine Gegner \u2013 auch keinen Glücks-Wicht
       for (var v = 0; v < 40; v++) {
         var a = Math.random() * 6.283, d = 6 + Math.random() * 3.5, x = hp.x + Math.cos(a) * d, z = hp.z + Math.sin(a) * d;
         if (welt.inselBei(x, z) !== insel || !welt.frei(x, z, 0.45) || inArena(x, z)) continue;
@@ -19308,7 +19313,7 @@ window.KK = window.KK || {};
         glueck.gruppe.position.y = welt.hoehe(x, z); glueck.zT = 0;
         glueckLebT = 24; ton.spiel('glueck');
         glanz.spruehen(new T.Vector3(x, glueck.gruppe.position.y + 0.5, z), 40, { farben: GOLD, tempo: 1.6, hoch: 2.6, schwer: 3, dauer: 1.1, gr: 0.11 });
-        banner('<b>✨ A Golden Gnome!</b><small>Quick, catch him before he vanishes – he’s carrying a treasure chest! (On the map: the golden star)</small>', 3.4);
+        banner('<b>\u2728 A Golden Gnome!</b><small>Quick, catch him before he vanishes \u2013 he\u2019s carrying a treasure chest! (On the map: the golden star)</small>', 3.4);
         return true;
       }
       return false;
@@ -19328,14 +19333,14 @@ window.KK = window.KK || {};
         glanz.spruehen(hv.set(p.x, p.y + 0.5, p.z), 40, { farben: GOLD, tempo: 1.8, hoch: 2, schwer: 1, dauer: 0.9, gr: 0.1, streu: 0.4 });
         ausr.effekte.aufprall(new T.Vector3(p.x, p.y + 0.05, p.z), 0.8, false, true); ton.spiel('puff');
         glueck.zustand = 'weg'; glueck.gruppe.visible = false; glueck.ziel.aktiv = false;
-        zahl(hv.set(p.x, p.y + 1, p.z), '💨 Got away!', 'aua');
+        zahl(hv.set(p.x, p.y + 1, p.z), '\ud83d\udca8 Got away!', 'aua');
       }
     }
     function glueckWeg(g) {
       var plus = Math.round(einheit() * 10);
       stand.taler += plus; speichern(); anzeige(); glueckLebT = 0;
       ton.spiel('gold');
-      banner('<b>✨ Golden Gnome caught!</b><small>+' + zahlText(plus) + ' 🪙 – and his treasure chest is lying there. Grab it with the hook!</small>', 3.4);
+      banner('<b>\u2728 Golden Gnome caught!</b><small>+' + zahlText(plus) + ' \ud83e\ude99 \u2013 and his treasure chest is lying there. Grab it with the hook!</small>', 3.4);
       konfetti.spruehen(g.gruppe.position.clone().setY(g.gruppe.position.y + 1), 70, { farben: KONFETTI, tempo: 2.6, hoch: 3.8, schwer: 3, dauer: 2.6, gr: 0.09, flatter: 0.9 });
     }
 
@@ -19403,7 +19408,7 @@ window.KK = window.KK || {};
     function komboBonus() { var b = 0; KOMBO_STUFEN.forEach(function (s) { if (kombo >= s[0]) b = s[1]; }); return b; }
     var aura = (function () {   // glühender Kreis unter Grollo, nur während der Raserei
       var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d', { willReadFrequently: true });
-      // deckendes Orange statt „heller machen“: auf hellem Gras sah ein additiver Schein nur weißlich aus
+      // deckendes Orange statt \u201eheller machen\u201c: auf hellem Gras sah ein additiver Schein nur weißlich aus
       var v = g.createRadialGradient(64, 64, 16, 64, 64, 64); v.addColorStop(0, 'rgba(255,120,20,0)'); v.addColorStop(0.5, 'rgba(255,100,10,0.75)'); v.addColorStop(0.72, 'rgba(220,40,0,0.55)'); v.addColorStop(1, 'rgba(200,30,0,0)');
       g.fillStyle = v; g.fillRect(0, 0, 128, 128);
       var tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace;
@@ -19415,7 +19420,7 @@ window.KK = window.KK || {};
       if (raserT <= 0) { wut = Math.min(1, wut + 1 / 24); if (wut >= 1) raserLos(); }
       wirbelCD = Math.max(0, wirbelCD - 0.12);   // Kombos laden auch den Wirbel
       for (var i = 0; i < KOMBO_STUFEN.length; i++) if (kombo === KOMBO_STUFEN[i][0]) {
-        var kp = kopfPos(); zahl(kp, '🔥 Combo ' + kombo + '!  🪙 +' + Math.round(KOMBO_STUFEN[i][1] * 100) + ' %', 'kombo');
+        var kp = kopfPos(); zahl(kp, '\ud83d\udd25 Combo ' + kombo + '!  \ud83e\ude99 +' + Math.round(KOMBO_STUFEN[i][1] * 100) + ' %', 'kombo');
         glanz.spruehen(kp, 18 + 8 * i, { farben: GOLD, tempo: 1.6, hoch: 2.2, schwer: 3, dauer: 0.9, gr: 0.1 });
         ton.spiel('kombo', i);
       }
@@ -19424,7 +19429,7 @@ window.KK = window.KK || {};
     }
     function raserLos() {
       raserT = RASER_DAUER; wut = 1; ton.spiel('raserei'); wackel = Math.max(wackel, 0.05); tagZaehlen('raserei', 1);
-      banner('<b>🔥 Frenzy!</b><small>Faster and harder-hitting for 8 seconds</small>', 1.8);
+      banner('<b>\ud83d\udd25 Frenzy!</b><small>Faster and harder-hitting for 8 seconds</small>', 1.8);
       glanz.spruehen(kopfPos().setY(hp.y + 0.6), 40, { farben: GLUT, tempo: 2.6, hoch: 2.4, schwer: 2, dauer: 1, gr: 0.12 });
       aura.visible = true; box.classList.add('kk-wut');
     }
@@ -19435,7 +19440,7 @@ window.KK = window.KK || {};
       var el = $('kkKombo'), an = kombo >= 3 || wut > 0.04 || raserT > 0, txt = kombo + '|' + Math.round(wut * 40) + '|' + (raserT > 0);
       if (txt === komboAlt && !pop) return; komboAlt = txt;
       el.classList.toggle('an', an); el.classList.toggle('raserei', raserT > 0);
-      $('kkKomboZ').textContent = kombo >= 3 ? '×' + kombo : '–';
+      $('kkKomboZ').textContent = kombo >= 3 ? '×' + kombo : '\u2013';
       $('kkWut').style.height = (wut * 100).toFixed(0) + '%';   // senkrechte Leiste füllt sich von unten
       if (pop && kombo >= 3) { var b = $('kkKomboZ'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
     }
@@ -19504,17 +19509,17 @@ window.KK = window.KK || {};
     }
     $('kkWirbel').addEventListener('click', function () { erstesAnfassen(); wirbelLos(); });
     function tonZeigen() {
-      $('kkTon').querySelector('b').textContent = ton.an ? '🔊' : '🔇';
+      $('kkTon').querySelector('b').textContent = ton.an ? '\ud83d\udd0a' : '\ud83d\udd07';
       $('kkTon').querySelector('span').innerHTML = ton.an ? 'Sound is on<small>Tap: sound off</small>' : 'Sound is off<small>Tap: sound on</small>';
     }
     $('kkTon').addEventListener('click', function () {
       ton.an = !ton.an; stand.ton = ton.an; speichern(); tonZeigen(); if (ton.an) { ton.ac(); ton.spiel('klick'); }
     });
     tonZeigen();
-    // Tag/Nacht: Nacht ist Standard (sein Wunsch 13.12.: „lass das so“), der Knopf zeigt, was gerade gilt
+    // Tag/Nacht: Nacht ist Standard (sein Wunsch 13.12.: \u201elass das so\u201c), der Knopf zeigt, was gerade gilt
     function nachtZeigen() {
       var n = stand.nacht !== false; KK.WELT.U.uNacht.value = n ? 1 : 0;
-      $('kkNacht').querySelector('b').textContent = n ? '🌙' : '☀️';
+      $('kkNacht').querySelector('b').textContent = n ? '\ud83c\udf19' : '\u2600\ufe0f';
       $('kkNacht').querySelector('span').innerHTML = n ? 'Night view<small>Tap: day view</small>' : 'Day view<small>Tap: night view</small>';
     }
     $('kkNacht').addEventListener('click', function () { stand.nacht = !(stand.nacht !== false); nachtZeigen(); speichern(); ton.spiel('klick'); wach(); });
@@ -19524,38 +19529,38 @@ window.KK = window.KK || {};
     var karten = $('kkKarten'), fensterGemalt = false;
     function verbVon(id) { return VERB.filter(function (q) { return q.id === id; })[0]; }
     function werkstattZeichen() {
-      var n = VERB.filter(function (v) { return stand.taler >= verbPreis(v, stufe(v.id)); }).length;   // mit ⭐ Meister-Sternen gibt es immer etwas
+      var n = VERB.filter(function (v) { return stand.taler >= verbPreis(v, stufe(v.id)); }).length;   // mit \u2b50 Meister-Sternen gibt es immer etwas
       var z = $('kkWerkZ'); z.textContent = n || ''; z.style.display = n ? '' : 'none';
       $('kkWerk').classList.toggle('lockt', n > 0);
     }
-    function besterKauf() {   // das Günstigste – Wucht und Fell zählen etwas mehr, weil sie am meisten bringen
+    function besterKauf() {   // das Günstigste \u2013 Wucht und Fell zählen etwas mehr, weil sie am meisten bringen
       var best = null, bp = 1e18;
       VERB.forEach(function (v) { var L = stufe(v.id), p = verbPreis(v, L) * (v.id === 'kraft' || v.id === 'leben' ? 0.75 : 1); if (p < bp) { bp = p; best = v.id; } });
       return best;
     }
     function zahlText(n) { return kurz(n); }
     function dauerText(min) { return min < 1 ? '~1 min' : (min < 60 ? '~' + Math.ceil(min) + ' min' : (min < 600 ? '~' + Math.round(min / 6) / 10 + ' h' : '')); }
-    // 🏆 Trophäen-Regal (aufklappbar oben in der Werkstatt): je Endgegner eine Trophäe in 5 Stufen
+    // \ud83c\udfc6 Trophäen-Regal (aufklappbar oben in der Werkstatt): je Endgegner eine Trophäe in 5 Stufen
     function trophName(n, st) { return (TROPH_DING[n] || 'Trophy') + (st ? ' (' + TROPH_STUFEN[st - 1].name + ')' : ''); }
-    function trophIkon(n) { var b = BOSS_VON[n]; return (b && b.texte && b.texte.ikon) || (BOSS[b && b.art] || {}).ikon || '🏆'; }
+    function trophIkon(n) { var b = BOSS_VON[n]; return (b && b.texte && b.texte.ikon) || (BOSS[b && b.art] || {}).ikon || '\ud83c\udfc6'; }
     function trophMalen() {
       var ms = meilSumme(), ts = trophSumme(), tb = talerBonus(), tpm = talerProMin();
       var es = erfSumme();
-      $('kkBoniZ').innerHTML = '<span>🏅 <b>' + ms + '</b> milestones · 🏆 <b>' + ts + '</b> trophies' + (es ? ' · ⭐ <b>' + es + '</b> achievements' : '') + '</span><span class="kk-boni-wert">🪙 Coins <b>+' + pz((tb - 1) * 100) + ' %</b>' + (ts ? ' · 🍖 Food <b>+' + ts + ' %</b>' : '') + '</span>' +
-        (tpm > 0 ? '<span class="kk-boni-tpm">📈 right now ~<b>' + zahlText(tpm) + '</b> coins per minute</span>' : '') + '<i class="kk-boni-auf"><span class="zu">⚔️ Weapons & 🏆 Trophies ▾</span><span class="auf">🔨 Upgrades ▴</span></i>';
+      $('kkBoniZ').innerHTML = '<span>\ud83c\udfc5 <b>' + ms + '</b> milestones · \ud83c\udfc6 <b>' + ts + '</b> trophies' + (es ? ' · \u2b50 <b>' + es + '</b> achievements' : '') + '</span><span class="kk-boni-wert">\ud83e\ude99 Coins <b>+' + pz((tb - 1) * 100) + ' %</b>' + (ts ? ' · \ud83c\udf56 Food <b>+' + ts + ' %</b>' : '') + '</span>' +
+        (tpm > 0 ? '<span class="kk-boni-tpm">\ud83d\udcc8 right now ~<b>' + zahlText(tpm) + '</b> coins per minute</span>' : '') + '<i class="kk-boni-auf"><span class="zu">\u2694\ufe0f Weapons & \ud83c\udfc6 Trophies \u25be</span><span class="auf">\ud83d\udd28 Upgrades \u25b4</span></i>';
       var ns = Object.keys(BOSS_VON).map(Number).sort(function (a, b) { return a - b; });
       var w = wmStand(), RANG = ['bronze', 'silber', 'gold', 'diamant', 'rubin'];
-      var waffenHtml = '<h4 class="kk-reg-kopf">⚔️ Weapon Mastery</h4><p class="kk-troph-tipp">Every weapon gets better the more often it hits – without end. Every level: this weapon hits 3% harder.</p>' +
+      var waffenHtml = '<h4 class="kk-reg-kopf">\u2694\ufe0f Weapon Mastery</h4><p class="kk-troph-tipp">Every weapon gets better the more often it hits \u2013 without end. Every level: this weapon hits 3% harder.</p>' +
         WAFFEN.map(function (W) {
           var t = w[W.id] || 0, L = wmStufe(t), von = wmBraucht(L), bis = wmBraucht(L + 1), rg = wmRang(L);
           return '<div class="kk-tr kk-wm' + (rg >= 0 ? ' t' + RANG[rg] : (L ? '' : ' leer')) + '"><b class="kk-tr-ico"><img src="' + WAFFE_BILD[W.id] + '" alt=""></b><span><b>' + W.name + '</b>' +
             '<small>' + (L ? 'Level ' + L + ' · hits +' + (WM_PLUS * 100 * L) + ' %' : 'Still level 0') + '</small><small>' + kurz(t) + ' of ' + kurz(bis) + ' hits</small>' +
             '<i class="kk-tr-balken"><u style="width:' + Math.round(100 * Math.max(0, Math.min(1, (t - von) / (bis - von)))) + '%"></u></i></span></div>';
         }).join('');
-      $('kkTroph').innerHTML = waffenHtml + '<h4 class="kk-reg-kopf">🏆 Trophies</h4><p class="kk-troph-tipp">Every win against a boss counts. At 1, 5, 15, 40 and 100 wins its trophy gets better – every tier gives +4% coins and +1% food forever.</p>' +
+      $('kkTroph').innerHTML = waffenHtml + '<h4 class="kk-reg-kopf">\ud83c\udfc6 Trophies</h4><p class="kk-troph-tipp">Every win against a boss counts. At 1, 5, 15, 40 and 100 wins its trophy gets better \u2013 every tier gives +4% coins and +1% food forever.</p>' +
         ns.map(function (n) {
           var si = siege(n), st = trophStufe(si), nx = TROPH_STUFEN[st], zu = !inselOffen(n) && !si;
-          if (zu) return '<div class="kk-tr zu"><b class="kk-tr-ico">🔒</b><span><b>Island ' + n + '</b><small>Still locked</small></span></div>';
+          if (zu) return '<div class="kk-tr zu"><b class="kk-tr-ico">\ud83d\udd12</b><span><b>Island ' + n + '</b><small>Still locked</small></span></div>';
           var vor = nx ? (si - (st ? TROPH_STUFEN[st - 1].ab : 0)) / (nx.ab - (st ? TROPH_STUFEN[st - 1].ab : 0)) : 1;
           return '<div class="kk-tr' + (st ? ' t' + TROPH_STUFEN[st - 1].f : ' leer') + '"><b class="kk-tr-ico">' + trophIkon(n) + '</b><span><b>' + trophName(n, st) + '</b>' +
             '<small>' + si + (si === 1 ? ' win' : ' wins') + (nx ? ' · ' + nx.name + ' ab ' + nx.ab : ' · maxed out!') + '</small>' +
@@ -19569,21 +19574,21 @@ window.KK = window.KK || {};
       karten.innerHTML = VERB.map(function (v) {
         var L = stufe(v.id), meister = L >= v.max, S = L - v.max, p = verbPreis(v, L), kann = stand.taler >= p;
         var wann = !kann && tpm > 0 ? dauerText((p - stand.taler) / tpm) : '';
-        var knopf = '<button class="kk-kauf' + (kann ? '' : ' fehlt') + '" data-id="' + v.id + '" title="' + (kann ? 'For ' + zahlText(p) + ' coins: ' + (meister ? 'buy a master star' : 'upgrade') : 'You still need ' + zahlText(p - stand.taler) + ' coins') + '"><b>🪙 ' + zahlText(p) + '</b>' + (kann ? (meister ? '⭐ Star' : 'Upgrade') : 'need ' + zahlText(p - stand.taler) + (wann ? '<small>' + wann + '</small>' : '')) + '</button>';
+        var knopf = '<button class="kk-kauf' + (kann ? '' : ' fehlt') + '" data-id="' + v.id + '" title="' + (kann ? 'For ' + zahlText(p) + ' coins: ' + (meister ? 'buy a master star' : 'upgrade') : 'You still need ' + zahlText(p - stand.taler) + ' coins') + '"><b>\ud83e\ude99 ' + zahlText(p) + '</b>' + (kann ? (meister ? '\u2b50 Star' : 'Upgrade') : 'need ' + zahlText(p - stand.taler) + (wann ? '<small>' + wann + '</small>' : '')) + '</button>';
         var kopf, zeile, nm = meilNaechster(v, L);
-        var meilZeile = '<span class="kk-meil">🏅 Milestone at ' + (nm > v.max ? '⭐ ' + (nm - v.max) : 'Level ' + nm) + ' <i>(just ' + (nm - L) + ' to go)</i></span>';
+        var meilZeile = '<span class="kk-meil">\ud83c\udfc5 Milestone at ' + (nm > v.max ? '\u2b50 ' + (nm - v.max) : 'Level ' + nm) + ' <i>(just ' + (nm - L) + ' to go)</i></span>';
         if (!meister) {
           kopf = '<div class="kk-ico">' + v.ico + '</div><div class="kk-ktext"><b>' + v.name + '</b><small>' + v.was + '</small>';
           var marken = MEIL_STUFEN.filter(function (m) { return m < v.max; }).map(function (m) { return '<i class="' + (L >= m ? 'da' : '') + '" style="left:' + (100 * m / v.max).toFixed(1) + '%"></i>'; }).join('');
-          zeile = '<span class="kk-stufe">Level ' + L + ' of ' + v.max + ' · ' + v.zeig(L) + ' <i>→ ' + v.zeig(L + 1).replace(/^[^0-9]*/, '') + '</i></span>' +
+          zeile = '<span class="kk-stufe">Level ' + L + ' of ' + v.max + ' · ' + v.zeig(L) + ' <i>\u2192 ' + v.zeig(L + 1).replace(/^[^0-9]*/, '') + '</i></span>' +
             '<span class="kk-balken"><u style="width:' + (100 * L / v.max).toFixed(0) + '%"></u>' + marken + '</span>' + meilZeile;
-        } else {   // ⭐ Meister: goldene Karte, eigene Wirkung, Sterne ohne Ende
+        } else {   // \u2b50 Meister: goldene Karte, eigene Wirkung, Sterne ohne Ende
           var jetzt = v.m.zeig ? v.m.zeig(S) : v.zeig(v.max, S), dann = v.m.zeig ? v.m.zeig(S + 1) : v.zeig(v.max, S + 1);
-          kopf = '<div class="kk-ico">' + v.m.ico + '<i class="kk-stern">⭐</i></div><div class="kk-ktext"><b>' + v.m.name + '</b><small>' + v.ico + ' ' + v.name + ' is maxed out. ' + v.m.was + '</small>';
-          zeile = '<span class="kk-stufe">⭐ ' + S + ' · ' + jetzt + ' <i>→ ' + dann.replace(/^[^0-9]*/, '') + '</i></span>' + meilZeile;
+          kopf = '<div class="kk-ico">' + v.m.ico + '<i class="kk-stern">\u2b50</i></div><div class="kk-ktext"><b>' + v.m.name + '</b><small>' + v.ico + ' ' + v.name + ' is maxed out. ' + v.m.was + '</small>';
+          zeile = '<span class="kk-stufe">\u2b50 ' + S + ' · ' + jetzt + ' <i>\u2192 ' + dann.replace(/^[^0-9]*/, '') + '</i></span>' + meilZeile;
         }
         return '<div class="kk-karte' + (kann ? ' kann' : '') + (meister ? ' meister' : '') + (v.id === best ? ' bester' : '') + '" data-karte="' + v.id + '">' +
-          (v.id === best ? '<span class="kk-bester">💡 Best buy</span>' : '') + kopf + zeile + '</div>' + knopf + '</div>';
+          (v.id === best ? '<span class="kk-bester">\ud83d\udca1 Best buy</span>' : '') + kopf + zeile + '</div>' + knopf + '</div>';
       }).join('');
     }
     karten.addEventListener('click', function (e) {
@@ -19599,23 +19604,23 @@ window.KK = window.KK || {};
       ton.spiel(meil || L + 1 >= v.max ? 'glueck' : 'werkstatt'); werkstattZeigen(); anzeige(); werkstattZeichen();
       var neu = karten.querySelector('[data-karte="' + v.id + '"]'); if (neu) neu.classList.add(meil ? 'meilblitz' : 'blitzt');
     });
-    // 🏅 Meilenstein erreicht: Jubel mitten in der Werkstatt, Belohnung sofort aufs Konto, für immer +4 % Taler
+    // \ud83c\udfc5 Meilenstein erreicht: Jubel mitten in der Werkstatt, Belohnung sofort aufs Konto, für immer +4 % Taler
     var jubelUhr = 0;
     function meilensteinFeiern(v, L, preis) {   // Belohnung: das 1,5-fache des Kaufs, mindestens so viel wie 4 gleich starke Gegner
       var plus = Math.round(Math.max(preis * 1.5, einheit() * 4) * talerBonus());
       stand.taler += plus; speichern();
       var j = $('kkJubel');
-      j.innerHTML = '<b class="kk-jubel-ico">🏅</b><span><b>Milestone!</b>' + (L > v.max ? v.m.name + ' ⭐ ' + (L - v.max) : v.name + ' level ' + L) +
-        '<small>+4% coins forever · Reward <b>+' + zahlText(plus) + ' 🪙</b></small></span>';
+      j.innerHTML = '<b class="kk-jubel-ico">\ud83c\udfc5</b><span><b>Milestone!</b>' + (L > v.max ? v.m.name + ' \u2b50 ' + (L - v.max) : v.name + ' level ' + L) +
+        '<small>+4% coins forever · Reward <b>+' + zahlText(plus) + ' \ud83e\ude99</b></small></span>';
       j.classList.remove('an'); void j.offsetWidth; j.classList.add('an');
       clearTimeout(jubelUhr); jubelUhr = setTimeout(function () { j.classList.remove('an'); }, 2800);
       setTimeout(function () { ton.spiel('muenze'); }, 260); setTimeout(function () { ton.spiel('muenze'); }, 430);
     }
     $('kkJubel').addEventListener('click', function () { this.classList.remove('an'); });
-    // 🏆 neue Trophäe (1., 5., 15., 40., 100. Sieg über einen Endgegner): goldenes Schildchen oben, Konfetti, Jubel-Klang
+    // \ud83c\udfc6 neue Trophäe (1., 5., 15., 40., 100. Sieg über einen Endgegner): goldenes Schildchen oben, Konfetti, Jubel-Klang
     var trophWartet = null;
     function trophFeiern(tw) {
-      banner('<b>🏆 New trophy: ' + trophName(tw.n, tw.st) + '!</b><small>Forever: +4% coins and +1% food. You can find all trophies in the workshop.</small>', 4);
+      banner('<b>\ud83c\udfc6 New trophy: ' + trophName(tw.n, tw.st) + '!</b><small>Forever: +4% coins and +1% food. You can find all trophies in the workshop.</small>', 4);
       ton.spiel('glueck'); konfetti.spruehen(kopfPos(), 70, { farben: KONFETTI, tempo: 2.4, hoch: 3.6, schwer: 3, dauer: 2.2, gr: 0.09, flatter: 0.8 });
       werkstattZeichen();
     }
@@ -19629,7 +19634,7 @@ window.KK = window.KK || {};
     $('kkWerk').addEventListener('click', function () { erstesAnfassen(); $('kkBoni').open = false; werkstattZeigen(); fensterAuf('kkWerkFenster'); });
     $('kkWerkZu').addEventListener('click', fensterZu);
     $('kkWerkFenster').addEventListener('click', function (e) { if (e.target === this) fensterZu(); });
-    // Esc: erst ein offenes Fenster bzw. die große Karte zu – sonst (Spiele-Seite) zurück zum Startbildschirm
+    // Esc: erst ein offenes Fenster bzw. die große Karte zu \u2013 sonst (Spiele-Seite) zurück zum Startbildschirm
     addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || !tastenFrei(e)) return;
       if (offenesFenster) fensterZu(); else if (karte.istGross()) karte.umschalten(); else zumStart();
@@ -19640,16 +19645,16 @@ window.KK = window.KK || {};
     function heute(v) { var d = new Date(Date.now() - (v || 0) * 864e5); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
     function einheit() { return 2 + kraft() * 0.35; }   // so viele Taler bringt ein gleich starker Gegner etwa
     var AUFG = [
-      { art: 'gegner', ico: '⚔️', text: function (z) { return 'Defeat ' + z + ' enemies'; }, ziel: [30, 45, 60], lohn: 25 },
-      { art: 'haxe',   ico: '🍖', text: function (z) { return 'Eat ' + z + ' drumsticks or turnips'; }, ziel: [20, 30, 40], lohn: 20 },
-      { art: 'kombo',  ico: '🔥', text: function (z) { return 'Get a combo of ' + z; }, ziel: [20, 30, 45], lohn: 20, hoechst: true },
-      { art: 'raserei', ico: '😤', text: function (z) { return 'Go into a frenzy ' + z + '×'; }, ziel: [2, 3, 4], lohn: 20 },
-      { art: 'wirbel', ico: '🌀', text: function (z) { return 'Spin around ' + z + '×'; }, ziel: [5, 8, 10], lohn: 15 },
-      { art: 'truhe',  ico: '🧰', text: function (z) { return 'Open ' + z + (z > 1 ? ' treasure chests' : ' treasure chest'); }, ziel: [1, 2, 3], lohn: 25 },
-      { art: 'boss',   ico: '👑', text: function () { return 'Defeat a boss'; }, ziel: [1, 1, 1], lohn: 35 },
-      { art: 'trank',  ico: '🧪', text: function (z) { return 'Drink ' + z + (z > 1 ? ' magic potions' : ' magic potion'); }, ziel: [1, 2, 2], lohn: 20 },
-      { art: 'sauber', ico: '🧹', text: function () { return 'Clear an island'; }, ziel: [1, 1, 1], lohn: 45 },
-      { art: 'klopf', ico: '⛏️', text: function (z) { return 'Smash ' + z + ' boulders, pumpkins, ice blocks or crystals'; }, ziel: [6, 10, 14], lohn: 20 }
+      { art: 'gegner', ico: '\u2694\ufe0f', text: function (z) { return 'Defeat ' + z + ' enemies'; }, ziel: [30, 45, 60], lohn: 25 },
+      { art: 'haxe',   ico: '\ud83c\udf56', text: function (z) { return 'Eat ' + z + ' drumsticks or turnips'; }, ziel: [20, 30, 40], lohn: 20 },
+      { art: 'kombo',  ico: '\ud83d\udd25', text: function (z) { return 'Get a combo of ' + z; }, ziel: [20, 30, 45], lohn: 20, hoechst: true },
+      { art: 'raserei', ico: '\ud83d\ude24', text: function (z) { return 'Go into a frenzy ' + z + '×'; }, ziel: [2, 3, 4], lohn: 20 },
+      { art: 'wirbel', ico: '\ud83c\udf00', text: function (z) { return 'Spin around ' + z + '×'; }, ziel: [5, 8, 10], lohn: 15 },
+      { art: 'truhe',  ico: '\ud83e\uddf0', text: function (z) { return 'Open ' + z + (z > 1 ? ' treasure chests' : ' treasure chest'); }, ziel: [1, 2, 3], lohn: 25 },
+      { art: 'boss',   ico: '\ud83d\udc51', text: function () { return 'Defeat a boss'; }, ziel: [1, 1, 1], lohn: 35 },
+      { art: 'trank',  ico: '\ud83e\uddea', text: function (z) { return 'Drink ' + z + (z > 1 ? ' magic potions' : ' magic potion'); }, ziel: [1, 2, 2], lohn: 20 },
+      { art: 'sauber', ico: '\ud83e\uddf9', text: function () { return 'Clear an island'; }, ziel: [1, 1, 1], lohn: 45 },
+      { art: 'klopf', ico: '\u26cf\ufe0f', text: function (z) { return 'Smash ' + z + ' boulders, pumpkins, ice blocks or crystals'; }, ziel: [6, 10, 14], lohn: 20 }
     ];
     function aufgabeVon(art) { return AUFG.filter(function (a) { return a.art === art; })[0]; }
     function tagNeu() {
@@ -19678,11 +19683,11 @@ window.KK = window.KK || {};
       t.aufgaben.forEach(function (a) {
         if (a.art !== art || a.ist >= a.ziel) return;
         var A = aufgabeVon(art); a.ist = A.hoechst ? Math.max(a.ist, n) : a.ist + n;
-        if (a.ist >= a.ziel) { a.ist = a.ziel; ton.spiel('geschenk'); hinweisKurz('📜 Task done: ' + A.text(a.ziel) + ' – collect it under “Tasks”!'); }
+        if (a.ist >= a.ziel) { a.ist = a.ziel; ton.spiel('geschenk'); hinweisKurz('\ud83d\udcdc Task done: ' + A.text(a.ziel) + ' \u2013 collect it under \u201cTasks\u201d!'); }
       });
       speichern(); aufgabenZeichen();
     }
-    // ⭐ Erfolge mitzählen (gespeichert wird gleich danach in tagZaehlen); neue Stufe = Schildchen oben + Jubel
+    // \u2b50 Erfolge mitzählen (gespeichert wird gleich danach in tagZaehlen); neue Stufe = Schildchen oben + Jubel
     function erfZaehlen(art, n) {
       var E = null; ERFOLGE.forEach(function (x) { if (x.art === art) E = x; }); if (!E) return;
       var e = erfStand(), alt = e[art] || 0, neu = E.hoechst ? Math.max(alt, n) : alt + n;
@@ -19691,14 +19696,14 @@ window.KK = window.KK || {};
       if (st > erfStufe(E, alt)) setTimeout(function () { erfolgFeiern(E, st); }, 600);
     }
     function erfolgFeiern(E, st) {
-      banner('<b>⭐ Achievement: ' + E.text(E.ziel[st - 1]) + '!</b><small>' + TROPH_STUFEN[st - 1].name + ' · +1% coins forever. You can find all achievements under “Tasks”.</small>', 3.6);
+      banner('<b>\u2b50 Achievement: ' + E.text(E.ziel[st - 1]) + '!</b><small>' + TROPH_STUFEN[st - 1].name + ' · +1% coins forever. You can find all achievements under \u201cTasks\u201d.</small>', 3.6);
       ton.spiel('glueck'); werkstattZeichen();
     }
     function erfolgeMalen() {
       var e = erfStand(), n = erfSumme();
-      $('kkErfZ').innerHTML = '<span>⭐ <b>' + n + '</b> of ' + ERFOLGE.length * 5 + ' achievements</span><span class="kk-boni-wert">🪙 Coins <b>+' + n + ' %</b></span>' +
-        '<i class="kk-boni-auf"><span class="zu">⭐ Achievements ▾</span><span class="auf">📜 Tasks ▴</span></i>';
-      $('kkErfListe').innerHTML = '<p class="kk-troph-tipp">Everything Grollo has ever done counts here. Every goal has 5 tiers – from bronze to ruby. Every tier gives +1% coins forever.</p>' +
+      $('kkErfZ').innerHTML = '<span>\u2b50 <b>' + n + '</b> of ' + ERFOLGE.length * 5 + ' achievements</span><span class="kk-boni-wert">\ud83e\ude99 Coins <b>+' + n + ' %</b></span>' +
+        '<i class="kk-boni-auf"><span class="zu">\u2b50 Achievements \u25be</span><span class="auf">\ud83d\udcdc Tasks \u25b4</span></i>';
+      $('kkErfListe').innerHTML = '<p class="kk-troph-tipp">Everything Grollo has ever done counts here. Every goal has 5 tiers \u2013 from bronze to ruby. Every tier gives +1% coins forever.</p>' +
         ERFOLGE.map(function (E) {
           var w = e[E.art] || 0, st = erfStufe(E, w), nx = E.ziel[st], vor = st ? E.ziel[st - 1] : 0;
           var anteil = nx ? (w - vor) / (nx - vor) : 1;
@@ -19717,20 +19722,20 @@ window.KK = window.KK || {};
     }
     function aufgabenMalen() {
       var t = stand.tag;
-      $('kkSerie').innerHTML = '🔥 <b>' + (t.serie || 1) + '</b> ' + ((t.serie || 1) === 1 ? 'day' : 'days in a row');
+      $('kkSerie').innerHTML = '\ud83d\udd25 <b>' + (t.serie || 1) + '</b> ' + ((t.serie || 1) === 1 ? 'day' : 'days in a row');
       var alle = t.aufgaben.every(function (a) { return a.fertig; });
       var h = t.aufgaben.map(function (a, i) {
         var A = aufgabeVon(a.art), kann = a.ist >= a.ziel && !a.fertig;
-        var knopf = a.fertig ? '<button class="kk-kauf" disabled><b>✅</b>Done</button>'
-          : '<button class="kk-kauf' + (kann ? '' : ' fehlt') + '" data-nr="' + i + '"><b>🪙 ' + zahlText(a.lohn) + '</b>' + (kann ? 'Collect' : 'need ' + (a.ziel - a.ist)) + '</button>';
+        var knopf = a.fertig ? '<button class="kk-kauf" disabled><b>\u2705</b>Done</button>'
+          : '<button class="kk-kauf' + (kann ? '' : ' fehlt') + '" data-nr="' + i + '"><b>\ud83e\ude99 ' + zahlText(a.lohn) + '</b>' + (kann ? 'Collect' : 'need ' + (a.ziel - a.ist)) + '</button>';
         return '<div class="kk-karte' + (kann ? ' kann bester' : '') + (a.fertig ? ' voll' : '') + '"><div class="kk-ico">' + A.ico + '</div>' +
           '<div class="kk-ktext"><b>' + A.text(a.ziel) + '</b><span class="kk-stufe">' + Math.min(a.ist, a.ziel) + ' of ' + a.ziel + '</span>' +
           '<span class="kk-balken"><u style="width:' + (100 * Math.min(1, a.ist / a.ziel)).toFixed(0) + '%"></u></span></div>' + knopf + '</div>';
       });
       var bl = Math.round(einheit() * 60);
-      h.push('<div class="kk-karte' + (alle && !t.bonus ? ' kann bester' : '') + (t.bonus ? ' voll' : '') + '"><div class="kk-ico">🧰</div>' +
-        '<div class="kk-ktext"><b>Bonus Chest</b><small>For all three of today’s tasks</small></div>' +
-        (t.bonus ? '<button class="kk-kauf" disabled><b>✅</b>Done</button>' : '<button class="kk-kauf' + (alle ? '' : ' fehlt') + '" data-nr="bonus"><b>🪙 ' + zahlText(bl) + '</b>' + (alle ? 'Open' : 'all 3 first') + '</button>') + '</div>');
+      h.push('<div class="kk-karte' + (alle && !t.bonus ? ' kann bester' : '') + (t.bonus ? ' voll' : '') + '"><div class="kk-ico">\ud83e\uddf0</div>' +
+        '<div class="kk-ktext"><b>Bonus Chest</b><small>For all three of today\u2019s tasks</small></div>' +
+        (t.bonus ? '<button class="kk-kauf" disabled><b>\u2705</b>Done</button>' : '<button class="kk-kauf' + (alle ? '' : ' fehlt') + '" data-nr="bonus"><b>\ud83e\ude99 ' + zahlText(bl) + '</b>' + (alle ? 'Open' : 'all 3 first') + '</button>') + '</div>');
       $('kkAufgKarten').innerHTML = h.join('');
     }
     $('kkAufgKarten').addEventListener('click', function (e) {
@@ -19825,22 +19830,23 @@ window.KK = window.KK || {};
         // Symbole: in der Übersicht klein (es sind viele Inseln), beim Heranzoomen wieder normal groß; kleine Karte etwas kleiner als früher
         var kg = gross ? Math.min(1, 0.6 + 0.2 * (zoom - 1)) : 0.86, fs = gross ? Math.min(1, 0.86 + 0.07 * (zoom - 1)) : 1;
         function imBild(ins) { var Rm = ins.groesse / 2; return X(ins.mx + Rm) > 0 && X(ins.mx - Rm) < w && Z(ins.mz + Rm) > 0 && Z(ins.mz - Rm) < hn; }
-        cx.fillStyle = '#246f84'; cx.fillRect(0, 0, w, h);
+        var wv = cx.createLinearGradient(0, Z(B.z0), 0, Z(B.z1)); wv.addColorStop(0, '#3592a8'); wv.addColorStop(1, '#246f84'); cx.fillStyle = wv; cx.fillRect(0, 0, w, h);
         cx.imageSmoothingEnabled = true; cx.drawImage(bg, X(B.x0), Z(B.z0), (B.x1 - B.x0) * s, (B.z1 - B.z0) * s);
         // Schriften auf der großen Karte dürfen sich nicht überdecken: jede belegt ein Kästchen, die nächste weicht aus
         var belegt = [], knopfFeld = null;
         if (gross) { var kb = kzKnoepfe.getBoundingClientRect(), cb = cv.getBoundingClientRect(); if (kb.width) belegt.push(knopfFeld = [kb.left - cb.left - 4, kb.top - cb.top - 4, kb.right - cb.left + 4, kb.bottom - cb.top + 4]); }   // Zoom-Knöpfe: keine Schrift darunter
         function platzFrei(x0, y0, x1, y1) { return !belegt.some(function (b) { return x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]; }); }
         function inBreite(x, tw) { return Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, x)); }
-        // noch gesperrte Insel: grau mit Schloss (Bonus-Inseln nur das Schloss – ihr Steg zeigt, zu welcher Insel sie gehören)
+        // Übersicht quer am Handy: Die Inseln sind winzig \u2192 auf jeder steht nur ihre Nummer, die Namen stehen in zwei Spalten daneben (spaltenMalen)
+        var eng = gross && zoom < 1.5 && welt.inseln[0].randR(0) * 2 * s < 44, naechste = null, auf = {}, ruhig = gross && zoom < 2.2;
+        welt.inseln.forEach(function (ins) { auf[ins.nr] = ins.offen; if (!ins.offen && !ins.bonus && !naechste) naechste = ins; });
+        // noch gesperrte Insel: grau mit Schloss
         welt.inseln.forEach(function (ins) {
           if (ins.offen) return;
           cx.save(); cx.translate(X(B.x0), Z(B.z0)); cx.scale(s / PPM, s / PPM); cx.fillStyle = 'rgba(40,40,48,0.62)'; cx.fill(ins.kartenPfad); cx.restore();
-          cx.font = Math.round((gross ? (ins.bonus ? 22 : 30) : 24) * kg) + 'px ' + EMOJI; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('🔒', X(ins.mx), Z(ins.mz));
-          if (gross && !ins.bonus && imBild(ins)) { cx.font = '800 ' + Math.round(12 * fs) + 'px "Segoe UI", sans-serif'; cx.lineWidth = 3; cx.strokeStyle = 'rgba(0,0,0,0.7)'; cx.fillStyle = '#fff';
-            var vb = BOSS_VON[ins.nr - 1], gt = 'Beat ' + (vb ? vb.texte.den.replace(/<\/?b>/g, '') : 'the boss') + ' first';
-            var gw = cx.measureText(gt).width, gx = inBreite(X(ins.mx), gw), gz = Z(ins.mz) + 26 * Math.max(0.7, kg);
-            cx.strokeText(gt, gx, gz); cx.fillText(gt, gx, gz); belegt.push([gx - gw / 2, gz - 8, gx + gw / 2, gz + 8]); }
+          if (eng) return;
+          cx.font = Math.round((gross ? (ins.bonus ? 22 : 30) : 24) * kg) + 'px ' + EMOJI; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('\ud83d\udd12', X(ins.mx), Z(ins.mz));
+          if (gross) { var sr = (ins.bonus ? 11 : 15) * kg; belegt.push([X(ins.mx) - sr, Z(ins.mz) - sr, X(ins.mx) + sr, Z(ins.mz) + sr]); }   // kein Name über dem Schloss
         });
         // große Karte: Rand jeder offenen Insel in ihrer Ampel-Farbe, die angetippte Insel leuchtet hell
         if (gross) welt.inseln.forEach(function (ins) {
@@ -19857,7 +19863,7 @@ window.KK = window.KK || {};
         letzt = { ox: ox, oz: oz, s: s, w: w, hn: hn };
         // Heil-Orte
         cx.textAlign = 'center'; cx.textBaseline = 'middle';
-        welt.heilOrte.forEach(function (o) { cx.font = Math.round((gross ? 15 : 17) * kg) + 'px ' + EMOJI; cx.fillText('💧', X(o.x), Z(o.z)); });
+        welt.heilOrte.forEach(function (o) { if (ruhig && auf[welt.inselBei(o.x, o.z)] === false) return; cx.font = Math.round((gross ? 15 : 17) * kg) + 'px ' + EMOJI; cx.fillText('\ud83d\udca7', X(o.x), Z(o.z)); });
         // Wahrzeichen (Windmühle, Hochsitz): helfen beim Zurechtfinden
         (welt.wahrzeichen || []).forEach(function (o) {
           var wx = X(o.x), wz = Z(o.z), r = (gross ? 6 : 7) * kg;
@@ -20013,7 +20019,7 @@ window.KK = window.KK || {};
             var L16 = r * 1.4, B16 = r * 0.95;
             cx.fillStyle = '#b8964e'; cx.fillRect(wx - L16, wz - B16, L16 * 2, B16 * 2); cx.lineWidth = 1.2; cx.strokeStyle = '#5a4020'; cx.strokeRect(wx - L16, wz - B16, L16 * 2, B16 * 2);
             cx.beginPath(); cx.moveTo(wx - L16, wz); cx.lineTo(wx + L16, wz); cx.strokeStyle = '#6a4a20'; cx.lineWidth = 1.5; cx.stroke();
-          } else if (o.art === 'ikon') {   // Bonus-Insel: ihr Bild (⛏️ 🎃 🧊 💎)
+          } else if (o.art === 'ikon') {   // Bonus-Insel: ihr Bild (\u26cf\ufe0f \ud83c\udf83 \ud83e\uddca \ud83d\udc8e)
             cx.font = Math.round((gross ? 16 : 19) * kg) + 'px ' + EMOJI; cx.fillText(o.ikon, wx, wz);
           }
         });
@@ -20024,47 +20030,96 @@ window.KK = window.KK || {};
           cx.beginPath(); cx.moveTo(x, z - r - 1); cx.lineTo(x + r, z); cx.lineTo(x, z + r + 1); cx.lineTo(x - r, z); cx.closePath();
           cx.fillStyle = k.karte; cx.fill(); cx.lineWidth = 1.3; cx.strokeStyle = 'rgba(20,12,4,0.85)'; cx.stroke();
         });
-        // 🗺️ vergrabener Schatz: dickes rotes ✖ mit hellem Rand
+        // \ud83d\uddfa\ufe0f vergrabener Schatz: dickes rotes \u2716 mit hellem Rand
         if (stand.schatz) {
           var sx = X(stand.schatz.x), szz = Z(stand.schatz.z), sr = (gross ? 7 : 8) * Math.max(0.75, kg);
           cx.lineCap = 'round';
           [['#fff3c8', 7], ['#c81e16', 4]].forEach(function (st) { cx.strokeStyle = st[0]; cx.lineWidth = st[1] * Math.max(0.7, kg); cx.beginPath(); cx.moveTo(sx - sr, szz - sr); cx.lineTo(sx + sr, szz + sr); cx.moveTo(sx + sr, szz - sr); cx.lineTo(sx - sr, szz + sr); cx.stroke(); });
         }
         // Inselnamen (nur groß)
+        var lohnt = null;
+        // zweite Zeile: offene Hauptinsel = Stufe + Lage (+ \u2b50, wo es sich gerade am meisten lohnt), nächste gesperrte Insel = wer noch im Weg steht
+        function zeile2Von(ins) {
+          if (ins === naechste) { var vb = BOSS_VON[ins.nr - 1]; return 'Beat ' + (vb ? vb.texte.den.replace(/<\/?b>/g, '') : 'the boss') + ' first'; }
+          return ins.offen && !ins.bonus ? 'Level ' + (inselStufe(ins.nr) + 1) + (saeubernAn() ? ' ' + lage(ins.nr).ikon : '') + (lohnt === ins.nr && offeneInseln().length > 1 ? ' \u2b50' : '') : '';
+        }
+        function punktFarbe(ins) { return !ins.offen ? '#9a9aa6' : inselRuht(ins.nr) ? '#9fc8e8' : AMPEL[inselAmpel(ins.nr)].farbe; }
+        function nummerMalen(ins, nx, nz) {   // kleine Nummer auf der Insel (statt des Namens, wenn dafür kein Platz ist)
+          if (ins.bonus) return;
+          cx.textAlign = 'center'; cx.beginPath(); cx.arc(nx, nz, 7.5, 0, 7); cx.fillStyle = ins.offen ? '#3a220e' : '#3c3c46'; cx.fill(); cx.lineWidth = 1.6; cx.strokeStyle = punktFarbe(ins); cx.stroke();
+          cx.font = '900 10px "Segoe UI", sans-serif'; cx.fillStyle = auswahl === ins.nr ? '#ffe36a' : ins.offen ? '#fff3c8' : '#d8d8e0'; cx.fillText(ins.nr, nx, nz + 0.5);
+          belegt.push([nx - 9, nz - 9, nx + 9, nz + 9]);
+        }
+        function spaltenMalen() {   // zwei Spalten neben der Inselkette, von oben nach unten in derselben Reihenfolge wie auf der Karte
+          var f = Math.max(10, Math.round(12 * fs)), F1 = '800 ' + f + 'px "Segoe UI", ' + EMOJI, F2 = '800 ' + (f - 1) + 'px "Segoe UI", ' + EMOJI, l = welt.inseln.slice().sort(function (a, b) { return a.mx - b.mx; }), halb = l.length >> 1;
+          welt.inseln.forEach(function (ins) { var o = ins.offen, a = -Math.PI * 0.72; nummerMalen(ins, X(ins.mx + (o ? Math.cos(a) * ins.randR(a) : 0)), Z(ins.mz + (o ? Math.sin(a) * ins.randR(a) : 0))); });
+          [l.slice(0, halb), l.slice(halb)].forEach(function (sp, rechts) {
+            var y0 = 4, breit = 0, reihen = 0, y;
+            var e = sp.sort(function (a, b) { return a.mz - b.mz; }).map(function (ins) {
+              var q = { ins: ins, t: (ins.bonus ? ins.ikon : ins.nr) + ' · ' + ins.name, zu: ins.offen && !ins.bonus && inselRuht(ins.nr) ? '\ud83d\ude34 ' + ruheMinuten(ins.nr) + ' min' : zeile2Von(ins), n: ins === naechste ? 2 : 1 };
+              cx.font = F1; q.tb = cx.measureText(q.t).width; if (q.n === 2) cx.font = F2; q.zb = q.zu ? cx.measureText(q.zu).width : 0;
+              q.b = q.n === 2 ? Math.max(q.tb, q.zb + 8) : q.tb + (q.zu ? q.zb + 20 : 0); breit = Math.max(breit, q.b); reihen += q.n; return q;
+            });
+            var kante = rechts ? X(B.x1) + 4 : X(B.x0) - 4;
+            var zh, i; for (var lauf = 0; lauf < 2; lauf++) {
+              zh = Math.min(f + 4.5, (hn - y0 - 4) / reihen);
+              y = y0; e.forEach(function (q) { q.y = Math.max(y, Z(q.ins.mz) - zh / 2); y = q.y + q.n * zh; });
+              y = hn - 4; for (i = e.length - 1; i >= 0; i--) { e[i].y = Math.min(e[i].y, y - e[i].n * zh); y = e[i].y; }
+              if (!rechts || !knopfFeld || y0 > 4 || hn - knopfFeld[3] - 10 < reihen * f || !e.some(function (q) { return q.y < knopfFeld[3] && kante + q.b > knopfFeld[0]; })) break;
+              y0 = knopfFeld[3] + 6;   // sonst läge eine Zeile unter den Zoom-Knöpfen
+            }
+            e.forEach(function (q) {
+              var x = rechts ? kante : Math.max(4, kante - q.b), my = q.y + zh / 2, ins = q.ins;
+              cx.textAlign = 'left'; cx.font = F1; cx.lineWidth = 3; cx.strokeStyle = 'rgba(16,40,50,0.9)';
+              cx.fillStyle = auswahl === ins.nr ? '#ffe36a' : !ins.offen ? '#b9d3da' : ins.bonus ? '#ffe9a8' : '#fff3c8';
+              var xn = rechts || q.n < 2 ? x : Math.max(4, kante - q.tb), xz = rechts ? x + 8 : Math.max(4, kante - q.zb);
+              cx.strokeText(q.t, xn, my); cx.fillText(q.t, xn, my);
+              if (q.n === 2) { cx.font = F2; cx.fillStyle = '#ffd27a'; cx.strokeText(q.zu, xz, my + zh); cx.fillText(q.zu, xz, my + zh); }
+              else if (q.zu) {
+                cx.beginPath(); cx.arc(x + q.tb + 10, my, 3.8, 0, 7); cx.fillStyle = punktFarbe(ins); cx.fill(); cx.lineWidth = 1.2; cx.strokeStyle = 'rgba(0,0,0,0.6)'; cx.stroke();
+                cx.lineWidth = 3; cx.strokeStyle = 'rgba(16,40,50,0.9)'; cx.fillStyle = '#ffffff'; cx.strokeText(q.zu, x + q.tb + 17, my); cx.fillText(q.zu, x + q.tb + 17, my);
+              }
+              namenOrte.push([x - 6, q.y, x + q.b + 6, q.y + q.n * zh, ins]);
+            });
+          });
+          cx.textAlign = 'center';
+        }
         function namenMalen() {   // erst nach den Gegner-Punkten: Schrift liegt immer obenauf
-        var lohnt = gross ? lohntInsel() : null; namenOrte = [];
-        if (gross) welt.inseln.forEach(function (ins) {
+        lohnt = gross ? lohntInsel() : null; namenOrte = [];
+        if (eng) { spaltenMalen(); return; }
+        function rang(ins) { return ins.offen ? 0 : ins === naechste ? 1 : ins.bonus ? 3 : 2; }
+        if (gross) welt.inseln.slice().sort(function (a, b) { return rang(a) - rang(b) || a.nr - b.nr; }).forEach(function (ins) {
           if (!imBild(ins)) return;   // herangezoomt: Inseln außerhalb des Bildes bekommen keinen Namen am Rand
-          // zweite Zeile unter dem Namen offener Hauptinseln: Stufe + Lage (+ ⭐, wo es sich gerade am meisten lohnt)
-          var zeile2 = ins.offen && !ins.bonus ? 'Level ' + (inselStufe(ins.nr) + 1) + (saeubernAn() ? ' ' + lage(ins.nr).ikon : '') + (lohnt === ins.nr && offeneInseln().length > 1 ? ' ⭐' : '') : '';
+          var zeile2 = zeile2Von(ins);
           var f12 = Math.round(12 * fs);
           cx.font = '800 ' + f12 + 'px "Segoe UI", ' + EMOJI; var tw2 = zeile2 ? cx.measureText(zeile2).width + 16 * fs : 0;
           cx.font = ins.bonus ? '800 ' + f12 + 'px "Segoe UI", ' + EMOJI : '900 ' + Math.round((w < 520 ? 13 : 14) * fs) + 'px "Segoe UI", sans-serif'; cx.lineWidth = 4 * fs; cx.strokeStyle = 'rgba(30,18,6,0.85)'; cx.fillStyle = ins.bonus ? '#ffe9a8' : '#fff3c8';
           var nt = (ins.bonus ? ins.ikon : ins.nr) + ' · ' + ins.name, tw = Math.max(cx.measureText(nt).width, tw2), tx = null, tz = null, hu = zeile2 ? 22 * fs : 8;
-          // oben über der Insel – ist da schon Schrift, dann etwas zur Seite, unten drunter oder ein Stück höher
-          var oben = Z(ins.mz - ins.randR(-Math.PI / 2) - 0.2), drunter = Z(ins.mz + ins.randR(Math.PI / 2) + 0.2) + 6;
-          [oben, drunter, oben - 15].some(function (k) {
-            k = Math.max(12, Math.min(h - unten - hu - 4, k));   // auch die Stufen-Zeile muss über der Legende bleiben
-            return [0, 0.4, -0.4, 0.75, -0.75].some(function (v) {
-              var x = inBreite(X(ins.mx) + v * tw, tw);
-              if (platzFrei(x - tw / 2, k - 8, x + tw / 2, k + hu)) { tx = x; tz = k; return true; }
-              return false;
-            });
-          });
-          if (tz === null) { tx = inBreite(X(ins.mx), tw); tz = Math.max(12, oben);
-            var kr0 = knopfFeld; if (kr0 && tx - tw / 2 < kr0[2] && tx + tw / 2 > kr0[0] && tz - 8 < kr0[3] && tz + hu > kr0[1]) return; }   // nie unter die Zoom-Knöpfe
+          // oben über der Insel \u2013 ist da schon Schrift, dann etwas zur Seite, unten drunter, daneben oder ein Stück höher
+          var oben = Z(ins.mz - ins.randR(-Math.PI / 2) - 0.2), drunter = Z(ins.mz + ins.randR(Math.PI / 2) + 0.2) + 6, mitteX = X(ins.mx), mitteZ = Z(ins.mz) - (zeile2 ? 7 : 0);
+          function suchen() { [[0, oben], [0.28, oben], [-0.28, oben], [0, drunter], [ins.randR(0) * s + 5, mitteZ, 1], [-ins.randR(Math.PI) * s - 5, mitteZ, -1], [0.45, oben], [-0.45, oben], [0.28, drunter], [-0.28, drunter], [0.45, drunter], [-0.45, drunter], [0, oben - 15]].some(function (c) {
+            var roh = mitteX + (c[2] ? c[0] + c[2] * tw / 2 : c[0] * tw), x = inBreite(roh, tw), k = Math.max(12, Math.min(h - unten - hu - 4, c[1]));   // auch die zweite Zeile muss über der Legende bleiben
+            if (c[2] && Math.abs(x - roh) > 1) return false;   // daneben ist kein Platz mehr
+            if (platzFrei(x - tw / 2, k - 8, x + tw / 2, k + hu)) { tx = x; tz = k; return true; }
+            return false;
+          }); }
+          suchen();
+          if (tz === null && ins === naechste) { zeile2 = ''; tw = cx.measureText(nt).width; hu = 8; mitteZ = Z(ins.mz); suchen(); }
+          if (tz === null) nummerMalen(ins, mitteX, Math.max(10, oben + 4));   // kein Platz: nur die Nummer \u2013 der Name kommt beim Heranzoomen
+          else {
           belegt.push([tx - tw / 2, tz - 8, tx + tw / 2, tz + hu]); namenOrte.push([tx - tw / 2 - 4, tz - 11, tx + tw / 2 + 4, tz + hu + 3, ins]);
           if (auswahl === ins.nr) cx.fillStyle = '#ffe36a';
           cx.strokeText(nt, tx, tz); cx.fillText(nt, tx, tz);
           if (zeile2) {   // dunkles Schildchen mit Ampel-Punkt
-            var aF = inselRuht(ins.nr) ? '#9fc8e8' : AMPEL[inselAmpel(ins.nr)].farbe, y2 = tz + 15 * fs, hb = 16 * fs;
+            var y2 = tz + 15 * fs, hb = 16 * fs;
             cx.font = '800 ' + f12 + 'px "Segoe UI", ' + EMOJI; var w2 = cx.measureText(zeile2).width + 16 * fs;
             cx.fillStyle = 'rgba(30,18,6,0.72)'; cx.beginPath(); cx.roundRect ? cx.roundRect(tx - w2 / 2 - 2, y2 - hb / 2, w2 + 4, hb, hb / 2) : cx.rect(tx - w2 / 2 - 2, y2 - hb / 2, w2 + 4, hb); cx.fill();
-            cx.beginPath(); cx.arc(tx - w2 / 2 + 6 * fs, y2, 4.2 * fs, 0, 7); cx.fillStyle = aF; cx.fill(); cx.lineWidth = 1.2; cx.strokeStyle = 'rgba(0,0,0,0.6)'; cx.stroke();
+            cx.beginPath(); cx.arc(tx - w2 / 2 + 6 * fs, y2, 4.2 * fs, 0, 7); cx.fillStyle = punktFarbe(ins); cx.fill(); cx.lineWidth = 1.2; cx.strokeStyle = 'rgba(0,0,0,0.6)'; cx.stroke();
             cx.fillStyle = '#fff3c8'; cx.textAlign = 'left'; cx.fillText(zeile2, tx - w2 / 2 + 13 * fs, y2 + 0.5); cx.textAlign = 'center';
           }
+          }
           if (ins.offen && inselRuht(ins.nr)) {   // gesäuberte Insel: Ruhe-Zeit mitten drauf
-            var rt = '😴 Quiet for ' + ruheMinuten(ins.nr) + ' min';
+            var rt = '\ud83d\ude34 Quiet for ' + ruheMinuten(ins.nr) + ' min';
             cx.font = '800 ' + Math.round(13 * fs) + 'px "Segoe UI", ' + EMOJI; cx.lineWidth = 4; cx.strokeStyle = 'rgba(30,18,6,0.85)'; cx.fillStyle = '#d8f0ff';
             cx.strokeText(rt, X(ins.mx), Z(ins.mz)); cx.fillText(rt, X(ins.mx), Z(ins.mz));
           }
@@ -20074,10 +20129,11 @@ window.KK = window.KK || {};
         var kr = kraft();
         gegner.forEach(function (gg) {
           var p = gg.gruppe.position, x = X(p.x), z = Z(p.z);
+          if (ruhig && auf[gg.insel] === false && (eng || !gg.boss)) return;   // gesperrte Insel: nur das Bild ihres Endgegners
           if (gg.boss) {
             var ax = X(gg.arena.x), az = Z(gg.arena.z);
             if (!gg.lebt()) { cx.globalAlpha = 0.45; cx.font = Math.round((gross ? 17 : 20) * kg) + 'px ' + EMOJI; cx.fillText(gg.texte.ikon, ax, az); cx.globalAlpha = 1; return; }
-            var bf = kr >= gg.staerke ? '#59d63a' : (kr >= gg.staerke * 0.65 ? '#ffc533' : '#ff5238'), br = (gross ? 12 : 14) * kg;
+            var bf = kr >= gg.staerke ? '#59d63a' : (kr >= gg.staerke * 0.65 ? '#ffc533' : '#ff5238'), br = (gross ? 12 : 14) * kg; if (gross) belegt.push([x - br - 2, z - br - 2, x + br + 2, z + br + 2]);
             cx.beginPath(); cx.arc(x, z, br, 0, 7); cx.fillStyle = '#fff6dc'; cx.fill(); cx.lineWidth = Math.max(2, 3.5 * kg); cx.strokeStyle = bf; cx.stroke();
             cx.beginPath(); cx.arc(x, z, br + Math.max(1.6, 2.5 * kg), 0, 7); cx.lineWidth = 1.5; cx.strokeStyle = 'rgba(20,12,4,0.8)'; cx.stroke();
             cx.font = Math.round((gross ? 15 : 17) * kg) + 'px ' + EMOJI; cx.fillText(gg.texte.ikon, x, z + 1);
@@ -20104,13 +20160,13 @@ window.KK = window.KK || {};
         cx.beginPath(); cx.moveTo(L, 0); cx.lineTo(-L * 0.65, L * 0.62); cx.lineTo(-L * 0.3, 0); cx.lineTo(-L * 0.65, -L * 0.62); cx.closePath();
         cx.fillStyle = '#ffd23c'; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = '#3a2208'; cx.stroke(); cx.restore();
       }
-      var LEGENDE = '<i>🟢</i> easy <i>🟡</i> tricky <i>🔴</i> too strong <i>⭐</i> worth it <i>💧</i> heal<br><b>Tap island = travel there</b> · Tap water = close map';
+      var LEGENDE = '<i>\ud83d\udfe2</i> easy <i>\ud83d\udfe1</i> tricky <i>\ud83d\udd34</i> too strong <i>\u2b50</i> worth it <i>\ud83d\udca7</i> heal<br><b>Tap island = travel there</b> · Tap water = close map';
       function textSetzen() {
         var t = $('kkKarteText');
-        if (!gross) { t.innerHTML = '⤢ Map'; t.classList.remove('reise'); return; }
+        if (!gross) { t.innerHTML = '\u2922 Map'; t.classList.remove('reise'); return; }
         if (auswahl === null) { t.innerHTML = LEGENDE; t.classList.remove('reise'); return; }
         var ins = inselInfo(auswahl), hier = welt.inselBei(hp.x, hp.z) === auswahl;
-        t.innerHTML = '🧭 <b>' + (hier ? 'Back to the well' : 'Travel: ' + ins.name) + '</b> – tap here' + (auswahl < 100 ? '<br><small>' + inselKurz(auswahl) + '</small>' : '');
+        t.innerHTML = '\ud83e\udded <b>' + (hier ? 'Back to the well' : 'Travel: ' + ins.name) + '</b> \u2013 tap here' + (auswahl < 100 ? '<br><small>' + inselKurz(auswahl) + '</small>' : '');
         t.classList.add('reise');
       }
       function inselInfo(n) { for (var i = 0; i < welt.inseln.length; i++) if (welt.inseln[i].nr === n) return welt.inseln[i]; return null; }
@@ -20120,8 +20176,8 @@ window.KK = window.KK || {};
         textSetzen();
         ton.spiel('klick'); malen(); setTimeout(malen, 140); setTimeout(malen, 300);
       }
-      /* 🧭 Reisen (sein Wunsch 13.12.: „doof, wenn man über eine erledigte Insel läuft, die wieder wach ist“): auf der großen
-         Karte eine offene Insel antippen → unten erscheint „Hinreisen“ → antippen, Grollo steht an ihrem Brunnen. */
+      /* \ud83e\udded Reisen (sein Wunsch 13.12.: \u201edoof, wenn man über eine erledigte Insel läuft, die wieder wach ist\u201c): auf der großen
+         Karte eine offene Insel antippen \u2192 unten erscheint \u201eHinreisen\u201c \u2192 antippen, Grollo steht an ihrem Brunnen. */
       function inselUnter(e) {
         var r0 = cv.getBoundingClientRect(), px = e.clientX - r0.left, py = e.clientY - r0.top, i;
         for (i = 0; i < namenOrte.length; i++) { var q = namenOrte[i]; if (px >= q[0] && px <= q[2] && py >= q[1] && py <= q[3]) return q[4]; }
@@ -20135,7 +20191,7 @@ window.KK = window.KK || {};
         erstesAnfassen();
         if (!gross) { umschalten(); return; }
         var kz = e.target && e.target.closest && e.target.closest('[data-kz]');
-        if (kz) {   // ＋ Näher · − Weiter · ⤢ Alles
+        if (kz) {   // \uff0b Näher · \u2212 Weiter · \u2922 Alles
           var art = kz.getAttribute('data-kz');
           if (art === '0') { zoom = 1; mitte = null; malen(); } else if (letzt) zoomBei(art === '+' ? 1.7 : 1 / 1.7, letzt.w / 2, letzt.hn / 2);
           ton.spiel('klick'); return;
@@ -20248,7 +20304,7 @@ window.KK = window.KK || {};
       welt.heilOrte.forEach(function (o) { var d = Math.hypot(hp.x - o.x, hp.z - o.z); if (d < bd) { bd = d; best = o; } });
       return best;
     }
-    /* 🆘 Loskommen (sein Wunsch 13.12.: „wenn man irgendwo hängen bleibt“): kurz abblenden, Grollo an die Quelle der Insel
+    /* \ud83c\udd98 Loskommen (sein Wunsch 13.12.: \u201ewenn man irgendwo hängen bleibt\u201c): kurz abblenden, Grollo an die Quelle der Insel
        setzen, auf der er gerade steht, Ketten mitnehmen (nie sichtbar springen lassen), wieder aufblenden. */
     var losT = -1;
     function heilOrtAuf(n) {
@@ -20258,7 +20314,7 @@ window.KK = window.KK || {};
     }
     var losZiel = null;
     function loskommen() { if (pauseT >= 0 || losT >= 0 || zeitlupe > 0) return; losT = 0; losZiel = null; ton.spiel('klick'); wach(); }
-    function reisen(n) {   // 🧭 von der großen Karte aus: wie Loskommen, nur zum Brunnen der gewählten Insel
+    function reisen(n) {   // \ud83e\udded von der großen Karte aus: wie Loskommen, nur zum Brunnen der gewählten Insel
       if (pauseT >= 0 || losT >= 0 || zeitlupe > 0) return false;
       losT = 0; losZiel = n; ausr.wirbel(false); wirbelT = 0; ton.spiel('klick'); wach(); return true;
     }
@@ -20271,7 +20327,7 @@ window.KK = window.KK || {};
         hp.set(ho.heim[0], welt.hoehe(ho.heim[0], ho.heim[1]), ho.heim[1]); held.gruppe.rotation.y = Math.PI; heldV.set(0, 0, 0); stoss.set(0, 0, 0);
         ausr.zuruecksetzen(); unverwundbar = Math.max(unverwundbar, 2.5);
         kamZiel.set(hp.x, hp.y + 0.5, hp.z - 0.9);
-        if (!reise) banner('<b>' + (losZiel !== null ? '🧭' : '🆘') + ' Done!</b><small>Grollo is back at the well – let’s go on.</small>', 2.4);   // nach einer Reise kommt das Insel-Schild von selbst
+        if (!reise) banner('<b>' + (losZiel !== null ? '\ud83e\udded' : '\ud83c\udd98') + ' Done!</b><small>Grollo is back at the well \u2013 let\u2019s go on.</small>', 2.4);   // nach einer Reise kommt das Insel-Schild von selbst
         losZiel = null;
       }
       if (losT > 1.2) { losT = -1; $('kkDunkel').style.opacity = 0; }
@@ -20286,7 +20342,7 @@ window.KK = window.KK || {};
         var d = Math.hypot(g.gruppe.position.x - hp.x, g.gruppe.position.z - hp.z) - g.radius;
         if (d < bd) { bd = d; best = g; }
       }
-      for (i = 0; i < klopf.length; i++) {   // auf Bonus-Inseln: Felsen, Eis, Kürbisse … wie Gegner von selbst angreifen
+      for (i = 0; i < klopf.length; i++) {   // auf Bonus-Inseln: Felsen, Eis, Kürbisse \u2026 wie Gegner von selbst angreifen
         var k = klopf[i]; if (!k.da || k.wachsT < 1) continue;
         var dk = Math.hypot(k.x - hp.x, k.z - hp.z) - k.r;
         if (dk < bd) { bd = dk; best = k; }
@@ -20314,14 +20370,14 @@ window.KK = window.KK || {};
       losTick(dt);
       // --- Bewegung ---
       komboTick(dt);
-      var schlamm = pfuetzen.length && imSchlamm();   // 🟤 in der Schlammpfütze vom Eber: Grollo kommt nur langsam vorwärts
+      var schlamm = pfuetzen.length && imSchlamm();   // \ud83d\udfe4 in der Schlammpfütze vom Eber: Grollo kommt nur langsam vorwärts
       var tempoMax = verb('lauf') * (wirbelT > 0 ? 0.55 : 1) * (raserei() ? 1.15 : 1) * (wirkt.flink > 0 ? 1.35 : 1) * (schlamm ? 0.5 : 1), lebt = heldLebt && pauseT < 0 && losT < 0;
       if (schlamm && Math.hypot(heldV.x, heldV.z) > 0.3 && Math.random() < dt * 7) ausr.effekte.splitterWerfen(new T.Vector3(hp.x, hp.y + 0.08, hp.z), 0.3, 'erde', null, 2);
-      if (schlamm && schlammZahlT <= 0) { schlammZahlT = 5; zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '🟤 Mud – slow!', 'aua'); }
+      if (schlamm && schlammZahlT <= 0) { schlammZahlT = 5; zahl(new T.Vector3(hp.x, hp.y + 2.1, hp.z), '\ud83d\udfe4 Mud \u2013 slow!', 'aua'); }
       var soll = hv.set(eingabe.x, 0, eingabe.y).multiplyScalar(lebt ? tempoMax : 0);
       // Grollo läuft Bögen statt Ecken (Nachtschicht 14./15.12.): Richtung dreht mit festem Tempo mit, die Geschwindigkeit bleibt in der
       // Kurve erhalten (vorher sackte sie beim Abbiegen um ein Viertel ab); nur bei einer Kehrtwende bremst er ab und setzt neu an.
-      // Anlaufen etwas schwerer als Anhalten – ein Oger kommt nicht sofort in Schwung, steht aber auf ein Zeichen.
+      // Anlaufen etwas schwerer als Anhalten \u2013 ein Oger kommt nicht sofort in Schwung, steht aber auf ein Zeichen.
       var sollL = soll.length(), istL = Math.hypot(heldV.x, heldV.z);
       if (sollL > 0.05 && istL > 0.25) {
         var aIst = Math.atan2(heldV.x, heldV.z), dA = Math.atan2(soll.x, soll.z) - aIst; dA = Math.atan2(Math.sin(dA), Math.cos(dA));
@@ -20335,7 +20391,7 @@ window.KK = window.KK || {};
       stoss.multiplyScalar(Math.max(0, 1 - dt * 7));
       if (welt.frei(bx, bz, 0.36)) { hp.x = bx; hp.z = bz; }
       else {
-        // Hindernis (Baum, Fels, Zaun): Schritt so wenig wie möglich zur Seite abknicken – Grollo gleitet weich daran entlang,
+        // Hindernis (Baum, Fels, Zaun): Schritt so wenig wie möglich zur Seite abknicken \u2013 Grollo gleitet weich daran entlang,
         // statt hängen zu bleiben (vorher nur stur längs x oder z)
         var gleitX = bx - hp.x, gleitZ = bz - hp.z, glitt = false;
         for (var gleitI = 0; gleitI < GLEIT_W.length && !glitt; gleitI++) {
@@ -20418,25 +20474,25 @@ window.KK = window.KK || {};
         if (g.gold) continue;   // der Glücks-Wicht hat seine eigenen Regeln (glueckTick)
         if (g.helferVon && g.zustand === 'weg') continue;   // Helfer kommen nur, wenn ihr Endgegner sie ruft
         if (g.zustand === 'weg') {
-          if (g.boss) {   // Stier kommt erst nach einer Weile zurück – stärker
+          if (g.boss) {   // Stier kommt erst nach einer Weile zurück \u2013 stärker
             g.wegT += dt;
             if (g.wegT > (g.wegWarte || 60) && Math.hypot(hp.x - g.heim.x, hp.z - g.heim.z) > 7) { g.wiederkommen(gegnerStaerke(g.grund, g.insel)); g.wegT = -1; g.gesehen = false; }
           } else {
             if (inselRuht(g.insel) || (frei[g.insel] !== undefined && frei[g.insel] <= 0)) continue;   // Insel hat Ruhe oder das Ziel ist voll (besiegte + lebende): keiner kommt nach
             g.wegT += dt * (eil[g.insel] || 1);
             if (g.wegT > (g.wegWarte || 54) && Math.hypot(hp.x - g.heim.x, hp.z - g.heim.z) > 4.5) {
-              // fest nach Insel-Stufe (wächst nicht mehr mit Grollo mit); ab und zu kommt einer als 👑 Anführer zurück
+              // fest nach Insel-Stufe (wächst nicht mehr mit Grollo mit); ab und zu kommt einer als \ud83d\udc51 Anführer zurück
               var anf = !g.A.rudel && Math.random() < lage(g.insel).anf;
               g.wiederkommen(normalStaerke(g, anf ? 2.5 : 1)); anfuehrer(g, anf); g.wegT = -1; ton.spiel('wieder');
               if (frei[g.insel] !== undefined) frei[g.insel]--;
-              if (anf && Math.hypot(hp.x - g.heim.x, hp.z - g.heim.z) < 12) zahl(new T.Vector3(g.heim.x, welt.hoehe(g.heim.x, g.heim.z) + 1.2, g.heim.z), '👑 A leader!', 'gold');
+              if (anf && Math.hypot(hp.x - g.heim.x, hp.z - g.heim.z) < 12) zahl(new T.Vector3(g.heim.x, welt.hoehe(g.heim.x, g.heim.z) + 1.2, g.heim.z), '\ud83d\udc51 A leader!', 'gold');
               ausr.effekte.aufprall(new T.Vector3(g.heim.x, welt.hoehe(g.heim.x, g.heim.z) + 0.03, g.heim.z), 0.9, false, true);
             }
           }
           continue;
         }
-        if (gegnerSchlaeft(g)) continue;   // Akku: weit weg und außer Sicht → nicht rechnen
-        // ❄️ Frost-Trank: alle Gegner im Umkreis von 9 m bewegen sich (und schlagen) nur noch mit 40 % Tempo
+        if (gegnerSchlaeft(g)) continue;   // Akku: weit weg und außer Sicht \u2192 nicht rechnen
+        // \u2744\ufe0f Frost-Trank: alle Gegner im Umkreis von 9 m bewegen sich (und schlagen) nur noch mit 40 % Tempo
         var frostHier = wirkt.frost > 0 && Math.hypot(g.gruppe.position.x - hp.x, g.gruppe.position.z - hp.z) < 9;
         g.tick(frostHier ? dt * 0.4 : dt, u);
         if (frostHier && Math.random() < dt * 2.5) glanz.spruehen(hv.set(g.gruppe.position.x, g.gruppe.position.y + 0.6 + Math.random() * 0.5, g.gruppe.position.z), 1, { farben: [0xbfe8ff, 0xffffff], tempo: 0.3, hoch: 0.5, schwer: 0.2, dauer: 0.9, gr: 0.07, streu: 0.4 });   // Eiskristalle glitzern am Gegner
@@ -20449,7 +20505,7 @@ window.KK = window.KK || {};
       bosse.forEach(function (b) {
         if (b.gesehen || !b.lebt() || Math.hypot(hp.x - b.arena.x, hp.z - b.arena.z) > b.arena.r + 3.2) return;
         b.gesehen = true; ton.spiel('bossKommt'); wackel = 0.06;
-        banner('<b>' + b.texte.der + '!</b><small>Level ' + (inselStufe(b.insel) + 1) + ' · 💪 ' + kurz(b.staerke) + (kraft() >= b.staerke ? ' – you’re strong enough!' : ' – you’re still too weak (💪 ' + kurz(kraft()) + '). Eat more or visit the workshop!') + '</small>', 3.2);
+        banner('<b>' + b.texte.der + '!</b><small>Level ' + (inselStufe(b.insel) + 1) + ' · \ud83d\udcaa ' + kurz(b.staerke) + (kraft() >= b.staerke ? ' \u2013 you\u2019re strong enough!' : ' \u2013 you\u2019re still too weak (\ud83d\udcaa ' + kurz(kraft()) + '). Eat more or visit the workshop!') + '</small>', 3.2);
       });
       // Ruhezeit einer Insel vorbei: sie wacht auf
       ruheTakt -= dt;
@@ -20469,7 +20525,7 @@ window.KK = window.KK || {};
         if (nahK && zeit > kettenHinweisT) {
           kettenHinweisT = zeit + 7;
           var vb2 = BOSS_VON[kn - 1];
-          banner('<b>🔒 The bridge is still closed</b><small>First beat ' + (kn === 2 ? 'the Black Bull (in the pen at the top)' : vb2.texte.den.replace(/<\/?b>/g, '') + ' (' + vb2.texte.ort + ')') + ' – then the chain drops.</small>', 3);
+          banner('<b>\ud83d\udd12 The bridge is still closed</b><small>First beat ' + (kn === 2 ? 'the Black Bull (in the pen at the top)' : vb2.texte.den.replace(/<\/?b>/g, '') + ' (' + vb2.texte.ort + ')') + ' \u2013 then the chain drops.</small>', 3);
         }
       }
       // --- Heilen: in Ruhe langsam, an der Tränke / Quelle schnell ---
@@ -20485,7 +20541,7 @@ window.KK = window.KK || {};
     }
 
     /* Sicherheitsgurt (Regel: nie ein erhobener Arm): Im Spiel überlagern sich Bewegungen (Laufen + Schlag + Haken + Treffer).
-       Nach jeder Pose nachmessen: Faust mindestens 42 cm unter der Schulter, Oberarm nach vorn höchstens 34° –
+       Nach jeder Pose nachmessen: Faust mindestens 42 cm unter der Schulter, Oberarm nach vorn höchstens 34° \u2013
        sonst Ellbogen strecken bzw. Arm zurücknehmen, bis es passt. */
     var gA = new T.Vector3(), gB = new T.Vector3(), gC = new T.Vector3(), gV = new T.Vector3();
     var gurt = { faust: 9, ober: 0, eingriffe: 0 };
@@ -20548,11 +20604,11 @@ window.KK = window.KK || {};
           b.o.scale.setScalar(b.gr0 * (1 - 0.5 * Math.max(0, (f - 0.85) / 0.15)) * (b.boss ? 0.75 : 1));
           if (f >= 1 && b.typ === 'truhe') {   // Truhe springt auf: Taler-Regen
             sz.remove(b.o); beute.splice(i, 1); hakenBeute = null;
-            var gS = sterne('haken'), griff = gS > 0 && Math.random() < kritChance(gS);   // ⭐ Glücksgriff: Truhe zählt doppelt (und mehr)
+            var gS = sterne('haken'), griff = gS > 0 && Math.random() < kritChance(gS);   // \u2b50 Glücksgriff: Truhe zählt doppelt (und mehr)
             if (griff) b.taler = Math.round(b.taler * kritMal(gS));
             stand.taler += b.taler; speichern(); anzeige(); ton.spiel('truhe');
             glanz.spruehen(hv, griff ? 80 : 46, { farben: GOLD, tempo: 2.2, hoch: 3.2, schwer: 6, dauer: 1.1, gr: 0.11 });
-            zahl(hv.clone().add(new T.Vector3(0, 0.8, 0)), (griff ? '🍀 ' : '🧰 ') + '+' + zahlText(b.taler) + ' 🪙', 'gold');
+            zahl(hv.clone().add(new T.Vector3(0, 0.8, 0)), (griff ? '\ud83c\udf40 ' : '\ud83e\uddf0 ') + '+' + zahlText(b.taler) + ' \ud83e\ude99', 'gold');
             for (var mz = 0; mz < 5; mz++) setTimeout(function () { ton.spiel('muenze'); }, 180 + mz * 90);
             tagZaehlen('truhe', 1);
             continue;
@@ -20573,21 +20629,21 @@ window.KK = window.KK || {};
             if (b.typ === 'gold') { ton.spiel('gold'); glanz.spruehen(hv, 40, { farben: GOLD, tempo: 1.8, hoch: 2.6, schwer: 4, dauer: 1.1, gr: 0.11 }); tagZaehlen('gold', 1); }
             ausr.effekte.splitterWerfen(hv, 0.35, 'erde', new T.Vector3(0, 0, 0.6).applyQuaternion(held.gruppe.quaternion), 6);
             ton.spiel('mampf');
-            // mindestens 1 Happen, dann „Großer Hunger“ (und Goldhaxe/Anführer) obendrauf; Bruchteile zählen per Zufall (1,5 = mal +1, mal +2)
-            var gS2 = sterne('haken'), griff2 = gS2 > 0 && Math.random() < kritChance(gS2);   // ⭐ Glücksgriff: dieses Essen zählt doppelt (und mehr)
+            // mindestens 1 Happen, dann \u201eGroßer Hunger\u201c (und Goldhaxe/Anführer) obendrauf; Bruchteile zählen per Zufall (1,5 = mal +1, mal +2)
+            var gS2 = sterne('haken'), griff2 = gS2 > 0 && Math.random() < kritChance(gS2);   // \u2b50 Glücksgriff: dieses Essen zählt doppelt (und mehr)
             var vorher = kraft(), roh = Math.max(1, b.gewinn) * verb('hunger') * essBonus() * (b.mal || 1) * (griff2 ? kritMal(gS2) : 1), plus = Math.floor(roh) + (Math.random() < roh % 1 ? 1 : 0);
             stand.S += plus; leben = Math.min(lebenMax(), leben + 8 * plus + lebenMax() * 0.15); speichern(); tagZaehlen('haxe', 1);
             var kPlus = Math.max(1, kraft() - vorher);   // was man sieht: Zuwachs der gezeigten Stärke (mit Wucht aus der Werkstatt)
-            zahl(hv.clone().add(new T.Vector3(0, 0.45, 0)), (b.typ === 'gold' ? '✨ Golden drumstick! ' : '') + (b.mal >= 5 ? '👑 ' : '') + (griff2 ? '🍀 ' : '') + '+' + kurz(kPlus) + ' 💪', b.typ === 'gold' || b.mal >= 5 || griff2 ? 'gold' : 'gewinn');
+            zahl(hv.clone().add(new T.Vector3(0, 0.45, 0)), (b.typ === 'gold' ? '\u2728 Golden drumstick! ' : '') + (b.mal >= 5 ? '\ud83d\udc51 ' : '') + (griff2 ? '\ud83c\udf40 ' : '') + '+' + kurz(kPlus) + ' \ud83d\udcaa', b.typ === 'gold' || b.mal >= 5 || griff2 ? 'gold' : 'gewinn');
             setTimeout(function () { ton.spiel('staerker'); }, 350);
             var bh = bossHier();
-            if (vorher < bh.staerke && kraft() >= bh.staerke && bh.lebt()) banner('<b>💪 ' + kurz(kraft()) + ' – strong enough!</b><small>Now Grollo dares to take on ' + bh.texte.den.replace(/<\/?b>/g, '') + ' – ' + bh.texte.wo + '</small>', 3.2);
+            if (vorher < bh.staerke && kraft() >= bh.staerke && bh.lebt()) banner('<b>\ud83d\udcaa ' + kurz(kraft()) + ' \u2013 strong enough!</b><small>Now Grollo dares to take on ' + bh.texte.den.replace(/<\/?b>/g, '') + ' \u2013 ' + bh.texte.wo + '</small>', 3.2);
             if (b.boss) {
               ton.spiel('sieg');
               if (stegFrischOffen && stegFrischOffen === b.insel + 1) {   // erster Sieg über diesen Endgegner: die Kette am Steg ist gefallen
                 var nn = stegFrischOffen; stegFrischOffen = false;
-                banner('<b>🏆 ' + BOSS[b.art].der + ' is beaten!</b><small>+' + kurz(kPlus) + ' strength. The chain on the bridge' + (nn === 2 ? ' in the east' : '') + ' has dropped – ' + SAUBER[nn].die + ' awaits!</small>', 5);
-              } else banner('<b>🏆 ' + BOSS[b.art].der + ' is beaten!</b><small>+' + kurz(kPlus) + ' strength and ' + kurz(b.bossTaler) + ' 🪙 for the workshop. ' + SAUBER[b.insel || 1].der + ' rises to <b>level ' + (inselStufe(b.insel || 1) + 1) + '</b> – everyone comes back stronger!</small>', 4.5);
+                banner('<b>\ud83c\udfc6 ' + BOSS[b.art].der + ' is beaten!</b><small>+' + kurz(kPlus) + ' strength. The chain on the bridge' + (nn === 2 ? ' in the east' : '') + ' has dropped \u2013 ' + SAUBER[nn].die + ' awaits!</small>', 5);
+              } else banner('<b>\ud83c\udfc6 ' + BOSS[b.art].der + ' is beaten!</b><small>+' + kurz(kPlus) + ' strength and ' + kurz(b.bossTaler) + ' \ud83e\ude99 for the workshop. ' + SAUBER[b.insel || 1].der + ' rises to <b>level ' + (inselStufe(b.insel || 1) + 1) + '</b> \u2013 everyone comes back stronger!</small>', 4.5);
               if (trophWartet) { var tw = trophWartet; trophWartet = null; setTimeout(function () { trophFeiern(tw); }, 5200); }
             }
             anzeige();
@@ -20609,7 +20665,7 @@ window.KK = window.KK || {};
     var kamVor = new T.Vector3(), kamWeit = 0;
     function kameraTick(dt) {
       var vor = 0.9;   // etwas Blick nach vorn (Norden): Gegner tauchen früher auf
-      // Beim Laufen schaut die Kamera weich ein Stück in Laufrichtung, beim Rennen geht sie etwas zurück – das Tempo wird spürbar
+      // Beim Laufen schaut die Kamera weich ein Stück in Laufrichtung, beim Rennen geht sie etwas zurück \u2013 das Tempo wird spürbar
       var kv = Math.min(1, dt * 1.8); kamVor.x += (heldV.x * 0.22 - kamVor.x) * kv; kamVor.z += (heldV.z * 0.22 - kamVor.z) * kv;
       var kvl = Math.hypot(kamVor.x, kamVor.z); if (kvl > 0.75) { kamVor.x *= 0.75 / kvl; kamVor.z *= 0.75 / kvl; }
       kamWeit += (Math.max(0, Math.min(1, (Math.hypot(heldV.x, heldV.z) - 1.6) / 1.6)) - kamWeit) * Math.min(1, dt * 1.2);
@@ -20670,7 +20726,7 @@ window.KK = window.KK || {};
     }
 
     /* ---------- Gemalte Bilder sichern ----------
-       Android wirft große gemalte Bilder (Boden, Steine, das Kartenbild …) weg, wenn die App im Hintergrund liegt: danach war der
+       Android wirft große gemalte Bilder (Boden, Steine, das Kartenbild \u2026) weg, wenn die App im Hintergrund liegt: danach war der
        Boden schwarz und die Karte leer (sein Handy 13.12.). Darum gleich zu Beginn eine Kopie jedes großen Bildes anlegen und
        sie zurückmalen, sobald das Bild wieder da ist bzw. das 3D-Bild neu aufgebaut wurde. */
     var gesichert = [];
@@ -20720,7 +20776,7 @@ window.KK = window.KK || {};
 
     /* ---------- Hauptschleife ---------- */
     var vor = performance.now(), anzeigeT = 0, schlaeft = false;
-    /* Erstes Bild erst zeichnen, wenn die Grafik-Programme übersetzt sind – das läuft nebenher. Früher geschah es mitten im ersten Bild:
+    /* Erstes Bild erst zeichnen, wenn die Grafik-Programme übersetzt sind \u2013 das läuft nebenher. Früher geschah es mitten im ersten Bild:
        Beim allerersten Start stand dann alles 8 Sekunden still (gemessen 25.12.). Klappt es nicht, geht es nach 15 s trotzdem los. */
     var malbereit = !r.compileAsync, notUhr = 0;
     function malenLos() { if (malbereit) return; malbereit = true; r.domElement.style.opacity = ''; fensterGemalt = false; vor = performance.now(); wach(); }
@@ -20732,7 +20788,7 @@ window.KK = window.KK || {};
     }
     function bild(jetzt) {
       if (abgebaut) return;
-      if (!box.isConnected) {   // Spielfläche ist weg (App: anderer Bereich offen) → Spiel schläft, kein Bild, kein Ton – schont den Akku
+      if (!box.isConnected) {   // Spielfläche ist weg (App: anderer Bereich offen) \u2192 Spiel schläft, kein Bild, kein Ton \u2013 schont den Akku
         schlaeft = true; stick = null; stickEl.classList.remove('an'); tasten = {};
         try { if (ton.A && ton.A.state === 'running') ton.A.suspend(); } catch (e) {}
         return;
@@ -20765,40 +20821,40 @@ window.KK = window.KK || {};
     }
     /* Akku: bei 60 Bildern/s die Schatten nur jedes 2. Bild neu zeichnen (= 30-mal je Sekunde, so oft wie im ruhigen Gang).
        Das Schattenzeichnen ist ein ganzer zweiter Durchgang über Grollo, Gegner, Bäume (am PC gemessen: mehr Arbeit als alle Gegner zusammen).
-       Alles bewegt sich weiter mit 60 Bildern/s, nur ein Schatten folgt höchstens 1/60 s später – das sieht man nicht. */
+       Alles bewegt sich weiter mit 60 Bildern/s, nur ein Schatten folgt höchstens 1/60 s später \u2013 das sieht man nicht. */
     var schattenTakt = false;
     function schattenNeu(volleRate) {
       schattenTakt = !schattenTakt || !volleRate;
       r.shadowMap.needsUpdate = schattenTakt || !sonne.shadow.map;   // ohne Schattenkarte (Start, Ruckel-Wächter hat sie verkleinert): sofort zeichnen
     }
     requestAnimationFrame(bild);
-    // Begrüßungs-Meldungen nacheinander (nie zwei Banner übereinander) – auf der Spiele-Seite erst nach „Spielen“ auf dem Startbildschirm
+    // Begrüßungs-Meldungen nacheinander (nie zwei Banner übereinander) \u2013 auf der Spiele-Seite erst nach \u201eSpielen\u201c auf dem Startbildschirm
     var startReihe = [];
     function startMeldung(html, sek, dazu) { startReihe.push({ html: html, sek: sek, dazu: dazu }); }
-    if (werkstattNeu) { speichern(); startMeldung('<b>🔨 New: the workshop!</b><small>You have ' + zahlText(stand.taler) + ' 🪙 to start with. Use them to make Grollo faster and stronger – at the bottom, next to the spin.</small>', 4.5); }
+    if (werkstattNeu) { speichern(); startMeldung('<b>\ud83d\udd28 New: the workshop!</b><small>You have ' + zahlText(stand.taler) + ' \ud83e\ude99 to start with. Use them to make Grollo faster and stronger \u2013 at the bottom, next to the spin.</small>', 4.5); }
     // Rückkehr-Verdienst: war man mind. 10 Minuten weg, haben Grollos Fallen ein paar Taler gefangen (höchstens 8 Stunden zählen)
     (function () {
       var weg = stand.zuletzt ? (Date.now() - stand.zuletzt) / 60000 : 0;
       stand.zuletzt = Date.now(); speichern();
       if (weg < 10 || stand.neu || werkstattNeu) return;
-      var min = Math.min(480, weg), plus = Math.round(min * (1 + kraft() * 0.05) * talerBonus());   // 🏅/🏆 Dauer-Bonus zählt auch hier
+      var min = Math.min(480, weg), plus = Math.round(min * (1 + kraft() * 0.05) * talerBonus());   // \ud83c\udfc5/\ud83c\udfc6 Dauer-Bonus zählt auch hier
       stand.taler += plus; speichern(); anzeige();
       var std = Math.floor(min / 60), mn = Math.round(min % 60), dauer = (std ? std + ' h ' : '') + (mn ? mn + ' min' : '');
-      startMeldung('<b>🌙 Welcome back!</b><small>In ' + dauer + (weg > 480 ? ' (that’s the max)' : '') + ' <b>' + zahlText(plus) + ' 🪙</b> landed in Grollo’s traps.</small>', 4.5,
+      startMeldung('<b>\ud83c\udf19 Welcome back!</b><small>In ' + dauer + (weg > 480 ? ' (that\u2019s the max)' : '') + ' <b>' + zahlText(plus) + ' \ud83e\ude99</b> landed in Grollo\u2019s traps.</small>', 4.5,
         function () { ton.spiel('muenze'); setTimeout(function () { ton.spiel('muenze'); }, 180); setTimeout(function () { ton.spiel('muenze'); }, 360); });
     })();
-    // Tagesgeschenk (nicht beim allerersten Start – da gibt es genug Neues)
+    // Tagesgeschenk (nicht beim allerersten Start \u2013 da gibt es genug Neues)
     tagNeu();
     if (!stand.neu) {
       var gs = tagesGeschenk();
-      if (gs) startMeldung('<b>🎁 Daily gift: ' + zahlText(gs.plus) + ' 🪙</b><small>' + (gs.serie > 1 ? '🔥 ' + gs.serie + ' days in a row – tomorrow there’s even more!' : 'Come back tomorrow – it’ll be more!') + ' New daily tasks are waiting under “Tasks”.</small>', 4.5,
+      if (gs) startMeldung('<b>\ud83c\udf81 Daily gift: ' + zahlText(gs.plus) + ' \ud83e\ude99</b><small>' + (gs.serie > 1 ? '\ud83d\udd25 ' + gs.serie + ' days in a row \u2013 tomorrow there\u2019s even more!' : 'Come back tomorrow \u2013 it\u2019ll be more!') + ' New daily tasks are waiting under \u201cTasks\u201d.</small>', 4.5,
         function () { ton.spiel('geschenk'); konfetti.spruehen(kopfPos(), 60, { farben: KONFETTI, tempo: 2.2, hoch: 3.4, schwer: 3, dauer: 2.2, gr: 0.09, flatter: 0.8 }); });
     }
     aufgabenZeichen();
     var startFolgeLief = false;
     function startFolge() {
       if (startFolgeLief) return; startFolgeLief = true;
-      if (stand.neu) hinweis(handy ? '👆 Swipe anywhere to move Grollo – he fights all by himself!' : '🖱️ Drag with the mouse (or WASD) to move Grollo – he fights all by himself!');
+      if (stand.neu) hinweis(handy ? '\ud83d\udc46 Swipe anywhere to move Grollo \u2013 he fights all by himself!' : '\ud83d\uddb1\ufe0f Drag with the mouse (or WASD) to move Grollo \u2013 he fights all by himself!');
       banner('<b>' + INSEL[inselAlt].titel + '</b><small>' + INSEL[inselAlt].klein + '</small>', 3.4);
       (function weiter(i, warte) {
         if (i >= startReihe.length) return;
@@ -20809,8 +20865,8 @@ window.KK = window.KK || {};
     addEventListener('pagehide', function () { if (!window.__halt) { stand.zuletzt = Date.now(); speichern(); } }, BIS_ENDE);
 
     /* ---------- Startbildschirm (nur auf der Spiele-Seite: opts.heim + gemeinsamer Baukasten SpielStartbild) ----------
-       Wie bei allen Spielen dort: Start mit „Spielen“/„Weiterspielen“, Zurück-Taste und 🏠 in den Einstellungen führen hierher,
-       von hier geht es zu allen Spielen. Das Spiel steht still dahinter (ein Bild, dann Ruhe – schont den Akku). */
+       Wie bei allen Spielen dort: Start mit \u201eSpielen\u201c/\u201eWeiterspielen\u201c, Zurück-Taste und \ud83c\udfe0 in den Einstellungen führen hierher,
+       von hier geht es zu allen Spielen. Das Spiel steht still dahinter (ein Bild, dann Ruhe \u2013 schont den Akku). */
     var FIGUR = '<svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="kkfK" cx=".38" cy=".34" r=".7"><stop offset="0" stop-color="#eef0f4"/><stop offset=".45" stop-color="#8a8f98"/><stop offset="1" stop-color="#34373e"/></radialGradient>' +
       '<radialGradient id="kkfF" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#f4a868"/><stop offset=".55" stop-color="#b85a24"/><stop offset="1" stop-color="#5a260c"/></radialGradient></defs>' +
       '<g fill="none" stroke="#6a6e78" stroke-width="3"><ellipse cx="22" cy="12" rx="4.6" ry="2.8" transform="rotate(40 22 12)"/><ellipse cx="28" cy="19.5" rx="4.6" ry="2.8" transform="rotate(-50 28 19.5)"/>' +
@@ -20826,14 +20882,14 @@ window.KK = window.KK || {};
     function startKacheln() {
       var werkN = VERB.filter(function (v) { return stand.taler >= verbPreis(v, stufe(v.id)); }).length;
       return [
-        { sym: '🔨', text: 'Workshop', unter: werkN ? werkN + ' ready to buy' : 'Upgrade Grollo', punkt: werkN > 0, farbe: ['#ffd36a', '#e6a21c', '#9a6508'],
+        { sym: '\ud83d\udd28', text: 'Workshop', unter: werkN ? werkN + ' ready to buy' : 'Upgrade Grollo', punkt: werkN > 0, farbe: ['#ffd36a', '#e6a21c', '#9a6508'],
           titel: 'Make Grollo faster and stronger with coins', fn: function () { $('kkBoni').open = false; werkstattZeigen(); fensterAuf('kkWerkFenster'); } },
-        { sym: '📜', text: 'Tasks', unter: 'new every day', farbe: ['#8fe0a0', '#36ac57', '#1d6e34'],
+        { sym: '\ud83d\udcdc', text: 'Tasks', unter: 'new every day', farbe: ['#8fe0a0', '#36ac57', '#1d6e34'],
           titel: 'Three new tasks every day with coin rewards', fn: aufgabenOeffnen },
-        { sym: '🗺️', text: 'Map', unter: 'all islands', farbe: ['#7ab8ff', '#2e72d0', '#174a8e'],
+        { sym: '\ud83d\uddfa\ufe0f', text: 'Map', unter: 'all islands', farbe: ['#7ab8ff', '#2e72d0', '#174a8e'],
           titel: 'The big map: which islands you can handle and where you can travel', fn: function () { if (!karte.istGross()) karte.umschalten(); } },
-        { sym: '⚙️', text: 'Settings', unter: 'Sound, day & night', farbe: ['#ffb08a', '#e0663a', '#9a3a16'],
-          titel: 'Sound, day or night – and help if Grollo is stuck', fn: function () { fensterAuf('kkMehrFenster'); } }
+        { sym: '\u2699\ufe0f', text: 'Settings', unter: 'Sound, day & night', farbe: ['#ffb08a', '#e0663a', '#9a3a16'],
+          titel: 'Sound, day or night \u2013 and help if Grollo is stuck', fn: function () { fensterAuf('kkMehrFenster'); } }
       ];
     }
     function zeigeStartbild() {
@@ -20846,9 +20902,9 @@ window.KK = window.KK || {};
         hintergrund: 'demo', z: 30, klasse: 'sb-kette',
         welt: { a: '#6a3c18', b: '#1e1006', c: '#ffb347', h: '#ffe2a8', g: ['#fff1b8', '#ffc94a'], l: ['#ffb070', '#d8641c', '#8a3a0c'] },
         titel: 'Chain|Crash'.split('|'), titelGroesse: [56, 76],
-        figurHtml: FIGUR, deko: ['⛓️', '🍖', '🪙'],
+        figurHtml: FIGUR, deko: ['\u26d3\ufe0f', '\ud83c\udf56', '\ud83e\ude99'],
         unter: 'Grollo the ogre butcher: swing chains, gobble loot, grow stronger.',
-        pillen: [{ sym: '💪', wert: kurz(kraft()), titel: 'Grollo’s strength' }, { sym: '🪙', wert: kurz(stand.taler), titel: 'Your coins' }],
+        pillen: [{ sym: '\ud83d\udcaa', wert: kurz(kraft()), titel: 'Grollo\u2019s strength' }, { sym: '\ud83e\ude99', wert: kurz(stand.taler), titel: 'Your coins' }],
         heim: function () { stand.zuletzt = Date.now(); speichern(); opts.heim(); },
         haupt: { text: stand.neu ? 'Play' : 'Continue', unter: ins.titel, fn: function () { erstesAnfassen(); } },
         kacheln: startKacheln(),
@@ -20856,7 +20912,7 @@ window.KK = window.KK || {};
       });
       if (opts.beimStart) { try { opts.beimStart(); } catch (e) {} }
     }
-    /* zurück zum Startbildschirm: sichert, hält das Spiel an, schließt Fenster – false, wenn er schon offen ist (oder es keinen gibt) */
+    /* zurück zum Startbildschirm: sichert, hält das Spiel an, schließt Fenster \u2013 false, wenn er schon offen ist (oder es keinen gibt) */
     function zumStart() {
       if (!startDa() || startBild) return false;
       stand.zuletzt = Date.now(); speichern(); zeigeStartbild(); return !!startBild;
@@ -20896,7 +20952,7 @@ window.KK = window.KK || {};
       },
       startDa: startDa, zumStart: zumStart,
       /* ganz abbauen (App: ein anderes Spiel wird geöffnet): sichern, dann Lauscher, Uhr, Ton und Grafik weg. Danach darf hier nichts mehr
-         speichern – sonst überschriebe der alte Stand später den neuen. */
+         speichern \u2013 sonst überschriebe der alte Stand später den neuen. */
       beende: function () {
         if (abgebaut) return;
         stand.zuletzt = Date.now(); speichern(); zuEnde = abgebaut = true; lauscht.abort(); clearInterval(sicherUhr); clearTimeout(notUhr);

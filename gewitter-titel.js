@@ -1,10 +1,10 @@
 /* Blechgewitter: Titelmusik für Ladebalken und Startbild. Gebaut mit titel-packen.py, nicht von Hand ändern */
-/* ───────── Startmusik (24.12.2026, sein Wunsch: „gleich im Startbildschirm Mukke“) ─────────
+/* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Startmusik (24.12.2026, sein Wunsch: \u201egleich im Startbildschirm Mukke\u201c) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
    Spielt das Titelstück schon, während das Spiel noch lädt, und weiter auf dem Startbild. Die Musik-Datei ist klein und kommt als Erstes.
    Alles ist weit im Voraus eingeplant: Auch wenn das Handy beim Aufbauen der Welt sekundenlang rechnet, läuft die Musik ohne Stocken durch.
-   SpielStartmusik.daten(name, { laut, st: { I: base64, S: base64 }, lang: { I: Sekunden, S: Sekunden }, folge: ['I', 'S'], ab: 1 })  – ab = ab hier wiederholen
+   SpielStartmusik.daten(name, { laut, st: { I: base64, S: base64 }, lang: { I: Sekunden, S: Sekunden }, folge: ['I', 'S'], ab: 1 })  \u2013 ab = ab hier wiederholen
    SpielStartmusik.start(name, { ort: Element, laut: () => 0..2 (0 = aus), fremd: () => läuft schon andere Musik? })
-   SpielStartmusik.von(name) → { name, setz(laut), weg(sekunden), stand() } oder null. Je Spiel eine: In der App können zwei Startbilder offen sein,
+   SpielStartmusik.von(name) \u2192 { name, setz(laut), weg(sekunden), stand() } oder null. Je Spiel eine: In der App können zwei Startbilder offen sein,
    es klingt nur das sichtbare (ort). */
 (function () {
 'use strict';

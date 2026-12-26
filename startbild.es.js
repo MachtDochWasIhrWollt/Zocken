@@ -11,8 +11,8 @@
 (function () {
 'use strict';
 var SB = window.SpielBilder = window.SpielBilder || {}, OFFEN = [];
-if (SB.fassung >= 2) return;   /* in einer App liegen mehrere Spiele auf derselben Seite: Es gilt die neueste Fassung */
-SB.fassung = 2;
+if (SB.fassung >= 3) return;   /* in einer App liegen mehrere Spiele auf derselben Seite: Es gilt die neueste Fassung */
+SB.fassung = 3;
 /* ruft fn(), sobald das Spiel (el) wieder zu sehen ist oder ein Bild darin verloren war. Ist das Spiel gerade ausgehängt (in einer
    App ein anderer Bereich gewählt), wird es nachgeholt, sobald es wieder da ist. weg() beendet das. */
 SB.wieder = function (el, fn) {
@@ -81,6 +81,24 @@ SB.drei = function (T, r, malen) {
     if (malen) [0, 300, 1200].forEach(function (ms) { setTimeout(function () { if (r.shadowMap) r.shadowMap.needsUpdate = true; try { malen(); } catch (x) { /* Spiel ist schon zu */ } }, ms); });
   });
 };
+/* Ein Bild nur kurz auspacken (26.12.2026). Was als <img> auf eine Malfläche kommt, behält der Browser fertig ausgepackt in seinem
+   Vorrat, auch wenn das Spiel längst zu ist: 45 bis 300 MB je Spiel, und die üblichen Messungen zeigen das nicht. Ein Bitmap ist nach
+   close() wirklich weg. bitmap(adresse) liefert es, auspacken(adresse, tu) macht alles in einem: tu(bild) malt oder liest es, danach
+   ist es wieder weg, höchstens drei zugleich. Auf alten Geräten ohne Bitmap kommt es wie früher als <img>. */
+SB.bitmap = function (a) {
+  function alt() { return new Promise(function (ok, nein) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { nein(new Error('Bild kaputt')); }; im.src = a; }); }
+  return new Promise(function (ok) {
+    var m = /^data:([^;,]+);base64,/.exec(a), b, u, i; if (!m || !window.createImageBitmap) return ok(alt());
+    b = atob(a.slice(m[0].length)); u = new Uint8Array(b.length); for (i = 0; i < u.length; i++) u[i] = b.charCodeAt(i);
+    ok(createImageBitmap(new Blob([u], { type: m[1] }), { colorSpaceConversion: 'none' }));
+  }).catch(alt);
+};
+var packOffen = 0, packWartet = [];
+function packWeiter() {
+  if (packOffen >= 3 || !packWartet.length) return; packOffen++; var q = packWartet.shift();
+  SB.bitmap(q[0]).then(function (im) { try { return q[1](im); } finally { if (im.close) im.close(); } }).then(q[2], q[3]).then(function () { packOffen--; packWeiter(); });
+}
+SB.auspacken = function (adresse, tu) { return new Promise(function (ok, nein) { packWartet.push([adresse, tu, ok, nein]); packWeiter(); }); };
 /* 3D: fertig gemalte Bilder schlank machen (26.12.2026). Liegt ein gemaltes Bild auf der Grafikkarte, braucht seine Malfläche niemand
    mehr – sie belegt aber weiter Speicher (2048 × 2048 Punkte = 16 MB). Kettenkrach hatte 19 davon, rund 300 MB: So hungrige Spiele
    macht das Handy einfach zu. schlank(t) hebt statt der Malfläche ein gepacktes Bild auf (1 bis 3 MB) und gibt die Malfläche frei.

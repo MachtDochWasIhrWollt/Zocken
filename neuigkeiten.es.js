@@ -5,8 +5,11 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.es.js\texte.json */
-window.SPIELE_NEUES_STAND = '110 (26.12.2026)';
+window.SPIELE_NEUES_STAND = '111 (26.12.2026)';
 window.SPIELE_NEUES = [
+  [111, "2026-12-26", [["kette", "b", "El mapa de islas se lee mucho mejor, también en horizontal"],
+    ["kette", "b", "Usa menos memoria en el móvil (se descarga de nuevo una vez)"],
+    ["gewitter", "b", "Usa menos memoria en el móvil (se descarga de nuevo una vez)"]]],
   [110, "2026-12-26", [["*", "b", "Más estable en el teléfono: al cambiar de juego se libera la memoria"],
     ["", "b", "Arriba ves si aún quedan juegos por bajar. Un toque y todos funcionan sin internet"]]],
   [106, "2026-12-25", [["", "b", "Guarda tus partidas y sigue jugando en un móvil nuevo (Ajustes → Partidas guardadas)"],

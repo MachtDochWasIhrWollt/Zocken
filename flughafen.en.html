@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=110">
+<link rel="stylesheet" href="schale.css?v=111">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt (gut 2 MB) – danach liegt sie auf dem Gerät */
   #spiel.fh-hg { background: radial-gradient(130% 90% at 50% 0%, #6fb6ff 0%, #2a63d6 55%, #142a63 100%); }
@@ -30,8 +30,8 @@
   </div>
   <div class="se-spiel fh-hg" id="spiel"><div class="se-laden" id="laden"><b>✈️</b><span id="laden-text">Sweeping the runway …</span><div class="fh-balken"><i id="laden-balken"></i></div><span class="fh-lade-klein" id="laden-klein">The first time, the 3D world loads (about 2 MB) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=110"></script>
-<script src="startbild.en.js?v=110"></script>
+<script src="schale.en.js?v=111"></script>
+<script src="startbild.en.js?v=111"></script>
 <script>
 (function () {
   'use strict';
@@ -98,7 +98,7 @@
     var kette = Promise.resolve();
     BIB.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + V); }); });
     return kette;
-  }).catch(function () {}).then(function () { return skript('flughafen-spiel.en.js?v=110'); }).then(los, fehler);
+  }).catch(function () {}).then(function () { return skript('flughafen-spiel.en.js?v=111'); }).then(los, fehler);
 })();
 </script>
 </body>

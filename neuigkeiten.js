@@ -5,8 +5,11 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.js\texte.json */
-window.SPIELE_NEUES_STAND = '110 (26.12.2026)';
+window.SPIELE_NEUES_STAND = '111 (26.12.2026)';
 window.SPIELE_NEUES = [
+  [111, "2026-12-26", [["kette", "b", "Die Inselkarte ist viel besser zu lesen, auch quer am Handy"],
+    ["kette", "b", "Braucht am Handy weniger Speicher (lädt dafür einmal neu)"],
+    ["gewitter", "b", "Braucht am Handy weniger Speicher (lädt dafür einmal neu)"]]],
   [110, "2026-12-26", [["*", "b", "Stabiler am Handy: Beim Wechsel zu einem anderen Spiel wird der Speicher wieder frei"],
     ["", "b", "Oben steht jetzt, wenn noch Spiele zu laden sind. Ein Tipp, und alle gehen auch ohne Internet"]]],
   [106, "2026-12-25", [["", "b", "Spielstände sichern und auf einem neuen Handy weiterspielen (Einstellungen → Spielstände)"],
