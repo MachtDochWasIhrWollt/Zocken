@@ -5,8 +5,13 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.es.js\texte.json */
-window.SPIELE_NEUES_STAND = '111 (26.12.2026)';
+window.SPIELE_NEUES_STAND = '115 (28.12.2026)';
 window.SPIELE_NEUES = [
+  [115, "2026-12-28", [["kette", "b", "Las islas son mucho más bonitas: hierba espesa, árboles de verdad, olas en la playa y lava que fluye"],
+    ["kette", "b", "Grollo y todos los animales tienen piel, pelaje y ojos nuevos, además de menús y portada nuevos"],
+    ["kette", "b", "Combates con más fuerza: los enemigos toman impulso, resbalan con cada golpe y se desploman de verdad"],
+    ["kette", "b", "Todo se ve bien: colores más tranquilos, caminos claros, y los árboles y tejados ya no tapan a Grollo"],
+    ["kette", "b", "El viaje a la siguiente isla ahora siempre llega y ya nadie se queda atascado en el primer pozo (se descarga una vez de nuevo)"]]],
   [111, "2026-12-26", [["kette", "b", "El mapa de islas se lee mucho mejor, también en horizontal"],
     ["kette", "b", "Usa menos memoria en el móvil (se descarga de nuevo una vez)"],
     ["gewitter", "b", "Usa menos memoria en el móvil (se descarga de nuevo una vez)"]]],

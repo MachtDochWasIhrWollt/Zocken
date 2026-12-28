@@ -5,8 +5,13 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.js\texte.json */
-window.SPIELE_NEUES_STAND = '111 (26.12.2026)';
+window.SPIELE_NEUES_STAND = '115 (28.12.2026)';
 window.SPIELE_NEUES = [
+  [115, "2026-12-28", [["kette", "b", "Die Inseln sind viel schöner: dichtes Gras, echte Bäume, Wellen am Strand und fließende Lava"],
+    ["kette", "b", "Grollo und alle Tiere haben neue Haut, Fell und Augen, dazu neue Menüs und ein neues Startbild"],
+    ["kette", "b", "Kämpfe mit mehr Wucht: Gegner holen sichtbar aus, rutschen bei Treffern weg und fallen richtig um"],
+    ["kette", "b", "Alles gut zu erkennen: ruhigere Farben, klare Wege, und Bäume und Dächer verdecken Grollo nicht mehr"],
+    ["kette", "b", "Die Reise zur nächsten Insel kommt jetzt immer an, und am ersten Brunnen bleibt niemand mehr hängen (lädt einmal neu)"]]],
   [111, "2026-12-26", [["kette", "b", "Die Inselkarte ist viel besser zu lesen, auch quer am Handy"],
     ["kette", "b", "Braucht am Handy weniger Speicher (lädt dafür einmal neu)"],
     ["gewitter", "b", "Braucht am Handy weniger Speicher (lädt dafür einmal neu)"]]],

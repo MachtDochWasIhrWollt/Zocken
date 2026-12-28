@@ -5,8 +5,13 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.en.js\texte.json */
-window.SPIELE_NEUES_STAND = '111 (26.12.2026)';
+window.SPIELE_NEUES_STAND = '115 (28.12.2026)';
 window.SPIELE_NEUES = [
+  [115, "2026-12-28", [["kette", "b", "The islands look much better: thick grass, real trees, waves on the beach and flowing lava"],
+    ["kette", "b", "Grollo and all the animals have new skin, fur and eyes, plus new menus and a new title screen"],
+    ["kette", "b", "Fights hit harder: enemies visibly wind up, slide back when hit and really topple over"],
+    ["kette", "b", "Everything is easy to see: calmer colours, clear paths, and trees and roofs no longer hide Grollo"],
+    ["kette", "b", "The trip to the next island now always arrives, and nobody gets stuck at the first well any more (downloads once again)"]]],
   [111, "2026-12-26", [["kette", "b", "The island map is much easier to read, in landscape too"],
     ["kette", "b", "Uses less memory on phones (downloads once more for this)"],
     ["gewitter", "b", "Uses less memory on phones (downloads once more for this)"]]],
