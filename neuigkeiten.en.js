@@ -5,8 +5,10 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.en.js\texte.json */
-window.SPIELE_NEUES_STAND = '117 (30.12.2026)';
+window.SPIELE_NEUES_STAND = '118 (30.12.2026)';
 window.SPIELE_NEUES = [
+  [118, "2026-12-30", [["naschwerk", "f", "The Sugar Rush at the end now wraps up quickly, even after giant chains"],
+    ["naschwerk", "f", "The “Bosses” button now shows a picture right away"]]],
   [117, "2026-12-30", [["naschwerk", "b", "Big makeover: 32 worlds, each with its own scenery, plus a new map and new menus"],
     ["naschwerk", "b", "22 new gameplay ideas: snack frogs, lanterns, alarm clocks, conveyor belts, boards that turn and much more"],
     ["naschwerk", "b", "19 bosses, each with a trick of its own"],

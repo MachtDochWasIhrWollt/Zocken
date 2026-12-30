@@ -4027,7 +4027,7 @@ function hole(name) {
 }
 function frischeBilder() {
   urls = {};
-  try { document.querySelectorAll('img[data-bossart][src]').forEach(function (x) { x.src = url(+x.getAttribute('data-px') || 48, x.getAttribute('data-bossart'), x.getAttribute('data-zu') || ''); }); } catch (e) { /* nur Schmuck */ }
+  try { document.querySelectorAll('img[data-bossart][src]').forEach(function (x) { var u = url(+x.getAttribute('data-px') || 48, x.getAttribute('data-bossart'), x.getAttribute('data-zu') || ''); if (u !== LEER) x.src = u; }); } catch (e) { /* nur Schmuck */ }
   try { window.dispatchEvent(new Event('nw-steine')); } catch (e) { /* alte Browser */ }
 }
 function bossbilderDa() { bilder = {}; frischeBilder(); }
@@ -4177,6 +4177,7 @@ function url(px, art, zustand) {
   if (art === 'sauertopf' && !rd) return B().bossUrl(px, zustand === 'ko' ? 'ko' : undefined);
   var key = art + '@' + rd + ':' + px + ':' + (zustand || ''); if (urls[key]) return urls[key];
   var A = X.ARTEN[art], namen = art === 'sauertopf' ? [] : A.namen || [bildName(art)], fehlt = namen.filter(function (n) { return !hole(n); });
+  if (fehlt.length && !NT.bossBilder) { var krone = B().symUrl('krone', px); if (krone) return krone; }   /* die Datei mit den Figuren ist noch unterwegs: so lange steht dort eine Krone */
   if (fehlt.length && nochLeer(fehlt[0])) return LEER;
   var dpr = Math.min(3, window.devicePixelRatio || 1), g = Math.round(px * dpr), cv = B().leinwand(g, g), c = cv.getContext('2d'), z = zustand === 'ko' ? { ko: true } : { blick: [0, 0.2] }, da;
   z.rd = rd; z.klein = true;
@@ -4610,7 +4611,7 @@ function anzeige(E) {
   return a;
 }
 
-X.anzeige = anzeige; X.url = url; X.bildEl = bildEl; X.maleFigur = maleFigur; X.umfaerben = umfaerben; X.dreh = dreh;
+X.anzeige = anzeige; X.url = url; X.LEER = LEER; X.bildEl = bildEl; X.maleFigur = maleFigur; X.umfaerben = umfaerben; X.dreh = dreh;
 X.leeren = function () { for (var k in bilder) bilder[k].v = {}; urls = {}; };
 })();
 /* Naschwerk \u2013 die Landschaft hinter dem Spielfeld: jede Welt hat ihren eigenen Himmel, Hügel und Dinge darauf
@@ -7491,7 +7492,7 @@ function Brett(A, lauf, cb) {
   /* Treffer-Stopp: bei großen Wirkungen läuft die Zeit kurz fast still (wirkt wie ein harter Aufprall).
      \u201eversatz\u201c ist die angehaltene Zeit \u2013 alle Bewegungen rechnen mit jetzt = Uhr \u2212 versatz. */
   var versatz = 0, stoppBis = 0;
-  function trefferStopp(ms) { if (fest === 2) return; frisch(); stoppBis = Math.max(stoppBis, uhr() + ms); }
+  function trefferStopp(ms) { if (fest === 2 || (fest || S.ende === 'sieg') && tempo < 0.3) return; frisch(); stoppBis = Math.max(stoppBis, uhr() + ms); }
   /* läuft die Schleife gerade nicht, ist \u201ejetzt\u201c veraltet \u2013 dann frisch holen */
   function frisch() { if (!raf) jetzt = uhr() - versatz; }
   function spaeter(ms, fn) { frisch(); plan.push({ t: jetzt + ms * tempo, fn: fn }); weck(); }
@@ -7634,6 +7635,7 @@ function Brett(A, lauf, cb) {
     frisch();
     schlange = schlange.concat(ph);
     nachAllem = fertig; busy = true; letzteK = 1; zugKombi = false; zugKracher = false; vorige = '';
+    if (!fest) festBis = jetzt + 4000;
     phaseBis = jetzt; weck();
   }
   function naechstePhase() {
@@ -7649,7 +7651,8 @@ function Brett(A, lauf, cb) {
     var kombiStart = vorige === 'tausch' && !p.fusioniert && ((p.t === 'klar' && p.kombi) || (p.t === 'verwandeln' && (p.eff || []).some(function (x) { return x.a === 'bunt' && x.wird; })));
     if (kombiStart && zweiSonder()) { p.fusioniert = true; schlange.unshift(p); dauer = phFusion(p); vorige = 'fusion'; phaseBis = jetzt + dauer * tempo; return; }
     vorige = p.t;
-    if (fest === 1 && ++festNr > 6) tempo = Math.max(festNr > 16 ? 0.15 : 0.26, tempo * 0.93);   /* das Naschfest wird immer flotter: auch lange Ketten dauern nur etwa acht Sekunden */
+    if (fest) festTempo();
+    else if (S.ende === 'sieg' && !bossA && (letzteK > 3 || jetzt > festBis - 1800)) tempo = Math.max(0.1, Math.min(tempo, Math.max(150, festBis - jetzt) / (schlange.length + 1) / 230));   /* schon gewonnen: eine lange letzte Kette läuft flott aus, gleich kommt noch das Naschfest */
     if (p.t === 'klar' && p.k > kettenAb) tempo = Math.min(tempo, Math.max(p.k > 9 ? 0.32 : 0.44, tempoNormal() - (S.band ? 0.11 : 0.08) * (p.k - kettenAb)));
     if (NEU) NEU.anfang(p);
     switch (p.t) {
@@ -7965,8 +7968,9 @@ function Brett(A, lauf, cb) {
         });
       })(i);
     }
-    /* Punkte schweben hoch */
+    /* Punkte schweben hoch (im schnellen Teil des Naschfests gesammelt: höchstens vier Zahlen je Sekunde, sonst stapeln sie sich) */
     var punkte = p.punkte - (letztePunkte || 0); letztePunkte = p.punkte;
+    if (fest && tempo < 0.3 && punkte > 0) { festPunkte += punkte; if (jetzt - festZahl < 270) punkte = 0; else { punkte = festPunkte; festPunkte = 0; festZahl = jetzt; } }
     if (punkte > 0 && n) { var oS = ort(summeX / n, summeY / n), px = (oS[0] + 0.5) * Z, py = (oS[1] + 0.5) * Z + (zugKracher ? Z * 1.5 : 0); spaeter(maxV > 400 ? maxV * 0.75 : Math.min(maxV, 250), function () { text(px, py, '+' + St.zahl(punkte), (p.k || 1) > 2 || punkte >= 500 ? 'gold' : '#ffffff', punkte >= 2000 ? 0.72 : punkte >= 500 ? 0.56 : 0.44); }); }
     var extra = effs.some(function (x) { return x.a === 'flug'; }) ? 450 : 0;
     var dauerK = Math.max(maxV + 230, extra + 120, effs.some(function (x) { return x.a === 'bunt' || x.a === 'alles'; }) ? maxV + 330 : 0);
@@ -8647,11 +8651,17 @@ function Brett(A, lauf, cb) {
     if (S.ende === 'aus') return ausGespielt();
     planeTipp();
   }
-  var fest = 0, festNr = 0, festStart = null, festUhr = 0, festKnopf = null;   /* 0 = kein Naschfest, 1 = läuft, 2 = im Schnelldurchlauf */
+  var fest = 0, festNr = 0, festBis = 0, festPunkte = 0, festZahl = 0, festStart = null, festUhr = 0, festKnopf = null;   /* 0 = kein Naschfest, 1 = läuft, 2 = im Schnelldurchlauf */
+  /* Das Naschfest wird immer flotter. Alle Abschnitte stehen schon fest \u2013 bei Riesen-Ketten bekommt der Rest so viel Tempo, dass nach rund 6 Sekunden Schluss ist (nach \u201eSchneller\u201c rund 2). */
+  function festTempo() {
+    if (fest === 1 && ++festNr > 6) tempo = Math.max(festNr > 16 ? 0.15 : 0.26, tempo * 0.93);
+    if (fest === 2 || festNr > 4) tempo = Math.max(0.01, Math.min(tempo, Math.max(150, festBis - jetzt) / (schlange.length + 1) / 230));
+    if (tempo < 0.12) klang.eile = true;   /* sonst prasseln die Töne */
+  }
   function festKnopfWeg() { if (festKnopf) festKnopf.remove(); festKnopf = null; }
   function eile() {
     if (fest !== 1 || tot || pausiert) return;
-    fest = 2; klang.eile = true; festKnopfWeg();
+    fest = 2; klang.eile = true; festKnopfWeg(); festBis = jetzt + 1800;
     if (festStart) festStart(); else tempo = 0.16;
   }
   function sieg() {
@@ -8668,7 +8678,7 @@ function Brett(A, lauf, cb) {
       clearTimeout(festUhr); festStart = null; if (tot) return;
       flottSterne = Wt.sterneFuer(L, S.zuegeStart || L.zuege, 0, uebrig - (lauf.gekauft || 0)).zuege;
       var ph = []; K.naschfest(S, ph);
-      tempo = fest === 2 ? 0.16 : 0.62; festNr = 0;
+      tempo = fest === 2 ? 0.16 : 0.62; festNr = 0; festBis = jetzt + (fest === 2 ? 1800 : 6000); festPunkte = festZahl = 0;
       spieleAb(ph, function () { var flink = fest === 2; fest = 0; klang.eile = false; festKnopfWeg(); lauf.S = S; setTimeout(function () { if (!tot) cb.ende('sieg', uebrig); }, flink ? 180 : 500); });
     };
     festUhr = setTimeout(festStart, 1350);
@@ -8764,7 +8774,7 @@ function Brett(A, lauf, cb) {
       loeffel: function (i) { benutze('loeffel', i); },
       effekte: function () { return effekte.map(function (e) { return e.art + (e.oben ? '^' : '') + ':' + ((jetzt - e.t0) / e.d).toFixed(2); }); },
       meldung: function (t2, u2, g2, ms) { meldung(t2, u2, g2, ms); }, hinweis: function (t2, ms) { hinweis(t2, ms); },
-      fest: function () { var ph = []; K.naschfest(S, ph); tempo = 0.62; fest = 1; festNr = 0; spieleAb(ph, function () { fest = 0; }); },
+      fest: function () { var ph = []; K.naschfest(S, ph); tempo = 0.62; fest = 1; festNr = 0; festBis = jetzt + 6000; spieleAb(ph, function () { fest = 0; klang.eile = false; }); }, eile: eile,
       feier: function () { summsiHuepf('jubel', 0, true); weltFeiert(true); },
       summsi: function (st) { if (st) summsiHuepf(st, 1500); return suStimmung; },
       uhr: function (ms) { if (raf) { cancelAnimationFrame(raf); raf = 0; } if (testUhr === null) { testUhr = performance.now(); letzt = testUhr; } var bis = testUhr + ms; while (testUhr < bis - 0.1) { testUhr += 16.67; schleife(testUhr); } },
@@ -9946,8 +9956,8 @@ window.Naschwerk = {
     /* die Endgegner-Sammlung: zeigt, wer als Nächstes am Ende der Welt wartet */
     function gegnerKachel() {
       if (!NT.boss || !Se.welten) return null;
-      var art = NT.boss.bildArt((Wt.weltVon(d.level) + 1) * Wt.JE_WELT), st = Se.gegnerStand(d);
-      return { sym: '\ud83d\udc51', bild: NT.boss.url(56, art), text: 'Bosses', unter: `${st.besiegt} of ${st.alle} defeated`, fn: function () { Se.welten(A, 'gegner'); }, farbe: ['#ff8a5b', '#f0512a', '#a8300f'], titel: 'All bosses \u2013 who have you beaten?' };
+      var art = NT.boss.bildArt((Wt.weltVon(d.level) + 1) * Wt.JE_WELT), st = Se.gegnerStand(d), bo = NT.boss.url(56, art);
+      return { sym: '\ud83d\udc51', bild: bo === NT.boss.LEER ? B.symUrl('krone', 56) : bo, text: 'Bosses', unter: `${st.besiegt} of ${st.alle} defeated`, fn: function () { Se.welten(A, 'gegner'); }, farbe: ['#ff8a5b', '#f0512a', '#a8300f'], titel: 'All bosses \u2013 who have you beaten?' };
     }
     function startKacheln() {
       var at = adventsTag(), gf = geschenkFaellig(), welt = Wt.welt(d.level), bisTruhe = 25 - Se.sterneGesamt(d) % 25;
