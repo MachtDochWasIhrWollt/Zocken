@@ -5,8 +5,13 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.en.js\texte.json */
-window.SPIELE_NEUES_STAND = '115 (28.12.2026)';
+window.SPIELE_NEUES_STAND = '116 (30.12.2026)';
 window.SPIELE_NEUES = [
+  [116, "2026-12-30", [["turm", "b", "Completely rebuilt: animals, bugs from space and war machines attack through a time gate"],
+    ["turm", "b", "Six short practice rounds show you enemies, towers and leveling up, then you’re off"],
+    ["turm", "b", "Build in peace first, then “Go!”: every beaten enemy brings gold at once, even for an emergency tower mid-round"],
+    ["turm", "b", "Six towers climb level by level, then you pick a Master form"],
+    ["turm", "b", "60 stages in six lands with 17 bosses, plus Free Play: pick the land and the number of rounds yourself (loads once again)"]]],
   [115, "2026-12-28", [["kette", "b", "The islands look much better: thick grass, real trees, waves on the beach and flowing lava"],
     ["kette", "b", "Grollo and all the animals have new skin, fur and eyes, plus new menus and a new title screen"],
     ["kette", "b", "Fights hit harder: enemies visibly wind up, slide back when hit and really topple over"],

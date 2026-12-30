@@ -5,8 +5,13 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.js\texte.json */
-window.SPIELE_NEUES_STAND = '115 (28.12.2026)';
+window.SPIELE_NEUES_STAND = '116 (30.12.2026)';
 window.SPIELE_NEUES = [
+  [116, "2026-12-30", [["turm", "b", "Komplett neu gebaut: Durch ein Zeittor greifen Tiere, Käfer aus dem All und Kriegsmaschinen an"],
+    ["turm", "b", "Sechs kurze Übungsrunden zeigen dir Gegner, Türme und das Leveln, dann geht es los"],
+    ["turm", "b", "Erst in Ruhe bauen, dann „Los!“: Jeder besiegte Gegner bringt sofort Gold, auch für einen Notturm mitten in der Runde"],
+    ["turm", "b", "Sechs Türme steigen Level für Level auf, danach suchst du dir eine Meister-Form aus"],
+    ["turm", "b", "60 Etappen in sechs Ländern mit 17 Endgegnern, dazu das Freie Spiel: Land und Rundenzahl selbst einstellen (lädt einmal neu)"]]],
   [115, "2026-12-28", [["kette", "b", "Die Inseln sind viel schöner: dichtes Gras, echte Bäume, Wellen am Strand und fließende Lava"],
     ["kette", "b", "Grollo und alle Tiere haben neue Haut, Fell und Augen, dazu neue Menüs und ein neues Startbild"],
     ["kette", "b", "Kämpfe mit mehr Wucht: Gegner holen sichtbar aus, rutschen bei Treffern weg und fallen richtig um"],

@@ -5,8 +5,13 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.es.js\texte.json */
-window.SPIELE_NEUES_STAND = '115 (28.12.2026)';
+window.SPIELE_NEUES_STAND = '116 (30.12.2026)';
 window.SPIELE_NEUES = [
+  [116, "2026-12-30", [["turm", "b", "Rehecho por completo: animales, bichos del espacio y máquinas de guerra atacan por un portal del tiempo"],
+    ["turm", "b", "Seis rondas cortas de práctica te enseñan los enemigos, las torres y los niveles, y después empieza lo bueno"],
+    ["turm", "b", "Primero construye con calma y luego «¡Ya!»: cada enemigo vencido da oro al instante, incluso para una torre de emergencia en plena ronda"],
+    ["turm", "b", "Seis torres suben nivel a nivel y después eliges una forma maestra"],
+    ["turm", "b", "60 etapas en seis tierras con 17 jefes, además del Juego libre: elige tú la tierra y el número de rondas (se carga una vez más)"]]],
   [115, "2026-12-28", [["kette", "b", "Las islas son mucho más bonitas: hierba espesa, árboles de verdad, olas en la playa y lava que fluye"],
     ["kette", "b", "Grollo y todos los animales tienen piel, pelaje y ojos nuevos, además de menús y portada nuevos"],
     ["kette", "b", "Combates con más fuerza: los enemigos toman impulso, resbalan con cada golpe y se desploman de verdad"],
