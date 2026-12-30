@@ -5,8 +5,13 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.es.js\texte.json */
-window.SPIELE_NEUES_STAND = '116 (30.12.2026)';
+window.SPIELE_NEUES_STAND = '117 (30.12.2026)';
 window.SPIELE_NEUES = [
+  [117, "2026-12-30", [["naschwerk", "b", "Gran renovación: 32 mundos, cada uno con su paisaje, y además un mapa y menús nuevos"],
+    ["naschwerk", "b", "22 ideas de juego nuevas: ranas golosas, faroles, despertadores, cintas móviles, tableros que giran y mucho más"],
+    ["naschwerk", "b", "19 jefes, cada uno con su propio truco"],
+    ["naschwerk", "b", "Niveles sin fin y ocho canciones nuevas con batería y bajo"],
+    ["naschwerk", "b", "Conservas tu nivel, tus estrellas y tus monedas (se carga de nuevo una vez)"]]],
   [116, "2026-12-30", [["turm", "b", "Rehecho por completo: animales, bichos del espacio y máquinas de guerra atacan por un portal del tiempo"],
     ["turm", "b", "Seis rondas cortas de práctica te enseñan los enemigos, las torres y los niveles, y después empieza lo bueno"],
     ["turm", "b", "Primero construye con calma y luego «¡Ya!»: cada enemigo vencido da oro al instante, incluso para una torre de emergencia en plena ronda"],

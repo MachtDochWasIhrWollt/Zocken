@@ -4,7 +4,7 @@
 <script>(function(){try{var h='es',l=localStorage.getItem('spiele-ecke-sprache');if(!l&&h==='de'){var a=false,i,k;for(i=0;i<localStorage.length;i++)if((localStorage.key(i)||'').indexOf('spiele-ecke-')===0){a=true;break}if(!a){var g=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'de'];for(i=0;i<g.length;i++){k=String(g[i]).slice(0,2).toLowerCase();if(k==='de'||k==='en'||k==='es'){l=k;break}}if(!l)l='en'}}if(!l||l===h||!/^(de|en|es)$/.test(l))return;var p=location.pathname,o=p.slice(0,p.lastIndexOf('/')+1),f=p.slice(p.lastIndexOf('/')+1)||('index'+'.htm'+'l'),b=f.replace(/\.(en|es)(\.html?)$/,'$2');location.replace(o+(l==='de'?b:b.replace(/(\.html?)$/,'.'+l+'$1'))+location.search+location.hash)}catch(e){}})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#22083c">
+<meta name="theme-color" content="#0f1a30">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Juegos">
@@ -12,8 +12,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=116">
-<style>body.se-spielseite { background: #12041f; } #spiel { background: radial-gradient(90% 55% at 50% 30%, #8a3a9e 0%, #4a1668 38%, #22083c 72%, #12041f 100%); }</style>
+<link rel="stylesheet" href="schale.css?v=117">
+<style>
+  body.se-spielseite { background: #0a1220; }
+  #spiel { background: radial-gradient(110% 70% at 50% 24%, #2f4a72 0%, #1b2b48 48%, #0f1a30 100%); }
+  .nwl-bild { width: 164px; height: 164px; border-radius: 34px; overflow: hidden; box-shadow: 0 12px 34px rgba(0, 0, 0, .5), 0 0 0 1.5px rgba(255, 214, 140, .55); }
+  .nwl-bild img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .nwl-knopf { margin-top: 6px; font: inherit; font-size: 18px; font-weight: 800; color: #2a1a04; background: linear-gradient(#ffe6a6, #edb04a); border: 0; border-radius: 14px; padding: 12px 22px; cursor: pointer; }
+  @media (max-height: 420px) { .nwl-bild { width: 108px; height: 108px; border-radius: 24px; } }
+</style>
 </head>
 <body class="se-spielseite se-ohne-kopf">
 <!-- Naschwerk nutzt die ganze Fläche (am PC und quer: Anzeige links, Spielfeld rechts) und hat eigene Knöpfe für „Alle Spiele“. -->
@@ -22,39 +29,67 @@
     <button type="button" class="se-heim" onclick="location.href='index.es.html'">🏠 Todos los juegos</button>
     <div class="se-titel">🍬 La Dulcería</div>
   </div>
-  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><b>🍬</b>Desenvolviendo los dulces …</div></div>
+  <div class="se-spiel" id="spiel"><div class="se-laden" id="laden"><div class="nwl-bild"><img src="naschwerk-bild.webp" alt=""></div><span>Desenvolviendo los dulces …</span></div></div>
 </div>
-<script src="schale.es.js?v=116"></script>
-<script src="startbild.es.js?v=116"></script>
-<script src="naschwerk-spiel.es.js?v=116"></script>
+<script src="schale.es.js?v=117"></script>
+<script src="startbild.es.js?v=117"></script>
 <script>
 (function () {
   'use strict';
   var platz = document.getElementById('spiel'), laden = document.getElementById('laden'), spiel = null;
-  function fehler() { laden.innerHTML = '<b>😕</b>El juego no pudo iniciarse.<br>Vuelve a abrir la página.'; }
-  try {
-    if (!window.Naschwerk || !window.Naschwerk.start) return fehler();
-    laden.parentNode.removeChild(laden);
-    spiel = window.Naschwerk.start(platz, {
-      heim: function () { location.href = 'index.es.html'; },
-      /* nach jedem Level kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
-      onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+  /* eigene Dateien: a = titel (Musik, als Erstes) · start (gleich nach dem Spielstart: Welten, Karte, Steine – bis dahin malt das Spiel alles selbst)
+     · nach (Lieder und die hinteren Welten, holt das Spiel selbst, wenn sie dran sind); v = Kennung des Inhalts */
+  var NW = [{"n": "gewitter-boden.js", "g": 3555065, "v": "6b5b789c28", "a": "start"}, {"n": "gewitter-stoffe.js", "g": 1464820, "v": "f52d8c7fd4", "a": "start"}, {"n": "gewitter-koepfe.js", "g": 407852, "v": "dd4161c0be", "a": "start"}, {"n": "gewitter-bilder.js", "g": 3906103, "v": "a6f06c40c0", "a": "start"}, {"n": "gewitter-modelle.js", "g": 3886234, "v": "0526df7696", "a": "start"}, {"n": "gewitter-missionsbilder.js", "g": 3227687, "v": "f3a90f022a", "a": "still"}, {"n": "gewitter-ost.js", "g": 2961533, "v": "168fc46d23", "a": "nach"}, {"n": "gewitter-china.js", "g": 3353507, "v": "1130324ea3", "a": "nach"}, {"n": "gewitter-wueste.js", "g": 3343119, "v": "b6372bd872", "a": "nach"}, {"n": "gewitter-kueste.js", "g": 427023, "v": "a1462d28f7", "a": "nach"}, {"n": "gewitter-taiga.js", "g": 313092, "v": "79ac45608e", "a": "nach"}, {"n": "gewitter-flusstal.js", "g": 677432, "v": "ce8573e0ad", "a": "nach"}, {"n": "gewitter-duenen.js", "g": 220138, "v": "cc185a1e93", "a": "nach"}, {"n": "gewitter-riese-hagel.js", "g": 239053, "v": "e6634e00a2", "a": "nach"}, {"n": "gewitter-riese-donner.js", "g": 232534, "v": "97cc86a1e5", "a": "nach"}, {"n": "gewitter-riese-blitz.js", "g": 204466, "v": "b96f30b5c8", "a": "nach"}, {"n": "gewitter-riese-flut.js", "g": 377964, "v": "e74b4128c7", "a": "nach"}, {"n": "gewitter-requisiten.js", "g": 795128, "v": "5655187054", "a": "nach"}, {"n": "gewitter-titel.js", "g": 435708, "v": "4203375e66", "a": "titel"}, {"n": "gewitter-klaenge.js", "g": 2572313, "v": "3cde93944c", "a": "nach"}, {"n": "gewitter-musik-west.js", "g": 2698372, "v": "bbd8c96f1d", "a": "nach"}, {"n": "gewitter-musik-ost.js", "g": 2309309, "v": "54415e539d", "a": "nach"}, {"n": "gewitter-musik-china.js", "g": 2335293, "v": "b163da61f9", "a": "nach"}, {"n": "gewitter-musik-wueste.js", "g": 2297343, "v": "6be64d24f9", "a": "nach"}, {"n": "imbiss-musik-0.js", "g": 1274214, "v": "0a07f4436a", "a": "nach"}, {"n": "imbiss-musik-1.js", "g": 1250813, "v": "71a37819bb", "a": "nach"}, {"n": "imbiss-musik-2.js", "g": 1237784, "v": "5ee6d2c3b4", "a": "nach"}, {"n": "imbiss-musik-3.js", "g": 1192798, "v": "48843d20fb", "a": "nach"}, {"n": "imbiss-musik-4.js", "g": 1266878, "v": "656ea16b73", "a": "nach"}, {"n": "imbiss-musik-5.js", "g": 1276429, "v": "580553e22e", "a": "nach"}, {"n": "imbiss-musik-6.js", "g": 1222076, "v": "9d0f3bfe4e", "a": "nach"}, {"n": "turm-startmusik.js", "g": 950563, "v": "2ed5afa2d5", "a": "titel"}, {"n": "turm-bilder.js", "g": 3794741, "v": "151c363a6a", "a": "start"}, {"n": "turm-modelle.js", "g": 3875099, "v": "a69ad5b74b", "a": "start"}, {"n": "turm-lieder.js", "g": 3141051, "v": "91819d5764", "a": "nach"}, {"n": "naschwerk-titel.js", "g": 865286, "v": "8af14040d1", "a": "titel"}, {"n": "naschwerk-welten.js", "g": 2837144, "v": "f8a313cd9a", "a": "start"}, {"n": "naschwerk-karte.js", "g": 2417595, "v": "785a8a4db5", "a": "start"}, {"n": "naschwerk-welten2.js", "g": 3517578, "v": "beca3b0bc2", "a": "nach"}, {"n": "naschwerk-karte2.js", "g": 2688577, "v": "6bd4257812", "a": "nach"}, {"n": "naschwerk-musik-0.js", "g": 968587, "v": "9a4da6fa42", "a": "nach"}, {"n": "naschwerk-musik-1.js", "g": 978649, "v": "a26d7c277d", "a": "nach"}, {"n": "naschwerk-musik-2.js", "g": 1006113, "v": "a6de35cb3f", "a": "nach"}, {"n": "naschwerk-musik-3.js", "g": 928461, "v": "df678bf7ed", "a": "nach"}, {"n": "naschwerk-musik-4.js", "g": 978567, "v": "b0af0c423d", "a": "nach"}, {"n": "naschwerk-musik-5.js", "g": 931315, "v": "6647e84126", "a": "nach"}, {"n": "naschwerk-musik-6.js", "g": 925994, "v": "c20bea2146", "a": "nach"}, {"n": "naschwerk-musik-7.js", "g": 866784, "v": "4b58fc5958", "a": "nach"}].filter(function (b) { return b.n.indexOf('naschwerk-') === 0; }), VON = {};
+  NW.forEach(function (b) { VON[b.n] = b.n + '?v=' + b.v; });
+  function datei(n) { return VON['naschwerk-' + n + '.js'] || ''; }
+  function skript(src) {
+    return new Promise(function (ok, nein) {
+      var s = document.createElement('script'); s.src = src;
+      s.onload = function () { s.parentNode.removeChild(s); ok(); };
+      s.onerror = function () { s.parentNode.removeChild(s); nein(new Error(src)); };
+      document.body.appendChild(s);
     });
-  } catch (e) { return fehler(); }
-  /* die Welten und die Karte als 3D-Bilder: groß, darum erst jetzt geholt (das Spiel läuft schon, bis dahin malt es die Landschaft selbst) */
-  try {
-    var NB = [{"n": "bingo-stimme.js", "g": 576331}, {"n": "naschwerk-welten.js", "g": 1633662}, {"n": "naschwerk-karte.js", "g": 1443798}, {"n": "bingo-stimme.en.js", "g": 681949}, {"n": "bingo-stimme.es.js", "g": 476463}, {"n": "kette-daten.js", "g": 9157761}, {"n": "kette-bilder.js", "g": 7868829}].filter(function (b) { return b.n === 'naschwerk-welten.js' || b.n === 'naschwerk-karte.js'; });
-    NB.forEach(function (b) { var s = document.createElement('script'); s.src = b.n + '?v=2851d81f29'; s.async = true; document.body.appendChild(s); });
-  } catch (e) {}
-  /* Zurück-Taste am Handy: erst ein offenes Fenster bzw. das Level schließen – erst auf dem Startbildschirm die Seite verlassen */
-  try {
-    history.pushState({ nasch: 1 }, '');
-    window.addEventListener('popstate', function () {
-      var genommen = false;
-      try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
-      if (genommen) history.pushState({ nasch: 1 }, ''); else history.back();
-    });
-  } catch (e) {}
+  }
+  function fehler() {
+    if (window.SpielStartmusik && window.SpielStartmusik.von('naschwerk')) window.SpielStartmusik.von('naschwerk').weg(0.4);
+    if (!laden.isConnected) platz.appendChild(laden);
+    laden.innerHTML = '<b>😕</b>'; laden.appendChild(document.createTextNode('No se pudo cargar el juego. Inténtalo otra vez.'));
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'nwl-knopf'; k.textContent = '🔄 Intentar otra vez';
+    k.onclick = function () { location.reload(); }; laden.appendChild(document.createElement('br')); laden.appendChild(k);
+  }
+  function los() {
+    try {
+      if (!window.Naschwerk || !window.Naschwerk.start) return fehler();
+      laden.parentNode.removeChild(laden);
+      spiel = window.Naschwerk.start(platz, {
+        datei: datei,
+        heim: function () { location.href = 'index.es.html'; },
+        /* nach jedem Level kurz nachsehen, ob es eine neue Fassung gibt (eingespielt wird sie nur auf Knopfdruck) */
+        onNext: function () { if (window.SpieleEcke) window.SpieleEcke.pruefeUpdate(); }
+      });
+    } catch (e) { return fehler(); }
+    ['welten', 'karte'].forEach(function (n) { if (datei(n)) skript(datei(n)).catch(function () { /* dann malt das Spiel die Landschaft selbst */ }); });
+    /* Zurück-Taste am Handy: erst ein offenes Fenster bzw. das Level schließen – erst auf dem Startbildschirm die Seite verlassen */
+    try {
+      history.pushState({ nasch: 1 }, '');
+      window.addEventListener('popstate', function () {
+        var genommen = false;
+        try { genommen = !!(spiel && spiel.back && spiel.back()); } catch (e) {}
+        if (genommen) history.pushState({ nasch: 1 }, ''); else history.back();
+      });
+    } catch (e) {}
+  }
+  /* Titelmusik schon beim Laden: klein, kommt zuerst. Ton oder Musik im Spiel ausgeschaltet → bleibt still */
+  function musik() {
+    if (!datei('titel')) return Promise.resolve();
+    var warte = new Promise(function (ok) { setTimeout(ok, 2500); });
+    return Promise.race([warte, skript(datei('titel')).then(function () {
+      var e = {}; try { e = (JSON.parse(localStorage.getItem('spiele-ecke-naschwerk') || 'null') || {}).einst || {}; } catch (x) {}
+      var an = e.ton !== false && e.musik !== false;
+      window.SpielStartmusik.start('naschwerk', { ort: platz, laut: function () { return an ? 1 : 0; } });
+    }).catch(function () { /* dann eben erst auf dem Startbild */ })]);
+  }
+  musik().then(function () { return skript('naschwerk-spiel.es.js?v=117'); }).then(los, fehler);
 })();
 </script>
 </body>
