@@ -5,8 +5,9 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.js\texte.json */
-window.SPIELE_NEUES_STAND = '119 (31.12.2026)';
+window.SPIELE_NEUES_STAND = '120 (31.12.2026)';
 window.SPIELE_NEUES = [
+  [120, "2026-12-31", [["hof", "n", "Dein eigener Hof: selbst ernten, Holz fällen, alles auf den Rücken türmen und verkaufen. Ein Hof nach dem anderen, und es hört nie auf"]]],
   [119, "2026-12-31", [["naschwerk", "b", "Der Regenbogen-Lolli räumt jetzt alles direkt neben seiner Farbe ganz weg, auch doppelte Kekse, Steine und Eisblöcke"],
     ["naschwerk", "f", "Doppelte Kekse und Steine erkennst du jetzt auf den ersten Blick"]]],
   [118, "2026-12-30", [["naschwerk", "f", "Das Naschfest am Ende ist jetzt auch nach Riesen-Ketten schnell vorbei"],
