@@ -5,8 +5,10 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.es.js\texte.json */
-window.SPIELE_NEUES_STAND = '118 (30.12.2026)';
+window.SPIELE_NEUES_STAND = '119 (31.12.2026)';
 window.SPIELE_NEUES = [
+  [119, "2026-12-31", [["naschwerk", "b", "El pirulí arcoíris ahora quita por completo todo lo que está justo al lado de su color, incluso galletas, piedras y bloques de hielo dobles"],
+    ["naschwerk", "f", "Las galletas y piedras dobles ahora se reconocen a primera vista"]]],
   [118, "2026-12-30", [["naschwerk", "f", "La fiesta dulce del final ahora termina rápido, incluso tras cadenas gigantes"],
     ["naschwerk", "f", "El botón «Jefes» ahora muestra una imagen enseguida"]]],
   [117, "2026-12-30", [["naschwerk", "b", "Gran renovación: 32 mundos, cada uno con su paisaje, y además un mapa y menús nuevos"],

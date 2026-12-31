@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="spiele-kiste-192.png">
 <link rel="apple-touch-icon" href="spiele-kiste-180.png">
-<link rel="stylesheet" href="schale.css?v=118">
+<link rel="stylesheet" href="schale.css?v=119">
 <style>
   /* Ladebalken: beim ersten Öffnen kommt die 3D-Welt mit Grollo, den Gegnern und allen Inseln – danach liegt sie auf dem Gerät */
   body.se-spielseite { background: #0c131b; }   /* sonst scheint hinter der entstehenden Welt das alte Braun durch */
@@ -498,8 +498,8 @@
   </div>
   <div class="se-spiel kk-hg" id="spiel"><div class="se-laden" id="laden"><b><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></b><span id="laden-text">Grollo is strapping on his chains …</span><div class="kk-lbalken"><i id="laden-balken"></i></div><span class="kk-lade-klein" id="laden-klein">The first time, the 3D world loads (about 10 MB, best on Wi-Fi) – after that it starts right away, even offline.</span></div></div>
 </div>
-<script src="schale.en.js?v=118"></script>
-<script src="startbild.en.js?v=118"></script>
+<script src="schale.en.js?v=119"></script>
+<script src="startbild.en.js?v=119"></script>
 <script>
 (function () {
   'use strict';
@@ -584,7 +584,7 @@
     text.textContent = 'Building the islands …'; balken.style.width = '100%'; klein.textContent = '';
     var kette = Promise.resolve();
     TEILE.forEach(function (b) { kette = kette.then(function () { return skript(b.n + '?v=' + b.v); }); });
-    return kette.then(function () { return skript('kette-spiel.en.js?v=118'); });
+    return kette.then(function () { return skript('kette-spiel.en.js?v=119'); });
   }).then(function () { return window.KK && KK.bodenLaden ? KK.bodenLaden() : 0; /* fertig gemalte Inselböden auspacken */
   }).then(bauen).then(function () { setTimeout(los, 30); }, function () {
     fehler(navigator.onLine === false ? 'The first time needs internet – the 3D world has to load once.'
