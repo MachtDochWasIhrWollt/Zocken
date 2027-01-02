@@ -5,8 +5,17 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.js\texte.json */
-window.SPIELE_NEUES_STAND = '120 (31.12.2026)';
+window.SPIELE_NEUES_STAND = '121 (02.01.2027)';
 window.SPIELE_NEUES = [
+  [121, "2027-01-02", [["hof", "b", "Komplett neu: Du baust dein eigenes Werk mit Erntern, Förderbändern, Maschinen und Lastern, bis alles von allein läuft"],
+    ["hof", "b", "Jedes Werk hat eine eigene Idee und wächst immer weiter nach hinten: mit Güterzug, Hühnern, Schafen, Bienen, Kühen, Vasen und Perlen"],
+    ["hof", "b", "Jedes geschaffte Werk feiert ein Fest mit Feuerwerk, und du suchst dir ein Geschenk aus"],
+    ["hof", "b", "Ausgebüxte Tiere, Besucher, Nachtschicht, Luftpost im Heißluftballon und ein Topf voll Gold am Ende vom Regenbogen"],
+    ["hof", "f", "Das neue Spiel beginnt bei Werk 1. Dein alter Hof bleibt auf dem Gerät liegen, ist im neuen Spiel aber nicht zu sehen (lädt einmal neu)"],
+    ["muenzen", "b", "Komplett neu gebaut: Das Brett wächst mit, zehn Level lang bleibt alles liegen, und es kommen immer mehr Schalen und größere Zahlen dazu"],
+    ["muenzen", "b", "Jede der 56 Welten spielt sich anders, und das neue Endlos-Brett hört nie auf"],
+    ["muenzen", "b", "Turbos ohne Ende: Hammer, Aufräumen und Regenbogen, so oft du willst"],
+    ["muenzen", "b", "Dazu gibt es jetzt Musik, mit je einem eigenen Regler für Musik und Geräusche"]]],
   [120, "2026-12-31", [["hof", "n", "Dein eigener Hof: selbst ernten, Holz fällen, alles auf den Rücken türmen und verkaufen. Ein Hof nach dem anderen, und es hört nie auf"]]],
   [119, "2026-12-31", [["naschwerk", "b", "Der Regenbogen-Lolli räumt jetzt alles direkt neben seiner Farbe ganz weg, auch doppelte Kekse, Steine und Eisblöcke"],
     ["naschwerk", "f", "Doppelte Kekse und Steine erkennst du jetzt auf den ersten Blick"]]],

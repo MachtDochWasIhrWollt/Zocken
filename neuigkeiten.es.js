@@ -5,8 +5,17 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.es.js\texte.json */
-window.SPIELE_NEUES_STAND = '120 (31.12.2026)';
+window.SPIELE_NEUES_STAND = '121 (02.01.2027)';
 window.SPIELE_NEUES = [
+  [121, "2027-01-02", [["hof", "b", "Completamente nuevo: monta tu propia fábrica con cosechadoras, cintas, máquinas y camiones hasta que todo funcione solo"],
+    ["hof", "b", "Cada fábrica tiene su propia idea y no deja de crecer: con tren de mercancías, gallinas, ovejas, abejas, vacas, jarrones y perlas"],
+    ["hof", "b", "Cada fábrica terminada lo celebra con fuegos artificiales, y tú eliges un regalo"],
+    ["hof", "b", "Animales que se escapan, visitas, turnos de noche, correo aéreo en globo y una olla de oro al final del arcoíris"],
+    ["hof", "f", "El nuevo juego empieza en la Fábrica 1. Tu granja anterior sigue en el dispositivo, pero no aparece en el juego nuevo (se carga una vez más)"],
+    ["muenzen", "b", "Rehecho por completo: el tablero crece contigo, todo se queda en su sitio durante diez niveles y llegan cada vez más bandejas y números más grandes"],
+    ["muenzen", "b", "Cada uno de los 56 mundos se juega de otra manera, y el nuevo Tablero infinito no acaba nunca"],
+    ["muenzen", "b", "Turbos sin límite: martillo, ordenar y arcoíris tantas veces como quieras"],
+    ["muenzen", "b", "Ahora con música, y con un control para la música y otro para los sonidos"]]],
   [120, "2026-12-31", [["hof", "n", "Tu propia granja: cosecha, tala, apila todo en tu espalda y véndelo. Una granja tras otra, y no se acaba nunca"]]],
   [119, "2026-12-31", [["naschwerk", "b", "El pirulí arcoíris ahora quita por completo todo lo que está justo al lado de su color, incluso galletas, piedras y bloques de hielo dobles"],
     ["naschwerk", "f", "Las galletas y piedras dobles ahora se reconocen a primera vista"]]],

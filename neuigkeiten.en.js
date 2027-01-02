@@ -5,8 +5,17 @@
    "n" = neues Spiel (der Knopf leuchtet) · "b" = verbessert (Knopf dezent hervorgehoben; der erste Text steht auch im Register „Spiele“)
    "f" = Kleinigkeit (Knopf bleibt ruhig; ohne Text steht da „Kleine Fehler behoben“)
    Fehlt eine Fassung hier, zeigt die Seite von selbst „Kleine Fehler behoben“. Übersetzungen: quelle\sprachen\neuigkeiten.en.js\texte.json */
-window.SPIELE_NEUES_STAND = '120 (31.12.2026)';
+window.SPIELE_NEUES_STAND = '121 (02.01.2027)';
 window.SPIELE_NEUES = [
+  [121, "2027-01-02", [["hof", "b", "Completely new: build your own factory with harvesters, conveyor belts, machines and trucks until everything runs by itself"],
+    ["hof", "b", "Every factory has its own idea and keeps growing: with a freight train, hens, sheep, bees, cows, vases and pearls"],
+    ["hof", "b", "Every finished factory celebrates with fireworks, and you pick a gift"],
+    ["hof", "b", "Runaway animals, visitors, night shifts, air mail by hot-air balloon and a pot of gold at the end of the rainbow"],
+    ["hof", "f", "The new game starts at Factory 1. Your old farm stays on your device but does not show up in the new game (loads once more)"],
+    ["muenzen", "b", "Completely rebuilt: the board grows with you, everything stays in place for ten levels, with more trays and bigger numbers along the way"],
+    ["muenzen", "b", "Each of the 56 worlds plays differently, and the new Endless board never ends"],
+    ["muenzen", "b", "Unlimited boosts: hammer, tidy up and rainbow as often as you like"],
+    ["muenzen", "b", "Now with music, plus separate sliders for music and sounds"]]],
   [120, "2026-12-31", [["hof", "n", "Your own farm: harvest, chop wood, pile it all high on your back and sell it. One farm after another, and it never ends"]]],
   [119, "2026-12-31", [["naschwerk", "b", "The Rainbow Lollipop now completely clears everything right next to its color, even double cookies, stones and ice blocks"],
     ["naschwerk", "f", "Double cookies and stones are now easy to spot at a glance"]]],

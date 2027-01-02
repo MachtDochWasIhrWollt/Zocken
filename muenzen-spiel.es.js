@@ -1,4 +1,213 @@
-/* Münz-Türmchen – Münzen sortieren und verschmelzen.
+// Spiele-Ecke \u2013 Münz-Türmchen: Münzen sortieren, 10 gleiche werden zu 2 der nächsten Zahl. Das Brett wächst über eine ganze Welt,
+// 56 Welten mit eigenen Regeln, Endgegner, Sparschwein und ein Endlos-Brett mit Rekord. Musik in muenzen-*.js.
+// Alles bleibt auf dem Gerät (Eintrag \u201espiele-ecke-muenzen\u201c im Speicher), nichts geht ins Internet.
+/* Münz-Türmchen \u2013 Musik (01.01.2027): eigene Stücke mit Schlagzeug, Bass und warmen Akkorden (mt-titel.js, mt-musik-1.js \u2026, gebaut mit musik/musik-bauen-mt.py).
+   Auf dem Startbild läuft das Titelstück (gemeinsamer Baustein startmusik.js, schon ab dem Antippen der Kachel), im Level das Stück der Welt, beim Endgegner sein eigenes.
+   Nach zwei Durchläufen geht es weich mit dem nächsten Stück weiter \u2013 so hört man auch nach einer Stunde nicht immer dasselbe.
+   MuenzMusik.neu({ ort: Element, pfad: function (name) \u2192 Adresse ('titel', 'musik-3'), fremd: function () \u2192 true, wenn schon andere Musik läuft, laut: function () \u2192 0..1.7 }) \u2192
+     { start(welt, wo), laut(), stop(), ende(), stand() } · wo: 'start' | 'level' | 'boss'
+   start() darf beliebig oft kommen: Läuft das richtige Stück schon, spielt es einfach weiter.
+   Geholt wird immer nur das Stück, das dran ist; höchstens zwei sind ausgepackt im Speicher. Fehlt eine Datei, gibt es keinen Fehler \u2013 dann läuft weiter, was da ist, oder es bleibt still. */
+(function () {
+'use strict';
+var DATEN = {};
+var MM = window.MuenzMusik = function (nr, d) { DATEN[nr] = d; };   /* damit melden sich die Musik-Dateien */
+var BOSS = 5, NAMEN = ['Calderilla', 'Fin de jornada', 'El pregonero', 'El vigilante nocturno', 'Paseo de domingo', 'El abrecajas'];
+/* welche Welt welches Stück zuerst spielt; danach kommen reihum die anderen */
+var ZUR_WELT = {};
+'stube herbst kirschgarten lavendel muehle bibliothek bambus alm gras glas atelier pilze baumhaus zelt'.split(' ').forEach(function (w) { ZUR_WELT[w] = 1; });
+'markt bucht wueste rummel lagune dschungel vulkan western flamingo suedsee savanne zirkus stadt ballon'.split(' ').forEach(function (w) { ZUR_WELT[w] = 2; });
+'fjord zauberwald mine pyramide gletscher nordlicht mondstation drachen tempel zwerge weltall leuchtturm winter dino'.split(' ').forEach(function (w) { ZUR_WELT[w] = 3; });
+'meer suesses bauernhof palast spielzeug weihnacht fruehling schloss werkstatt wolken wasserfall oper bienen obst'.split(' ').forEach(function (w) { ZUR_WELT[w] = 4; });
+var DANACH = { 1: [4, 2, 3], 2: [1, 4, 3], 3: [2, 1, 4], 4: [1, 3, 2] };
+var LAUT_LEVEL = 0.31, LAUT_BOSS = 0.33;   /* bei Regler 60; die Geräusche ragen deutlich darüber hinaus */
+var DURCHGAENGE = 2, BLENDE = 0.8, AUFRAEUMEN = 60000;
+
+MM.neu = function (o) {
+  o = o || {};
+  var AC = null, haupt = null, tot = false, uhr = 0, ruheUhr = 0, putzUhr = 0, soll = false, ort = '', welt = '', reihe = [1, 4, 2, 3], platz = 0, titelHolt = false, titelAb = 0;
+  var jetzt = null;      /* das Stück, das dran ist: { nr, buf, ab, lang, takte, zeit } */
+  var stimme = null;     /* sein laufender Ton: { q, g, t0 } \u2013 oder null, solange Ruhe ist */
+  var vor = null;        /* das nächste Stück: unterwegs (buf leer) oder fertig ausgepackt */
+  var alte = [], stelle = {}, fehlt = {}, holtGerade = false, holenAb = 0, versuchAb = 0;
+
+  function laut() { var l = 1; try { if (o.laut) l = +o.laut(); } catch (e) { /* dann normal */ } return l > 0 ? Math.min(1.8, l) : 0; }
+  function da() {
+    if (AC || tot) return AC;
+    var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    /* 32 kHz reichen für diese Musik und sparen Speicher; 'playback' = großer Puffer, stockt nicht und schont den Akku */
+    try { AC = new C({ sampleRate: 32000, latencyHint: 'playback' }); } catch (e) { try { AC = new C(); } catch (e2) { return null; } }
+    haupt = AC.createGain(); haupt.gain.value = laut();
+    var b = AC.createDynamicsCompressor(); b.threshold.value = -3; b.ratio.value = 12; b.knee.value = 2; b.attack.value = 0.002; b.release.value = 0.1;   /* Bremse, wenn jemand ganz aufdreht */
+    haupt.connect(b); b.connect(AC.destination);
+    return AC;
+  }
+  function andere() { try { return !!(o.fremd && o.fremd()); } catch (e) { return false; } }
+  function titel() { var M = window.SpielStartmusik; try { return M && M.von ? M.von('muenzen') : null; } catch (e) { return null; } }
+  function skript(adresse, ok, nein) {
+    if (!adresse) { nein(); return; }
+    var el = document.createElement('script'); el.async = true; el.src = adresse;
+    el.onload = function () { el.remove(); ok(); }; el.onerror = function () { el.remove(); nein(); };
+    document.head.appendChild(el);
+  }
+  function wo(n) { try { return o.pfad ? o.pfad(n) : ''; } catch (e) { return ''; } }
+  function titelAn() {   /* Startbild: das Titelstück \u2013 läuft es schon seit dem Antippen der Kachel, bleibt es einfach an */
+    var T = titel(), M = window.SpielStartmusik; if (T) { T.setz(laut()); return; }
+    if (!M || titelHolt || Date.now() < titelAb) return;
+    if (M.start('muenzen', { ort: o.ort, laut: laut, fremd: o.fremd })) return;
+    titelHolt = true; skript(wo('titel'), function () { titelHolt = false; takt(); }, function () { titelHolt = false; titelAb = Date.now() + 60000; });
+  }
+
+  /* \u2500\u2500 eine Datei holen und auspacken \u2500\u2500 */
+  function hole(nr, ok, nein) {
+    var fertig = false, wache = 0;
+    function schluss(gut, b, d) { if (fertig) return; fertig = true; clearTimeout(wache); if (gut) ok(b, d); else nein(); }
+    function auspacken() {
+      var d = DATEN[nr], s, u, i; delete DATEN[nr];
+      if (tot || !AC || !d || !d.d) { schluss(false); return; }
+      try {
+        s = atob(d.d); d.d = ''; u = new Uint8Array(s.length); for (i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); s = '';
+        var p = AC.decodeAudioData(u.buffer, function (b) { schluss(true, b, d); }, function () { schluss(false); });
+        if (p && p['catch']) p['catch'](function () { schluss(false); });
+      } catch (e) { schluss(false); }
+    }
+    if (DATEN[nr]) { auspacken(); return; }
+    wache = setTimeout(function () { schluss(false); }, 45000);
+    skript(wo('musik-' + nr), auspacken, function () { schluss(false); });
+  }
+  function lade(nr) {
+    if (vor && vor.nr === nr) return;                                          /* schon da oder unterwegs */
+    if (holtGerade || alte.length || Date.now() < holenAb || !geht(nr)) return;   /* eins nach dem anderen \u2013 nie mehr als zwei ausgepackte Stücke */
+    var p = vor = { nr: nr, buf: null, ab: 0, lang: 0, takte: 0, zeit: 0 }; holtGerade = true;
+    hole(nr, function (b, d) {
+      holtGerade = false; if (tot || vor !== p) return;
+      p.buf = b; p.ab = +d.ab || 0; p.lang = +d.lang || b.duration - p.ab; p.takte = +d.takte || 0; takt();
+    }, function () { holtGerade = false; fehlt[nr] = Date.now() + 60000; if (vor === p) vor = null; if (!tot) takt(); });
+  }
+  function geht(nr) { return !(fehlt[nr] > Date.now()); }
+
+  /* \u2500\u2500 Töne an und aus \u2500\u2500 */
+  function an(wann) {
+    var p = jetzt, q = AC.createBufferSource(), g = AC.createGain(), pos;
+    if (p.takte) p.zeit = Math.floor(p.zeit * p.takte / p.lang + 0.02) * p.lang / p.takte;   /* immer auf der Eins einsteigen */
+    pos = p.zeit % p.lang;
+    q.buffer = p.buf; q.loop = true; q.loopStart = p.ab; q.loopEnd = p.ab + p.lang;
+    var l = p.nr === BOSS ? LAUT_BOSS : LAUT_LEVEL;
+    g.gain.value = pos > 0 ? 0 : l; if (pos > 0) g.gain.setTargetAtTime(l, wann, 0.15);
+    q.connect(g); g.connect(haupt); q.start(wann, p.ab + pos);
+    stimme = { q: q, g: g, t0: wann - p.zeit };
+  }
+  function ausklingen(v, sek, wann) {
+    var j = AC.currentTime, ab = Math.max(j, wann || 0);
+    try { v.g.gain.cancelScheduledValues(j); v.g.gain.setTargetAtTime(0, ab, sek / 4); v.q.stop(ab + sek + 0.15); } catch (e) { /* schon aus */ }
+    if (alte.indexOf(v) >= 0) return;
+    alte.push(v);
+    v.q.onended = function () { try { v.q.disconnect(); v.g.disconnect(); } catch (e) { /* egal */ } alte = alte.filter(function (x) { return x !== v; }); };
+  }
+  function halt(sek) {   /* das laufende Stück anhalten und die Stelle merken */
+    alte.slice().forEach(function (v) { ausklingen(v, sek); });
+    if (!stimme) return;
+    var v = stimme; stimme = null;
+    jetzt.zeit = Math.max(0, AC.currentTime - v.t0); ausklingen(v, sek);
+  }
+
+  function dran() {   /* welches Stück ist dran? */
+    if (ort === 'boss' && geht(BOSS)) return BOSS;
+    for (var i = 0, n; i < reihe.length; i++) { n = reihe[(platz + i) % reihe.length]; if (geht(n)) return n; }
+    return jetzt ? jetzt.nr : -1;
+  }
+  function wechsel() {   /* überblenden: Das alte Stück geht in rund 0,8 s weg, das neue setzt mit der Eins ein */
+    var T = titel(), voll = !!stimme || !!T;
+    if (T) { T.weg(BLENDE); holenAb = Date.now() + 1400; }
+    halt(BLENDE);
+    if (jetzt) { if (jetzt.nr === BOSS) delete stelle[BOSS]; else stelle[jetzt.nr] = jetzt.zeit; }
+    jetzt = vor; vor = null; jetzt.zeit = stelle[jetzt.nr] || 0;
+    an(AC.currentTime + (voll ? 0.35 : 0.06));
+  }
+  function weiterInDerReihe(ende) {   /* genau am Schluss des zweiten Durchlaufs: das nächste Stück beginnt, das alte klingt kurz darunter aus */
+    var v = stimme; stimme = null; delete stelle[jetzt.nr];
+    ausklingen(v, 0.7, ende);
+    platz = (platz + 1) % reihe.length; jetzt = vor; vor = null; jetzt.zeit = 0; an(ende);
+  }
+
+  function takt() {
+    if (tot) return;
+    if (!soll || document.hidden || andere() || !laut()) { ruhe(); return; }
+    if (ruheUhr) { clearTimeout(ruheUhr); ruheUhr = 0; } if (putzUhr) { clearTimeout(putzUhr); putzUhr = 0; }
+    if (!uhr) uhr = setInterval(takt, 500);
+    if (ort === 'start') { titelAn(); if (AC && stimme) { halt(BLENDE); } schlafen(); return; }
+    var T = titel(), will = dran(), j, rest, ende, n;
+    if (T) T.setz(laut());   /* das Titelstück spielt weiter, bis das Stück der Welt da ist */
+    if (will < 0 || !da()) return;
+    if (AC.state !== 'running') { aufwecken(); if (AC.state !== 'running') return; }
+    versuchAb = 0; j = AC.currentTime;
+    if (jetzt && jetzt.nr === will) {
+      if (T) { T.weg(BLENDE); }
+      if (!stimme) an(j + 0.06);   /* weiter, wo es aufgehört hat */
+      n = -1;
+      if (ort === 'level' && reihe.length > 1) {
+        ende = stimme.t0 + jetzt.lang * Math.max(DURCHGAENGE, Math.ceil((j + 0.1 - stimme.t0) / jetzt.lang)); rest = ende - j;
+        for (var i = 1; i < reihe.length && n < 0; i++) { var c = reihe[(platz + i) % reihe.length]; if (c !== jetzt.nr && geht(c)) n = c; }
+        if (n >= 0 && rest < 25) lade(n);
+        if (n >= 0 && rest < 2.2 && vor && vor.buf && vor.nr === n) { while (reihe[(platz + 1) % reihe.length] !== n) platz++; weiterInDerReihe(ende); }
+      }
+      if (vor && vor.buf && (vor.nr !== n || rest >= 25)) vor = null;   /* wird doch nicht gebraucht: Speicher frei */
+      return;
+    }
+    if (vor && vor.nr === will) { if (vor.buf) wechsel(); }
+    else { if (vor && vor.buf) vor = null; lade(will); }   /* solange es unterwegs ist, spielt das alte weiter */
+  }
+  function schlafen() {   /* eigener Ton nicht gebraucht: nichts rechnen, nach einer Minute auch den Speicher freigeben */
+    if (AC && !ruheUhr && AC.state === 'running') ruheUhr = setTimeout(function () { ruheUhr = 0; if (AC && !stimme && AC.state === 'running') try { versuchAb = 0; AC.suspend(); } catch (e) { /* egal */ } }, 1200);
+    if (!putzUhr && (jetzt || vor)) putzUhr = setTimeout(function () { putzUhr = 0; if (stimme) return; if (jetzt) stelle[jetzt.nr] = jetzt.zeit; jetzt = vor = null; }, AUFRAEUMEN);
+  }
+  function ruhe() {
+    var T = titel(); if (T) T.setz(0);   /* nur leise: Kommt die Seite wieder nach vorn, geht es an derselben Stelle weiter */
+    if (AC && stimme) halt(0.4);
+    if (uhr && (!soll || document.hidden)) { clearInterval(uhr); uhr = 0; }   /* nur auf andere Musik und den Regler wird weiter geschaut */
+    schlafen();
+  }
+  /* Manche Browser lassen Ton erst nach dem ersten Antippen zu: dann beginnt die Musik beim ersten Tippen irgendwo */
+  function geste() { if (!tot && soll && ort !== 'start' && (!AC || AC.state !== 'running')) { versuchAb = 0; takt(); } }
+  function aufwecken() {
+    if (tot || !AC || !soll || document.hidden || AC.state === 'running' || Date.now() < versuchAb) return;
+    versuchAb = Date.now() + 8000;   /* nicht dauernd anklopfen */
+    try { var p = AC.resume(); if (p && p.then) p.then(function () { if (!tot && !stimme) takt(); }, function () { /* später nochmal */ }); } catch (e) { /* später nochmal */ }
+  }
+  var GESTEN = ['pointerup', 'touchend', 'keydown'];
+  GESTEN.forEach(function (n) { document.addEventListener(n, geste, true); });
+  document.addEventListener('visibilitychange', takt);
+
+  return {
+    /** neu: Kennung der Welt ('stube' \u2026) oder 'endlos'; w: 'start', 'level' oder 'boss' */
+    start: function (neu, w) {
+      if (tot || (soll && w === ort && neu === welt)) return;
+      soll = true;
+      if (neu !== welt) { welt = neu; var e = ZUR_WELT[neu] || 1 + String(neu).length % 4; reihe = [e].concat(DANACH[e]); platz = 0; }
+      ort = w; takt();
+    },
+    /** der Regler wurde bewegt: sofort hörbar */
+    laut: function () { if (tot) return; if (haupt) { haupt.gain.cancelScheduledValues(0); haupt.gain.setTargetAtTime(laut(), AC.currentTime, 0.04); } takt(); },
+    stop: function () { if (tot) return; soll = false; var T = titel(); if (T && !document.hidden) T.weg(0.4); ruhe(); },
+    /** alles freigeben \u2013 danach ist dieses Objekt verbraucht */
+    ende: function () {
+      if (tot) return; tot = true; soll = false; clearInterval(uhr); clearTimeout(ruheUhr); clearTimeout(putzUhr); uhr = ruheUhr = putzUhr = 0;
+      GESTEN.forEach(function (n) { document.removeEventListener(n, geste, true); }); document.removeEventListener('visibilitychange', takt);
+      var T = titel(); if (T) T.weg(0.3);
+      if (AC) { halt(0.25); var C = AC; AC = null; setTimeout(function () { try { var p = C.close(); if (p && p['catch']) p['catch'](function () { /* egal */ }); } catch (e) { /* egal */ } }, 450); }
+      jetzt = vor = stimme = null; stelle = {}; o = {};
+    },
+    /** nur zum Nachschauen und Prüfen */
+    stand: function () {
+      return { soll: soll, ort: ort, welt: welt, reihe: reihe.slice(), platz: platz, nr: jetzt ? jetzt.nr : -1, name: jetzt ? NAMEN[jetzt.nr] : '', spielt: !!stimme, zeit: jetzt ? (stimme ? AC.currentTime - stimme.t0 : jetzt.zeit) : 0, lang: jetzt ? jetzt.lang : 0, buf: jetzt && jetzt.buf ? jetzt.buf.duration : 0,
+        vor: vor ? { nr: vor.nr, da: !!vor.buf } : null, klingtAus: alte.length, titel: titel() ? titel().stand() : null, zustand: AC ? AC.state : '', haupt: haupt ? haupt.gain.value : -1, uhr: !!uhr, AC: AC, knoten: haupt };
+    },
+    _spring: function (sek) { if (!stimme) return; halt(0.05); jetzt.zeit = sek; an(AC.currentTime + 0.06); }
+  };
+};
+MM.NAMEN = NAMEN; MM.ZUR_WELT = ZUR_WELT; MM.LAUT_LEVEL = LAUT_LEVEL;
+})();
+/* Münz-Türmchen \u2013 Münzen sortieren und verschmelzen.
    Eine Datei, keine Bibliotheken, keine Werbung, keine Käufe.
    Aufruf:  var spiel = MuenzTuermchen.start(container, { onNext: function (fertigesLevel, naechstesLevel) {} });
             spiel.destroy();
@@ -10,13 +219,13 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   var KEY = 'spiele-ecke-muenzen';
   var CAP = 10; // Münzen je Schacht
   // 09.12. Ausbau: Eine Münze ist eine Zahl. > 0 = normale Münze · RB = Regenbogen-Münze (passt auf jede Zahl, jede Zahl passt auf sie,
-  // beim Verschmelzen zählt sie wie die Zahl daneben) · < 0 = verdeckte Münze („?“, dreht sich um, sobald sie ganz oben liegt)
+  // beim Verschmelzen zählt sie wie die Zahl daneben) · < 0 = verdeckte Münze (\u201e?\u201c, dreht sich um, sobald sie ganz oben liegt)
   var RB = 0;
-  var SCHL = 99; // 14.12.: Schlüssel-Münze – liegt immer allein obenauf und öffnet die Tresor-Schale
-  var TOPF = 15; // so viele eingeschmolzene Münzen füllen den Regenbogen – dann rollt eine Regenbogen-Münze geschenkt herein
-  // 14.12. (sein Befund: „bei Level 123 schnell die Lust weg, weil nix Neues mehr kommt“ – und es soll bis 999.999 gehen):
+  var SCHL = 1000000000;   // 01.01.2027: so groß, weil die Zahlen jetzt immer weiter klettern (vorher 99) // 14.12.: Schlüssel-Münze \u2013 liegt immer allein obenauf und öffnet die Tresor-Schale
+  var TOPF = 15; // so viele eingeschmolzene Münzen füllen den Regenbogen \u2013 dann rollt eine Regenbogen-Münze geschenkt herein
+  // 14.12. (sein Befund: \u201ebei Level 123 schnell die Lust weg, weil nix Neues mehr kommt\u201c \u2013 und es soll bis 999.999 gehen):
   // je 20 Level eine Welt mit eigenem Aussehen, das 20. Level jeder Welt ist ein Endgegner.
-  var WELT_LEN = 20;
+  var WELT_LEN = 10;   // 01.01.2027: 10 Level je Welt, alle auf einem Brett, das stehen bleibt
   var MAX_LV = 999999;
 
   /* =====================================================================
@@ -25,13 +234,13 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
 
   // Stellschrauben je Schwierigkeit (0 Gemütlich, 1 Normal, 2 Knifflig)
   //  offen  = offene Schächte ab Level 4      W      = wie viele verschiedene Zahlen gleichzeitig kommen
-  //  g      = Gruppen je „Neue Münzen“        s      = Münzen je Gruppe
-  //  dann   = ab Level „ab“ gelten diese Werte stattdessen
+  //  g      = Gruppen je \u201eNeue Münzen\u201c        s      = Münzen je Gruppe
+  //  dann   = ab Level \u201eab\u201c gelten diese Werte stattdessen
   //  hilfe  = Anteil der Gruppen, die gezielt auf eine passende Zahl / in einen leeren Schacht fallen
   var STUFEN = [
-    { name: 'Relajado', sym: '🌱', offen: 6, W: 2, g: [3, 4], s: [1, 3], hilfe: 0.6, dann: { ab: 16, W: 3 } },
-    { name: 'Normal', sym: '🙂', offen: 4, W: 3, g: [4, 4], s: [2, 5], hilfe: 0 },
-    { name: 'Difícil', sym: '🔥', offen: 3, W: 3, g: [3, 4], s: [1, 4], hilfe: 0.8, dann: { ab: 24, W: 4, offen: 4 } }
+    { name: 'Relajado', sym: '\ud83c\udf31', offen: 6, W: 2, g: [3, 4], s: [1, 3], hilfe: 0.6, dann: { ab: 16, W: 3 } },
+    { name: 'Normal', sym: '\ud83d\ude42', offen: 4, W: 3, g: [4, 4], s: [2, 5], hilfe: 0 },
+    { name: 'Difícil', sym: '\ud83d\udd25', offen: 3, W: 3, g: [3, 4], s: [1, 4], hilfe: 0.8, dann: { ab: 24, W: 4, offen: 4 } }
   ];
 
   function zufall(G) { // mulberry32, Zustand liegt im Spiel (G.rs)
@@ -41,27 +250,27 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
   // fester Zufall je Level: gleiches Level = immer dieselben Einbauten
-  // 14.12. nachts: Glueckskaefer – in etwa jedem dritten Level ab 328 landet er nach 2-5 Verschmelzungen (nicht im Knobel-Level)
+  // 14.12. nachts: Glueckskaefer \u2013 in etwa jedem dritten Level ab 328 landet er nach 2-5 Verschmelzungen (nicht im Knobel-Level)
   // 14.12. nachts: Reise-Motto - ab der 2. Reise (Level 641 ...) hat jede Reise (32 Welten = 640 Level) ein eigenes Motto:
   //  bestimmte Besonderheiten oder Level-Arten kommen dort viel oefter. 7 Mottos x 4 Tageszeiten x 2 Endgegner-Familien
   //  = 28 verschiedene Reisen, bevor sich etwas genau wiederholt.
   var MOTTO = [
-    { id: 'glueck', sym: '🍀', name: 'Viaje de la suerte', txt: 'Las bandejas de la suerte, los girasoles, los dados mágicos, las estrellas fugaces y las mariquitas aparecen mucho más a menudo.', lieb: ['gluck', 'blume', 'wuerfel', 'schnuppe'], kaefer: 0.6 },
-    { id: 'regenbogen', sym: '🌈', name: 'Viaje del arcoíris', txt: 'El doble de monedas arcoíris y más regalos.', lieb: ['gs'], rb: 2 },
-    { id: 'back', sym: '🔥', name: 'Viaje horneado', txt: 'Los hornos y los tarros de miel aparecen mucho más a menudo.', lieb: ['ofen', 'honig'] },
-    { id: 'herz', sym: '💞', name: 'Viaje de corazones', txt: 'Las bandejas corazón y las pompas de jabón aparecen mucho más a menudo.', lieb: ['herz', 'blase'] },
-    { id: 'knobel', sym: '🧩', name: 'Viaje de acertijos', txt: 'Más niveles de ingenio y de ordenar, y más a menudo una bola de cristal.', auf: ['knobel', 'sortier'], lieb: ['orakel'] },
-    { id: 'spar', sym: '🐷', name: 'Viaje del ahorro', txt: 'Más niveles de hucha y de entrega, y más cajas fuertes.', auf: ['sparen', 'liefern'], lieb: ['tresor'] },
-    { id: 'zauber', sym: '🎩', name: 'Viaje mágico', txt: 'Sombreros mágicos, varitas, pociones mágicas, espejos mágicos, camaleones, cohetes y pozos de los deseos aparecen mucho más.', lieb: ['hut', 'stab', 'trank', 'spiegel', 'cham', 'rakete', 'brunnen'], kaefer: 0.45 },
-    // 14.12. nachts: sechs Mottos mehr – zusammen mit 4 Tier-Familien und 4 Tageszeiten gleicht so bald keine Reise der anderen
-    { id: 'kristall', sym: '💎', name: 'Viaje de cristal', txt: 'Más niveles de cristales y niveles de encargo.', auf: ['kristall', 'auftrag'] },
-    { id: 'winter', sym: '❄️', name: 'Viaje de invierno', txt: 'Las bandejas de hielo, los espejos mágicos y los regalos aparecen mucho más a menudo.', lieb: ['eis', 'spiegel', 'gs'] },
-    { id: 'tier', sym: '🐣', name: 'Viaje de los animales', txt: 'Más rescates de pollitos, y más a menudo mariquitas, imanes, mariposas y palomas mensajeras.', auf: ['rettung'], lieb: ['magnet', 'falter', 'taube'], kaefer: 0.5 },
-    { id: 'schatz', sym: '🗝️', name: 'Viaje del tesoro', txt: 'Las cajas fuertes y las rocas aparecen más a menudo, y los tres cofres llegan cada 25 niveles en lugar de cada 50.', lieb: ['tresor', 'fels'], truhen: 25 },
-    { id: 'kreisel', sym: '🔄', name: 'Viaje giratorio', txt: 'Los cuencos que se voltean, las cajas de música, las manivelas, las balanzas de cambio, los pozos de los deseos y los cuencos de número aparecen mucho más a menudo.', lieb: ['wende', 'spieluhr', 'kurbel', 'waage', 'brunnen', 'nur'] },
-    { id: 'fleiss', sym: '✨', name: 'Viaje del esfuerzo', txt: 'Más niveles de esfuerzo y cestas de pedidos.', auf: ['fleiss', 'liefern'] }
+    { id: 'glueck', sym: '\ud83c\udf40', name: 'Viaje de la suerte', txt: 'Las bandejas de la suerte, los girasoles, los dados mágicos, las estrellas fugaces y las mariquitas aparecen mucho más a menudo.', lieb: ['gluck', 'blume', 'wuerfel', 'schnuppe'], kaefer: 0.6 },
+    { id: 'regenbogen', sym: '\ud83c\udf08', name: 'Viaje del arcoíris', txt: 'El doble de monedas arcoíris y más regalos.', lieb: ['gs'], rb: 2 },
+    { id: 'back', sym: '\ud83d\udd25', name: 'Viaje horneado', txt: 'Los hornos y los tarros de miel aparecen mucho más a menudo.', lieb: ['ofen', 'honig'] },
+    { id: 'herz', sym: '\ud83d\udc9e', name: 'Viaje de corazones', txt: 'Las bandejas corazón y las pompas de jabón aparecen mucho más a menudo.', lieb: ['herz', 'blase'] },
+    { id: 'knobel', sym: '\ud83e\udde9', name: 'Viaje de acertijos', txt: 'Más niveles de ingenio y de ordenar, y más a menudo una bola de cristal.', auf: ['knobel', 'sortier'], lieb: ['orakel'] },
+    { id: 'spar', sym: '\ud83d\udc37', name: 'Viaje del ahorro', txt: 'Más niveles de hucha y de entrega, y más cajas fuertes.', auf: ['sparen', 'liefern'], lieb: ['tresor'] },
+    { id: 'zauber', sym: '\ud83c\udfa9', name: 'Viaje mágico', txt: 'Sombreros mágicos, varitas, pociones mágicas, espejos mágicos, camaleones, cohetes y pozos de los deseos aparecen mucho más.', lieb: ['hut', 'stab', 'trank', 'spiegel', 'cham', 'rakete', 'brunnen'], kaefer: 0.45 },
+    // 14.12. nachts: sechs Mottos mehr \u2013 zusammen mit 4 Tier-Familien und 4 Tageszeiten gleicht so bald keine Reise der anderen
+    { id: 'kristall', sym: '\ud83d\udc8e', name: 'Viaje de cristal', txt: 'Más niveles de cristales y niveles de encargo.', auf: ['kristall', 'auftrag'] },
+    { id: 'winter', sym: '\u2744\ufe0f', name: 'Viaje de invierno', txt: 'Las bandejas de hielo, los espejos mágicos y los regalos aparecen mucho más a menudo.', lieb: ['eis', 'spiegel', 'gs'] },
+    { id: 'tier', sym: '\ud83d\udc23', name: 'Viaje de los animales', txt: 'Más rescates de pollitos, y más a menudo mariquitas, imanes, mariposas y palomas mensajeras.', auf: ['rettung'], lieb: ['magnet', 'falter', 'taube'], kaefer: 0.5 },
+    { id: 'schatz', sym: '\ud83d\udddd\ufe0f', name: 'Viaje del tesoro', txt: 'Las cajas fuertes y las rocas aparecen más a menudo, y los tres cofres llegan cada 25 niveles en lugar de cada 50.', lieb: ['tresor', 'fels'], truhen: 25 },
+    { id: 'kreisel', sym: '\ud83d\udd04', name: 'Viaje giratorio', txt: 'Los cuencos que se voltean, las cajas de música, las manivelas, las balanzas de cambio, los pozos de los deseos y los cuencos de número aparecen mucho más a menudo.', lieb: ['wende', 'spieluhr', 'kurbel', 'waage', 'brunnen', 'nur'] },
+    { id: 'fleiss', sym: '\u2728', name: 'Viaje del esfuerzo', txt: 'Más niveles de esfuerzo y cestas de pedidos.', auf: ['fleiss', 'liefern'] }
   ];
-  function reiseMotto(lv) { var r = Math.floor(weltNr(lv) / THEMEN.length); return r ? MOTTO[(r - 1) % MOTTO.length] : null; }
+  function reiseMotto() { return null; }   // 01.01.2027: ab der 2. Reise bekommt jede Welt stattdessen eine zweite Regel (weltRegel)
   function kaeferAb(lv, A) {
     if (lv < NEU.kaefer || A === 'knobel') return 0;
     if (lv === NEU.kaefer) return 2;
@@ -76,23 +285,39 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   function dicht(G, t) { return !!(G.sp[t] || G.eis[t] || (G.fe && G.fe[t]) || (G.ts && G.ts[t])); }
   function schwein(G, t) { return !!(G.ps && G.ps[t]); }
 
-  // Ziel-Zahl. Bis Level 60 wie eingestellt (balance.md). Danach wandert sie immer wieder von 9 bis 18 – sonst stünde
+  // Ziel-Zahl. Bis Level 60 wie eingestellt (balance.md). Danach wandert sie immer wieder von 9 bis 18 \u2013 sonst stünde
   // bei Level 1000 eine 253 auf der Münze. Der Fortschritt steckt in Levelnummer, Schalen und Einbauten.
-  function zielZahl(lv) {
-    if (lv <= 1) return 2;
-    if (lv <= 3) return 3;
-    if (lv <= 60) return 4 + Math.floor((lv - 4) / 4);
-    return 9 + Math.floor(((lv - 61) % 40) / 4);
+  function zielZahl(lv) { return startZahl(weltNr(lv)) + Math.min(8, (lv - 1) % WELT_LEN) + 1; }   // nur Richtwert für die Karte
+  // 01.01.2027 (sein Wunsch): Das Brett wächst mit. Sorten und Schalen richten sich danach, wie weit die höchste Zahl über dem Anfang
+  //  der Welt (G.t0) liegt: am Anfang wenige Sorten, am Ende viele. W0/W1 je Stufe der Welt, dazu = Schalen mehr als Sorten.
+  var WACHS = [
+    { W0: [2, 3, 3, 3], W1: [4, 4, 5, 5], dazu: 4, g: [3, 4], s: [1, 4], hilfe: 0.45 },
+    { W0: [2, 3, 3, 4], W1: [5, 7, 8, 8], dazu: 3, g: [4, 4], s: [2, 5], hilfe: 0.15 },
+    { W0: [3, 3, 4, 4], W1: [5, 8, 9, 9], dazu: 2, g: [4, 4], s: [2, 5], hilfe: 0.15 }
+  ];
+  var WACHS_D = 7;   // nach so vielen neuen Zahlen ist das Brett ausgewachsen
+  function weltStufe(w) { return w < 1 ? 0 : w < 4 ? 1 : w < 14 ? 2 : 3; }
+  function startZahl(w) { return w < 1 ? 2 : 11 + 8 * (w - 1); }   // höchste Zahl am Anfang einer Welt, wenn man sie frei auswählt
+  function sorten(G, top) {
+    var B = WACHS[G.df] || WACHS[1], d = Math.max(0, top - G.t0);
+    if (G.endlos) return Math.min(14, (G.df === 2 ? 3 : 2) + Math.floor(d / (G.df === 0 ? 4 : 3)));   // wächst immer weiter \u2013 irgendwann ist das Brett zu klein
+    var st = weltStufe(weltNr(G.lv)), a = B.W0[st], b = B.W1[st];
+    return Math.min(b, a + Math.floor(d * (b - a) / WACHS_D + 0.0001));
   }
-
-  // 09.12. (sein Wunsch): je weiter, desto mehr Schalen – und etwas später auch mehr Zahlen gleichzeitig.
-  //  s = zusätzliche offene Schalen, w = zusätzliche Zahlen gleichzeitig
-  function ausbau(lv) {
-    if (lv < 41) return { s: 0, w: 0 };
-    if (lv < 81) return { s: 1, w: 0 };
-    if (lv < 151) return { s: 2, w: 0 };
-    if (lv < 301) return { s: 3, w: 0 };
-    return { s: 4, w: 0 };
+  function schalenSoll(G, top) { // starke Helfer-Regeln kommen mit einer Schale weniger aus, harte Hindernisse brauchen eine mehr
+    var B = WACHS[G.df] || WACHS[1], W = sorten(G, top), w = weltNr(G.lv), a = B.dazu;
+    if (G.endlos) return Math.min(12, W + a + (top - G.t0 < 9 ? 1 : 0));
+    if (!w) return W + (G.df === 0 ? 5 : 4);
+    return Math.max(W + 1, Math.min(11, W + a + schwere(w) - (w >= 14 && W >= 7 && G.df ? 1 : 0)));
+  }
+  var SCHWERE = { magnet: -1, spiegel: -1 }, ZUMACHER = { eis: 1, gs: 1, fels: 1, tresor: 1 };   // je Regel: -1 = eine Schale weniger, 1 = eine mehr (mit dem Rechen-Spieler abgestimmt)
+  function schwere(w) { var R = weltRegel(w); var s = (SCHWERE[R.art] | 0) + (SCHWERE[R.art2] | 0) + (ZUMACHER[R.art] && ZUMACHER[R.art2] ? 1 : 0) + (w >= 14 && OHNE_FELD[R.art] ? 1 : 0); return Math.max(-1, Math.min(1, s)); }
+  function regelnJetzt(G) {
+    var B = WACHS[G.df] || WACHS[1], W = sorten(G, G.top), g0 = B.g[0], g1 = B.g[1];
+    if (G.endlos && G.top - G.t0 > 14) { var mehr = Math.min(8, Math.floor((G.top - G.t0 - 15) / 5) + 1); g0 += mehr; g1 += mehr; }   // Endlos: irgendwann wird es eng
+    var sp0 = B.s, hi0 = B.hilfe;
+    if (!G.endlos && !weltNr(G.lv)) { g0 = 3; g1 = 4; sp0 = G.df === 2 ? [1, 5] : [1, 4]; hi0 = G.df === 2 ? 0.3 : G.df === 1 ? 0.5 : 0.65; }   // Welt 1 ist zum Lernen da
+    return { W: W, g: [g0, g1], s: sp0, hilfe: hi0, start: G.t0, ziel: G.zi, offen: schalenSoll(G, G.top), schloss: [] };
   }
 
   // 14.12.: Welten, Endgegner und Aufgaben
@@ -102,31 +327,59 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   //  14.12. abends: 'fleiss' = so oft verschmelzen (ab 108) · 'sparen' = Sparschwein mehrmals voll machen (ab 128)
   function aufgabe(lv) {
     if (istBoss(lv)) return 'boss';
-    if (lv === NEU.kristall) return 'kristall';
-    if (lv === NEU.fleiss) return 'fleiss';
-    if (lv === NEU.sparen) return 'sparen';
-    if (lv === NEU.liefern) return 'liefern';
-    if (lv === NEU.auftrag) return 'auftrag';
-    if (lv === NEU.rettung) return 'rettung';
-    if (lv === NEU.knobel) return 'knobel';
-    if (lv === NEU.sortier) return 'sortier';
-    if (lv === NEU.gluck || lv === NEU.blase || lv === NEU.hut || lv === NEU.rakete || lv === NEU.honig || lv === NEU.magnet || lv === NEU.brunnen || lv === NEU.ofen || lv === NEU.herz || lv === NEU.wende || lv === NEU.spiegel || lv === NEU.blume || lv === NEU.spieluhr || lv === NEU.orakel || lv === NEU.falter || lv === NEU.kurbel || lv === NEU.wuerfel || lv === NEU.cham || lv === NEU.stab || lv === NEU.waage || lv === NEU.taube || lv === NEU.schnuppe || lv === NEU.trank) return 'muenze';   // das Neue soll man in Ruhe kennenlernen
-    if (lv > NEU.kristall && lv % 10 !== 0) {
-      var z = lvZufall(lv, 9), mo = reiseMotto(lv);
-      if (mo && mo.auf && lvZufall(lv, 23) < 0.3) { var ma = mo.auf[Math.floor(lvZufall(lv, 24) * mo.auf.length)]; if (lv > NEU[ma]) return ma; }   // Reise-Motto
-      if (lv <= NEU.fleiss) return z < 0.3 ? 'kristall' : 'muenze';   // bis hierhin genau wie vorher
-      if (z < 0.22) return 'kristall';
-      if (z < 0.34) return 'fleiss';
-      if (lv > NEU.sparen && z < 0.44) return 'sparen';
-      if (lv > NEU.liefern && z < 0.53) return 'liefern';
-      if (lv > NEU.auftrag && z < 0.61) return 'auftrag';
-      if (lv > NEU.rettung && z < 0.69) return 'rettung';
-      if (lv > NEU.knobel && z < 0.75) return 'knobel';
-      if (lv > NEU.sortier && z < 0.80) return 'sortier';
-    }
-    return 'muenze';
+    var w = weltNr(lv), i = (lv - 1) % WELT_LEN + 1;
+    if (!w) return i === SCHWEIN_AB ? 'sparen' : 'muenze';   // Welt 1: erst nur sortieren, dann kommt das Sparschwein dazu
+    return i % 3 === 0 ? weltRegel(w).auf[i / 3 - 1] : 'muenze';
   }
-  // 14.12. nachts: Liefer-Level – so viele volle Bestell-Körbe
+  var SCHWEIN_AB = 4;   // in diesem Level der 1. Welt zieht das Sparschwein ein
+  // 01.01.2027: Jede Welt spielt sich anders. Zu jedem Bild gehört eine Regel (art) und drei Sonder-Ziele (Level 3, 6 und 9).
+  //  Erst kommen lauter verschiedene, danach Mischungen aus zweien (art2) \u2013 so bleibt es bis ganz hinten abwechslungsreich.
+  var WELT_REGEL = {
+    stube: ['', '', 'muenze,muenze,muenze'], markt: ['kunde', '', 'liefern,auftrag,liefern'], bucht: ['magnet', '', 'auftrag,kristall,fleiss'],
+    fjord: ['eis', '', 'fleiss,auftrag,kristall'], zauberwald: ['hut', '', 'kristall,sparen,auftrag'], wueste: ['flut', '', 'auftrag,sortier,sparen'],
+    mine: ['tresor', '', 'kristall,fleiss,kristall'], meer: ['blase', '', 'fleiss,kristall,auftrag'], suesses: ['ofen', '', 'auftrag,sparen,fleiss'],
+    bauernhof: ['rettung', '', 'rettung,sparen,rettung'], pyramide: ['verd', '', 'kristall,sortier,auftrag'], rummel: ['wuerfel', '', 'fleiss,sparen,auftrag'],
+    herbst: ['honig', '', 'sortier,fleiss,kristall'], palast: ['brunnen', '', 'auftrag,kristall,sparen'], vulkan: ['fels', '', 'fleiss,rettung,auftrag'],
+    kirschgarten: ['herz', '', 'auftrag,fleiss,sortier'], spielzeug: ['spieluhr', '', 'sortier,rettung,sparen'], dschungel: ['cham', '', 'rettung,auftrag,kristall'],
+    weihnacht: ['gs', '', 'sparen,kristall,fleiss'], fruehling: ['blume', '', 'fleiss,auftrag,rettung'], leuchtturm: ['taube', '', 'sortier,sparen,auftrag'],
+    lagune: ['waage', '', 'kristall,fleiss,sortier'], schloss: ['nur', '', 'auftrag,rettung,sparen'], werkstatt: ['kurbel', '', 'sortier,kristall,fleiss'],
+    lavendel: ['falter', '', 'auftrag,sparen,kristall'], gletscher: ['spiegel', '', 'fleiss,sortier,auftrag'], muehle: ['wende', '', 'sparen,rettung,fleiss'],
+    bibliothek: ['trank', '', 'sortier,auftrag,kristall'], bambus: ['gluck', '', 'auftrag,fleiss,sparen'], nordlicht: ['schnuppe', '', 'kristall,sortier,auftrag'],
+    mondstation: ['rakete', '', 'auftrag,kristall,fleiss'], pilze: ['stab', '', 'rettung,fleiss,sparen'], wolken: ['orakel', '', 'sparen,auftrag,sortier'],
+    drachen: ['gs', 'fels', 'kristall,auftrag,fleiss'], dino: ['fels', 'falter', 'rettung,fleiss,auftrag'], ballon: ['blase', 'flut', 'auftrag,sparen,kristall'],
+    stadt: ['taube', 'nur', 'sortier,auftrag,fleiss'], western: ['tresor', 'flut', 'kristall,sparen,auftrag'], tempel: ['brunnen', 'verd', 'auftrag,sortier,kristall'],
+    baumhaus: ['falter', 'honig', 'rettung,sparen,fleiss'], wasserfall: ['spiegel', 'gluck', 'auftrag,kristall,sparen'], oper: ['spieluhr', 'wende', 'sortier,fleiss,auftrag'],
+    alm: ['blume', 'eis', 'fleiss,rettung,sparen'], flamingo: ['herz', 'magnet', 'auftrag,sortier,fleiss'], gras: ['falter', 'blume', 'rettung,auftrag,sparen'],
+    bienen: ['honig', 'magnet', 'sparen,fleiss,auftrag'], zirkus: ['wuerfel', 'hut', 'fleiss,kristall,sparen'], obst: ['blume', 'honig', 'auftrag,rettung,fleiss'],
+    atelier: ['cham', 'verd', 'sortier,sparen,auftrag'], zelt: ['ofen', 'taube', 'auftrag,fleiss,kristall'], glas: ['orakel', 'blase', 'kristall,auftrag,sortier'],
+    suedsee: ['flut', 'schnuppe', 'sparen,auftrag,fleiss'], savanne: ['wende', 'rettung', 'rettung,fleiss,auftrag'], zwerge: ['kurbel', 'tresor', 'kristall,sortier,kristall'],
+    winter: ['eis', 'gs', 'fleiss,sparen,auftrag'], weltall: ['rakete', 'stab', 'auftrag,kristall,fleiss']
+  };
+  var MISCH = ['magnet', 'eis', 'hut', 'flut', 'tresor', 'blase', 'ofen', 'verd', 'wuerfel', 'honig', 'brunnen', 'fels', 'herz', 'spieluhr', 'cham', 'gs', 'blume', 'taube',
+    'waage', 'nur', 'kurbel', 'falter', 'spiegel', 'wende', 'trank', 'gluck', 'schnuppe', 'rakete', 'stab', 'orakel'];
+  function weltRegel(w) {
+    var q = WELT_REGEL[ALLE_THEMEN[themaNr(w)].id] || ['', '', 'auftrag,kristall,fleiss'], a = q[0], b = q[1];
+    if (w >= THEMEN.length) { // ab der 2. Reise: dieselbe Welt mit einer neuen zweiten Regel
+      var k = Math.floor(lvZufall(w + 1, 41) * MISCH.length);
+      for (var i = 0; i < MISCH.length; i++) { b = MISCH[(k + i) % MISCH.length]; if (b !== a && b !== q[1]) break; }
+      if (!a) a = 'schwein';
+    }
+    return { art: a, art2: b, auf: q[2].split(',') };
+  }
+  function weltHat(G, art) { if (G.endlos) return G.ea === art; var R = weltRegel(weltNr(G.lv)); return R.art === art || R.art2 === art; }
+  // Wie viel ist zu tun? (i = Level in der Welt, 3, 6 oder 9)
+  function zielMenge(G, A) {
+    var i = (G.lv - 1) % WELT_LEN + 1, n = i / 3, leicht = G.df === 0 ? 1 : 0, W = sorten(G, G.top);
+    if (A === 'kristall') return n + 1 - (leicht && n > 1 ? 1 : 0);
+    if (A === 'auftrag') return n < 2 ? 2 : 3 - leicht;
+    if (A === 'sparen') return !weltNr(G.lv) ? 1 : n < 3 ? 2 : 3 - leicht;
+    if (A === 'liefern') return n < 3 ? 3 : 4 - leicht;
+    if (A === 'fleiss') return 4 + n * 2 - leicht * 2;
+    if (A === 'rettung') return n + 2;
+    if (A === 'sortier') return Math.max(3, Math.min(W, n + 2));
+    return 0;
+  }
+  // 14.12. nachts: Liefer-Level \u2013 so viele volle Bestell-Körbe
   function korbZiel(lv) { return lv < NEU.liefern + 20 ? 2 : 3; }
   // 14.12. nachts: Auftrags-Level - so oft eine Muenze ab Ziel minus 1 bauen
   function auftragZiel(lv) { return lv < NEU.auftrag + 20 ? 4 : 5; }
@@ -144,26 +397,27 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   function kristallZiel(lv) { return 4 + Math.min(3, Math.floor(weltNr(lv) / 6)); }
   function fleissZiel(lv) { return 14 + Math.min(10, Math.floor(weltNr(lv) / 3)); }
   function sparZiel(lv) { return 5 + Math.min(3, Math.floor(weltNr(lv) / 8)); }
-  // Was die Endgegner tun (alle paar „Neue Münzen“ einmal):
+  // Was die Endgegner tun (alle paar \u201eNeue Münzen\u201c einmal):
   //  klau  = stibitzt die vordersten Münzen einer Schale     frost = friert eine Schale ein (taut nach 2 Verschmelzungen)
-  //  fels  = wirft einen Felsbrocken auf eine Schale (bröckelt nach 2× „Neue Münzen“)
+  //  fels  = wirft einen Felsbrocken auf eine Schale (bröckelt nach 2× \u201eNeue Münzen\u201c)
   //  tinte = dreht die Münzen einer gemischten Schale um     muell = wirft 2 kleine Münzen auf eine Schale
   var BOSS_ART = ['klau', 'frost', 'fels', 'tinte', 'muell'];
   var BOSS_HP = [13, 15, 16];
+  function bossHerz(lv, df) { return (df === 0 ? 6 : 8) + Math.min(6, Math.floor(weltNr(lv) / 3)); }   // 01.01.2027: das Brett ist beim Endgegner schon voll
   function bossDaten(lv, df) {
     var w = weltNr(lv), arten = [BOSS_ART[w % 5]];
     if (w >= 5) arten.push(BOSS_ART[(w + 2) % 5]);
     if (w >= THEMEN.length) arten.push('honig');       // ab der 2. Reise kippen sie auch mal Honig in eine Schale   // ab der 6. Welt können die Endgegner zwei Dinge
     if (w >= 2 * THEMEN.length) arten.push('wirbel');   // 14.12. nachts: ab der 3. Reise wirbeln sie auch mal eine Schale herum
-    var hp = (BOSS_HP[df] || BOSS_HP[1]) + Math.min(6, Math.floor(w / 4));
+    var hp = bossHerz(lv, df);
     return { arten: arten, hp: hp, takt: df === 0 ? 4 : 3 };
   }
 
-  // Einbauten je Level. Jedes Neue kommt zuerst allein in „seinem“ Level, danach gemischt (fester Zufall je Level).
+  // Einbauten je Level. Jedes Neue kommt zuerst allein in \u201eseinem\u201c Level, danach gemischt (fester Zufall je Level).
   //  rb = Anteil Regenbogen-Münzen beim Geben · eis/gs = Eis- bzw. Geschenk-Schalen (nehmen den Platz von Schlössern ein)
   //  nur = Zahl-Schalen (kommen dazu) · verd = Schalen mit verdeckten Münzen · bonus = Bonus-Level (viele Regenbogen + Geschenk)
   //  14.12. neu: schwein = Sparschwein (frisst jede Münze, bei 10 gibt es eine Regenbogen-Münze) · fels = Felsbrocken-Schale
-  //  (bröckelt mit jedem „Neue Münzen“) · tresor = Tresor-Schale mit 3 Regenbogen-Münzen, geht mit der Schlüssel-Münze auf
+  //  (bröckelt mit jedem \u201eNeue Münzen\u201c) · tresor = Tresor-Schale mit 3 Regenbogen-Münzen, geht mit der Schlüssel-Münze auf
   //  14.12. abends: gluck = Glücksschale (Verschmelzen dort gibt 3 statt 2 Münzen) · blase = Seifenblase über einer Schale
   //  (platzt bei der nächsten Verschmelzung dort und schenkt 2 Regenbogen-Münzen)
   var NEU = { rb: 4, eis: 12, nur: 18, boss: 20, verd: 26, gs: 34, schwein: 42, bonus: 50, kristall: 58, fels: 66, tresor: 78,
@@ -199,7 +453,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   //         obersten gleichen Muenzen eine Zahl groesser - nie die groesste Zahl)
   //  14.12. nachts: hut = Zauberhut auf einer Schale (Verschmelzen dort zaubert eine Überraschung)
   var EINBAU_ARTEN = ['eis', 'nur', 'verd', 'gs', 'schwein', 'fels', 'tresor', 'gluck', 'blase', 'hut', 'rakete', 'honig', 'magnet', 'brunnen', 'ofen', 'herz', 'wende', 'spiegel', 'blume', 'spieluhr', 'orakel', 'falter', 'kurbel', 'wuerfel', 'cham', 'stab', 'waage', 'taube', 'schnuppe', 'trank'];
-  // 14.12. nachts: Lieblings-Besonderheit jeder Welt – so spielt sich jede Welt ein bisschen anders
+  // 14.12. nachts: Lieblings-Besonderheit jeder Welt \u2013 so spielt sich jede Welt ein bisschen anders
   //  (gilt erst, wenn man sie schon kennt; auf der ersten Reise also oft noch nicht, danach immer)
   var WELT_LIEB = { stube: 'gluck', markt: 'schwein', bucht: 'magnet', wueste: 'verd', pyramide: 'tresor', fjord: 'eis', zauberwald: 'hut',
     drachen: 'gs', meer: 'blase', mine: 'fels', schloss: 'tresor', wolken: 'blase', winter: 'eis', suesses: 'ofen', rummel: 'hut',
@@ -234,26 +488,6 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     return E;
   }
 
-  function regeln(lv, df) {
-    var B = STUFEN[df] || STUFEN[1], D = {}, k, A = ausbau(lv);
-    // Knifflig bleibt knifflig: statt offener Extra-Schalen eine dritte verschlossene (ab 81), offen erst ab 301 eine mehr
-    if (df === 2) A = lv > 300 ? { s: 1, w: 1 } : { s: 0, w: 0 };
-    for (k in B) D[k] = B[k];
-    if (B.dann && lv >= B.dann.ab) for (k in B.dann) D[k] = B.dann[k]; // ab diesem Level gelten andere Werte
-    var zi = zielZahl(lv);
-    var schritte = lv <= 1 ? 1 : lv <= 3 ? 2 : ((lv - 4) % 4 === 3 ? 4 : 3);
-    var st = Math.max(1, zi - schritte);
-    var offen = Math.min(8, (lv === 1 ? 4 : lv <= 3 ? Math.max(4, D.offen - 1) : D.offen) + A.s);
-    var nl = lv < 4 ? 0 : lv < 10 ? 1 : (df === 2 && lv > 80) ? 3 : 2;
-    var schloss = [];
-    for (var i = 0; i < nl; i++) schloss.push(Math.max(st + 1, Math.min(zi - 1, st + 1 + i + (D.spaet || 0))));
-    var mehr = A.s >= 2 ? 1 : 0; // viele Schalen: eine Gruppe mehr je „Neue Münzen“
-    return {
-      start: st, ziel: zi, offen: offen, schloss: schloss,
-      W: D.W + A.w, g: [D.g[0] + mehr, D.g[1] + mehr], s: D.s, hilfe: D.hilfe
-    };
-  }
-
   var FELDER = ['r', 'sp', 'eis', 'gs', 'nur', 'fe', 'ts', 'ps', 'pf', 'kr', 'gl', 'bl', 'kb', 'zh', 'rk', 'hn', 'ma', 'ku', 'wb', 'bo', 'hz', 'wd', 'sg', 'bm', 'su', 'kk', 'pu', 'kl', 'wu', 'ch', 'zs', 'tw', 'tb', 'sn', 'tk'];
   // Bestell-Korb: wünscht sich eine Zahl aus der Mitte (die kleinste schmilzt bald ein, die größte ist zu selten)
   function korbWahl(G, alt) {
@@ -273,7 +507,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     return t2;
   }
 
-  // 14.12. nachts: Knobel-Level – K Sorten zu je 10 Münzen, in Häufchen gemischt auf K Schalen; die übrigen offenen Schalen sind leer.
+  // 14.12. nachts: Knobel-Level \u2013 K Sorten zu je 10 Münzen, in Häufchen gemischt auf K Schalen; die übrigen offenen Schalen sind leer.
   //  Jedes Brett wird vorher mit einem kleinen Löser geprüft (sonst neu gemischt), damit es immer lösbar ist.
   function knobelZiel(lv, df) { return lv === NEU.knobel ? (df === 0 ? 2 : 3) : df === 0 ? 3 : df === 1 ? 4 : lv > 700 ? 5 : 4; }
   function knobelMischen(G, v0, K, df) {
@@ -320,7 +554,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
     return dfs(r0.map(function (x) { return x.slice(); }), 0);
   }
-  //  frei = leere Schalen dazu (Gemütlich 3, Normal 2, Knifflig 1) – nur wenn der Löser keine Lösung findet, kommt eine dazu
+  //  frei = leere Schalen dazu (Gemütlich 3, Normal 2, Knifflig 1) \u2013 nur wenn der Löser keine Lösung findet, kommt eine dazu
   function knobelBrett(G, R, df) {
     var K = knobelZiel(G.lv, df), v0 = Math.max(1, R.start - K + 1), r = null, frei = df === 0 ? 3 : df === 1 || G.lv === NEU.knobel ? 2 : 1;
     for (; frei <= 5; frei++) {
@@ -374,194 +608,244 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
   }
   function kristalleDa(G) { var n = 0; for (var t = 0; t < G.r.length; t++) if (G.kr[t]) n++; return n; }
+  // Sicherheitsnetz: Fehlen noch Kristalle oder Küken, muss auch immer etwas davon auf dem Brett sein \u2013 sonst wäre das Level unlösbar
+  function nachlegen(G, ev) {
+    var x;
+    if (G.auf === 'kristall' && G.krN < G.krZ && !kristalleDa(G)) { x = kristallSetzen(G, -1); if (x >= 0) ev.push({ typ: 'kristall', t: -1, n: G.krN, neu: x, still: 1 }); }
+    if (G.auf === 'rettung' && G.kuN < G.kuZ && !kuekenDa(G)) { x = kuekenSetzen(G, -1); if (x >= 0) ev.push({ typ: 'kueken', t: -1, n: G.kuN, neu: x, liste: G.r[x].slice(), still: 1 }); }
+  }
 
-  function neu(lv, df, seed) {
-    var R = regeln(lv, df), E = einbau(lv), A = aufgabe(lv), i, j;
-    var G = { lv: lv, df: df, rs: seed | 0, r: [], sp: [], eis: [], gs: [], nur: [], fe: [], ts: [], ps: [], pf: [], kr: [], gl: [], bl: [], kb: [], zh: [], rk: [], hn: [], ma: [], ku: [], wb: [], bo: [], hz: [], wd: [], sg: [], bm: [], su: [], kk: [], pu: [], kl: [], wu: [], ch: [], zs: [], tw: [], tb: [], sn: [], tk: [], hs: 0,
-      top: R.start, st: R.start, zi: R.ziel, auf: A, krN: 0, krZ: 0, boss: null, schl: 0, vsZ: 0, psN: 0, psZ: 0, lfN: 0, lfZ: 0, agV: 0, agN: 0, agZ: 0, kuN: 0, kuZ: 0, soZ: 0,
-      ex: 0, tu: 0, zg: 0, gb: 0, vs: 0, won: 0, topf: 0, bonus: E.bonus, kf: -1, kfAb: kaeferAb(lv, A) };
-    function schale(sp, eis, gs, nur, r) { var t = schaleDazu(G, r); G.sp[t] = sp; G.eis[t] = eis; G.gs[t] = gs; G.nur[t] = nur; return t; }
-    var lo = Math.max(1, R.start - R.W + 1);
-    function zahl() { return lo + Math.floor(zufall(G) * (R.start - lo + 1)); }
-    var KB = null;   // Knobel-Level: genau so viele Schalen wie nötig (gefüllte + 2-3 leere), keine Schlösser
-    if (A === 'knobel') { KB = knobelBrett(G, R, df); R.offen = KB.K + KB.frei; R.schloss = []; }
-    // geschlossene Plätze: so viele wie Schlösser (Eis, Geschenk und Fels nehmen deren Platz ein, höchstens 3)
-    var zuP = Math.min(3, Math.max(R.schloss.length, E.eis + E.gs + E.fels));
-    if (A === 'sparen' || A === 'liefern') E.schwein = 1; // Sparschwein- bzw. Liefer-Aufgabe: Schwein/Korb ist immer da
-    // nicht mehr als 12 Schalen zum Start (sonst werden die Münzen am Handy zu klein)
-    var sonder = Math.min(E.schwein + E.tresor + E.brunnen, Math.max(A === 'sparen' || A === 'liefern' ? 1 : 0, 12 - R.offen - zuP));
-    var nur = Math.max(0, Math.min(E.nur, 12 - R.offen - zuP - sonder));
-    for (i = 0; i < R.offen; i++) schale(0, 0, 0, 0);
-    // Schalen mit verdeckten Münzen: 4–7 Münzen, nur die oberste zeigt ihre Zahl
-    for (i = 0; i < E.verd && i < R.offen - 1; i++) {
-      var n = 4 + Math.floor(zufall(G) * 4), st = [];
-      for (j = 0; j < n; j++) st.push(-zahl());
-      st[n - 1] = -st[n - 1];
-      G.r[i] = st;
+  /* ===== 01.01.2027: Ein Brett je Welt ===== */
+  // Welche Besonderheit steht in welchem Feld \u2013 und mit welchem Anfangswert?
+  var FELD = { gluck: ['gl'], blase: ['bl'], hut: ['zh'], rakete: ['rk'], honig: ['hn'], magnet: ['ma'], ofen: ['bo'], wende: ['wd'], spiegel: ['sg'], blume: ['bm'],
+    spieluhr: ['su'], orakel: ['kk'], falter: ['pu'], kurbel: ['kl'], wuerfel: ['wu'], cham: ['ch'], stab: ['zs'], waage: ['tw'], taube: ['tb'], schnuppe: ['sn'], trank: ['tk'],
+    nur: ['nur'], brunnen: ['wb'], tresor: ['ts'], gs: ['gs'], eis: ['eis'], fels: ['fe'], herz: ['hz'] };
+  function anfangswert(G, a) {
+    return a === 'honig' ? 3 : a === 'ofen' ? OFEN : a === 'wende' ? WENDE : a === 'spiegel' ? SPIEGEL : a === 'spieluhr' ? SPIELUHR : a === 'kurbel' ? 1 + KURBEL :
+      a === 'cham' ? 1 + CHAM : a === 'stab' ? 1 + stabBraucht(G.df) : a === 'waage' ? 1 + waageBraucht(G.df) : a === 'taube' ? TAUBE : a === 'schnuppe' || a === 'trank' ? 3 : 1;
+  }
+  var BESONDERE = ['gl', 'bl', 'zh', 'rk', 'hn', 'ma', 'bo', 'hz', 'wd', 'sg', 'bm', 'su', 'kk', 'pu', 'kl', 'wu', 'ch', 'zs', 'tw', 'tb', 'sn', 'tk', 'nur', 'ku', 'wb'];
+  function schlicht(G, t) { // offene, ganz normale Schale ohne Besonderheit?
+    if (dicht(G, t) || schwein(G, t)) return false;
+    for (var i = 0; i < BESONDERE.length; i++) if (G[BESONDERE[i]][t]) return false;
+    return true;
+  }
+  // So viele Stück einer Besonderheit gehören gleichzeitig aufs Brett (mehr, wenn das Brett größer wird)
+  var PAARWEISE = { gluck: 1, blase: 1, hut: 1, honig: 1, eis: 1, fels: 1, ofen: 1, wende: 1, cham: 1, kurbel: 1, rakete: 1 };
+  function sollMenge(G, art, neben) { return PAARWEISE[art] && !neben && sorten(G, G.top) >= 5 ? 2 : 1; }
+  function istMenge(G, art) { var f = FELD[art], n = 0; if (!f) return 0; for (var t = 0; t < G.r.length; t++) if (G[f[0]][t]) n++; return art === 'herz' ? n / 2 : n; }
+  // Eine Besonderheit aufs stehende Brett setzen. Gibt es gerade keinen guten Platz, passiert nichts (beim nächsten Mal wieder).
+  function besondersSetzen(G, art, ev) {
+    var k = [], t, r, i;
+    for (t = 0; t < G.r.length; t++) if (schlicht(G, t)) k.push(t);
+    function fastFertig(x) { var v = rein(G.r[x]); return v > 0 && G.r[x].length >= 6; }
+    function wahl(l) { return l.length ? l[Math.floor(zufall(G) * l.length)] : -1; }
+    if (art === 'verd') { // Nebel: eine gemischte Schale wird verdeckt, nur die oberste Zahl bleibt sichtbar
+      t = wahl(k.filter(function (x) { var q = G.r[x]; return q.length >= 3 && rein(q) < 0 && q.indexOf(SCHL) < 0 && q[0] > 0; })); if (t < 0) return false;
+      r = G.r[t]; for (i = 0; i < r.length - 1; i++) if (r[i] > 0 && r[i] !== SCHL) r[i] = -r[i];
+      if (ev) ev.push({ typ: 'besonders', art: art, t: t, z: abbild(G, t) }); return true;
     }
-    // Zahl-Schalen: zusätzliche Schale mit Schild „nur 5“
-    for (i = 0; i < nur; i++) schale(0, 0, 0, Math.max(lo, Math.min(R.ziel - 1, R.start + i)));
-    var k = 0;
-    for (i = 0; i < E.eis && k < zuP; i++, k++) { // Eis: ein paar Münzen eingefroren, taut nach 4–6 (bzw. 10–14) Verschmelzungen
-      var inh = [], m = 3 + Math.floor(zufall(G) * 4), v = Math.min(R.ziel - 1, R.start + (zufall(G) < 0.5 ? 1 : 0));
-      for (j = 0; j < m; j++) inh.push(v);
-      schale(0, k === 0 ? 4 + Math.floor(zufall(G) * 3) : 10 + Math.floor(zufall(G) * 5), 0, 0, inh);
+    if (!FELD[art]) return false;
+    if (art === 'herz') {
+      if (k.length < 2) return false;
+      var a = k.splice(Math.floor(zufall(G) * k.length), 1)[0], b = wahl(k); G.hz[a] = b + 1; G.hz[b] = a + 1;
+      if (ev) ev.push({ typ: 'besonders', art: art, t: a, t2: b, z: abbild(G, a), z2: abbild(G, b) }); return true;
     }
-    for (i = 0; i < E.gs && k < zuP; i++, k++) schale(0, 6 + Math.floor(zufall(G) * 4), 1, 0, [RB, RB]); // Geschenk: 2 Regenbogen
-    for (i = 0; i < E.fels && k < zuP; i++, k++) { // Felsbrocken: darunter liegen ein paar Münzen, bröckelt mit jedem „Neue Münzen“
-      var inf = [], mf = 2 + Math.floor(zufall(G) * 3);
-      for (j = 0; j < mf; j++) inf.push(R.start);
-      var tf = schale(0, 0, 0, 0, inf); G.fe[tf] = 3 + Math.floor(zufall(G) * 3);
+    if (art === 'eis' || art === 'fels' || art === 'honig') { // Hindernisse: nie eine fast fertige Schale, und immer genug offene übrig
+      var offen = 0; for (t = 0; t < G.r.length; t++) if (!dicht(G, t) && !schwein(G, t)) offen++;
+      if (art !== 'honig' && offen < sorten(G, G.top) + 1) return false;
+      t = wahl(k.filter(function (x) { return G.r[x].length && !fastFertig(x) && G.r[x].indexOf(SCHL) < 0; })); if (t < 0) return false;
+      G[FELD[art][0]][t] = art === 'eis' ? 2 : 3;
+    } else if (art === 'nur') {
+      t = wahl(k.filter(function (x) { return !G.r[x].length; })); if (t < 0) return false;
+      G.nur[t] = Math.max(untergrenze(G) + 1, G.top - 1 - Math.floor(zufall(G) * 2)); if (G.nur[t] > G.top) G.nur[t] = G.top;
+    } else if (art === 'brunnen') {
+      t = wahl(k.filter(function (x) { return !G.r[x].length; })); if (t < 0) return false;
+      G.ps[t] = 1; G.wb[t] = 3;
+    } else if (art === 'tresor' || art === 'gs') {
+      k.sort(function (x, y) { return G.r[x].length - G.r[y].length; });
+      t = k.length && G.r[k[0]].length <= 6 ? k[0] : -1; if (t < 0 || G.r[t].indexOf(SCHL) >= 0) return false;
+      G.r[t].push(RB, RB); if (art === 'tresor') G.r[t].push(RB);
+      if (art === 'tresor') { G.ts[t] = 1; G.schl = G.gb + 1 + Math.floor(zufall(G) * 2); } else { G.gs[t] = 1; G.eis[t] = 3 + Math.floor(zufall(G) * 2); }
+    } else {
+      var l = art === 'honig' ? k : k.filter(function (x) { return !fastFertig(x); }); if (!l.length) l = k;
+      t = wahl(l); if (t < 0) return false;
+      G[FELD[art][0]][t] = anfangswert(G, art);
     }
-    for (; k < zuP; k++) schale(R.schloss[Math.min(k, R.schloss.length - 1)] || R.start + 1, 0, 0, 0);
-    var so = sonder;
-    if (E.schwein && so > 0) { var tp = schale(0, 0, 0, 0); G.ps[tp] = 1; so--; if (A === 'liefern') G.kb[tp] = korbWahl(G, 0); }   // im Liefer-Level ist es ein Bestell-Korb
-    if (E.brunnen && so > 0) { var tw = schale(0, 0, 0, 0); G.ps[tw] = 1; G.wb[tw] = 3; so--; }   // Wunschbrunnen: 3 Wuensche
-    if (E.tresor && so > 0) { G.ts[schale(0, 0, 0, 0, [RB, RB, RB])] = 1; G.schl = 1 + Math.floor(zufall(G) * 3); so--; }
-    // 14.12. abends: Glücksschale und Seifenblase liegen auf normalen offenen Schalen (nicht auf Zahl-Schalen)
-    if (E.gluck) G.gl[Math.floor(zufall(G) * R.offen)] = 1;
-    if (E.blase) { var tb = Math.floor(zufall(G) * R.offen); if (G.gl[tb]) tb = (tb + 1) % R.offen; G.bl[tb] = 1; }
-    if (E.hut) { // Zauberhut: auf einer offenen Schale ohne Kleeblatt und ohne Seifenblase
-      var th = Math.floor(zufall(G) * R.offen);
-      for (var q = 0; q < R.offen && (G.gl[th] || G.bl[th]); q++) th = (th + 1) % R.offen;
-      if (!G.gl[th] && !G.bl[th]) G.zh[th] = 1;
+    if (ev) ev.push({ typ: 'besonders', art: art, t: t, z: abbild(G, t) }); return true;
+  }
+  function abbild(G, t) { var z = {}; FELDER.forEach(function (k) { z[k] = k === 'r' ? G.r[t].slice() : G[k][t]; }); return z; }
+  var OHNE_FELD = { schwein: 1, flut: 1, rettung: 1, kunde: 1 };   // Regeln, die nicht an einer Schale hängen
+  // Die Regel der Welt lebt: Alle paar \u201eNeue Münzen\u201c kommt nach, was verbraucht ist (oder es friert, staubt, klebt \u2026 wieder etwas)
+  var TAKT = { eis: 4, fels: 4, verd: 3, honig: 4 };
+  function weltTakt(G, ev) {
+    var R = G.endlos ? { art: G.ea || '', art2: '' } : weltRegel(weltNr(G.lv));
+    [R.art, R.art2].forEach(function (a, i) {
+      if (!a || OHNE_FELD[a]) return;
+      if (!(G.wz2 instanceof Array)) G.wz2 = [2, 3];
+      if (--G.wz2[i] > 0) return;
+      G.wz2[i] = (TAKT[a] || 3) + i;
+      if (a === 'verd' || istMenge(G, a) < sollMenge(G, a, i)) besondersSetzen(G, a, ev);
+    });
+  }
+  function besondersAnfang(G, ev) { // am Anfang jedes Levels ist die Regel der Welt schon zu sehen
+    if (G.endlos) return;
+    var R = weltRegel(weltNr(G.lv)); G.wz2 = [2, 4];
+    [R.art, R.art2].forEach(function (a, i) {
+      if (!a || OHNE_FELD[a] || a === 'verd') return;
+      for (var n = istMenge(G, a); n < sollMenge(G, a, i); n++) if (!besondersSetzen(G, a, ev || null)) break;
+    });
+    G.fl = R.art === 'flut' || R.art2 === 'flut' ? FLUT : 0;
+  }
+  var FLUT = 5;   // \u201eFlut\u201c: nach so vielen Zügen kommen die neuen Münzen von allein
+  // Neue Schalen: so viele offene, wie das Brett gerade braucht \u2013 und die nächste steht schon verschlossen da (\u201egeht auf bei 12\u201c)
+  var SCHALEN_MAX = 15;   // mehr passen am Handy nicht gut lesbar aufs Brett (ab 16 braucht es hochkant eine vierte Reihe)
+  function wachse(G) {
+    var offen = 0, zu = 0, t, neue = [];   // neue = die frischen Schalen selbst (ihr Platz kann sich gleich noch verschieben)
+    for (t = 0; t < G.r.length; t++) { if (G.sp[t]) zu++; else if (!(G.ps[t] && !G.wb[t])) offen++; }
+    offen -= G.ex | 0;
+    var soll = schalenSoll(G, G.top);
+    for (t = 0; t < G.r.length && offen < soll; t++) if (G.sp[t]) { G.sp[t] = 0; zu--; offen++; }
+    while (offen < soll) { if (G.ex > 0 && G.r.length >= SCHALEN_MAX) G.ex--; else neue.push(G.r[schaleVorSchwein(G)]); offen++; }   // ist das Brett voll, zählt eine Extra-Schale ab jetzt als normale
+    if (!zu && G.r.length < SCHALEN_MAX) for (var v = G.top + 1; v <= G.top + 12; v++) if (schalenSoll(G, v) > soll) { t = schaleVorSchwein(G); G.sp[t] = v; neue.push(G.r[t]); break; }
+    return neue;
+  }
+  function sparschwein(G) { for (var t = 0; t < G.ps.length; t++) if (G.ps[t] && !G.wb[t] && !G.kb[t]) return t; return -1; }
+  function schaleVorSchwein(G) { // neue Schale; Kunde und Sparschwein bleiben immer die letzten
+    var t = schaleDazu(G), p = t, i;
+    while (p > 0 && G.ps[p - 1] && !G.wb[p - 1]) { // eins nach vorn rücken
+      for (i = 0; i < FELDER.length; i++) { var F = G[FELDER[i]], x = F[p]; F[p] = F[p - 1]; F[p - 1] = x; }
+      p--;
     }
-    if (E.rakete) { // Raketen-Schale: auch auf einer freien offenen Schale
-      var tr2 = Math.floor(zufall(G) * R.offen);
-      for (var q2 = 0; q2 < R.offen && (G.gl[tr2] || G.bl[tr2] || G.zh[tr2]); q2++) tr2 = (tr2 + 1) % R.offen;
-      if (!G.gl[tr2] && !G.bl[tr2] && !G.zh[tr2]) G.rk[tr2] = 1;
-    }
-    if (E.honig) { // Honigtopf: auf einer leeren offenen Schale ohne andere Besonderheit
-      var th2 = Math.floor(zufall(G) * R.offen);
-      for (var q3 = 0; q3 < R.offen && (G.gl[th2] || G.bl[th2] || G.zh[th2] || G.rk[th2] || G.r[th2].length); q3++) th2 = (th2 + 1) % R.offen;
-      if (!G.gl[th2] && !G.bl[th2] && !G.zh[th2] && !G.rk[th2] && !G.r[th2].length) G.hn[th2] = 4 + Math.floor(zufall(G) * 3);
-    }
-    if (E.magnet) { // Magnet-Schale: auf einer offenen Schale ohne andere Besonderheit (darf schon Muenzen haben)
-      var tm = Math.floor(zufall(G) * R.offen);
-      for (var q4 = 0; q4 < R.offen && (G.gl[tm] || G.bl[tm] || G.zh[tm] || G.rk[tm] || G.hn[tm]); q4++) tm = (tm + 1) % R.offen;
-      if (!G.gl[tm] && !G.bl[tm] && !G.zh[tm] && !G.rk[tm] && !G.hn[tm]) G.ma[tm] = 1;
-    }
-    if (E.ofen) { // Backofen: auf einer offenen Schale ohne andere Besonderheit (darf schon Muenzen haben)
-      var to = Math.floor(zufall(G) * R.offen);
-      for (var q5 = 0; q5 < R.offen && (G.gl[to] || G.bl[to] || G.zh[to] || G.rk[to] || G.hn[to] || G.ma[to]); q5++) to = (to + 1) % R.offen;
-      if (!G.gl[to] && !G.bl[to] && !G.zh[to] && !G.rk[to] && !G.hn[to] && !G.ma[to]) {
-        G.bo[to] = OFEN;
-        var vo = Math.max(lo, R.start - 1);   // damit man gleich sieht, wie er backt: ein paar kleinere Münzen liegen schon drin
-        if (!G.r[to].length && vo < R.start) { var no = 3 + Math.floor(zufall(G) * 2); for (j = 0; j < no; j++) G.r[to].push(vo); }
-      }
-    }
-    if (E.herz && R.offen >= 3) { // Herz-Schalen: zwei offene Schalen ohne andere Besonderheit werden Freunde
-      var hzK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i]) hzK.push(i);
-      if (hzK.length >= 2) {
-        var ha = hzK.splice(Math.floor(zufall(G) * hzK.length), 1)[0], hb = hzK[Math.floor(zufall(G) * hzK.length)];
-        G.hz[ha] = hb + 1; G.hz[hb] = ha + 1;
-      }
-    }
-    if (E.wende) { // Wende-Schale: offene Schale ohne andere Besonderheit; ist sie leer, liegen schon zwei Sorten drin
-      var wK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.nur[i]) wK.push(i);
-      if (wK.length) {
-        var tw = wK[Math.floor(zufall(G) * wK.length)];
-        G.wd[tw] = WENDE;
-        if (!G.r[tw].length) { // unten eine Gruppe, oben eine andere: man sieht gleich, was das Umdrehen bringt
-          var wa = R.start, wb2 = Math.max(lo, R.start - 1); if (wb2 === wa) wb2 = wa + 1;
-          for (j = 0; j < 3; j++) G.r[tw].push(wa);
-          for (j = 0; j < 2; j++) G.r[tw].push(wb2);
-        }
-      }
-    }
-    if (E.spiegel) { // Zauberspiegel: offene Schale ohne andere Besonderheit; ist sie leer, liegen schon ein paar gleiche drin
-      var sK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.nur[i]) sK.push(i);
-      if (sK.length) {
-        var tsp = sK[Math.floor(zufall(G) * sK.length)];
-        G.sg[tsp] = SPIEGEL;
-        if (!G.r[tsp].length) for (j = 0; j < 4; j++) G.r[tsp].push(R.start);
-      }
-    }
-    if (E.blume) { // Sonnenblume: offene Schale ohne andere Besonderheit (darf Münzen haben – die Blume stört nicht)
-      var bK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.nur[i]) bK.push(i);
-      if (bK.length) G.bm[bK[Math.floor(zufall(G) * bK.length)]] = 1;
-    }
-    if (E.spieluhr) { // Spieluhr: offene Schale ohne andere Besonderheit; ist sie leer, liegen schon zwei Sorten durcheinander drin
-      var uK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.nur[i]) uK.push(i);
-      if (uK.length) {
-        var tu = uK[Math.floor(zufall(G) * uK.length)];
-        G.su[tu] = SPIELUHR;
-        if (!G.r[tu].length) { var ua = R.start, ub = Math.max(lo, R.start - 1); if (ub === ua) ub = ua + 1; for (j = 0; j < 6; j++) G.r[tu].push(j % 2 ? ua : ub); }
-      }
-    }
-    if (E.orakel) { // Kristallkugel: offene Schale ohne andere Besonderheit
-      var oK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.nur[i]) oK.push(i);
-      if (oK.length) G.kk[oK[Math.floor(zufall(G) * oK.length)]] = 1;
-    }
-    if (E.falter) { // Schmetterlings-Puppe: offene Schale ohne andere Besonderheit (darf Münzen haben)
-      var fK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.nur[i]) fK.push(i);
-      if (fK.length) G.pu[fK[Math.floor(zufall(G) * fK.length)]] = 1;
-    }
-    if (E.kurbel) { // Kurbel-Schale: offene Schale ohne andere Besonderheit; ist sie leer, liegt schon etwas Gemischtes drin
-      var kK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.pu[i] && !G.nur[i]) kK.push(i);
-      if (kK.length) {
-        var tk = kK[Math.floor(zufall(G) * kK.length)];
-        G.kl[tk] = 1 + KURBEL;
-        if (!G.r[tk].length) { var ka = R.start, kb2 = Math.max(lo, R.start - 1); if (kb2 === ka) kb2 = ka + 1; G.r[tk].push(ka, kb2, kb2, kb2); }
-      }
-    }
-    if (E.wuerfel) { // Glückswürfel: offene Schale ohne andere Besonderheit – gleich zu Beginn bereit
-      var wK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.pu[i] && !G.kl[i] && !G.nur[i]) wK.push(i);
-      if (wK.length) G.wu[wK[Math.floor(zufall(G) * wK.length)]] = 1;
-    }
-    if (E.cham) { // Chamäleon: offene Schale ohne andere Besonderheit
-      var cK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.pu[i] && !G.kl[i] && !G.wu[i] && !G.nur[i]) cK.push(i);
-      if (cK.length) G.ch[cK[Math.floor(zufall(G) * cK.length)]] = 1 + CHAM;
-    }
-    if (E.stab) { // Zauberstab: offene Schale ohne andere Besonderheit – im ersten Zauberstab-Level gleich bereit
-      var zK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.pu[i] && !G.kl[i] && !G.wu[i] && !G.ch[i] && !G.nur[i]) zK.push(i);
-      if (zK.length) G.zs[zK[Math.floor(zufall(G) * zK.length)]] = lv === NEU.stab ? 1 : 1 + stabBraucht(df);
-    }
-    if (E.waage) { // Tauschwaage: offene Schale ohne andere Besonderheit – im ersten Waage-Level gleich bereit
-      var twK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.pu[i] && !G.kl[i] && !G.wu[i] && !G.ch[i] && !G.zs[i] && !G.nur[i] && !dicht(G, i) && !schwein(G, i)) twK.push(i);
-      if (twK.length) G.tw[twK[Math.floor(zufall(G) * twK.length)]] = lv === NEU.waage ? 1 : 1 + waageBraucht(df);
-    }
-    if (E.taube) { // Brieftaube: offene Schale ohne andere Besonderheit – das ist die Post-Schale
-      var tbK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.pu[i] && !G.kl[i] && !G.wu[i] && !G.ch[i] && !G.zs[i] && !G.tw[i] && !G.ku[i] && !G.nur[i] && !dicht(G, i) && !schwein(G, i)) tbK.push(i);
-      if (tbK.length) G.tb[tbK[Math.floor(zufall(G) * tbK.length)]] = TAUBE;
-    }
-    if (E.schnuppe) { // Sternschnuppe: offene Schale ohne andere Besonderheit – im ersten Sternschnuppen-Level gleich bereit
-      var snK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.pu[i] && !G.kl[i] && !G.wu[i] && !G.ch[i] && !G.zs[i] && !G.tw[i] && !G.tb[i] && !G.ku[i] && !G.nur[i] && !dicht(G, i) && !schwein(G, i)) snK.push(i);
-      if (snK.length) G.sn[snK[Math.floor(zufall(G) * snK.length)]] = lv === NEU.schnuppe ? 1 : 3;
-    }
-    if (E.trank) { // 15.12. nachts: Zaubertrank – offene Schale ohne andere Besonderheit, im ersten Trank-Level gleich bereit
-      var tkK = [];
-      for (i = 0; i < R.offen; i++) if (!G.gl[i] && !G.bl[i] && !G.zh[i] && !G.rk[i] && !G.hn[i] && !G.ma[i] && !G.bo[i] && !G.hz[i] && !G.wd[i] && !G.sg[i] && !G.bm[i] && !G.su[i] && !G.kk[i] && !G.pu[i] && !G.kl[i] && !G.wu[i] && !G.ch[i] && !G.zs[i] && !G.tw[i] && !G.tb[i] && !G.sn[i] && !G.ku[i] && !G.nur[i] && !dicht(G, i) && !schwein(G, i)) tkK.push(i);
-      if (tkK.length) G.tk[tkK[Math.floor(zufall(G) * tkK.length)]] = lv === NEU.trank ? 1 : 3;
-    }
-    if (A === 'kristall') { G.krZ = kristallZiel(lv); for (i = 0; i < Math.min(2, G.krZ); i++) kristallSetzen(G, -1); }
-    if (A === 'fleiss') G.vsZ = fleissZiel(lv);
-    if (A === 'sortier') G.soZ = Math.min(sortZiel(lv, df), Math.max(2, R.offen - 1));
-    if (A === 'sparen') G.psZ = sparZiel(lv) - (df === 0 ? 1 : 0);   // Gemütlich: einmal weniger
-    if (A === 'liefern') G.lfZ = korbZiel(lv);
-    if (A === 'auftrag') { G.agV = Math.max(R.start + 1, R.ziel - 1); G.agZ = auftragZiel(lv); }
-    if (A === 'knobel') { G.vsZ = KB.K; for (i = 0; i < KB.K; i++) G.r[i] = KB.r[i]; G.top = Math.max(G.top, KB.r.length ? Math.max.apply(null, KB.r.map(function (x) { return Math.max.apply(null, x); })) : G.top); }
-    if (A === 'rettung') { // Kueken-Rettung: 2 Kueken unter Haufen, auf den anderen offenen Schalen liegt schon etwas (eine bleibt frei)
-      G.kuZ = kuekenZiel(lv); for (i = 0; i < 2; i++) kuekenSetzen(G, -1, zahl);
-      var leerL = []; for (i = 0; i < R.offen; i++) if (!G.r[i].length && !G.ku[i] && !G.hn[i] && !G.ma[i]) leerL.push(i);
-      for (i = 1; i < leerL.length && df < 2; i++) { var nq = 2 + Math.floor(zufall(G) * 3); for (j = 0; j < nq; j++) G.r[leerL[i]].push(zahl()); }
-    }
-    if (A === 'boss') { var B = bossDaten(lv, df); G.boss = { arten: B.arten, hp: B.hp, max: B.hp, takt: B.takt, z: B.takt + 1, n: 0 }; }
+    return p;
+  }
+  // Kunde am Marktstand: wünscht sich ein paar Münzen einer Zahl und bezahlt mit Regenbogen-Münzen. Jeder weitere im Level will mehr.
+  var KORB = 5, KUNDE_RB = 2;
+  function korbBraucht(G) { return Math.min(CAP, KORB + 2 * (G.auf === 'liefern' ? 0 : G.lfN | 0)); }
+  // Mit jedem Level sinkt der Wunsch wieder auf 5: Was schon drin liegt, darf ihn nie ganz füllen \u2013 sonst nähme er nie wieder etwas an
+  function korbKappen(G) { for (var t = 0; t < G.kb.length; t++) if (G.kb[t] && G.pf[t] >= korbBraucht(G)) G.pf[t] = korbBraucht(G) - 1; }
+  function korbDazu(G) {
+    for (var t = 0; t < G.kb.length; t++) if (G.kb[t]) return t;
+    t = schaleVorSchwein(G);
+    G.ps[t] = 1; G.kb[t] = korbWahl(G, 0); return t;
+  }
+  function leeresBrett(lv, df, seed) {
+    var G = { lv: lv, df: df, rs: seed | 0 };
+    FELDER.forEach(function (k) { G[k] = []; });
+    G.topf = 0; G.ex = 0; G.kf = -1; G.sw = [];
     return G;
+  }
+  function levelAnfang(G, ev) { // Zähler auf null, neues Ziel, Brett wächst, Regel der Welt auffrischen, Schnappschuss fürs \u201eNochmal\u201c
+    ['krN', 'krZ', 'vsZ', 'psN', 'psZ', 'lfN', 'lfZ', 'agV', 'agN', 'agZ', 'kuN', 'kuZ', 'soZ', 'tu', 'zg', 'gb', 'vs', 'won', 'gez', 'hs', 'wz', 'bonus', 'schl', 'exL'].forEach(function (k) { G[k] = 0; });
+    ['rad', 'fund', 'truhe', 'jub', 'reise', 'dt', 'ta', 'fest', 'erf', 'sterne', 'turmVor', 'turmNach', 'lohn'].forEach(function (k) { delete G[k]; });
+    G.boss = null; G.kf = -1; G.ls = '';
+    G.kfAb = !G.endlos && G.lv >= KAEFER_AB && (G.lv === KAEFER_AB || lvZufall(G.lv, 31) < 0.3) ? 2 + Math.floor(lvZufall(G.lv, 32) * 3) : 0;   // Glückskäfer: in etwa jedem dritten Level
+    for (var t = 0; t < G.r.length; t++) { G.kr[t] = 0; G.ku[t] = 0; }
+    var A = G.auf = G.endlos ? 'endlos' : aufgabe(G.lv), n = zielMenge(G, A), i;
+    G.st = G.top; G.zi = G.top + 1;
+    korbKappen(G);
+    if (G.lv >= SCHWEIN_AB && sparschwein(G) < 0) G.ps[schaleDazu(G)] = 1;
+    var neue = wachse(G), bes = [];
+    if (A === 'kristall') { G.krZ = n; for (i = 0; i < Math.min(2, n); i++) kristallSetzen(G, -1); }
+    else if (A === 'auftrag') { G.agV = G.top; G.agZ = n; }
+    else if (A === 'sparen') G.psZ = n;
+    else if (A === 'liefern') G.lfZ = n;
+    else if (A === 'fleiss') G.vsZ = n;
+    else if (A === 'sortier') { // immer mindestens zwei Schalen mehr, als schon sortiert sind \u2013 zwei bleiben zum Umräumen frei
+      var schon = sortiertZahl(G), offen = 0;
+      for (i = 0; i < G.r.length; i++) if (!dicht(G, i) && !schwein(G, i) && !G.kb[i]) offen++;
+      G.soZ = Math.min(Math.max(n, schon + 2), Math.max(schon + 1, offen - 2));
+    }
+    else if (A === 'rettung') { G.kuZ = n; for (i = 0; i < Math.min(2, n); i++) kuekenSetzen(G, -1); }
+    else if (A === 'boss') { var B = bossDaten(G.lv, G.df); G.boss = { arten: B.arten, hp: B.hp, max: B.hp, takt: B.takt, z: B.takt + 1, n: 0 }; }
+    if (A === 'liefern' || weltHat(G, 'kunde')) korbDazu(G);
+    besondersAnfang(G, bes);
+    if (ev) ev.push({ typ: 'brett', neu: neue.map(function (r) { return G.r.indexOf(r); }), bes: bes.map(function (e) { return e.t; }) });
+    if (zielErreicht(G)) { G.vs = 0; if (A === 'sortier') G.soZ = sortiertZahl(G) + 1; }   // schon fertig? dann eins mehr
+    G.ls = JSON.stringify(G);
+    return G;
+  }
+  function weltAnfang(lv, df, seed, t0) { // erstes Level einer Welt: das Brett ist leer
+    var w = weltNr(lv), G = leeresBrett(w * WELT_LEN + 1, df, seed);
+    G.t0 = Math.max(2, t0 || startZahl(w)); G.top = G.t0;
+    if (w) G.ps[schaleDazu(G)] = 1;   // ab Welt 2 steht immer das Sparschwein dabei (in Welt 1 ab Level 4)
+    return levelAnfang(G);
+  }
+  function levelWeiter(G) { // dasselbe Brett, nächstes Level \u2013 gibt zurück, was dabei zu sehen ist
+    var ev = [];
+    G.lv++;
+    if (schmelzen(G, ev)) pruefe(G, ev);
+    levelAnfang(G, ev);
+    return ev;
+  }
+  var KAEFER_AB = 14;
+  function nochmal(G, seed) { var N = JSON.parse(G.ls || '0'); if (!N) return null; N.ls = G.ls; N.rs = seed | 0; return ergaenze(N); }   // vom Anfang dieses Levels
+  // Level mitten in der Welt frei gewählt: Der Rechen-Spieler spielt die Level davor still vor, so entsteht ein echtes Brett
+  function neu(lv, df, seed, t0) {
+    if ((lv - 1) % WELT_LEN === 0) return weltAnfang(lv, df, seed, t0);
+    for (var v = 0; v < 6; v++) {
+      var G = weltAnfang(lv, df, (seed + v * 7919) | 0, t0), gut = true;
+      while (G.lv < lv && gut) { gut = durchspielen(G, 4000, 3); if (gut) levelWeiter(G); }
+      if (gut) return G;
+    }
+    G.lv = lv; FELDER.forEach(function (k) { G[k] = []; }); G.sw = []; G.ex = 0; if (weltNr(lv)) G.ps[schaleDazu(G)] = 1;   // zur Not mit leerem Brett
+    return levelAnfang(G);
+  }
+  function neuEndlos(df, seed) {
+    var G = leeresBrett(1, df, seed); G.endlos = 1; G.t0 = 2; G.top = 2; G.ea = ''; G.et = 2;
+    G.ps[schaleDazu(G)] = 1;
+    return levelAnfang(G);
+  }
+  function endlosWeiter(G) { // nach jedem Zug aufrufen: Gibt es eine neue größte Münze, geht es hier weiter
+    var ev = [];
+    if (!G.endlos || G.top <= G.et) return ev;
+    var alt = G.et, d0 = G.top - G.t0, regel = '';
+    G.et = G.top; G.zi = G.top + 1; G.exL = 0;
+    if (Math.floor((alt - G.t0) / 3) !== Math.floor(d0 / 3)) { // alte Regel klingt aus (was noch liegt, bleibt), eine neue kommt
+      var wahl = MISCH.filter(function (a) { return a !== G.ea; });
+      regel = G.ea = wahl[Math.floor(zufall(G) * wahl.length)]; G.wz2 = [1, 9]; G.fl = regel === 'flut' ? FLUT : 0;
+      if (!OHNE_FELD[regel] && regel !== 'verd') besondersSetzen(G, regel, ev);
+    }
+    var neue = wachse(G);
+    ev.push({ typ: 'brett', neu: neue.map(function (r) { return G.r.indexOf(r); }), bes: [], endlos: 1, top: G.top, regel: regel });
+    return ev;
+  }
+  function simEndlos(df, seed, art) { // wie weit kommt man? (ohne Turbos)
+    var G = neuEndlos(df, seed), Z = { rs: seed | 0 }, r = function () { return zufall(Z); }, n = 0, still = 0, vs0 = -1;
+    while (n++ < 25000) {
+      var z = art === 'blind' ? (still < 12 ? blindZug(G, r) : null) : besterZug(G);
+      if (art === 'hastig' && z && r() < 0.22 && frei(G) > 8) z = null;
+      if (z && still < 60) { ziehen(G, z.a, z.b); still = G.vs === vs0 ? still + 1 : 0; vs0 = G.vs; }
+      else if (gebenGeht(G)) { geben(G); still = 0; }
+      else { var q = besterZug(G); if (q && still < 90) { ziehen(G, q.a, q.b); still++; } else break; }
+      endlosWeiter(G);
+    }
+    return { top: G.top, sek: zugSekunden(G), schalen: G.r.length, fest: n < 25000 };
+  }
+  function durchspielen(G, max, hilfen) {
+    var n = 0, still = 0, vs0 = -1;
+    while (!G.won && n++ < max) {
+      if (G.kf >= 0) kaeferFangen(G);
+      var z = besterZug(G);
+      if (z && still < 60) { ziehen(G, z.a, z.b); still = G.vs === vs0 ? still + 1 : 0; vs0 = G.vs; }
+      else if (gebenGeht(G)) { geben(G); still = 0; }
+      else if (hilfen-- > 0) { aufraeumen(G); still = 0; }
+      else return false;
+    }
+    return !!G.won;
+  }
+
+  /* ---------- Das Sparschwein will von jeder Zahl genau eine ---------- */
+  function reiheFehlt(G) { var l = [], v; for (v = untergrenze(G); v <= G.top; v++) if (!G.sw || G.sw.indexOf(v) < 0) l.push(v); return l; }
+  function reihePruefen(G, ev) { // Reihe voll? Dann gibt es Regenbogen-Münzen: eine weniger, als Sorten im Spiel sind
+    var p = -1, t, i;
+    for (t = 0; t < G.ps.length; t++) if (G.ps[t] && !G.kb[t] && !G.wb[t]) p = t;
+    if (p < 0 || !G.sw || !G.sw.length || reiheFehlt(G).length) return false;
+    var n = Math.max(2, Math.min(7, G.top - untergrenze(G)));
+    G.sw = []; G.psN = (G.psN | 0) + 1;
+    ev.push({ typ: 'schwein', t: p, n: G.psN, rb: n });
+    for (i = 0; i < n; i++) if (!rbSchenken(G, ev, { schwein: p })) break;
+    return true;
   }
 
   // Ältere Spielstände (vor dem Ausbau) bekommen die neuen Felder
@@ -570,12 +854,15 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     FELDER.forEach(function (k) { if (k !== 'r') { if (!(G[k] instanceof Array)) G[k] = []; while (G[k].length < n) G[k].push(0); } });
     if (typeof G.topf !== 'number') G.topf = 0;
     if (typeof G.ex !== 'number') G.ex = 0;
+    if (typeof G.exW !== 'number') G.exW = G.ex;
+    if (!(G.sw instanceof Array)) G.sw = [];
     if (!G.auf) G.auf = 'muenze';
     if (typeof G.krN !== 'number') G.krN = 0;
     if (typeof G.krZ !== 'number') G.krZ = 0;
     if (typeof G.schl !== 'number') G.schl = 0;
     ['vsZ', 'psN', 'psZ', 'lfN', 'lfZ', 'hs', 'agV', 'agN', 'agZ', 'kuN', 'kuZ', 'soZ'].forEach(function (k) { if (typeof G[k] !== 'number') G[k] = 0; });
     if (G.auf === 'boss' && !G.boss) G.auf = 'muenze';
+    korbKappen(G);
     if (((G.auf === 'fleiss' || G.auf === 'knobel') && !G.vsZ) || (G.auf === 'sparen' && !G.psZ) || (G.auf === 'liefern' && !G.lfZ) || (G.auf === 'auftrag' && !G.agZ) || (G.auf === 'rettung' && !G.kuZ) || (G.auf === 'sortier' && !G.soZ)) G.auf = 'muenze';
     return G;
   }
@@ -586,7 +873,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     while (k < n && r[n - 1 - k] === v) k++;
     return k;
   }
-  // Nur eine Zahl (plus Regenbogen) in der Schale? → diese Zahl · nur Regenbogen → RB · gemischt/verdeckt → -1
+  // Nur eine Zahl (plus Regenbogen) in der Schale? \u2192 diese Zahl · nur Regenbogen \u2192 RB · gemischt/verdeckt \u2192 -1
   function rein(r) {
     var v = RB;
     for (var i = 0; i < r.length; i++) {
@@ -605,13 +892,14 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
 
   function frei(G) {
     var f = 0;
-    // Küken-Schalen zählen nicht: auf ein Küken fallen nie neue Münzen (sonst hinge „Neue Münzen“ fest)
+    // Küken-Schalen zählen nicht: auf ein Küken fallen nie neue Münzen (sonst hinge \u201eNeue Münzen\u201c fest)
     for (var t = 0; t < G.r.length; t++) if (!dicht(G, t) && !schwein(G, t) && !G.ku[t]) f += CAP - G.r[t].length;
     return f;
   }
 
-  function untergrenze(G) { return Math.max(1, G.top - regeln(G.lv, G.df).W + 1); }
+  function untergrenze(G) { return Math.max(1, G.top - sorten(G, G.top) + 1); }
   function zielErreicht(G) {
+    if (G.auf === 'endlos') return false;
     if (G.auf === 'kristall') return G.krN >= G.krZ;
     if (G.auf === 'boss') return !!G.boss && G.boss.hp <= 0;
     if (G.auf === 'fleiss' || G.auf === 'knobel') return G.vs >= G.vsZ;
@@ -626,7 +914,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   // Darf Münze c (oben aus einer Schale) auf Schale t?
   function passt(G, c, t) {
     if (G.wb && G.wb[t]) return c > 0 && c !== SCHL && c !== RB && c < G.top;   // Wunschbrunnen: nicht die groesste Zahl
-    if (schwein(G, t)) return c !== SCHL && (!G.kb[t] || c === G.kb[t] || c === RB);   // Sparschwein frisst alles außer dem Schlüssel, der Korb nur seine Zahl
+    if (schwein(G, t) && G.kb[t]) return c !== SCHL && (c === G.kb[t] || c === RB);
+    if (schwein(G, t)) return c > 0 && c !== SCHL && c >= untergrenze(G) && c <= G.top && G.sw.indexOf(c) < 0;   // 01.01.2027: von jeder Zahl nur eine
     if (G.nur[t] && c !== RB && c !== G.nur[t]) return false;
     var r = G.r[t];
     if (!r.length) return true;
@@ -644,7 +933,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     if (G.ts[b]) return c === SCHL && tresorBereit(G, b) ? 1 : 0;   // in den Tresor passt nur der Schlüssel
     if (dicht(G, b)) return 0;
     if (G.wb[b]) return passt(G, c, b) && gruppe(ra) >= 3 ? 3 : 0;   // in den Wunschbrunnen immer genau 3 gleiche
-    if (schwein(G, b)) return !passt(G, c, b) ? 0 : Math.min(gruppe(ra), CAP - G.pf[b]);
+    if (schwein(G, b)) return !passt(G, c, b) ? 0 : G.kb[b] ? Math.min(gruppe(ra), korbBraucht(G) - G.pf[b]) : 1;
     var platz = CAP - rb.length;
     if (platz <= 0) return 0;
     if (!passt(G, c, b)) return 0;
@@ -664,7 +953,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       if (!G.eis[t]) { ev.push({ typ: G.gs[t] ? 'gesch' : 'taut', t: t }); G.gs[t] = 0; }
     }
   }
-  // Felsbrocken bröckeln mit jedem „Neue Münzen“
+  // Felsbrocken bröckeln mit jedem \u201eNeue Münzen\u201c
   function broeckeln(G, ev) {
     for (var t = 0; t < G.r.length; t++) {
       if (G.hn[t]) { G.hn[t]--; ev.push({ typ: 'honig', t: t, n: G.hn[t] }); }   // Honig tropft langsam weg
@@ -713,7 +1002,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     kf = kf ? 1 : 0;   // 1 = das Geschenk kommt vom Glueckskaefer
     if (z < 0.3 && !G.hs) { G.hs = 1; ev.push({ typ: 'hut', t: th, art: 'stern', kf: kf }); return; }
     if (z < 0.65 && G.auf !== 'liefern') {
-      // nur „Krempel“: die kleinste Zahl aus GEMISCHTEN offenen Schalen – reine Sammlungen bleiben, wie sie sind
+      // nur \u201eKrempel\u201c: die kleinste Zahl aus GEMISCHTEN offenen Schalen \u2013 reine Sammlungen bleiben, wie sie sind
       var lo2 = 1e9, n = 0, nur = {};
       for (t = 0; t < G.r.length; t++) {
         if (dicht(G, t) || schwein(G, t) || rein(G.r[t]) >= 0) continue;
@@ -822,13 +1111,13 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var ag = G.auf === 'auftrag' && nv >= G.agV && G.agN < G.agZ ? ++G.agN : 0;   // Auftrags-Level: zaehlt mit
       ev.push({ typ: 'fusion', t: t, v: v, nv: nv, gl: G.gl[t] ? 1 : 0, rk: G.rk[t] ? 1 : 0, ag: ag });
       G.rk[t] = 0;
-      v = nv - 1;   // ab hier zählt die neue Zahl (für „größte Münze“)
+      v = nv - 1;   // ab hier zählt die neue Zahl (für \u201egrößte Münze\u201c)
       if (G.bl[t]) { G.bl[t] = 0; platzt = platzt || []; platzt.push(t); ev.push({ typ: 'blase', t: t }); } // Seifenblase platzt
       if (G.zh[t]) { G.zh[t] = 0; hut = hut || []; hut.push(t); }
       if (G.hz[t]) { freund = freund || []; freund.push(t); }   // Herz-Schale: die Partnerin freut sich mit (gleich, nach allen Verschmelzungen)
       if (G.hn[t]) { G.hn[t] = 0; ev.push({ typ: 'honig', t: t, n: 0, fusion: 1 }); }   // Honig ist weg   // Zauberhut zaubert (gleich, nach allen Verschmelzungen)
       if (v + 1 > G.top) { G.top = v + 1; neuTop = true; }
-      if (G.kr[t]) { // 14.12.: Kristall eingesammelt – ein neuer taucht woanders auf, solange noch welche fehlen
+      if (G.kr[t]) { // 14.12.: Kristall eingesammelt \u2013 ein neuer taucht woanders auf, solange noch welche fehlen
         G.kr[t] = 0; G.krN++;
         var nk = (G.krN + kristalleDa(G) < G.krZ) ? kristallSetzen(G, t) : -1;
         ev.push({ typ: 'kristall', t: t, n: G.krN, neu: nk });
@@ -857,9 +1146,15 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     if (n) tauen(G, n, ev);
     if (neuTop) oeffne(G, ev);
     if (!G.won && zielErreicht(G)) { G.won = 1; ev.push({ typ: 'sieg' }); return; }
+    if (!G.won) nachlegen(G, ev);
     if (n && G.kfAb && G.kf === -1 && G.vs >= G.kfAb) kaeferLandet(G, ev);
     if (!neuTop || G.won || G.auf === 'knobel') return;   // im Knobel-Level schmilzt nichts ein
-    var lo = untergrenze(G), weg = 0;
+    if (schmelzen(G, ev)) pruefe(G, ev);
+    if (!G.won && reihePruefen(G, ev)) pruefe(G, ev);
+  }
+  // Eine neue größte Münze ist da: Die kleinsten Zahlen kommen nicht mehr nach und verschwinden vom Brett
+  function schmelzen(G, ev) {
+    var lo = untergrenze(G), weg = 0, t, r;
     for (t = 0; t < G.r.length; t++) {
       r = G.r[t];
       for (var i = r.length - 1; i >= 0; i--) if (schmilzt(r[i], lo)) { r.splice(i, 1); weg++; }
@@ -867,13 +1162,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       if (G.nur[t] && G.nur[t] < lo) G.nur[t] = lo;
       if (G.kb[t] && G.kb[t] < lo) { G.kb[t] = korbWahl(G, 0); ev.push({ typ: 'korbneu', t: t, v: G.kb[t] }); } // diese Zahl ist eingeschmolzen
     }
-    if (weg) {
-      // 09.12. (sein Wunsch): nicht mehr still verschwinden – die Münzen fliegen sichtbar in den Regenbogen
-      G.topf = (G.topf | 0) + weg;
-      ev.push({ typ: 'weg', lo: lo, n: weg, topf: G.topf });
-      while (G.topf >= TOPF) { if (!rbSchenken(G, ev)) break; G.topf -= TOPF; ev[ev.length - 1].rest = G.topf; }
-      pruefe(G, ev);
-    }
+    if (!weg) return 0;
+    // 09.12. (sein Wunsch): nicht mehr still verschwinden \u2013 die Münzen fliegen sichtbar in den Regenbogen
+    G.topf = (G.topf | 0) + weg;
+    ev.push({ typ: 'weg', lo: lo, n: weg, topf: G.topf });
+    while (G.topf >= TOPF) { if (!rbSchenken(G, ev)) break; G.topf -= TOPF; ev[ev.length - 1].rest = G.topf; }
+    return weg;
   }
 
   function ziehen(G, a, b) {
@@ -890,15 +1184,15 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ev.push({ typ: 'zug', a: a, b: b, n: n, v: v, schwein: 1, brunnen: 1 });
       aufdecken(G, a, ev);
       wuenschen(G, a, b, v + 1, ev);
-    } else if (schwein(G, b)) { // ab ins Sparschwein – bei 10 Münzen platzt es und schenkt eine Regenbogen-Münze
-      G.pf[b] += n;
-      ev.push({ typ: 'zug', a: a, b: b, n: n, v: v, schwein: 1, voll: G.pf[b] });
-      if (G.pf[b] >= CAP && G.kb[b]) { // 14.12. nachts: Bestell-Korb voll – geliefert! Danach wünscht er sich eine andere Zahl
+    } else if (schwein(G, b)) { // ab ins Sparschwein \u2013 bei 10 Münzen platzt es und schenkt eine Regenbogen-Münze
+      if (G.kb[b]) G.pf[b] += n; else G.sw.push(v);
+      ev.push({ typ: 'zug', a: a, b: b, n: n, v: v, schwein: 1, voll: G.pf[b], sw: G.kb[b] ? null : G.sw.slice() });
+      if (G.kb[b] && G.pf[b] >= korbBraucht(G)) { // 14.12. nachts: Bestell-Korb voll \u2013 geliefert! Danach wünscht er sich eine andere Zahl
         G.pf[b] = 0; G.lfN = (G.lfN | 0) + 1;
         var alt = G.kb[b]; G.kb[b] = korbWahl(G, alt);
         ev.push({ typ: 'korb', t: b, n: G.lfN, neu: G.kb[b] });
-        rbSchenken(G, ev, { schwein: b });
-      } else if (G.pf[b] >= CAP) { G.pf[b] = 0; G.psN = (G.psN | 0) + 1; ev.push({ typ: 'schwein', t: b, n: G.psN }); rbSchenken(G, ev, { schwein: b }); }
+        for (var kz = 0; kz < KUNDE_RB; kz++) if (!rbSchenken(G, ev, { schwein: b })) break;   // 01.01.2027: der Kunde bezahlt mit Regenbogen-Münzen
+      } else if (!G.kb[b]) reihePruefen(G, ev);
     } else {
       for (var i = 0; i < n; i++) G.r[b].push(v);
       ev.push({ typ: 'zug', a: a, b: b, n: n, v: v });
@@ -906,6 +1200,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
     aufdecken(G, a, ev);
     pruefe(G, ev);
+    if (G.fl > 0 && !G.won && --G.fl <= 0) { if (gebenGeht(G)) { ev.push({ typ: 'flut' }); ev.push.apply(ev, geben(G)); } else G.fl = 1; }   // Welt-Regel \u201eFlut\u201c
     return ev;
   }
 
@@ -923,7 +1218,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   function kaeferFangen(G) {
     var ev = [], t = G.kf;
     if (t < 0) return ev;
-    G.kf = -2; G.wz = (G.wz | 0) + 1;   // Erfolg „Wunder-Wirker“
+    G.kf = -2; G.wz = (G.wz | 0) + 1;   // Erfolg \u201eWunder-Wirker\u201c
     ev.push({ typ: 'kaeferweg', t: t });
     zaubern(G, ev, t, 1);
     pruefe(G, ev);
@@ -945,7 +1240,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
     if (best < 0) best = a;   // zur Not zurueck in die Schale, aus der die 3 kamen (da ist Platz)
     G.r[best].push(w);
-    G.wb[b]--; G.wz = (G.wz | 0) + 1;   // Erfolg „Wunder-Wirker“
+    G.wb[b]--; G.wz = (G.wz | 0) + 1;   // Erfolg \u201eWunder-Wirker\u201c
     var leer = !G.wb[b];
     if (leer) { G.ps[b] = 0; G.pf[b] = 0; }   // alle Wuensche verbraucht: jetzt eine ganz normale Schale
     ev.push({ typ: 'wunsch', t: b, ziel: best, v: w, rest: G.wb[b], leer: leer ? 1 : 0 });
@@ -956,10 +1251,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     B.n++;
     for (t = 0; t < G.r.length; t++) if (!dicht(G, t) && !schwein(G, t)) offen.push(t);
     function wahl(l) { return l.length ? l[Math.floor(zufall(G) * l.length)] : -1; }
-    // Frieren und Felsen nur, wenn danach noch genug Schalen offen sind und nicht schon eine zu ist – sonst stibitzt er eben
+    // Frieren und Felsen nur, wenn danach noch genug Schalen offen sind und nicht schon eine zu ist \u2013 sonst stibitzt er eben
     var schonZu = false;
     for (t = 0; t < G.r.length; t++) if ((G.eis[t] && !G.gs[t]) || G.fe[t]) schonZu = true;
-    // (bei nur 4 offenen Schalen hält Eis bzw. Fels nur 1 Mal – sonst würde der Pinguin in Welt 2 nie etwas einfrieren)
+    // (bei nur 4 offenen Schalen hält Eis bzw. Fels nur 1 Mal \u2013 sonst würde der Pinguin in Welt 2 nie etwas einfrieren)
     if ((art === 'frost' || art === 'fels') && (offen.length < 4 || schonZu)) art = 'klau';
     var dauer = offen.length < 5 ? 1 : 2;
     if (art === 'honig') { // Honig in eine Schale, die nicht fast fertig ist (3x Neue Muenzen oder eine Verschmelzung dort)
@@ -1014,13 +1309,31 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
   }
 
+  // Auf welche Schalen kann die Zahl v von oben fallen?
+  function waehlerisch(G, t) { return !!(G.nur[t] || ((G.hn[t] || G.ma[t] || G.sg[t]) && G.r[t].length)); }   // nimmt nur eine bestimmte Zahl
+  function platzFuer(G, v, benutzt, normal) {   // normal = nur Schalen, die jede Zahl nehmen
+    var k = [];
+    for (var t = 0; t < G.r.length; t++) {
+      var rt = G.r[t];
+      if (dicht(G, t) || schwein(G, t) || (benutzt && benutzt[t]) || rt.length >= CAP) continue;
+      if (rt.length && rt[rt.length - 1] === SCHL) continue; // der Schlüssel bleibt frei liegen
+      if (normal && waehlerisch(G, t)) continue;
+      if (G.nur[t] && v !== RB && v !== G.nur[t]) continue;
+      if (G.ku[t]) continue;   // auf das Kueken faellt nichts drauf
+      if ((G.hn[t] || G.ma[t] || G.sg[t]) && rt.length && v !== RB && zahlOben(rt) !== v) continue;   // in Honigtopf, Magnet-Schale und Zauberspiegel faellt nur Passendes
+      k.push(t);
+    }
+    return k;
+  }
+  function gebenGeht(G) { return platzFuer(G, G.top, null, true).length > 0; }   // eine normale Schale hat noch Platz
   function geben(G) {
     if (G.auf === 'knobel') return [];   // Knobel-Level: kein Nachschub
-    var R = regeln(G.lv, G.df), E = einbau(G.lv), ev = [], liste = [], benutzt = {}, t;
+    var R = regelnJetzt(G), E = { rb: 0.03 }, ev = [], liste = [], benutzt = {}, t;
+    if (G.fl > 0) G.fl = FLUT;
     var hi = G.top, lo = Math.max(1, hi - R.W + 1);
     var k = R.g[0] + Math.floor(zufall(G) * (R.g[1] - R.g[0] + 1));
-    var wunsch = G.wunsch | 0; G.wunsch = 0;   // 15.12. nachts: Sternschnuppe – diese Lieferung bringt nur die gewünschte Zahl
-    // 14.12.: Schlüssel-Münze für den Tresor – kommt mit dem 1.–3. „Neue Münzen“ (und neu, falls sie weggehämmert wurde)
+    var wunsch = G.wunsch | 0; G.wunsch = 0;   // 15.12. nachts: Sternschnuppe \u2013 diese Lieferung bringt nur die gewünschte Zahl
+    // 14.12.: Schlüssel-Münze für den Tresor \u2013 kommt mit dem 1.\u20133. \u201eNeue Münzen\u201c (und neu, falls sie weggehämmert wurde)
     var tresorZu = false, schlDa = false;
     for (t = 0; t < G.r.length; t++) { if (G.ts[t]) tresorZu = true; if (G.r[t].indexOf(SCHL) >= 0) schlDa = true; }
     if (tresorZu && !schlDa && G.gb + 1 >= G.schl) {
@@ -1033,7 +1346,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
     for (var i = 0; i < k; i++) {
       var v, n, x, sum = 0, rbT = -1;
-      // ab und zu eine Regenbogen-Münze – aber nur, wenn sie auf eine Schale mit einer einzigen Zahl fallen kann
+      // ab und zu eine Regenbogen-Münze \u2013 aber nur, wenn sie auf eine Schale mit einer einzigen Zahl fallen kann
       if (!wunsch && E.rb && zufall(G) < E.rb && (rbT = rbZiel(G, true, benutzt)) >= 0) { v = RB; n = 1; }
       else {
         // Zahl: kleine Zahlen kommen öfter als große
@@ -1044,19 +1357,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         if (wunsch) v = wunsch;
         n = R.s[0] + Math.floor(zufall(G) * (R.s[1] - R.s[0] + 1));
       }
-      var kand = [], pass = [], leer = [];
-      for (t = 0; t < G.r.length; t++) {
-        var rt = G.r[t];
-        if (dicht(G, t) || schwein(G, t) || benutzt[t] || rt.length >= CAP) continue;
-        if (rt.length && rt[rt.length - 1] === SCHL) continue; // der Schlüssel bleibt frei liegen
-        if (G.nur[t] && v !== RB && v !== G.nur[t]) continue;
-        if (G.ku[t]) continue;   // auf das Kueken faellt nichts drauf
-        if ((G.hn[t] || G.ma[t] || G.sg[t]) && rt.length && v !== RB && zahlOben(rt) !== v) continue;   // (auch auf den Zauberspiegel)   // in Honigtopf und Magnet-Schale faellt nur Passendes   // in den Honigtopf fällt nur Passendes
-        kand.push(t);
-        if (!rt.length) leer.push(t);
-        else if (v !== RB && zahlOben(rt) === v) pass.push(t);
-      }
+      var kand = platzFuer(G, v, benutzt), pass = [], leer = [];
+      if (!kand.length && !wunsch) for (var w = hi; w >= lo && !kand.length; w--) { kand = platzFuer(G, w, benutzt, true); if (kand.length) v = w; }   // diese Zahl passt nirgends: dann eine, die passt
       if (!kand.length) break;
+      kand.forEach(function (x) { if (!G.r[x].length) leer.push(x); else if (v !== RB && zahlOben(G.r[x]) === v) pass.push(x); });
       var wahl = kand;
       if (v === RB) t = rbT;
       else {
@@ -1082,6 +1386,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     schnuppeLaden(G, ev);
     trankLaden(G, ev);
     broeckeln(G, ev);
+    weltTakt(G, ev);
     if (G.boss && G.boss.hp > 0 && --G.boss.z <= 0) { G.boss.z = G.boss.takt; bossZug(G, ev); }
     pruefe(G, ev);
     return ev;
@@ -1093,7 +1398,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   // 14.12. nachts: Backofen - zaehlt bei jedem Neue Muenzen runter, solange oben etwas zum Backen liegt (eine Zahl, die
   //  kleiner ist als die groesste). Bei 0 werden die obersten gleichen Muenzen eine Zahl groesser, dann heizt er neu auf.
   var OFEN = 3;
-  // 14.12. nachts: Zauberstab - jede Verschmelzung (egal wo) laedt ihn auf. Ist er voll, steht „Los!“ auf dem Schild:
+  // 14.12. nachts: Zauberstab - jede Verschmelzung (egal wo) laedt ihn auf. Ist er voll, steht \u201eLos!\u201c auf dem Schild:
   //  erst eine Schale antippen, dann den Zauberstab - ihre oberen gleichen Muenzen werden eine Zahl groesser (nie ueber die
   //  groesste Muenze hinaus). Danach laedt er sich wieder auf. G.zs[t] = 1 + wie viele Verschmelzungen noch fehlen
   var STAB = 5;
@@ -1121,12 +1426,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     if (stabGeht(G, t, b)) return ev;
     var r = G.r[b], v = r[r.length - 1], k = gruppe(r);
     for (var j = r.length - k; j < r.length; j++) r[j] = v + 1;
-    G.zs[t] = 1 + stabBraucht(G.df); G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg „Wunder-Wirker“
+    G.zs[t] = 1 + stabBraucht(G.df); G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg \u201eWunder-Wirker\u201c
     ev.push({ typ: 'stab', t: t, zs: G.zs[t], b: b, v: v, nv: v + 1, k: k, zauber: 1 });
     pruefe(G, ev);
     return ev;
   }
-  // 14.12. nachts: Tauschwaage - jede Verschmelzung (egal wo) laedt sie auf. Steht „Los!“ auf dem Schild: erst eine andere
+  // 14.12. nachts: Tauschwaage - jede Verschmelzung (egal wo) laedt sie auf. Steht \u201eLos!\u201c auf dem Schild: erst eine andere
   //  Schale antippen, dann die Waage - die oberen gleichen Muenzen der beiden Schalen tauschen den Platz (wenn genug Platz ist).
   //  G.tw[t] = 1 + wie viele Verschmelzungen noch fehlen
   var WAAGE = 4;
@@ -1159,7 +1464,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     var ga = ra.splice(ra.length - ka, ka), gb = rb.splice(rb.length - kb, kb);
     for (j = 0; j < gb.length; j++) ra.push(gb[j]);
     for (j = 0; j < ga.length; j++) rb.push(ga[j]);
-    G.tw[t] = 1 + waageBraucht(G.df); G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg „Wunder-Wirker“
+    G.tw[t] = 1 + waageBraucht(G.df); G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg \u201eWunder-Wirker\u201c
     ev.push({ typ: 'waage', t: t, tw: G.tw[t], b: b, ga: ga, gb: gb, tausch: 1 });
     aufdecken(G, t, ev); aufdecken(G, b, ev);
     if (G.su[b] && ga.length) spieluhrDreh(G, b, ev);
@@ -1197,7 +1502,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ev.push({ typ: 'cham', t: t, ch: G.ch[t], v: v, w: w, k: k, neu: 1 });
     }
   }
-  // 14.12. nachts: Glueckswuerfel - steht „Los!“ auf dem Schild, tippt man drauf und wuerfelt: 1-2 eine Regenbogen-Muenze,
+  // 14.12. nachts: Glueckswuerfel - steht \u201eLos!\u201c auf dem Schild, tippt man drauf und wuerfelt: 1-2 eine Regenbogen-Muenze,
   //  3-4 die 5 kleinsten Muenzen werden eine Zahl groesser, 5 die groesste obere Gruppe wird eine Zahl groesser, 6 zwei
   //  Regenbogen-Muenzen (geht 3-5 gerade nicht, gibt es eine Regenbogen-Muenze). Danach 4-mal Neue Muenzen Pause.
   //  G.wu[t] = 1 + Pause (1 = bereit)
@@ -1222,7 +1527,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     var ev = [];
     if (wuerfelGeht(G, t)) return ev;
     var augen = 1 + Math.floor(zufall(G) * 6), art = augen <= 2 ? 'rb' : augen <= 4 ? 'klein' : augen === 5 ? 'gruppe' : 'jackpot';
-    G.wu[t] = 1 + WUERFEL; G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg „Wunder-Wirker“
+    G.wu[t] = 1 + WUERFEL; G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg \u201eWunder-Wirker\u201c
     var e = { typ: 'wuerfel', t: t, wu: G.wu[t], augen: augen, art: art, wurf: 1 }, i, j;
     ev.push(e);
     var ok = false;
@@ -1259,7 +1564,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     return G.sn[t] > 1 ? 'warte' : '';
   }
   function schnuppeWert(G, t) {
-    var R = regeln(G.lv, G.df), lo = Math.max(1, G.top - R.W + 1), hi = Math.max(lo, G.top - 1), r = G.r[t], v = r.length ? r[r.length - 1] : 0;
+    var lo = untergrenze(G), hi = Math.max(lo, G.top - 1), r = G.r[t], v = r.length ? r[r.length - 1] : 0;
     if (v >= lo && v <= hi && v !== SCHL) return v;
     var z = {}, best = lo, bn = 0;
     for (var i = 0; i < G.r.length; i++) {
@@ -1275,7 +1580,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     G.wunsch = w;
     var ev = geben(G);
     G.wunsch = 0;
-    G.sn[t] = 1 + SCHNUPPE; G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg „Wunder-Wirker“
+    G.sn[t] = 1 + SCHNUPPE; G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg \u201eWunder-Wirker\u201c
     ev.unshift({ typ: 'schnuppe', t: t, sn: G.sn[t], v: w, wunsch: 1 });
     return ev;
   }
@@ -1301,7 +1606,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     if (trankGeht(G, t)) return [];
     var r = G.r[t], v = zahlOben(r), n = 0;
     for (var i = 0; i < r.length; i++) if (r[i] !== v && r[i] !== RB && r[i] !== SCHL) { r[i] = v; n++; }
-    G.tk[t] = 1 + TRANK; G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg „Wunder-Wirker“
+    G.tk[t] = 1 + TRANK; G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg \u201eWunder-Wirker\u201c
     var ev = [{ typ: 'trank', t: t, tk: G.tk[t], r: r.slice(), v: v, n: n, brau: 1 }];
     pruefe(G, ev);
     return ev;
@@ -1311,7 +1616,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   }
   // 14.12. nachts: Kurbel-Schale - die erste Besonderheit zum Selbst-Antippen: Tippt man oben auf die Kurbel, kommt die
   //  unterste Muenze ganz nach oben (eine verdeckte zeigt dabei ihre Zahl). 3 Drehs, bei jedem Neue Muenzen kommt einer dazu.
-  //  G.kl[t] = 1 + Drehs (0 … 3)
+  //  G.kl[t] = 1 + Drehs (0 \u2026 3)
   var KURBEL = 3;
   function kurbelGeht(G, t) {
     if (!G.kl[t]) return 'nix';
@@ -1328,7 +1633,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     var r = G.r[t];
     r.push(r.shift());
     aufdecken(G, t, null);
-    G.kl[t]--; G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg „Wunder-Wirker“
+    G.kl[t]--; G.zg++; G.wz = (G.wz | 0) + 1;   // Erfolg \u201eWunder-Wirker\u201c
     ev.push({ typ: 'kurbel', t: t, kl: G.kl[t], r: r.slice(), dreh: 1 });
     pruefe(G, ev);
     return ev;
@@ -1392,7 +1697,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     for (i = 0; i < r.length; i++) if (s[i] !== r[i]) return s;
     return null;   // schon ordentlich: sie wartet
   }
-  function spieluhrDreh(G, t, ev) {   // ein Stück aufziehen (beim Hineinlegen und bei „Neue Münzen“)
+  function spieluhrDreh(G, t, ev) {   // ein Stück aufziehen (beim Hineinlegen und bei \u201eNeue Münzen\u201c)
     if (!G.su[t] || dicht(G, t) || schwein(G, t)) return;
     var s = uhrWas(G, t);
     if (!s) return;
@@ -1501,13 +1806,15 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     return n;
   }
 
+  // Turbo \u201eExtra-Schale\u201c: zwei in jedem Level (im Endlos-Brett: nach jeder neuen Zahl), solange die Schalen noch gut lesbar aufs Brett passen. Die ersten zwei einer Welt (exW) gehen immer
+  function extraFrei(G) { return Math.max(0, Math.min(2 - (G.exL | 0), Math.max(SCHALEN_MAX - G.r.length, 2 - (G.exW | 0)))); }
   function extraSchacht(G) {
-    if (G.ex >= 2) return false;
-    schaleDazu(G); G.ex++;
-    return true;
+    if (!extraFrei(G)) return false;
+    var t = schaleVorSchwein(G); G.ex++; G.exL = (G.exL | 0) + 1; G.exW = (G.exW | 0) + 1;
+    return t + 1;   // (Platz + 1, damit 0 \u201egeht nicht\u201c heißt)
   }
 
-  // Turbo „Aufräumen“: alles nach Zahlen sortieren (verdeckte drehen sich um), Regenbogen macht Zehner voll,
+  // Turbo \u201eAufräumen\u201c: alles nach Zahlen sortieren (verdeckte drehen sich um), Regenbogen macht Zehner voll,
   // volle Zehner verschmelzen, sauber verteilen. Geschlossene Schalen, Sparschwein und Tresor bleiben, wie sie sind.
   function aufraeumen(G) {
     var ev = [], cnt = {}, t, i, v, maxV = 0, neuTop = false, rbs = 0, nf = 0, offen = [], weg = 0, schl = 0;
@@ -1531,6 +1838,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     for (v = 1; v <= maxV + 3; v++) {
       while ((cnt[v] || 0) >= CAP) {
         cnt[v] -= CAP; cnt[v + 1] = (cnt[v + 1] || 0) + 2; G.vs++; nf++;
+        if (G.auf === 'auftrag' && v + 1 >= G.agV && G.agN < G.agZ) G.agN++;
         if (v + 1 > maxV) maxV = v + 1;
         if (v + 1 > G.top) { G.top = v + 1; neuTop = true; }
       }
@@ -1543,6 +1851,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       G.kr[t] = 0; G.krN++;
       ev.push({ typ: 'kristall', t: t, n: G.krN, neu: -1, still: 1 });
     }
+    for (i = ev.length - 1; i >= 0; i--) if (ev[i].typ === 'kristall' && G.krN + kristalleDa(G) < G.krZ) ev[i].neu = kristallSetzen(G, -1);   // neue funkeln woanders
     if (neuTop) oeffne(G, ev);
     if (zielErreicht(G)) G.won = 1;
     else if (neuTop) {
@@ -1586,11 +1895,13 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       G.topf = (G.topf | 0) + weg;
       while (G.topf >= TOPF) { var z = rbZiel(G); if (z < 0) break; G.r[z].push(RB); G.topf -= TOPF; }
     }
+    if (!G.won && G.auf === 'sortier' && zielErreicht(G)) G.won = 1;   // alles sortiert: das zählt sofort
+    if (!G.won) nachlegen(G, ev);
     if (G.won) ev.push({ typ: 'sieg' });
     return ev;
   }
 
-  // Einfacher Auto-Spieler: bester sinnvoller Zug oder null (dann „Neue Münzen“)
+  // Einfacher Auto-Spieler: bester sinnvoller Zug oder null (dann \u201eNeue Münzen\u201c)
   function besterZug(G) {
     var best = null, bs = -1, a, b, c, eng = frei(G) <= 6;
     // Schlüssel liegt oben und der Tresor ist bereit: sofort hinein
@@ -1614,16 +1925,17 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           continue;
         }
         if (schwein(G, b)) { // Sparschwein: nur, wenn es eng wird, und nur Krempel aus gemischten Schalen
-          if (v === SCHL || v === RB || CAP - G.pf[b] <= 0) continue;
-          if (G.kb[b]) { if (v !== G.kb[b]) continue; s = 70 + n; }   // Bestell-Korb: liefern ist das Ziel
-          else if (G.auf === 'sparen') s = (ra0 >= 0 ? 8 : 30) + n;   // Sparschwein-Level: füttern ist das Ziel
+          if (!kannZiehen(G, a, b)) continue;
+          if (G.kb[b]) { if (v !== G.kb[b] || (G.auf !== 'liefern' && ra0 >= 0)) continue; s = G.auf === 'liefern' ? 70 + n : 40 + n; }   // Kunde: liefern
+          else if (G.auf === 'sparen') s = ra0 < 0 ? 60 : (ra.length < 6 ? 20 : 7);   // Schwein-Level: die Reihe ist das Ziel
           else if (G.auf === 'rettung' && G.ku[a]) s = 60 + n;   // Kueken-Rettung: weg mit dem Haufen auf dem Kueken
-          else { if (!eng || ra0 >= 0) continue; s = 4 + n * 0.1; }
+          else if (ra0 < 0) s = n === 1 ? 95 : n === 2 ? 54 : 34;
+          else { if (!eng || ra.length >= 6) continue; s = 6; }
           if (s > bs) { bs = s; best = { a: a, b: b }; }
           continue;
         }
         if (platz <= 0 || !passt(G, v, b)) continue;
-        if (v === RB) { // Regenbogen: nur in eine Schale mit einer einzigen Zahl – am liebsten, wo sie voll wird
+        if (v === RB) { // Regenbogen: nur in eine Schale mit einer einzigen Zahl \u2013 am liebsten, wo sie voll wird
           var w = rein(rb);
           if (!(w > 0)) continue;
           if (rb.length + Math.min(n, platz) >= CAP) s = 100;
@@ -1665,39 +1977,54 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     function reinB0(b) { var w = rein(G.r[b]); return w === v || w === RB; }
   }
   // Nichts geht mehr: alle Schalen voll und kein Zug (auch nicht ins Sparschwein)
-  function festgefahren(G) { return frei(G) === 0 && !besterZug(G); }
+  function festgefahren(G) { return !gebenGeht(G) && !besterZug(G); }
 
+  function zugSekunden(G) { return Math.round(G.zg * 3 + G.gb * 4 + G.vs * 1.2); }   // geschätzt: gemütliches Tempo
   function sim(lv, df, seed) {
-    var G = neu(lv, df, seed == null ? 1 : seed), n = 0, still = 0, vs0 = -1;
-    if (G.auf === 'knobel') {
-      var offenR = []; for (var q = 0; q < G.r.length; q++) if (!dicht(G, q) && !schwein(G, q)) offenR.push(G.r[q]);
-      var okK = knobelLoesbar(offenR, G.vsZ, 60000);
-      return { gewonnen: okK, fest: !okK, zuege: 0, geben: 0, fusionen: G.vsZ, schalen: G.r.length, auf: G.auf, sekunden: 0 };
-    }
-    while (!G.won && n++ < 30000) {
-      if (G.kf >= 0) kaeferFangen(G);   // den Glueckskaefer tippt jeder gleich an
-      var z = besterZug(G);
-      // wie ein Mensch: wer 60 Züge lang nur hin- und herschiebt, holt neue Münzen
-      if (z && still < 60) { ziehen(G, z.a, z.b); still = G.vs === vs0 ? still + 1 : 0; vs0 = G.vs; }
-      else if (frei(G) > 0) { geben(G); still = 0; }
-      else break;
-    }
-    return { gewonnen: !!G.won, fest: !G.won, zuege: G.zg, geben: G.gb, fusionen: G.vs, schalen: G.r.length, auf: G.auf,
-      sekunden: Math.round(G.zg * 3.5 + G.gb * 4 + G.vs * 1.2) }; // geschätzt: gemütliches Tempo
+    var G = neu(lv, df, seed == null ? 1 : seed);
+    durchspielen(G, 30000, 0);
+    return { gewonnen: !!G.won, fest: !G.won, zuege: G.zg, geben: G.gb, fusionen: G.vs, schalen: G.r.length, auf: G.auf, sekunden: zugSekunden(G) };
   }
-
-  // Viele Durchläufe: je Level Quote „ohne Turbo geschafft“ und mittlere Dauer
+  // Eine ganze Welt am Stück (wer hängt, fängt das Level neu an) \u2013 Spielart: 'ordentlich', 'hastig' oder 'blind'
+  function blindZug(G, r) {
+    var z = [], a, b;
+    for (a = 0; a < G.r.length; a++) if (G.r[a].length) for (b = 0; b < G.r.length; b++) if ((G.r[b].length || G.ps[b] || G.ts[b]) && kannZiehen(G, a, b)) z.push({ a: a, b: b });
+    return z.length ? z[Math.floor(r() * z.length)] : null;
+  }
+  function simLevel(G, art, seed) {
+    var Z = { rs: seed | 0 }, r = function () { return zufall(Z); }, n = 0, still = 0, vs0 = -1, sum = 0, mal = 0, i;
+    while (!G.won && n++ < 6000) {
+      if (G.kf >= 0) kaeferFangen(G);
+      var z = art === 'blind' ? (still < 12 ? blindZug(G, r) : null) : besterZug(G);
+      if (art === 'hastig' && z && r() < 0.22 && frei(G) > 8) z = null;
+      if (z && still < 60) { ziehen(G, z.a, z.b); still = G.vs === vs0 ? still + 1 : 0; vs0 = G.vs; }
+      else if (gebenGeht(G)) { geben(G); still = 0; var m = 0; for (i = 0; i < G.r.length; i++) m += G.r[i].length; sum += m; mal++; }
+      else { var q = art === 'ordentlich' ? null : besterZug(G); if (q && still < 40) { ziehen(G, q.a, q.b); still++; } else break; }
+    }
+    return { ok: !!G.won, sek: zugSekunden(G), m: mal ? sum / mal : 0 };
+  }
+  function simWelt(w, df, seeds) {
+    var aus = [], i, s;
+    for (i = 0; i < WELT_LEN; i++) aus.push({ lv: w * WELT_LEN + i + 1, auf: aufgabe(w * WELT_LEN + i + 1), n: 0, o: 0, h: 0, b: 0, sek: 0, m: 0, W: 0, S: 0, ps: 0, rest: 0 });
+    for (s = 1; s <= seeds; s++) {
+      var G = weltAnfang(w * WELT_LEN + 1, df, s * 7919 + w * 131 + df);
+      for (i = 0; i < WELT_LEN; i++) {
+        var A = aus[i], weiter = null;
+        for (var v = 1; v <= 4; v++) {
+          var g = nochmal(G, s * 1000 + i * 10 + v), e = simLevel(g, 'ordentlich', v);
+          if (v <= 2) { A.n++; A.o += e.ok; A.h += simLevel(nochmal(G, s * 1000 + i * 10 + v + 5), 'hastig', s + v).ok; A.b += simLevel(nochmal(G, s * 1000 + i * 10 + v + 7), 'blind', s + v).ok; }
+          if (e.ok && !weiter) { weiter = g; A.sek += e.sek; A.m += e.m; A.W += sorten(g, g.top); A.S += g.r.length; A.ps += g.psN; A.rest++; }
+          if (weiter && v >= 2) break;
+        }
+        if (!weiter) break;
+        levelWeiter(weiter); G = weiter;
+      }
+    }
+    return aus;
+  }
   function simReihe(df, von, bis, seeds, schritt) {
     var aus = [];
-    for (var lv = von; lv <= bis; lv += (schritt || 1)) {
-      var ok = 0, sek = 0, zg = 0, gb = 0;
-      for (var s = 1; s <= seeds; s++) {
-        var e = sim(lv, df, s * 7919 + lv * 131 + df);
-        if (e.gewonnen) { ok++; sek += e.sekunden; zg += e.zuege; gb += e.geben; }
-      }
-      aus.push({ level: lv, ziel: zielZahl(lv), auf: aufgabe(lv), quote: Math.round(100 * ok / seeds),
-        minuten: ok ? Math.round(sek / ok / 6) / 10 : 0, zuege: ok ? Math.round(zg / ok) : 0, geben: ok ? Math.round(gb / ok) : 0 });
-    }
+    for (var lv = von; lv <= bis; lv += (schritt || 1)) { var ok = 0, sek = 0; for (var s = 1; s <= seeds; s++) { var e = sim(lv, df, s * 7919 + lv * 131 + df); if (e.gewonnen) { ok++; sek += e.sekunden; } } aus.push({ level: lv, auf: aufgabe(lv), quote: Math.round(100 * ok / seeds), minuten: ok ? Math.round(sek / ok / 6) / 10 : 0 }); }
     return aus;
   }
   /* =====================================================================
@@ -1735,7 +2062,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     diamant: [[190, 80, 58], [330, 70, 60], [260, 60, 62], [150, 65, 45], [45, 90, 58], [0, 75, 50], [215, 80, 50], [110, 55, 55], [290, 55, 42], [175, 70, 36], [230, 45, 30], [200, 20, 92]],
     kompass: [[25, 80, 50], [205, 70, 48], [50, 85, 55], [140, 45, 40], [0, 65, 45], [230, 55, 62], [170, 55, 48], [300, 40, 58], [90, 50, 42], [35, 55, 66], [220, 45, 30], [40, 30, 86]]
   };
-  // 14.12. nachts: Bildchen der zehn späten Sorten – je [Pfad (Mitte 0,0, Größe s), füllen?]
+  // 14.12. nachts: Bildchen der zehn späten Sorten \u2013 je [Pfad (Mitte 0,0, Größe s), füllen?]
   function ellPfad(x, cx, cy, a, b, rot) { x.moveTo(cx + a * Math.cos(rot), cy + a * Math.sin(rot)); x.ellipse(cx, cy, a, b, rot, 0, 6.2832); }
   var MUSTER2 = {
     sonne: [function (x, s) { // Sonne mit acht Strahlen
@@ -1905,7 +2232,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
 
   // Münze hochkant, von vorn gesehen (leicht nach hinten gelehnt): Fläche als Ellipse rx × ry, darüber schaut der
   // obere Rand (Dicke th) mit Riffelung hervor. Ursprung oben links, Größe 2·rx × (2·ry + th).
-  // band > 0: nur ein Streifen oben (so hoch) bleibt über der Münze davor sichtbar – die Zahl steht dort.
+  // band > 0: nur ein Streifen oben (so hoch) bleibt über der Münze davor sichtbar \u2013 die Zahl steht dort.
   // band = 0: ganze Fläche sichtbar, Zahl groß in der Mitte.
   function maleFront(x, rx, ry, th, v, sorte, band) {
     var rb = v === RB, vd = v < 0, ky = v === SCHL; // Regenbogen-Münze / verdeckte Münze / Schlüssel-Münze
@@ -1955,7 +2282,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       x.fillStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.moveTo(rx, cy); x.lineTo(0, th); x.lineTo(rx * 1.2, th); x.closePath(); x.fill();
     } else if (!rb && !vd && !ky) maleMuster(x, sorte, rx, cy, ry, c);
     x.restore();
-    // 14.12.: Perlkreis wie bei echten Münzen (zwischen Rand und Feld) und ein weicher Lichtstreifen – wirkt wie Metall
+    // 14.12.: Perlkreis wie bei echten Münzen (zwischen Rand und Feld) und ein weicher Lichtstreifen \u2013 wirkt wie Metall
     if (sorte !== 'bonbon' && ry > 9) {
       var np = Math.max(16, Math.min(34, Math.round(ry * 0.9))), pr = Math.max(0.7, ry * 0.034);
       for (i = 0; i < np; i++) {
@@ -2043,10 +2370,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   function miniHTML(v, sorte) {
     if (v === SCHL) return '<span class="mt-mini" style="background:radial-gradient(circle at 35% 30%,#fff3b0,#f4c030 60%,#b77a0a)">' +
       '<svg viewBox="0 0 24 24" width="1.1em" height="1.1em" aria-hidden="true"><g transform="rotate(-30 12 12)" fill="none" stroke="#6a3a04" stroke-width="2.6" stroke-linecap="round"><circle cx="7" cy="12" r="3.4"/><path d="M10.4 12h9M17 12v3M19.4 12v2.4"/></g></svg></span>';
-    if (v === RB) return '<span class="mt-mini" style="background:linear-gradient(135deg,#ff5a5a,#ffa53a,#ffe14a,#62d36a,#4aa8ff,#a46cff);color:#fff;text-shadow:0 1px 2px #5a2878">★</span>';
-    var c = farbe(v, sorte);
+    if (v === RB) return '<span class="mt-mini" style="background:linear-gradient(135deg,#ff5a5a,#ffa53a,#ffe14a,#62d36a,#4aa8ff,#a46cff);color:#fff;text-shadow:0 1px 2px #5a2878">\u2605</span>';
+    var c = farbe(v, sorte), l = String(v).length, kl = l < 3 ? 1 : l === 3 ? 0.84 : l === 4 ? 0.66 : l === 5 ? 0.53 : 0.44;   // große Zahlen kleiner, damit sie in die Münze passen
     return '<span class="mt-mini" style="background:radial-gradient(circle at 35% 30%,' + hsl(c, 24) + ',' + hsl(c, 0) + ' 60%,' + hsl(c, -18) + ');color:' +
-      (hell(c) ? 'hsl(' + c[0] + ',60%,14%)' : '#fff') + '">' + v + '</span>';
+      (hell(c) ? 'hsl(' + c[0] + ',60%,14%)' : '#fff') + '">' + (kl < 1 ? '<span style="font-size:' + kl + 'em;letter-spacing:-.02em">' + v + '</span>' : v) + '</span>';
   }
 
   function rundRecht(x, X, Y, W, H, ro, ru) {
@@ -2061,7 +2388,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   /* =====================================================================
      2b. WELTEN UND KULISSEN
      14.12.: Jede Welt hat ein eigenes, selbst gemaltes Bild (kein Laden, kein Netz). Gemalt wird nur beim Wechsel der
-     Welt oder der Größe – danach steht es still (Akku, „Spielfeld ruhig“).
+     Welt oder der Größe \u2013 danach steht es still (Akku, \u201eSpielfeld ruhig\u201c).
      ===================================================================== */
   // stoff = Schalen-Rand [Glanz, hell, mittel, dunkel, innen] · brett = Regalbrett [Glanz, hell, dunkel]
   // schatz = Sammelstück fürs Album, das der Endgegner der Welt hergibt
@@ -2078,88 +2405,92 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     lila: ['#f6eaff', '#cfa8f0', '#8f5cc6', '#41216a', '#1e0f33']
   };
   var BRETT = {
-    holz: ['#f3c78a', '#a8692f', '#4a2a10'], dunkel: ['#c98d55', '#6a3a16', '#2a1608'], stein: ['#d8d2c6', '#8e867a', '#3f3a33'],
+    stahl: ['#f2f7fd', '#9aabc2', '#33425a'],
+    holz: ['#fff3de', '#d6ba92', '#7b644a'], dunkel: ['#c9d3e0', '#667487', '#242d3a'], stein: ['#d8d2c6', '#8e867a', '#3f3a33'],
     eis: ['#ffffff', '#9fd3f2', '#3a7aa6'], gold: ['#fff1b0', '#d4a238', '#6e4a0e'], koralle: ['#ffd2c2', '#e07a5f', '#7a2a1c'],
     zucker: ['#fff0f6', '#ff9ac6', '#a3326a'], jade: ['#c8f5dc', '#3f9f72', '#17523a'], weltall: ['#d6dcff', '#5560a8', '#1c2050']
   };
   var THEMEN = [
-    { id: 'stube', name: 'Salón Acogedor', sym: '🏡', stoff: 'messing', brett: 'holz', schatz: 'Cuchara de Plata de la Abuela', ssym: '🥄' },
-    { id: 'markt', name: 'Mercadillo', sym: '🧺', stoff: 'kupfer', brett: 'holz', schatz: 'Balanza Dorada', ssym: '⚖️' },
-    { id: 'bucht', name: 'Cala Pirata', sym: '⚓', stoff: 'messing', brett: 'dunkel', schatz: 'Brújula Pirata', ssym: '🧭' },
-    { id: 'wueste', name: 'Bazar del Desierto', sym: '🐪', stoff: 'kupfer', brett: 'holz', schatz: 'Lámpara Mágica', ssym: '🏺' },
-    { id: 'pyramide', name: 'Tumba del Faraón', sym: '🔺', stoff: 'gold', brett: 'stein', schatz: 'Escarabajo Dorado', ssym: '🐞' },
-    { id: 'fjord', name: 'Fiordo Vikingo', sym: '⛵', stoff: 'silber', brett: 'dunkel', schatz: 'Cuerno Vikingo', ssym: '📯' },
-    { id: 'zauberwald', name: 'Bosque Encantado', sym: '🍄', stoff: 'jade', brett: 'holz', schatz: 'Bellota Brillante', ssym: '🌰' },
-    { id: 'drachen', name: 'Cueva del Dragón', sym: '🐉', stoff: 'gold', brett: 'stein', schatz: 'Huevo de Dragón', ssym: '🥚' },
-    { id: 'meer', name: 'Tesoro Submarino', sym: '🐠', stoff: 'silber', brett: 'koralle', schatz: 'Concha de Perla', ssym: '🐚' },
-    { id: 'mine', name: 'Mina de Cristal', sym: '💎', stoff: 'silber', brett: 'dunkel', schatz: 'Cristal Gigante', ssym: '💎' },
-    { id: 'schloss', name: 'Castillo Real', sym: '🏰', stoff: 'gold', brett: 'stein', schatz: 'Corona Real', ssym: '👑' },
-    { id: 'wolken', name: 'Reino de las Nubes', sym: '☁️', stoff: 'silber', brett: 'eis', schatz: 'Rayo de Sol en un Frasco', ssym: '☀️' },
-    { id: 'winter', name: 'Pueblo Invernal', sym: '⛄', stoff: 'silber', brett: 'holz', schatz: 'Bola de Nieve', ssym: '🔮' },
-    { id: 'suesses', name: 'Valle de Azúcar', sym: '🍭', stoff: 'rosa', brett: 'zucker', schatz: 'Caramelo Gigante', ssym: '🍭' },
-    { id: 'rummel', name: 'La Feria', sym: '🎡', stoff: 'gold', brett: 'holz', schatz: 'Caballito Dorado', ssym: '🎠' },
-    { id: 'dschungel', name: 'Templo de la Selva', sym: '🌴', stoff: 'jade', brett: 'stein', schatz: 'Monito de Jade', ssym: '🐒' },
-    { id: 'gletscher', name: 'Bahía Glaciar', sym: '🏔️', stoff: 'eis', brett: 'eis', schatz: 'Estrella de Hielo', ssym: '❄️' },
-    { id: 'vulkan', name: 'Isla Volcán', sym: '🌋', stoff: 'kupfer', brett: 'stein', schatz: 'Rubí de Fuego', ssym: '🔥' },
-    { id: 'palast', name: 'Palacio de Cuento', sym: '🕌', stoff: 'gold', brett: 'gold', schatz: 'Alfombra Mágica', ssym: '🌙' },
-    { id: 'zwerge', name: 'Túneles Enanos', sym: '⛏️', stoff: 'kupfer', brett: 'dunkel', schatz: 'Farol Enano', ssym: '🏮' },
-    { id: 'leuchtturm', name: 'Costa del Faro', sym: '🗼', stoff: 'messing', brett: 'holz', schatz: 'Mensaje en una Botella', ssym: '📜' },
-    { id: 'fruehling', name: 'Prado Florido', sym: '🌷', stoff: 'messing', brett: 'holz', schatz: 'Abeja Dorada', ssym: '🐝' },
-    { id: 'herbst', name: 'Bosque Otoñal', sym: '🍁', stoff: 'kupfer', brett: 'holz', schatz: 'Castaña Encantada', ssym: '🍁' },
-    // 14.12. nachts: 8 neue Welten – die erste Reise dauert jetzt 32 Welten (640 Level), die Sternenreise bleibt das Ende
-    { id: 'bauernhof', name: 'Granja', sym: '🚜', stoff: 'kupfer', brett: 'holz', schatz: 'Cencerro Dorado', ssym: '🔔' },
-    { id: 'kirschgarten', name: 'Jardín de los Cerezos', sym: '🌸', stoff: 'rosa', brett: 'holz', schatz: 'Cuenco de Té de Porcelana', ssym: '🍵' },
-    { id: 'savanne', name: 'Sabana', sym: '🦒', stoff: 'gold', brett: 'holz', schatz: 'Amuleto del León', ssym: '🦁' },
-    { id: 'lagune', name: 'Ciudad de la Laguna', sym: '🛶', stoff: 'gold', brett: 'stein', schatz: 'Máscara Dorada', ssym: '🎭' },
-    { id: 'bibliothek', name: 'Biblioteca Mágica', sym: '📚', stoff: 'messing', brett: 'dunkel', schatz: 'Libro de Hechizos', ssym: '📖' },
-    { id: 'lavendel', name: 'Campo de Lavanda', sym: '🦋', stoff: 'lila', brett: 'holz', schatz: 'Corazón de Lavanda', ssym: '💜' },
-    { id: 'nordlicht', name: 'Tundra de la Aurora', sym: '🌌', stoff: 'eis', brett: 'eis', schatz: 'Trineo de Plata', ssym: '🛷' },
-    { id: 'mondstation', name: 'Base Lunar', sym: '🌙', stoff: 'silber', brett: 'weltall', schatz: 'Piedra Lunar', ssym: '🌕' },
-    { id: 'weltall', name: 'Viaje Estelar', sym: '🚀', stoff: 'lila', brett: 'weltall', schatz: 'Estrella Fugaz', ssym: '🌠' }
+    { id: 'stube', name: 'Salón Acogedor', sym: '\ud83c\udfe1', stoff: 'messing', brett: 'stahl', schatz: 'Cuchara de Plata de la Abuela', ssym: '\ud83e\udd44' },
+    { id: 'markt', name: 'Mercadillo', sym: '\ud83e\uddfa', stoff: 'kupfer', brett: 'holz', schatz: 'Balanza Dorada', ssym: '\u2696\ufe0f' },
+    { id: 'bucht', name: 'Cala Pirata', sym: '\u2693', stoff: 'messing', brett: 'dunkel', schatz: 'Brújula Pirata', ssym: '\ud83e\udded' },
+    { id: 'wueste', name: 'Bazar del Desierto', sym: '\ud83d\udc2a', stoff: 'kupfer', brett: 'holz', schatz: 'Lámpara Mágica', ssym: '\ud83c\udffa' },
+    { id: 'pyramide', name: 'Tumba del Faraón', sym: '\ud83d\udd3a', stoff: 'gold', brett: 'stein', schatz: 'Escarabajo Dorado', ssym: '\ud83d\udc1e' },
+    { id: 'fjord', name: 'Fiordo Vikingo', sym: '\u26f5', stoff: 'silber', brett: 'dunkel', schatz: 'Cuerno Vikingo', ssym: '\ud83d\udcef' },
+    { id: 'zauberwald', name: 'Bosque Encantado', sym: '\ud83c\udf44', stoff: 'jade', brett: 'holz', schatz: 'Bellota Brillante', ssym: '\ud83c\udf30' },
+    { id: 'drachen', name: 'Cueva del Dragón', sym: '\ud83d\udc09', stoff: 'gold', brett: 'stein', schatz: 'Huevo de Dragón', ssym: '\ud83e\udd5a' },
+    { id: 'meer', name: 'Tesoro Submarino', sym: '\ud83d\udc20', stoff: 'silber', brett: 'koralle', schatz: 'Concha de Perla', ssym: '\ud83d\udc1a' },
+    { id: 'mine', name: 'Mina de Cristal', sym: '\ud83d\udc8e', stoff: 'silber', brett: 'stahl', schatz: 'Cristal Gigante', ssym: '\ud83d\udc8e' },
+    { id: 'schloss', name: 'Castillo Real', sym: '\ud83c\udff0', stoff: 'gold', brett: 'stein', schatz: 'Corona Real', ssym: '\ud83d\udc51' },
+    { id: 'wolken', name: 'Reino de las Nubes', sym: '\u2601\ufe0f', stoff: 'silber', brett: 'eis', schatz: 'Rayo de Sol en un Frasco', ssym: '\u2600\ufe0f' },
+    { id: 'winter', name: 'Pueblo Invernal', sym: '\u26c4', stoff: 'silber', brett: 'holz', schatz: 'Bola de Nieve', ssym: '\ud83d\udd2e' },
+    { id: 'suesses', name: 'Valle de Azúcar', sym: '\ud83c\udf6d', stoff: 'rosa', brett: 'zucker', schatz: 'Caramelo Gigante', ssym: '\ud83c\udf6d' },
+    { id: 'rummel', name: 'La Feria', sym: '\ud83c\udfa1', stoff: 'gold', brett: 'holz', schatz: 'Caballito Dorado', ssym: '\ud83c\udfa0' },
+    { id: 'dschungel', name: 'Templo de la Selva', sym: '\ud83c\udf34', stoff: 'jade', brett: 'stein', schatz: 'Monito de Jade', ssym: '\ud83d\udc12' },
+    { id: 'gletscher', name: 'Bahía Glaciar', sym: '\ud83c\udfd4\ufe0f', stoff: 'eis', brett: 'eis', schatz: 'Estrella de Hielo', ssym: '\u2744\ufe0f' },
+    { id: 'vulkan', name: 'Isla Volcán', sym: '\ud83c\udf0b', stoff: 'kupfer', brett: 'stein', schatz: 'Rubí de Fuego', ssym: '\ud83d\udd25' },
+    { id: 'palast', name: 'Palacio de Cuento', sym: '\ud83d\udd4c', stoff: 'gold', brett: 'gold', schatz: 'Alfombra Mágica', ssym: '\ud83c\udf19' },
+    { id: 'zwerge', name: 'Túneles Enanos', sym: '\u26cf\ufe0f', stoff: 'kupfer', brett: 'stahl', schatz: 'Farol Enano', ssym: '\ud83c\udfee' },
+    { id: 'leuchtturm', name: 'Costa del Faro', sym: '\ud83d\uddfc', stoff: 'messing', brett: 'holz', schatz: 'Mensaje en una Botella', ssym: '\ud83d\udcdc' },
+    { id: 'fruehling', name: 'Prado Florido', sym: '\ud83c\udf37', stoff: 'messing', brett: 'holz', schatz: 'Abeja Dorada', ssym: '\ud83d\udc1d' },
+    { id: 'herbst', name: 'Bosque Otoñal', sym: '\ud83c\udf41', stoff: 'kupfer', brett: 'holz', schatz: 'Castaña Encantada', ssym: '\ud83c\udf41' },
+    // 14.12. nachts: 8 neue Welten \u2013 die erste Reise dauert jetzt 32 Welten (640 Level), die Sternenreise bleibt das Ende
+    { id: 'bauernhof', name: 'Granja', sym: '\ud83d\ude9c', stoff: 'kupfer', brett: 'holz', schatz: 'Cencerro Dorado', ssym: '\ud83d\udd14' },
+    { id: 'kirschgarten', name: 'Jardín de los Cerezos', sym: '\ud83c\udf38', stoff: 'rosa', brett: 'holz', schatz: 'Cuenco de Té de Porcelana', ssym: '\ud83c\udf75' },
+    { id: 'savanne', name: 'Sabana', sym: '\ud83e\udd92', stoff: 'gold', brett: 'holz', schatz: 'Amuleto del León', ssym: '\ud83e\udd81' },
+    { id: 'lagune', name: 'Ciudad de la Laguna', sym: '\ud83d\udef6', stoff: 'gold', brett: 'stein', schatz: 'Máscara Dorada', ssym: '\ud83c\udfad' },
+    { id: 'bibliothek', name: 'Biblioteca Mágica', sym: '\ud83d\udcda', stoff: 'messing', brett: 'stahl', schatz: 'Libro de Hechizos', ssym: '\ud83d\udcd6' },
+    { id: 'lavendel', name: 'Campo de Lavanda', sym: '\ud83e\udd8b', stoff: 'lila', brett: 'holz', schatz: 'Corazón de Lavanda', ssym: '\ud83d\udc9c' },
+    { id: 'nordlicht', name: 'Tundra de la Aurora', sym: '\ud83c\udf0c', stoff: 'eis', brett: 'eis', schatz: 'Trineo de Plata', ssym: '\ud83d\udef7' },
+    { id: 'mondstation', name: 'Base Lunar', sym: '\ud83c\udf19', stoff: 'silber', brett: 'weltall', schatz: 'Piedra Lunar', ssym: '\ud83c\udf15' },
+    { id: 'weltall', name: 'Viaje Estelar', sym: '\ud83d\ude80', stoff: 'lila', brett: 'weltall', schatz: 'Estrella Fugaz', ssym: '\ud83c\udf20' }
   ];
-  // 14.12. nachts: acht ganz neue Welten – ab Reise 5 (Level 2.561) ersetzen sie auf jeder Reise 8 der 32 bekannten Welten
+  // 14.12. nachts: acht ganz neue Welten \u2013 ab Reise 5 (Level 2.561) ersetzen sie auf jeder Reise 8 der 32 bekannten Welten
   //  (jedes Mal andere; die Sternenreise bleibt immer das Finale). So sieht man auch nach Level 2.560 noch Neues.
   var THEMEN_NEU = [
-    { id: 'dino', name: 'Valle de los Dinos', sym: '🦕', stoff: 'jade', brett: 'stein', schatz: 'Caracol Fósil', ssym: '🐌', neu: 1 },
-    { id: 'ballon', name: 'Cielo de Globos', sym: '🎈', stoff: 'messing', brett: 'holz', schatz: 'Catalejo de Latón', ssym: '🔭', neu: 1 },
-    { id: 'stadt', name: 'Ciudad de las Luces', sym: '🌃', stoff: 'silber', brett: 'dunkel', schatz: 'Llave Dorada de la Ciudad', ssym: '🗝️', neu: 1 },
-    { id: 'western', name: 'Pueblo Minero', sym: '🌵', stoff: 'kupfer', brett: 'holz', schatz: 'Estrella de Sheriff', ssym: '⭐', neu: 1 },
-    { id: 'tempel', name: 'Templo de Columnas', sym: '🏛️', stoff: 'gold', brett: 'stein', schatz: 'Corona de Laurel Dorada', ssym: '🌿', neu: 1 },
-    { id: 'baumhaus', name: 'Aldea de Casitas en los Árboles', sym: '🌳', stoff: 'jade', brett: 'holz', schatz: 'Búho de Madera', ssym: '🦉', neu: 1 },
-    { id: 'wasserfall', name: 'Valle del Arcoíris', sym: '🌈', stoff: 'eis', brett: 'stein', schatz: 'Perla de Rocío', ssym: '💧', neu: 1 },
-    { id: 'spielzeug', name: 'País de los Juguetes', sym: '🚂', stoff: 'rosa', brett: 'holz', schatz: 'Osito Dorado', ssym: '🐻', neu: 1 }
+    { id: 'dino', name: 'Valle de los Dinos', sym: '\ud83e\udd95', stoff: 'jade', brett: 'stein', schatz: 'Caracol Fósil', ssym: '\ud83d\udc0c', neu: 1 },
+    { id: 'ballon', name: 'Cielo de Globos', sym: '\ud83c\udf88', stoff: 'messing', brett: 'holz', schatz: 'Catalejo de Latón', ssym: '\ud83d\udd2d', neu: 1 },
+    { id: 'stadt', name: 'Ciudad de las Luces', sym: '\ud83c\udf03', stoff: 'silber', brett: 'dunkel', schatz: 'Llave Dorada de la Ciudad', ssym: '\ud83d\udddd\ufe0f', neu: 1 },
+    { id: 'western', name: 'Pueblo Minero', sym: '\ud83c\udf35', stoff: 'kupfer', brett: 'holz', schatz: 'Estrella de Sheriff', ssym: '\u2b50', neu: 1 },
+    { id: 'tempel', name: 'Templo de Columnas', sym: '\ud83c\udfdb\ufe0f', stoff: 'gold', brett: 'stein', schatz: 'Corona de Laurel Dorada', ssym: '\ud83c\udf3f', neu: 1 },
+    { id: 'baumhaus', name: 'Aldea de Casitas en los Árboles', sym: '\ud83c\udf33', stoff: 'jade', brett: 'holz', schatz: 'Búho de Madera', ssym: '\ud83e\udd89', neu: 1 },
+    { id: 'wasserfall', name: 'Valle del Arcoíris', sym: '\ud83c\udf08', stoff: 'eis', brett: 'stein', schatz: 'Perla de Rocío', ssym: '\ud83d\udca7', neu: 1 },
+    { id: 'spielzeug', name: 'País de los Juguetes', sym: '\ud83d\ude82', stoff: 'rosa', brett: 'holz', schatz: 'Osito Dorado', ssym: '\ud83d\udc3b', neu: 1 }
   ];
-  // 14.12. nachts: zweite Welle – ab Reise 7 noch einmal acht neue Welten (dann sind 16 der 32 Welten jeder Reise neu)
+  // 14.12. nachts: zweite Welle \u2013 ab Reise 7 noch einmal acht neue Welten (dann sind 16 der 32 Welten jeder Reise neu)
   var THEMEN_NEU2 = [
-    { id: 'bambus', name: 'Bosque de Bambú', sym: '🎋', stoff: 'jade', brett: 'holz', schatz: 'Panda de Jade', ssym: '🐼', neu: 2 },
-    { id: 'muehle', name: 'Tierra de Molinos', sym: '🌾', stoff: 'kupfer', brett: 'holz', schatz: 'Tulipán Dorado', ssym: '🌷', neu: 2 },
-    { id: 'oper', name: 'Teatro de la Ópera', sym: '🎭', stoff: 'gold', brett: 'dunkel', schatz: 'Violín Dorado', ssym: '🎻', neu: 2 },
-    { id: 'werkstatt', name: 'Taller del Inventor', sym: '💡', stoff: 'messing', brett: 'dunkel', schatz: 'Engranaje Dorado', ssym: '⚙️', neu: 2 },
-    { id: 'alm', name: 'Lago de Montaña', sym: '⛰️', stoff: 'silber', brett: 'holz', schatz: 'Edelweiss de Plata', ssym: '🌼', neu: 2 },
-    { id: 'flamingo', name: 'Lago de los Flamencos', sym: '🦩', stoff: 'rosa', brett: 'holz', schatz: 'Pluma Dorada', ssym: '🪶', neu: 2 },
-    { id: 'weihnacht', name: 'Mercadillo de Navidad', sym: '🎄', stoff: 'gold', brett: 'holz', schatz: 'Corazón de Pan de Jengibre', ssym: '💝', neu: 2 },
-    { id: 'gras', name: 'Prado de las Mariquitas', sym: '🌱', stoff: 'jade', brett: 'holz', schatz: 'Mariquita Dorada', ssym: '🐞', neu: 2 }
+    { id: 'bambus', name: 'Bosque de Bambú', sym: '\ud83c\udf8b', stoff: 'jade', brett: 'holz', schatz: 'Panda de Jade', ssym: '\ud83d\udc3c', neu: 2 },
+    { id: 'muehle', name: 'Tierra de Molinos', sym: '\ud83c\udf3e', stoff: 'kupfer', brett: 'holz', schatz: 'Tulipán Dorado', ssym: '\ud83c\udf37', neu: 2 },
+    { id: 'oper', name: 'Teatro de la Ópera', sym: '\ud83c\udfad', stoff: 'gold', brett: 'dunkel', schatz: 'Violín Dorado', ssym: '\ud83c\udfbb', neu: 2 },
+    { id: 'werkstatt', name: 'Taller del Inventor', sym: '\ud83d\udca1', stoff: 'messing', brett: 'stahl', schatz: 'Engranaje Dorado', ssym: '\u2699\ufe0f', neu: 2 },
+    { id: 'alm', name: 'Lago de Montaña', sym: '\u26f0\ufe0f', stoff: 'silber', brett: 'holz', schatz: 'Edelweiss de Plata', ssym: '\ud83c\udf3c', neu: 2 },
+    { id: 'flamingo', name: 'Lago de los Flamencos', sym: '\ud83e\udda9', stoff: 'rosa', brett: 'holz', schatz: 'Pluma Dorada', ssym: '\ud83e\udeb6', neu: 2 },
+    { id: 'weihnacht', name: 'Mercadillo de Navidad', sym: '\ud83c\udf84', stoff: 'gold', brett: 'holz', schatz: 'Corazón de Pan de Jengibre', ssym: '\ud83d\udc9d', neu: 2 },
+    { id: 'gras', name: 'Prado de las Mariquitas', sym: '\ud83c\udf31', stoff: 'jade', brett: 'holz', schatz: 'Mariquita Dorada', ssym: '\ud83d\udc1e', neu: 2 }
   ];
-  // 14.12. nachts: dritte Welle – ab Reise 9 (Level 5.121) noch einmal acht neue Welten (dann sind drei von vier Welten neu)
+  // 14.12. nachts: dritte Welle \u2013 ab Reise 9 (Level 5.121) noch einmal acht neue Welten (dann sind drei von vier Welten neu)
   var THEMEN_NEU3 = [
-    { id: 'bienen', name: 'Colmena', sym: '🐝', stoff: 'gold', brett: 'holz', schatz: 'Panal dorado', ssym: '🍯', neu: 3 },
-    { id: 'zirkus', name: 'Carpa de circo', sym: '🎪', stoff: 'gold', brett: 'holz', schatz: 'Tambor de circo dorado', ssym: '🥁', neu: 3 },
-    { id: 'obst', name: 'Huerto de manzanos', sym: '🍎', stoff: 'kupfer', brett: 'holz', schatz: 'Manzana dorada', ssym: '🍏', neu: 3 },
-    { id: 'atelier', name: 'Taller de pintura', sym: '🎨', stoff: 'messing', brett: 'holz', schatz: 'Pincel dorado', ssym: '🖌️', neu: 3 },
-    { id: 'zelt', name: 'Campamento', sym: '🏕️', stoff: 'kupfer', brett: 'dunkel', schatz: 'Farol de tormenta', ssym: '🏮', neu: 3 },
-    { id: 'glas', name: 'Invernadero', sym: '🌿', stoff: 'jade', brett: 'stein', schatz: 'Orquídea de cristal', ssym: '🌺', neu: 3 },
-    { id: 'suedsee', name: 'Mares del Sur', sym: '🏝️', stoff: 'eis', brett: 'holz', schatz: 'Perla negra', ssym: '🐚', neu: 3 },
-    { id: 'pilze', name: 'Bosque de setas', sym: '🍄', stoff: 'lila', brett: 'dunkel', schatz: 'Seta luminosa', ssym: '🍄', neu: 3 }
+    { id: 'bienen', name: 'Colmena', sym: '\ud83d\udc1d', stoff: 'gold', brett: 'holz', schatz: 'Panal dorado', ssym: '\ud83c\udf6f', neu: 3 },
+    { id: 'zirkus', name: 'Carpa de circo', sym: '\ud83c\udfaa', stoff: 'gold', brett: 'holz', schatz: 'Tambor de circo dorado', ssym: '\ud83e\udd41', neu: 3 },
+    { id: 'obst', name: 'Huerto de manzanos', sym: '\ud83c\udf4e', stoff: 'kupfer', brett: 'holz', schatz: 'Manzana dorada', ssym: '\ud83c\udf4f', neu: 3 },
+    { id: 'atelier', name: 'Taller de pintura', sym: '\ud83c\udfa8', stoff: 'messing', brett: 'holz', schatz: 'Pincel dorado', ssym: '\ud83d\udd8c\ufe0f', neu: 3 },
+    { id: 'zelt', name: 'Campamento', sym: '\ud83c\udfd5\ufe0f', stoff: 'kupfer', brett: 'dunkel', schatz: 'Farol de tormenta', ssym: '\ud83c\udfee', neu: 3 },
+    { id: 'glas', name: 'Invernadero', sym: '\ud83c\udf3f', stoff: 'jade', brett: 'stein', schatz: 'Orquídea de cristal', ssym: '\ud83c\udf3a', neu: 3 },
+    { id: 'suedsee', name: 'Mares del Sur', sym: '\ud83c\udfdd\ufe0f', stoff: 'eis', brett: 'holz', schatz: 'Perla negra', ssym: '\ud83d\udc1a', neu: 3 },
+    { id: 'pilze', name: 'Bosque de setas', sym: '\ud83c\udf44', stoff: 'lila', brett: 'dunkel', schatz: 'Seta luminosa', ssym: '\ud83c\udf44', neu: 3 }
   ];
-  var ALLE_THEMEN = THEMEN.concat(THEMEN_NEU, THEMEN_NEU2, THEMEN_NEU3), NEU_WELT_REISE = 4, NEU_WELT_REISE2 = 6, NEU_WELT_REISE3 = 8;
+  // 01.01.2027: Alle 56 Welten kommen jetzt gleich auf der ersten Reise, jede mit eigener Regel (vorher kamen 24 davon erst ab Level 2.561)
+  var REIHE = 'stube,markt,bucht,fjord,zauberwald,wueste,mine,meer,suesses,bauernhof,pyramide,rummel,herbst,palast,vulkan,kirschgarten,spielzeug,dschungel,weihnacht,fruehling,leuchtturm,lagune,schloss,werkstatt,lavendel,gletscher,muehle,bibliothek,bambus,nordlicht,mondstation,pilze,wolken,drachen,dino,ballon,stadt,western,tempel,baumhaus,wasserfall,oper,alm,flamingo,gras,bienen,zirkus,obst,atelier,zelt,glas,suedsee,savanne,zwerge,winter,weltall'.split(',');
+  THEMEN = (function (alle) { return REIHE.map(function (id) { var q = alle.filter(function (x) { return x.id === id; })[0]; delete q.neu; return q; }); })(THEMEN.concat(THEMEN_NEU, THEMEN_NEU2, THEMEN_NEU3));
+  var ALLE_THEMEN = THEMEN, NEU_WELT_REISE = 1e9, NEU_WELT_REISE2 = 1e9, NEU_WELT_REISE3 = 1e9;
   var WELLE_AB = [NEU_WELT_REISE, NEU_WELT_REISE2, NEU_WELT_REISE3], WELLE_VERSATZ = [0, 2, 1];
-  function themaNr(w) { // Platz im Album (0–55): welche Welt steht an Stelle w?
+  function themaNr(w) { // Platz im Album (0\u201355): welche Welt steht an Stelle w?
     var T = THEMEN.length, s = w % T, r = Math.floor(w / T);
     if (s === T - 1) return s;   // die Sternenreise bleibt immer das Finale
     for (var v = 0; v < 3; v++) if (r >= WELLE_AB[v] && s % 4 === (r + WELLE_VERSATZ[v]) % 4) return T + 8 * v + Math.floor(s / 4);
     return s;
   }
-  function neuWeltAb(e) { // erstes Level, in dem die neue Welt e (0–23) auftaucht
+  function neuWeltAb(e) { // erstes Level, in dem die neue Welt e (0\u201323) auftaucht
     var v = Math.floor(e / 8), z = WELLE_VERSATZ[v];
     for (var r = WELLE_AB[v]; ; r++) { var s = 4 * (e % 8) + ((r + z) % 4); if (s < THEMEN.length - 1) return (r * THEMEN.length + s) * WELT_LEN + 1; }
   }
@@ -2169,7 +2500,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   var ZEIT_KURZ = ['Luz del día', 'Atardecer', 'Noche', 'Amanecer', 'Brillo Dorado'];   // für die Reisekarte
   var AUSGABE = ['Bronce', 'Plata', 'Oro', 'Diamante', 'Arcoíris'];
   // 14.12. nachts: ab der zweiten Reise schmückt eine stille Deko das Bild (Herbstlaub, Schnee, Kirschblüten, Lampions,
-  //  Glühwürmchen). Sie wechselt im Fünfer-Takt, die Tageszeit im Vierer-Takt – erst nach 20 Reisen kommt dieselbe Mischung.
+  //  Glühwürmchen). Sie wechselt im Fünfer-Takt, die Tageszeit im Vierer-Takt \u2013 erst nach 20 Reisen kommt dieselbe Mischung.
   var DEKO_KURZ = ['', 'Hojas de otoño', 'Nieve', 'Flores de cerezo', 'Farolillos', 'Luciérnagas'];
   var DEKO_TXT = ['', 'llenos de hojas de otoño', 'llenos de nieve', 'llenos de flores de cerezo', 'llenos de farolillos', 'llenos de luciérnagas'];
   function weltInfo(lv) {
@@ -2187,7 +2518,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   // 14.12. nachts: Reise 3 und 4 bringen noch einmal je fünf neue Tiere
   var BOSS_FIGUR3 = { klau: 'hamster', frost: 'robbe', fels: 'dachs', tinte: 'panda', muell: 'ziege' };
   var BOSS_FIGUR4 = { klau: 'katze', frost: 'walross', fels: 'nashorn', tinte: 'frosch', muell: 'moewe' };
-  // 14.12. nachts: Reise 5 bis 12 bringen noch einmal je fünf neue Tiere – erst ab Reise 13 (Level 7.681) kommen die Elstern als „II“ wieder
+  // 14.12. nachts: Reise 5 bis 12 bringen noch einmal je fünf neue Tiere \u2013 erst ab Reise 13 (Level 7.681) kommen die Elstern als \u201eII\u201c wieder
   var BOSS_FIGUR5 = { klau: 'eichhorn', frost: 'lama', fels: 'biber', tinte: 'tukan', muell: 'igel' };
   var BOSS_FIGUR6 = { klau: 'rabe', frost: 'husky', fels: 'elefant', tinte: 'kuh', muell: 'loewe' };
   var BOSS_FIGUR7 = { klau: 'maus', frost: 'rentier', fels: 'schildkroete', tinte: 'pfau', muell: 'esel' };
@@ -2259,7 +2590,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     delfin: ['Delfín Dani', 'Delfín Delia', 'Delfín Damián', 'Delfín Dora', 'Delfín Darío'],
     wolf: ['Lobo Lucas', 'Loba Lola', 'Lobo Leandro', 'Loba Lidia', 'Lobo Lorenzo']
   };
-  // ab der 2. Reise kommen die Endgegner wieder – als „Elster Elli II“, „III“ … (zu jeder Tageszeit mit eigener Farbe hinterm Bild)
+  // ab der 2. Reise kommen die Endgegner wieder \u2013 als \u201eElster Elli II\u201c, \u201eIII\u201c \u2026 (zu jeder Tageszeit mit eigener Farbe hinterm Bild)
   function roemisch(n) {
     if (n > 39) return 'N.º ' + n;
     var z = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
@@ -2268,19 +2599,19 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   var BOSS_GRUND = ['radial-gradient(circle at 50% 38%,#fff2c0,#f2c25a 55%,#b8761a)', 'radial-gradient(circle at 50% 38%,#ffe0e6,#f48aa0 55%,#b03a5a)',
     'radial-gradient(circle at 50% 38%,#e6ecff,#7f96e8 55%,#2e3f9a)', 'radial-gradient(circle at 50% 38%,#e8fff4,#7fe0b4 55%,#1f8a5a)', 'radial-gradient(circle at 50% 38%,#fff8d8,#ffd86a 50%,#e07a10)'];
   function bossInfo(lv) {
-    var D = bossDaten(lv, 1), w = weltNr(lv), reise = Math.floor(w / THEMEN.length), fig = BOSS_SAETZE[reise % BOSS_SAETZE.length][D.arten[0]], mal = Math.floor(reise / BOSS_SAETZE.length);
-    var grund = BOSS_NAMEN[fig][Math.floor(w / 5) % 5];   // Rufname = letztes Wort (auch bei „Polar Bear Paddy“ oder „Oso Polar Olaf“)
+    var D = bossDaten(lv, 1), w = weltNr(lv), reise = Math.floor(w / THEMEN.length), satz = Math.floor(w / 5), fig = BOSS_SAETZE[satz % BOSS_SAETZE.length][D.arten[0]], mal = Math.floor(satz / (BOSS_SAETZE.length * 5));   // 01.01.2027: alle 5 Welten fünf neue Tiere
+    var grund = BOSS_NAMEN[fig][Math.floor(satz / BOSS_SAETZE.length) % 5];   // Rufname = letztes Wort (auch bei \u201ePolar Bear Paddy\u201c oder \u201eOso Polar Olaf\u201c)
     return { fig: fig, name: grund + (mal ? ' ' + roemisch(mal + 1) : ''), ruf: grund.split(' ').pop(), arten: D.arten, reise: reise, mal: mal,
       grund: BOSS_GRUND[reise ? 1 + (reise - 1) % 4 : 0] };
   }
-  // Was der Endgegner anstellt – für Hinweise und das Vorstell-Fenster
+  // Was der Endgegner anstellt \u2013 für Hinweise und das Vorstell-Fenster
   var BOSS_TUT = {
-    klau: ['te roba monedas', '🖐️'], frost: ['congela bandejas', '❄️'], fels: ['lanza rocas', '🪨'],
-    tinte: ['mancha monedas con tinta', '🫧'], muell: ['te lanza monedas pequeñas', '🗑️'], honig: ['echa miel en una bandeja', '🍯'],
-    wirbel: ['hace girar una bandeja', '🌀']
+    klau: ['te roba monedas', '\ud83d\udd90\ufe0f'], frost: ['congela bandejas', '\u2744\ufe0f'], fels: ['lanza rocas', '\ud83e\udea8'],
+    tinte: ['mancha monedas con tinta', '\ud83e\udee7'], muell: ['te lanza monedas pequeñas', '\ud83d\uddd1\ufe0f'], honig: ['echa miel en una bandeja', '\ud83c\udf6f'],
+    wirbel: ['hace girar una bandeja', '\ud83c\udf00']
   };
 
-  // Endgegner-Bild: freundliches Tier, nur Kopf und Schultern (keine Arme – nie etwas Erhobenes). Malt in ein Quadrat z × z.
+  // Endgegner-Bild: freundliches Tier, nur Kopf und Schultern (keine Arme \u2013 nie etwas Erhobenes). Malt in ein Quadrat z × z.
   function maleBossFigur(x, fig, z, mal) {
     var c = z / 2, g;
     function kreis(cx, cy, r, f) { x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.fillStyle = f; x.fill(); }
@@ -2490,7 +2821,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       g = x.createLinearGradient(-z * 0.07, 0, z * 0.07, 0); g.addColorStop(0, '#d89a2a'); g.addColorStop(0.5, '#ffd25a'); g.addColorStop(1, '#c0801a');
       x.fillStyle = g; x.beginPath(); x.ellipse(0, 0, z * 0.075, z * 0.07, 0, 0, 6.2832); x.fill();
       x.fillStyle = '#f4e0b0'; x.fillRect(-z * 0.05, -z * 0.03, z * 0.1, z * 0.045);
-      x.fillStyle = '#b06a10'; x.font = 'bold ' + Math.round(z * 0.035) + 'px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🍯', 0, -z * 0.008);
+      x.fillStyle = '#b06a10'; x.font = 'bold ' + Math.round(z * 0.035) + 'px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('\ud83c\udf6f', 0, -z * 0.008);
       x.fillStyle = '#ffd25a'; x.beginPath(); x.ellipse(0, -z * 0.065, z * 0.065, z * 0.02, 0, 0, 6.2832); x.fill();
       x.restore();
     } else if (fig === 'axolotl') { // Axolotl: rosa, mit fransigen Kiemen-Büscheln und breitem Lächeln
@@ -3289,8 +3620,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     x.restore();
     if (mal > 0) { var sm = bossSchmuck(mal); maleAnstecker(x, sm[0], c + z * 0.27, z * 0.86, z * 0.08); if (sm.length > 1) maleAnstecker(x, sm[1], c - z * 0.27, z * 0.86, z * 0.08); }
   }
-  // 15.12. nachts: Kommt ein Endgegner wieder (ab Reise 13 = Level 7.681 als „II“, „III“ …), trägt er jedes Mal einen neuen
-  //  Anstecker an der Schulter – erst einen, ab dem 10. Mal zwei. Nur Schmuck unten am Körper, nie etwas am Kopf oder erhoben.
+  // 15.12. nachts: Kommt ein Endgegner wieder (ab Reise 13 = Level 7.681 als \u201eII\u201c, \u201eIII\u201c \u2026), trägt er jedes Mal einen neuen
+  //  Anstecker an der Schulter \u2013 erst einen, ab dem 10. Mal zwei. Nur Schmuck unten am Körper, nie etwas am Kopf oder erhoben.
   var SCHMUCK = ['bronze', 'silber', 'gold', 'rosette', 'stern', 'herz', 'klee', 'diamant'];
   var SCHMUCK_NAME = { bronze: 'una medalla de bronce', silber: 'una medalla de plata', gold: 'una medalla de oro', rosette: 'una escarapela de campeón',
     stern: 'una estrella dorada', herz: 'una insignia de corazón', klee: 'una insignia de trébol', diamant: 'un diamante reluciente' };
@@ -3381,7 +3712,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     g.addColorStop(0, '#fffdf0'); g.addColorStop(0.7, '#ffe9a0'); g.addColorStop(1, 'rgba(255,220,120,0.9)');
     x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.fill();
   }
-  // Bergkette / Hügel / Dünen: zack 0 = rund, 1 = spitz; farbe oben → unten
+  // Bergkette / Hügel / Dünen: zack 0 = rund, 1 = spitz; farbe oben \u2192 unten
   function bergeMalen(x, W, yB, h, f1, f2, rnd, zack, schnee) {
     var pts = [], px = -20;
     while (px < W + 40) { var b = 40 + rnd() * 90; pts.push([px, yB - h * (0.35 + rnd() * 0.65)]); px += b; }
@@ -3503,7 +3834,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
   }
   function boden(x, W, y, H, f1, f2) { x.fillStyle = verlauf(x, y, H, [0, f1, 1, f2]); x.fillRect(0, y, W, H - y); bodenStruktur(x, W, y, H, f1); }
-  // 15.12. nachts: kein glatter Boden mehr – ein heller Streifen am Horizont und feine Sprenkel (hinten klein, vorn größer) geben Tiefe.
+  // 15.12. nachts: kein glatter Boden mehr \u2013 ein heller Streifen am Horizont und feine Sprenkel (hinten klein, vorn größer) geben Tiefe.
   //  Fest aus der Lage berechnet (kein Zufall), damit der Boden beim Neuzeichnen gleich bleibt.
   function bodenHell(f) {
     if (/^rgba?\(\s*2[3-5]\d/.test(f)) return true;
@@ -3526,32 +3857,77 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   }
 
   // ---------- Die Kulissen ----------
-  // y-Werte als Anteil der Höhe: die obere Reihe Schalen steht etwa ab 0,1, die untere ab 0,45 – die Bilder liegen dahinter
+  // y-Werte als Anteil der Höhe: die obere Reihe Schalen steht etwa ab 0,1, die untere ab 0,45 \u2013 die Bilder liegen dahinter
   var KULISSE = {
-    stube: function (x, W, H, rnd) {
-      x.fillStyle = verlauf(x, 0, H, [0, '#7a3e22', 0.6, '#5a2a14', 1, '#2e1408']); x.fillRect(0, 0, W, H);
-      x.fillStyle = 'rgba(255,220,170,.06)'; for (var i = 0; i < W; i += 26) x.fillRect(i, 0, 12, H * 0.72);   // Tapete
-      var fx = W * 0.62, fy = H * 0.06, fb = W * 0.3, fh = H * 0.24;   // Fenster mit Nachthimmel
-      x.fillStyle = '#2a170a'; x.fillRect(fx - 8, fy - 8, fb + 16, fh + 16);
-      x.fillStyle = verlauf(x, fy, fy + fh, [0, '#14214a', 1, '#3a4f8a']); x.fillRect(fx, fy, fb, fh);
+    stube: function (x, W, H, rnd) { // 01.01.2027: blaue Stunde statt Braun \u2013 kühle Wand, warmes Lampenlicht
+      var i, k, yB = H * 0.72;
+      x.fillStyle = verlauf(x, 0, yB, [0, '#3d5480', 0.55, '#2c4068', 1, '#1c2b49']); x.fillRect(0, 0, W, H);
+      for (i = 0; i < W; i += 28) { x.fillStyle = 'rgba(205,225,255,.05)'; x.fillRect(i, 0, 13, yB); }   // Tapete
+      leuchten(x, W * 0.16, H * 0.17, Math.max(W, H * 0.8) * 0.5, '255,196,120', 0.5);
+      // Fenster: Abendhimmel über den Dächern
+      var fx = W * 0.6, fy = H * 0.055, fb = W * 0.3, fh = H * 0.26;
+      x.fillStyle = 'rgba(8,13,26,.55)'; x.fillRect(fx - 11, fy - 9, fb + 22, fh + 24);
+      x.fillStyle = verlauf(x, fy - 7, fy + fh + 7, [0, '#e6eef9', 1, '#9db0cb']); x.fillRect(fx - 7, fy - 7, fb + 14, fh + 14);
       x.save(); x.beginPath(); x.rect(fx, fy, fb, fh); x.clip();
-      sterneMalen(x, W, fy + fh, 40, rnd);
-      mondMalen(x, fx + fb * 0.7, fy + fh * 0.32, fb * 0.12);
+      x.fillStyle = verlauf(x, fy, fy + fh, [0, '#0f1b45', 0.6, '#3349a0', 1, '#9a86c8']); x.fillRect(fx, fy, fb, fh);
+      sterneMalen(x, W, fy + fh * 0.75, 60, rnd);
+      mondMalen(x, fx + fb * 0.72, fy + fh * 0.3, Math.min(fb, fh) * 0.15);
+      for (i = 0; i < 6; i++) {
+        var db = fb / 5 * 1.06, dx = fx + (i - 0.35) * fb / 5, dh = fh * (0.15 + rnd() * 0.16), dy = fy + fh;
+        x.fillStyle = i % 2 ? '#18223f' : '#212d52'; x.beginPath(); x.moveTo(dx, dy); x.lineTo(dx, dy - dh); x.lineTo(dx + db / 2, dy - dh - fh * 0.12); x.lineTo(dx + db, dy - dh); x.lineTo(dx + db, dy); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(255,214,130,.92)'; x.fillRect(dx + db * 0.24, dy - dh * 0.72, db * 0.17, dh * 0.26); if (i % 3) x.fillRect(dx + db * 0.58, dy - dh * 0.72, db * 0.17, dh * 0.26);
+      }
       x.restore();
-      x.fillStyle = '#2a170a'; x.fillRect(fx + fb / 2 - 3, fy, 6, fh); x.fillRect(fx, fy + fh / 2 - 3, fb, 6);
-      x.fillStyle = '#8a1e22'; x.fillRect(fx - 26, fy - 14, 22, fh + 40); x.fillRect(fx + fb + 4, fy - 14, 22, fh + 40);   // Vorhänge
-      leuchten(x, W * 0.16, H * 0.16, W * 0.55, '255,190,110', 0.55);   // Lampe
-      x.fillStyle = '#f2c66a'; x.beginPath(); x.moveTo(W * 0.08, H * 0.1); x.lineTo(W * 0.24, H * 0.1); x.lineTo(W * 0.2, H * 0.03); x.lineTo(W * 0.12, H * 0.03); x.closePath(); x.fill();
-      leuchten(x, W * 0.16, H * 0.12, W * 0.12, '255,240,200', 0.9);
-      // Bilderrahmen und Bücherregal
-      x.fillStyle = '#c9952c'; x.fillRect(W * 0.3, H * 0.08, W * 0.2, H * 0.1); x.fillStyle = '#3a6a8a'; x.fillRect(W * 0.315, H * 0.088, W * 0.17, H * 0.084);
-      x.fillStyle = '#e8c060'; x.beginPath(); x.arc(W * 0.36, H * 0.115, W * 0.02, 0, 6.2832); x.fill();
-      x.fillStyle = '#3a7a3a'; x.beginPath(); x.moveTo(W * 0.315, H * 0.172); x.lineTo(W * 0.4, H * 0.13); x.lineTo(W * 0.485, H * 0.172); x.closePath(); x.fill();
-      x.fillStyle = '#3a1c0a'; x.fillRect(0, H * 0.4, W, H * 0.015); x.fillRect(0, H * 0.58, W, H * 0.015);
-      var bf = ['#8a2a2a', '#2a4a8a', '#2a6a3a', '#a8782a', '#5a2a6a', '#2a2a2a'];
-      for (i = 0; i < 2; i++) for (var bxx = 4; bxx < W; bxx += 0) { var bb = 8 + rnd() * 10, bh = H * (0.06 + rnd() * 0.04); x.fillStyle = bf[Math.floor(rnd() * bf.length)]; x.fillRect(bxx, H * (0.4 + i * 0.18) - bh, bb, bh); x.fillStyle = 'rgba(255,230,160,.35)'; x.fillRect(bxx + 2, H * (0.4 + i * 0.18) - bh * 0.8, bb - 4, 2); bxx += bb + 1 + (rnd() < 0.15 ? 14 : 0); }
-      boden(x, W, H * 0.72, H, '#6a3a1a', '#2a1408');
-      x.fillStyle = 'rgba(0,0,0,.25)'; for (i = 0; i < W; i += 60) x.fillRect(i, H * 0.72, 2, H);
+      x.fillStyle = '#c6d3e6'; x.fillRect(fx + fb / 2 - 2.5, fy, 5, fh); x.fillRect(fx, fy + fh * 0.46 - 2.5, fb, 5);
+      x.fillStyle = '#eef4fc'; x.fillRect(fx - 12, fy + fh + 5, fb + 24, 5); x.fillStyle = 'rgba(8,13,26,.4)'; x.fillRect(fx - 10, fy + fh + 10, fb + 20, 4);   // Fensterbank
+      // Vorhänge mit Falten, Stange aus Messing
+      var vb = Math.max(22, W * 0.055), vh = fh + H * 0.07;
+      [fx - vb - 2, fx + fb + 2].forEach(function (vx) {
+        for (k = 0; k < 5; k++) { var g = x.createLinearGradient(vx + k * vb / 5, 0, vx + (k + 1) * vb / 5, 0); g.addColorStop(0, '#14505f'); g.addColorStop(0.45, '#2f93a1'); g.addColorStop(1, '#124553'); x.fillStyle = g; x.fillRect(vx + k * vb / 5, fy - 12, vb / 5 + 0.6, vh - (k % 2) * 3); }
+        x.fillStyle = 'rgba(255,224,150,.55)'; x.fillRect(vx, fy - 12 + vh * 0.66, vb, 3);
+      });
+      x.fillStyle = verlauf(x, fy - 17, fy - 11, [0, '#ffe9ae', 1, '#a9812f']); x.fillRect(fx - vb - 10, fy - 17, fb + 2 * vb + 20, 5);
+      [fx - vb - 11, fx + fb + vb + 11].forEach(function (kx) { x.fillStyle = '#f3d27a'; x.beginPath(); x.arc(kx, fy - 14.5, 5, 0, 6.2832); x.fill(); });
+      // Hängelampe
+      var lx = W * 0.16, ly = H * 0.1, lb = Math.max(26, Math.min(W * 0.085, H * 0.12));
+      x.strokeStyle = '#0e1626'; x.lineWidth = 2; x.beginPath(); x.moveTo(lx, 0); x.lineTo(lx, ly - lb * 0.7); x.stroke();
+      leuchten(x, lx, ly + lb * 0.2, lb * 2.6, '255,236,190', 0.75);
+      var lg = x.createLinearGradient(lx - lb, 0, lx + lb, 0); lg.addColorStop(0, '#b98a3a'); lg.addColorStop(0.4, '#fff0c4'); lg.addColorStop(1, '#c8963c');
+      x.fillStyle = lg; x.beginPath(); x.moveTo(lx - lb, ly); x.quadraticCurveTo(lx - lb * 0.7, ly - lb * 0.75, lx - lb * 0.2, ly - lb * 0.8); x.lineTo(lx + lb * 0.2, ly - lb * 0.8); x.quadraticCurveTo(lx + lb * 0.7, ly - lb * 0.75, lx + lb, ly); x.closePath(); x.fill();
+      x.fillStyle = '#fffbe8'; x.beginPath(); x.ellipse(lx, ly + 1, lb * 0.42, lb * 0.16, 0, 0, Math.PI); x.fill();
+      // Zwei Bilder an der Wand
+      [[0.3, 0.085, 0.1, 0.1], [0.42, 0.07, 0.075, 0.13]].forEach(function (b, j) {
+        var bx = W * b[0], by = H * b[1], bw = W * b[2], bh = H * b[3];
+        x.fillStyle = 'rgba(8,13,26,.45)'; x.fillRect(bx - 1, by + 3, bw + 8, bh + 6); x.fillStyle = verlauf(x, by - 4, by + bh + 4, [0, '#ffe7a6', 1, '#a47b2c']); x.fillRect(bx - 4, by - 4, bw + 8, bh + 8);
+        x.fillStyle = j ? '#dfe9f6' : verlauf(x, by, by + bh, [0, '#8cc4ea', 1, '#e9f4ff']); x.fillRect(bx, by, bw, bh);
+        x.save(); x.beginPath(); x.rect(bx, by, bw, bh); x.clip();
+        if (j) { x.fillStyle = '#2f7f8e'; x.beginPath(); x.ellipse(bx + bw / 2, by + bh * 0.66, bw * 0.2, bh * 0.2, 0, 0, 6.2832); x.fill(); x.strokeStyle = '#3f8f68'; x.lineWidth = 2; for (k = -1; k < 2; k++) { x.beginPath(); x.moveTo(bx + bw / 2, by + bh * 0.5); x.quadraticCurveTo(bx + bw / 2 + k * bw * 0.1, by + bh * 0.3, bx + bw / 2 + k * bw * 0.26, by + bh * 0.2); x.stroke(); } }
+        else { x.fillStyle = '#5f86b4'; x.beginPath(); x.moveTo(bx, by + bh); x.lineTo(bx + bw * 0.36, by + bh * 0.36); x.lineTo(bx + bw * 0.7, by + bh); x.fill(); x.fillStyle = '#466a98'; x.beginPath(); x.moveTo(bx + bw * 0.35, by + bh); x.lineTo(bx + bw * 0.72, by + bh * 0.5); x.lineTo(bx + bw * 1.1, by + bh); x.fill(); }
+        x.restore();
+      });
+      // Bücherregal: zwei Böden, gedeckte Farben, dazwischen Vase, Globus und Pflanze
+      var bf = ['#7c3f50', '#41659e', '#3f7c6b', '#a98a4f', '#5d7392', '#303f5a', '#8f9bb0', '#52508a'];
+      for (i = 0; i < 2; i++) {
+        var ry = H * (0.4 + i * 0.18), rh = Math.max(5, H * 0.013), bxx = 4, luecke = W * (0.16 + 0.1 * i);
+        x.fillStyle = 'rgba(8,13,26,.28)'; x.fillRect(0, ry - H * 0.115, W, H * 0.115);
+        while (bxx < W) {
+          if (bxx > luecke) { // ein schönes Ding zwischen den Büchern
+            var ox = bxx + 20, or = Math.min(15, H * 0.026), was = Math.floor(rnd() * 3);
+            if (was === 0) { x.fillStyle = '#3aa0a8'; x.beginPath(); x.arc(ox, ry - or * 1.5, or, 0, 6.2832); x.fill(); x.fillStyle = '#e9d9a0'; x.beginPath(); x.ellipse(ox - or * 0.2, ry - or * 1.7, or * 0.4, or * 0.3, 0.4, 0, 6.2832); x.fill(); x.fillStyle = '#c8a24e'; x.fillRect(ox - or * 0.55, ry - or * 0.4, or * 1.1, or * 0.4); }
+            else if (was === 1) { x.fillStyle = '#dbe5f3'; x.beginPath(); x.moveTo(ox - or * 0.35, ry - or * 2); x.quadraticCurveTo(ox - or * 1.1, ry - or, ox - or * 0.45, ry); x.lineTo(ox + or * 0.45, ry); x.quadraticCurveTo(ox + or * 1.1, ry - or, ox + or * 0.35, ry - or * 2); x.closePath(); x.fill(); }
+            else { x.fillStyle = '#b9c6da'; x.fillRect(ox - or * 0.5, ry - or * 0.8, or, or * 0.8); x.fillStyle = '#4b9a74'; for (k = 0; k < 7; k++) { x.beginPath(); x.ellipse(ox + Math.cos(k * 0.9) * or * 0.55, ry - or * 1.3 - Math.abs(Math.sin(k * 0.9)) * or * 0.6, or * 0.42, or * 0.2, k * 0.9, 0, 6.2832); x.fill(); } }
+            bxx += 42; luecke = bxx + W * (0.18 + rnd() * 0.14); continue;
+          }
+          var bb = 8 + rnd() * 9, bh = H * (0.06 + rnd() * 0.04); x.fillStyle = bf[Math.floor(rnd() * bf.length)]; x.fillRect(bxx, ry - bh, bb, bh);
+          x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(bxx, ry - bh, 1.5, bh); x.fillStyle = 'rgba(255,226,155,.5)'; x.fillRect(bxx + 1.5, ry - bh * 0.84, bb - 3, 1.4); x.fillRect(bxx + 1.5, ry - bh * 0.2, bb - 3, 1.4);
+          bxx += bb + 1.5;
+        }
+        x.fillStyle = verlauf(x, ry, ry + rh, [0, '#aebdd3', 0.25, '#6d7f9c', 1, '#33425d']); x.fillRect(0, ry, W, rh); x.fillStyle = 'rgba(8,13,26,.35)'; x.fillRect(0, ry + rh, W, 5);
+      }
+      boden(x, W, yB, H, '#34455f', '#121a2b');
+      x.fillStyle = 'rgba(0,0,0,.2)'; for (i = 0; i < W; i += 60) x.fillRect(i, yB, 1.5, H);
+      x.fillStyle = 'rgba(220,232,248,.5)'; x.fillRect(0, yB - 4, W, 4);   // Fußleiste
+      leuchten(x, W * 0.22, yB + (H - yB) * 0.3, W * 0.4, '255,196,120', 0.16);
     },
     markt: function (x, W, H, rnd) {
       x.fillStyle = verlauf(x, 0, H * 0.6, [0, '#5fa8e8', 1, '#cfe9ff']); x.fillRect(0, 0, W, H);
@@ -3639,17 +4015,44 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       }
       punkteMalen(x, W, H * 0.1, H * 0.7, 26, rnd, 'gluehen');
     },
-    drachen: function (x, W, H, rnd) {
-      x.fillStyle = verlauf(x, 0, H, [0, '#1a0a08', 0.6, '#3a1208', 1, '#140404']); x.fillRect(0, 0, W, H);
-      leuchten(x, W * 0.5, H * 0.75, W * 0.9, '255,90,20', 0.55);
-      x.fillStyle = '#0e0404';   // Tropfsteine
-      for (var i = 0; i < 14; i++) { var sx = rnd() * W, sb = 8 + rnd() * 18, sh = H * (0.05 + rnd() * 0.12); x.beginPath(); x.moveTo(sx - sb, 0); x.lineTo(sx, sh); x.lineTo(sx + sb, 0); x.closePath(); x.fill(); }
-      bergeMalen(x, W, H * 0.48, H * 0.12, '#3a1a10', '#1a0806', rnd, 1);
-      kristallMalen(x, W * 0.08, H * 0.5, H * 0.1, '255,80,120', -0.2); kristallMalen(x, W * 0.92, H * 0.5, H * 0.12, '120,200,255', 0.25); kristallMalen(x, W * 0.5, H * 0.46, H * 0.06, '255,210,80', 0);
-      boden(x, W, H * 0.5, H, '#3a1608', '#120402');
-      x.strokeStyle = 'rgba(255,120,30,.55)'; x.lineWidth = 2;   // Lava-Adern
-      for (i = 0; i < 6; i++) { var lx = rnd() * W, ly = H * (0.6 + rnd() * 0.35); x.beginPath(); x.moveTo(lx, ly); x.quadraticCurveTo(lx + 30, ly + 8, lx + 60, ly - 4); x.stroke(); }
-      punkteMalen(x, W, H * 0.3, H * 0.9, 18, rnd, 'funken');
+    drachen: function (x, W, H, rnd) { // 01.01.2027: blaugrauer Fels, Lava-See und ein schlafender Drache auf seinem Gold
+      var i, k, ly = H * 0.5;
+      x.fillStyle = verlauf(x, 0, H, [0, '#0c1019', 0.45, '#232a3c', 1, '#090c13']); x.fillRect(0, 0, W, H);
+      leuchten(x, W * 0.5, ly, W * 0.75, '255,96,24', 0.5);
+      bergeMalen(x, W, ly, H * 0.16, '#343d54', '#151a27', rnd, 1);
+      for (i = 0; i < 15; i++) { // Tropfsteine mit Lichtkante
+        var sx = W * (i + rnd()) / 15, sb = W * (0.02 + rnd() * 0.035), sh = H * (0.05 + rnd() * 0.13);
+        x.fillStyle = '#0a0e17'; x.beginPath(); x.moveTo(sx - sb, 0); x.lineTo(sx, sh); x.lineTo(sx + sb, 0); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(150,175,215,.16)'; x.beginPath(); x.moveTo(sx - sb, 0); x.lineTo(sx, sh); x.lineTo(sx - sb * 0.45, 0); x.closePath(); x.fill();
+      }
+      x.fillStyle = verlauf(x, ly, ly + H * 0.1, [0, '#ffe38a', 0.25, '#ff9a2e', 0.7, '#e2470f', 1, '#8e1f0a']); x.fillRect(0, ly, W, H * 0.1);   // Lava-See
+      for (i = 0; i < 9; i++) { x.fillStyle = 'rgba(255,240,170,.5)'; x.beginPath(); x.ellipse(rnd() * W, ly + H * (0.012 + rnd() * 0.05), W * (0.03 + rnd() * 0.05), 1.5, 0, 0, 6.2832); x.fill(); }
+      x.fillStyle = verlauf(x, ly + H * 0.05, H, [0, '#2b3448', 0.3, '#1a2130', 1, '#080b11']);   // Ufer aus Fels
+      x.beginPath(); x.moveTo(0, H); x.lineTo(0, ly + H * 0.062); for (i = 0; i <= 8; i++) x.lineTo(W * i / 8, ly + H * (0.068 + (i % 2 ? 0.016 : 0) + rnd() * 0.012)); x.lineTo(W, H); x.closePath(); x.fill();
+      var gx = W * 0.5, gy = ly + H * 0.13, gw = Math.min(W * 0.42, H * 0.3), gh = gw * 0.3;   // Goldberg
+      leuchten(x, gx, gy - gh * 0.4, gw * 1.25, '255,205,90', 0.5);
+      x.fillStyle = verlauf(x, gy - gh, gy, [0, '#ffe79a', 0.5, '#e0a52e', 1, '#8a5f14']); x.beginPath(); x.moveTo(gx - gw, gy); x.quadraticCurveTo(gx - gw * 0.55, gy - gh * 1.05, gx, gy - gh); x.quadraticCurveTo(gx + gw * 0.6, gy - gh * 0.95, gx + gw, gy); x.closePath(); x.fill();
+      for (i = 0; i < 70; i++) { // einzelne Münzen
+        var mx = (rnd() * 2 - 1) * 0.93, my = rnd() * (1 - mx * mx) * 0.86, mr = gw * 0.034;
+        x.fillStyle = '#a87718'; x.beginPath(); x.ellipse(gx + mx * gw, gy - my * gh + 1.5, mr, mr * 0.55, rnd() - 0.5, 0, 6.2832); x.fill();
+        x.fillStyle = i % 3 ? '#ffd95e' : '#fff0b0'; x.beginPath(); x.ellipse(gx + mx * gw, gy - my * gh, mr * 0.9, mr * 0.48, rnd() - 0.5, 0, 6.2832); x.fill();
+      }
+      x.save(); x.translate(gx + gw * 0.04, gy - gh * 0.78); x.scale(gw / 62, gw / 62);   // der Drache schläft
+      var dg = x.createLinearGradient(0, -44, 0, 6); dg.addColorStop(0, '#5fa08e'); dg.addColorStop(0.5, '#2f6a66'); dg.addColorStop(1, '#163a40');
+      x.fillStyle = dg;
+      x.beginPath(); x.moveTo(20, -4); x.bezierCurveTo(46, -10, 62, 2, 50, 11); x.bezierCurveTo(40, 17, 22, 13, 8, 9); x.lineTo(10, 4); x.bezierCurveTo(24, 7, 40, 10, 45, 5); x.bezierCurveTo(49, 0, 34, -2, 22, 3); x.closePath(); x.fill();   // Schwanz
+      x.beginPath(); x.moveTo(50, 11); x.lineTo(58, 4); x.lineTo(57, 14); x.closePath(); x.fill();
+      x.beginPath(); x.moveTo(-24, 8); x.bezierCurveTo(-30, -14, -12, -32, 6, -30); x.bezierCurveTo(26, -28, 34, -10, 29, 8); x.closePath(); x.fill();   // Rumpf
+      x.fillStyle = '#e9c46a'; for (k = 0; k < 7; k++) { var za = -2.55 + k * 0.33, zx = 3 + Math.cos(za) * 27, zy = -2 + Math.sin(za) * 28; x.beginPath(); x.moveTo(zx - 3, zy + 2); x.lineTo(zx + Math.cos(za) * 6, zy + Math.sin(za) * 6); x.lineTo(zx + 3, zy + 2); x.closePath(); x.fill(); }   // Zacken
+      x.fillStyle = '#1f4f52'; x.beginPath(); x.moveTo(-4, -22); x.quadraticCurveTo(22, -30, 32, -2); x.quadraticCurveTo(24, -8, 20, 2); x.quadraticCurveTo(13, -8, 8, 3); x.quadraticCurveTo(4, -10, -4, -22); x.closePath(); x.fill();   // angelegter Flügel
+      x.strokeStyle = 'rgba(150,220,200,.5)'; x.lineWidth = 0.9; x.beginPath(); x.moveTo(-4, -22); x.lineTo(20, 2); x.moveTo(-4, -22); x.lineTo(8, 3); x.moveTo(-4, -22); x.quadraticCurveTo(22, -30, 32, -2); x.stroke();
+      x.fillStyle = dg; x.beginPath(); x.moveTo(-10, -22); x.bezierCurveTo(-30, -26, -38, -12, -32, -2); x.bezierCurveTo(-28, 5, -18, 8, -8, 6); x.closePath(); x.fill();   // Hals
+      x.beginPath(); x.ellipse(-34, 1, 13, 8.5, 0.08, 0, 6.2832); x.fill(); x.beginPath(); x.ellipse(-46, 4, 8, 5.4, 0.05, 0, 6.2832); x.fill();   // Kopf und Schnauze
+      x.fillStyle = '#f3e2b6'; x.beginPath(); x.moveTo(-28, -5); x.quadraticCurveTo(-20, -14, -14, -13); x.quadraticCurveTo(-20, -8, -23, -2); x.closePath(); x.fill();   // Horn
+      x.strokeStyle = '#0c2226'; x.lineWidth = 1.3; x.lineCap = 'round'; x.beginPath(); x.arc(-36, -1.5, 3, 0.3, 2.7); x.stroke(); x.beginPath(); x.arc(-50, 2.5, 0.9, 0, 6.2832); x.stroke();   // geschlossenes Auge, Nasenloch
+      x.restore();
+      kristallMalen(x, W * 0.07, ly + H * 0.11, H * 0.09, '255,90,130', -0.2); kristallMalen(x, W * 0.94, ly + H * 0.11, H * 0.1, '120,200,255', 0.25);
+      punkteMalen(x, W, H * 0.3, H * 0.9, 16, rnd, 'funken');
     },
     meer: function (x, W, H, rnd) {
       x.fillStyle = verlauf(x, 0, H, [0, '#3ab0d8', 0.5, '#145a8a', 1, '#06223e']); x.fillRect(0, 0, W, H);
@@ -3672,11 +4075,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     mine: function (x, W, H, rnd) {
       x.fillStyle = verlauf(x, 0, H, [0, '#141018', 1, '#2a2030']); x.fillRect(0, 0, W, H);
       for (var i = 0; i < 12; i++) kristallMalen(x, rnd() * W, H * (0.2 + rnd() * 0.55), H * (0.04 + rnd() * 0.08), ['140,220,255', '200,140,255', '120,255,200', '255,160,220'][i % 4], (rnd() - 0.5) * 0.8);
-      x.fillStyle = '#5a3a1a'; x.fillRect(W * 0.04, 0, W * 0.05, H * 0.75); x.fillRect(W * 0.91, 0, W * 0.05, H * 0.75); x.fillRect(0, H * 0.03, W, H * 0.04);   // Stützbalken
+      x.fillStyle = '#4b5d77'; x.fillRect(W * 0.04, 0, W * 0.05, H * 0.75); x.fillRect(W * 0.91, 0, W * 0.05, H * 0.75); x.fillRect(0, H * 0.03, W, H * 0.04);   // Stützbalken
       x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(W * 0.04, 0, W * 0.012, H * 0.75); x.fillRect(W * 0.91, 0, W * 0.012, H * 0.75);
       leuchten(x, W * 0.065, H * 0.12, W * 0.25, '255,200,110', 0.6); leuchten(x, W * 0.935, H * 0.12, W * 0.25, '255,200,110', 0.6);
       boden(x, W, H * 0.75, H, '#2a2030', '#0a080c');
-      x.strokeStyle = '#7a6a5a'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, H * 0.82); x.lineTo(W, H * 0.8); x.moveTo(0, H * 0.88); x.lineTo(W, H * 0.86); x.stroke();
+      x.strokeStyle = '#93a3b8'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, H * 0.82); x.lineTo(W, H * 0.8); x.moveTo(0, H * 0.88); x.lineTo(W, H * 0.86); x.stroke();
     },
     schloss: function (x, W, H, rnd) {
       x.fillStyle = verlauf(x, 0, H * 0.5, [0, '#3a5aa8', 0.6, '#f0a0a0', 1, '#ffd28a']); x.fillRect(0, 0, W, H);
@@ -3789,12 +4192,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       lichterketteMalen(x, 0, H * 0.22, W, H * 0.22, H * 0.08, ['255,200,90', '255,120,160', '120,220,255'], rnd);
     },
     zwerge: function (x, W, H, rnd) {
-      x.fillStyle = verlauf(x, 0, H, [0, '#2a2420', 1, '#120e0a']); x.fillRect(0, 0, W, H);
-      x.fillStyle = '#0a0806'; x.beginPath(); x.moveTo(W * 0.2, H * 0.55); x.lineTo(W * 0.2, H * 0.25); x.quadraticCurveTo(W * 0.5, H * 0.08, W * 0.8, H * 0.25); x.lineTo(W * 0.8, H * 0.55); x.closePath(); x.fill();
-      x.strokeStyle = '#7a4a1a'; x.lineWidth = W * 0.035; x.beginPath(); x.moveTo(W * 0.2, H * 0.55); x.lineTo(W * 0.2, H * 0.25); x.quadraticCurveTo(W * 0.5, H * 0.08, W * 0.8, H * 0.25); x.lineTo(W * 0.8, H * 0.55); x.stroke();
+      x.fillStyle = verlauf(x, 0, H, [0, '#273142', 1, '#0b1018']); x.fillRect(0, 0, W, H);
+      x.fillStyle = '#05080d'; x.beginPath(); x.moveTo(W * 0.2, H * 0.55); x.lineTo(W * 0.2, H * 0.25); x.quadraticCurveTo(W * 0.5, H * 0.08, W * 0.8, H * 0.25); x.lineTo(W * 0.8, H * 0.55); x.closePath(); x.fill();
+      x.strokeStyle = '#8fa1ba'; x.lineWidth = W * 0.035; x.beginPath(); x.moveTo(W * 0.2, H * 0.55); x.lineTo(W * 0.2, H * 0.25); x.quadraticCurveTo(W * 0.5, H * 0.08, W * 0.8, H * 0.25); x.lineTo(W * 0.8, H * 0.55); x.stroke();
       for (var i = 0; i < 4; i++) { var lx = W * (0.1 + i * 0.27); leuchten(x, lx, H * 0.3, W * 0.18, '255,180,80', 0.6); x.fillStyle = '#ffd890'; x.fillRect(lx - 4, H * 0.29, 8, 12); x.fillStyle = '#3a2410'; x.fillRect(lx - 5, H * 0.285, 10, 3); }
-      boden(x, W, H * 0.55, H, '#3a2e24', '#0e0a08');
-      x.strokeStyle = '#8a7a6a'; x.lineWidth = 3; x.beginPath(); x.moveTo(W * 0.3, H); x.lineTo(W * 0.45, H * 0.55); x.moveTo(W * 0.7, H); x.lineTo(W * 0.55, H * 0.55); x.stroke();
+      boden(x, W, H * 0.55, H, '#35435a', '#0a0e15');
+      x.strokeStyle = '#a9b8cb'; x.lineWidth = 3; x.beginPath(); x.moveTo(W * 0.3, H); x.lineTo(W * 0.45, H * 0.55); x.moveTo(W * 0.7, H); x.lineTo(W * 0.55, H * 0.55); x.stroke();
       for (i = 0; i < 6; i++) kristallMalen(x, rnd() * W, H * (0.55 + rnd() * 0.1), H * 0.04, '255,200,90', (rnd() - 0.5));
     },
     leuchtturm: function (x, W, H, rnd) {
@@ -3936,11 +4339,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       x.fillStyle = '#ffe9a0'; x.beginPath(); x.arc(gx - W * 0.12, gy - H * 0.045, 2.5, 0, 6.2832); x.fill();
     },
     bibliothek: function (x, W, H, rnd) {
-      x.fillStyle = verlauf(x, 0, H, [0, '#2a1a3a', 0.6, '#3a2418', 1, '#1a0e08']); x.fillRect(0, 0, W, H);
-      var bf = ['#8a2a2a', '#2a4a8a', '#2a6a3a', '#a8782a', '#5a2a6a', '#1a5a6a', '#8a5a1a'], i, r;
+      x.fillStyle = verlauf(x, 0, H, [0, '#1f2440', 0.6, '#1b2a40', 1, '#0b111b']); x.fillRect(0, 0, W, H);
+      var bf = ['#a3384a', '#2f5ca6', '#2f7d5a', '#c8a44a', '#5b4a92', '#1f7488', '#c6d2e2'], i, r;
       for (r = 0; r < 6; r++) { // hohe Regale voller Bücher
         var ry = H * (0.09 + r * 0.085);
-        x.fillStyle = '#4a2a14'; x.fillRect(0, ry, W, H * 0.012);
+        x.fillStyle = '#5a6f8b'; x.fillRect(0, ry, W, H * 0.012);
         for (var bx = 2; bx < W;) {
           var bb = 6 + rnd() * 9, bh = H * (0.05 + rnd() * 0.025);
           x.fillStyle = bf[Math.floor(rnd() * bf.length)]; x.fillRect(bx, ry - bh, bb, bh);
@@ -3948,10 +4351,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           bx += bb + 1 + (rnd() < 0.1 ? 10 : 0);
         }
       }
-      x.fillStyle = '#3a200e'; for (i = 0; i < 4; i++) x.fillRect(i * W / 3 - 4, 0, 8, H * 0.6);
+      x.fillStyle = '#3b4d66'; for (i = 0; i < 4; i++) x.fillRect(i * W / 3 - 4, 0, 8, H * 0.6);
       x.fillStyle = verlauf(x, H * 0.3, H * 0.6, [0, 'rgba(20,10,20,0)', 1, 'rgba(20,10,20,.75)']); x.fillRect(0, H * 0.3, W, H * 0.3);
-      boden(x, W, H * 0.6, H, '#5a3418', '#1a0c04');
-      x.strokeStyle = '#8a5a2a'; x.lineWidth = 3;   // Leiter
+      boden(x, W, H * 0.6, H, '#34465e', '#0b111b');
+      x.strokeStyle = '#dcc7a2'; x.lineWidth = 3;   // Leiter
       x.beginPath(); x.moveTo(W * 0.8, H * 0.62); x.lineTo(W * 0.87, H * 0.04); x.moveTo(W * 0.87, H * 0.62); x.lineTo(W * 0.94, H * 0.04); x.stroke();
       x.lineWidth = 2; for (i = 0; i < 12; i++) { var lt = i / 12; x.beginPath(); x.moveTo(W * (0.8 + 0.07 * lt), H * (0.62 - 0.58 * lt)); x.lineTo(W * (0.87 + 0.07 * lt), H * (0.62 - 0.58 * lt)); x.stroke(); }
       var gx = W * 0.13, gy = H * 0.53, gr = W * 0.06;   // Globus
@@ -4056,7 +4459,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       planet(W * 0.78, H * 0.12, W * 0.09, '#ffd8a0', '#c8702a', true); planet(W * 0.15, H * 0.3, W * 0.05, '#a0e0ff', '#2a5ac8'); planet(W * 0.5, H * 0.62, W * 0.03, '#ffa0c8', '#a82a6a');
     }
   };
-  // Tageszeit ab der zweiten Reise: Abendrot, Nacht, Morgenlicht, Goldglanz – als Farbschleier über dem Bild
+  // Tageszeit ab der zweiten Reise: Abendrot, Nacht, Morgenlicht, Goldglanz \u2013 als Farbschleier über dem Bild
   function tageszeitMalen(x, W, H, zeit, rnd) {
     if (!zeit) return;
     var f = [null, ['255,110,40', 0.2, '80,20,60', 0.25], ['10,20,70', 0.5, '0,0,20', 0.35], ['255,170,200', 0.2, '255,230,200', 0.1], ['255,210,90', 0.2, '120,70,10', 0.2]][zeit];
@@ -4532,7 +4935,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     x.fillStyle = '#8a5a2a'; x.fillRect(kx2 - kr * 0.08, ky2 - kr * 1.38, kr * 0.16, kr * 0.4);
   };
 
-  // 14.12. nachts: die Bilder der zweiten Welle (ab Reise 7) – alles steht still
+  // 14.12. nachts: die Bilder der zweiten Welle (ab Reise 7) \u2013 alles steht still
   KULISSE.bambus = function (x, W, H, rnd) {
     var u = Math.min(W, H * 0.62), i, k;
     x.fillStyle = verlauf(x, 0, H * 0.44, [0, '#cfe6d2', 0.6, '#eef5e2', 1, '#fbf4e0']); x.fillRect(0, 0, W, H);
@@ -4757,9 +5160,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   };
   KULISSE.werkstatt = function (x, W, H, rnd) {
     var u = Math.min(W, H * 0.62), i, k, ty = H * 0.6;
-    x.fillStyle = verlauf(x, 0, ty, [0, '#2e1e14', 1, '#5a3a24']); x.fillRect(0, 0, W, H);
+    x.fillStyle = verlauf(x, 0, ty, [0, '#172130', 1, '#33475f']); x.fillRect(0, 0, W, H);
     var pb = Math.max(26, u * 0.09);
-    for (i = 0; i < W; i += pb) { x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(i, 0, 2, ty); x.fillStyle = 'rgba(255,220,170,.05)'; x.fillRect(i + 3, 0, pb * 0.3, ty); }
+    for (i = 0; i < W; i += pb) { x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(i, 0, 2, ty); x.fillStyle = 'rgba(190,220,255,.05)'; x.fillRect(i + 3, 0, pb * 0.3, ty); }
     var MS = ['#fff0b0', '#d8a23a', '#7a5212'], KU = ['#ffd6b0', '#c8703a', '#6a3012'], SI = ['#ffffff', '#b8c2cc', '#56606c'];
     function ring(cx, cy, r, f, d) { var g = x.createLinearGradient(cx - r, cy - r, cx + r, cy + r); g.addColorStop(0, f[0]); g.addColorStop(0.5, f[1]); g.addColorStop(1, f[2]); x.strokeStyle = g; x.lineWidth = d; x.beginPath(); x.arc(cx, cy, r, 0, 6.2832); x.stroke(); }
     var fx = W * 0.2, fy = H * 0.2, fr = u * 0.085;   // Bullauge mit Nachthimmel
@@ -4781,7 +5184,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       }
       x.closePath(); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = r * 0.15; x.shadowOffsetY = r * 0.05; x.fill();
       x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
-      x.fillStyle = 'rgba(40,25,12,.85)';
+      x.fillStyle = 'rgba(18,26,38,.88)';
       for (var s = 0; s < 5; s++) { var sa = a0 + s * 1.2566; x.beginPath(); x.arc(cx + Math.cos(sa) * r * 0.52, cy + Math.sin(sa) * r * 0.52, r * 0.15, 0, 6.2832); x.fill(); }
       x.beginPath(); x.arc(cx, cy, r * 0.14, 0, 6.2832); x.fill();
       x.strokeStyle = 'rgba(255,240,200,.35)'; x.lineWidth = Math.max(1, r * 0.04); x.beginPath(); x.arc(cx, cy, r * 0.72, 3.6, 5.4); x.stroke();
@@ -4804,7 +5207,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     x.fillStyle = '#e8402a'; [[-0.11, -0.07], [0.11, -0.07]].forEach(function (p) { x.beginPath(); x.arc(p[0] * u, p[1] * u, u * 0.006, 0, 6.2832); x.fill(); });
     x.restore();
     var ux = W * 0.88, uy0 = H * 0.16, ub = u * 0.13, uh = ty - uy0;   // Standuhr mit Pendel
-    x.fillStyle = verlauf(x, uy0, ty, [0, '#6a3a1e', 1, '#3a1e0e']); rundRecht(x, ux - ub / 2, uy0, ub, uh, ub * 0.45, 2); x.fill();
+    x.fillStyle = verlauf(x, uy0, ty, [0, '#2c6270', 1, '#123038']); rundRecht(x, ux - ub / 2, uy0, ub, uh, ub * 0.45, 2); x.fill();
     x.fillStyle = 'rgba(255,220,160,.12)'; x.fillRect(ux - ub * 0.4, uy0 + ub * 0.4, ub * 0.1, uh - ub * 0.5);
     var zx = ux, zy = uy0 + ub * 0.55, zr = ub * 0.36;
     ring(zx, zy, zr, MS, Math.max(2, ub * 0.06));
@@ -4813,33 +5216,33 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     x.strokeStyle = '#2a1a0a'; x.lineWidth = Math.max(1.2, zr * 0.08); x.lineCap = 'round';
     x.beginPath(); x.moveTo(zx, zy); x.lineTo(zx + zr * 0.35, zy - zr * 0.3); x.moveTo(zx, zy); x.lineTo(zx - zr * 0.1, zy - zr * 0.62); x.stroke();
     var gx = ux - ub * 0.28, gy = zy + zr + ub * 0.2, gw = ub * 0.56, gh = uh * 0.5;
-    x.fillStyle = 'rgba(20,10,5,.6)'; x.fillRect(gx, gy, gw, gh);
+    x.fillStyle = 'rgba(6,12,18,.6)'; x.fillRect(gx, gy, gw, gh);
     x.strokeStyle = '#d8a23a'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(ux, gy); x.lineTo(ux, gy + gh * 0.7); x.stroke();
     var pg = x.createRadialGradient(ux - gw * 0.08, gy + gh * 0.72, 1, ux, gy + gh * 0.75, gw * 0.24); pg.addColorStop(0, '#fff0b0'); pg.addColorStop(1, '#9a6a1a');
     x.fillStyle = pg; x.beginPath(); x.arc(ux, gy + gh * 0.75, gw * 0.22, 0, 6.2832); x.fill();
     x.fillStyle = 'rgba(255,255,255,.12)'; x.beginPath(); x.moveTo(gx, gy); x.lineTo(gx + gw * 0.4, gy); x.lineTo(gx, gy + gh * 0.5); x.closePath(); x.fill();
-    x.fillStyle = verlauf(x, ty, H, [0, '#6a4428', 1, '#2a180c']); x.fillRect(0, ty, W, H - ty);   // Dielenboden
+    x.fillStyle = verlauf(x, ty, H, [0, '#41536a', 1, '#121a26']); x.fillRect(0, ty, W, H - ty);   // Dielenboden
     x.fillStyle = 'rgba(0,0,0,.25)'; for (k = 1; k < 7; k++) x.fillRect(0, ty + (H - ty) * k / 7 * (0.6 + k * 0.06), W, 1.5);
     var kx0 = W * 0.6, ky0 = H * 0.8, kb = u * 0.17, kh = u * 0.11;   // Kiste mit Zahnrädern unter der Werkbank
     x.fillStyle = 'rgba(0,0,0,.3)'; x.beginPath(); x.ellipse(kx0 + kb / 2, ky0 + 2, kb * 0.6, kb * 0.07, 0, 0, 6.2832); x.fill();
     zahnrad(kx0 + kb * 0.3, ky0 - kh * 0.95, kb * 0.22, 9, MS, 0.2); zahnrad(kx0 + kb * 0.66, ky0 - kh * 0.9, kb * 0.17, 8, KU, 0.5);
-    x.fillStyle = verlauf(x, ky0 - kh, ky0, [0, '#c8904a', 1, '#8a5a26']); x.fillRect(kx0, ky0 - kh, kb, kh);
-    x.fillStyle = 'rgba(60,30,10,.45)'; x.fillRect(kx0, ky0 - kh * 0.52, kb, 2); x.fillRect(kx0 + 3, ky0 - kh, kb * 0.06, kh); x.fillRect(kx0 + kb * 0.94 - 3, ky0 - kh, kb * 0.06, kh);
+    x.fillStyle = verlauf(x, ky0 - kh, ky0, [0, '#ead9b8', 1, '#a98f68']); x.fillRect(kx0, ky0 - kh, kb, kh);
+    x.fillStyle = 'rgba(70,55,35,.4)'; x.fillRect(kx0, ky0 - kh * 0.52, kb, 2); x.fillRect(kx0 + 3, ky0 - kh, kb * 0.06, kh); x.fillRect(kx0 + kb * 0.94 - 3, ky0 - kh, kb * 0.06, kh);
     var tb0 = W * 0.04, tb1 = W * 0.8, tt = H * 0.63;   // Werkbank
     x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(tb0 + 6, tt + 6, tb1 - tb0, H * 0.03);
-    x.fillStyle = '#4a2a12'; x.fillRect(tb0 + 6, tt + H * 0.08, u * 0.03, H); x.fillRect(tb1 - 6 - u * 0.03, tt + H * 0.08, u * 0.03, H);
-    x.fillStyle = '#6a3e1c'; x.fillRect(tb0, tt + H * 0.02, tb1 - tb0, H * 0.06);
+    x.fillStyle = '#26344a'; x.fillRect(tb0 + 6, tt + H * 0.08, u * 0.03, H); x.fillRect(tb1 - 6 - u * 0.03, tt + H * 0.08, u * 0.03, H);
+    x.fillStyle = '#3a4d66'; x.fillRect(tb0, tt + H * 0.02, tb1 - tb0, H * 0.06);
     x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(tb0 + (tb1 - tb0) * 0.35, tt + H * 0.03, (tb1 - tb0) * 0.3, H * 0.035);
     x.fillStyle = '#d8a23a'; x.beginPath(); x.arc(tb0 + (tb1 - tb0) * 0.5, tt + H * 0.047, u * 0.008, 0, 6.2832); x.fill();
-    x.fillStyle = verlauf(x, tt - H * 0.015, tt + H * 0.02, [0, '#d8a06a', 1, '#8a5a2a']); x.fillRect(tb0, tt - H * 0.015, tb1 - tb0, H * 0.035);
+    x.fillStyle = verlauf(x, tt - H * 0.015, tt + H * 0.02, [0, '#f1e3c8', 1, '#b39a76']); x.fillRect(tb0, tt - H * 0.015, tb1 - tb0, H * 0.035);
     var hx = W * 0.14, hy = tt - H * 0.015;   // Hammer
-    x.fillStyle = '#a8743a'; x.fillRect(hx, hy - u * 0.012, u * 0.12, u * 0.012);
+    x.fillStyle = '#dcc7a2'; x.fillRect(hx, hy - u * 0.012, u * 0.12, u * 0.012);
     x.fillStyle = '#8a929c'; x.fillRect(hx + u * 0.1, hy - u * 0.03, u * 0.03, u * 0.03); x.fillStyle = 'rgba(255,255,255,.4)'; x.fillRect(hx + u * 0.1, hy - u * 0.03, u * 0.03, u * 0.006);
     var ox = W * 0.36, oy = tt - H * 0.015;   // Ölkännchen
     x.fillStyle = '#c8402a'; x.beginPath(); x.ellipse(ox, oy - u * 0.02, u * 0.03, u * 0.02, 0, 0, 6.2832); x.fill(); x.fillRect(ox - u * 0.03, oy - u * 0.02, u * 0.06, u * 0.02);
     x.strokeStyle = '#8a929c'; x.lineWidth = Math.max(1.5, u * 0.005); x.beginPath(); x.moveTo(ox + u * 0.02, oy - u * 0.035); x.lineTo(ox + u * 0.07, oy - u * 0.075); x.stroke();
-    var gbx = W * 0.6, gby = tt - H * 0.015;   // leuchtende Glühbirne – die Erfindung!
-    x.fillStyle = '#5a3a22'; x.fillRect(gbx - u * 0.035, gby - u * 0.012, u * 0.07, u * 0.012);
+    var gbx = W * 0.6, gby = tt - H * 0.015;   // leuchtende Glühbirne \u2013 die Erfindung!
+    x.fillStyle = '#3c4d64'; x.fillRect(gbx - u * 0.035, gby - u * 0.012, u * 0.07, u * 0.012);
     x.fillStyle = '#c8962a'; x.fillRect(gbx - u * 0.014, gby - u * 0.04, u * 0.028, u * 0.028);
     leuchten(x, gbx, gby - u * 0.07, u * 0.16, '255,230,140', 0.75);
     x.fillStyle = 'rgba(255,250,220,.9)'; x.beginPath(); x.arc(gbx, gby - u * 0.068, u * 0.03, 0, 6.2832); x.fill();
@@ -5094,7 +5497,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     for (i = 0; i < 16; i++) { var fx = i < 8 ? rnd() * W * 0.12 : W * 0.88 + rnd() * W * 0.12; halm(fx, H + 4, H * (0.25 + rnd() * 0.25), u * (0.02 + rnd() * 0.012), (fx < W / 2 ? 1 : -1) * (0.1 + rnd() * 0.3), '#5aa040', '#2e6a22'); }
   };
 
-  // 14.12. nachts: die Bilder der dritten Welle (ab Reise 9) – alles steht still
+  // 14.12. nachts: die Bilder der dritten Welle (ab Reise 9) \u2013 alles steht still
   KULISSE.bienen = function (x, W, H, rnd) {
     var u = Math.min(W, H * 0.62), i, k;
     x.fillStyle = verlauf(x, 0, H, [0, '#7a4206', 0.5, '#b8680e', 1, '#5a2a04']); x.fillRect(0, 0, W, H);
@@ -5486,7 +5889,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     for (i = 0; i < 10; i++) tanneMalen(x, W * (i / 9) + (rnd() - 0.5) * W * 0.06, bo + H * 0.02, H * (0.2 + rnd() * 0.1), '#1a1030');
     boden(x, W, bo, H, '#2a4a34', '#0e1a14');
     for (k = 0; k < 60; k++) { var mx = rnd() * W, my = bo + rnd() * (H - bo); x.fillStyle = 'rgba(120,200,140,' + (0.1 + rnd() * 0.15) + ')'; x.beginPath(); x.arc(mx, my, 1 + rnd() * 2.5, 0, 6.2832); x.fill(); }
-    function pilz(cx, yB, h, f1, f2, punkte, glueh, haus) { // großer Pilz – manche leuchten, einer ist ein Häuschen
+    function pilz(cx, yB, h, f1, f2, punkte, glueh, haus) { // großer Pilz \u2013 manche leuchten, einer ist ein Häuschen
       var sb = h * 0.18, kr = h * 0.48, ky = yB - h * 0.78;
       if (glueh) leuchten(x, cx, ky, kr * 2.2, glueh, 0.45);
       x.fillStyle = 'rgba(0,0,0,.3)'; x.beginPath(); x.ellipse(cx, yB, sb * 1.6, sb * 0.35, 0, 0, 6.2832); x.fill();
@@ -5533,9 +5936,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
      ===================================================================== */
 
   var FREI = [
-    { ab: 0, art: 'sorte', id: 'klassisch', name: 'Monedas clásicas', sym: 'm', text: 'Cobre, plata y oro' },
-    // 14.12.: Standard ist jetzt das Bild der jeweiligen Welt – die alten Hintergründe bleiben zur Wahl
-    { ab: 0, art: 'bg', id: 'welt', name: 'Paisaje del mundo', sym: 'linear-gradient(#5fa8e8 50%,#5aa83a 50%)', text: 'cambia con cada mundo' },
+    { ab: 0, art: 'sorte', id: 'klassisch', name: 'Monedas clásicas', kurz: 'Clásicas', sym: 'm', text: 'Cobre, plata y oro' },
+    // 14.12.: Standard ist jetzt das Bild der jeweiligen Welt \u2013 die alten Hintergründe bleiben zur Wahl
+    { ab: 0, art: 'bg', id: 'welt', name: 'Paisaje', sym: 'linear-gradient(#5fa8e8 50%,#5aa83a 50%)', text: 'cambia con cada mundo' },
     { ab: 0, art: 'bg', id: 'holz', name: 'Mesa de madera', sym: 'linear-gradient(#dba565,#8a5426)', text: 'cálida y acogedora' },
     { ab: 8, art: 'bg', id: 'samt', name: 'Terciopelo verde', sym: 'radial-gradient(#40a06a,#0d3d23)', text: 'como en la mesa de juego' },
     { ab: 18, art: 'sorte', id: 'edel', name: 'Monedas de gemas', sym: 'm', text: 'brillantes y coloridas' },
@@ -5572,23 +5975,23 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     { ab: 72000, art: 'sorte', id: 'segel', name: 'Monedas de Velero', sym: 'm', text: 'con un velero' },
     { ab: 90000, art: 'sorte', id: 'diamant', name: 'Monedas de Diamante', sym: 'm', text: 'con un diamante tallado' },
     { ab: 120000, art: 'sorte', id: 'kompass', name: 'Monedas de Brújula', sym: 'm', text: 'con una rosa de los vientos' }
-  ];  // Reihenfolge nach „ab“ – naechstesFrei() nimmt den ersten, der noch fehlt
+  ];  // Reihenfolge nach \u201eab\u201c \u2013 naechstesFrei() nimmt den ersten, der noch fehlt
   var STERNE_JE_STUFE = 6;
 
-  // 14.12. abends: Erfolge mit Stufen – Bronze, Silber, Gold … und danach immer weiter (Ziele bis Level 999.999)
+  // 14.12. abends: Erfolge mit Stufen \u2013 Bronze, Silber, Gold \u2026 und danach immer weiter (Ziele bis Level 999.999)
   var ERFOLGE = [
-    { id: 'lv', sym: '🎯', name: 'Coleccionista de niveles', text: 'Niveles superados', stufen: [10, 50, 150, 400, 1000, 2500, 6000, 15000] },
-    { id: 'md', sym: '🏅', name: 'Sin ninguna ayuda', text: 'Niveles sin turbo', stufen: [5, 25, 100, 300, 800, 2000, 5000] },
-    { id: 'vs', sym: '✨', name: 'Maestro de fusiones', text: 'Fusiones', stufen: [50, 300, 1000, 4000, 12000, 40000, 100000] },
-    { id: 'bo', sym: '👑', name: 'Héroe de los mundos', text: 'Jefes vencidos', stufen: [1, 5, 12, 25, 50, 100, 250, 500] },
-    { id: 'kr', sym: '💎', name: 'Cazador de cristales', text: 'Cristales recogidos', stufen: [10, 50, 150, 400, 1000, 3000] },
-    { id: 'ps', sym: '🐷', name: 'Gran ahorrador', text: 'Alcancías llenas', stufen: [3, 15, 50, 150, 400, 1000] },
-    { id: 'top', sym: '💰', name: 'Moneda gigante', text: 'Moneda más grande hasta ahora', stufen: [10, 13, 16, 19, 22, 25, 30] },
-    { id: 'tr', sym: '📅', name: 'Fiel compañero', text: 'Días seguidos (récord)', stufen: [2, 5, 10, 20, 50, 100, 365] },
-    { id: 'fe', sym: '🎪', name: 'Rey de las fiestas', text: 'Fiestas completadas', stufen: [1, 3, 8, 15, 30, 52, 100] },
-    // 15.12. nachts: zwei Erfolge, die mit dem Weiterspielen wachsen – neue Welten entdecken und Überraschungen benutzen
-    { id: 'we', sym: '🗺️', name: 'Trotamundos', text: 'mundos descubiertos', stufen: [5, 12, 25, 56, 100, 250, 600, 1500] },
-    { id: 'wz', sym: '🪄', name: 'Hacedor de Maravillas', text: 'sorpresas usadas', stufen: [5, 25, 75, 200, 500, 1500, 4000] }
+    { id: 'lv', sym: '\ud83c\udfaf', name: 'Coleccionista de niveles', text: 'Niveles superados', stufen: [10, 50, 150, 400, 1000, 2500, 6000, 15000] },
+    { id: 'md', sym: '\ud83c\udfc5', name: 'Sin ninguna ayuda', text: 'Niveles sin turbo', stufen: [5, 25, 100, 300, 800, 2000, 5000] },
+    { id: 'vs', sym: '\u2728', name: 'Maestro de fusiones', text: 'Fusiones', stufen: [50, 300, 1000, 4000, 12000, 40000, 100000] },
+    { id: 'bo', sym: '\ud83d\udc51', name: 'Héroe de los mundos', text: 'Jefes vencidos', stufen: [1, 5, 12, 25, 50, 100, 250, 500] },
+    { id: 'kr', sym: '\ud83d\udc8e', name: 'Cazador de cristales', text: 'Cristales recogidos', stufen: [10, 50, 150, 400, 1000, 3000] },
+    { id: 'ps', sym: '\ud83d\udc37', name: 'Gran ahorrador', text: 'Alcancías llenas', stufen: [3, 15, 50, 150, 400, 1000] },
+    { id: 'top', sym: '\ud83d\udcb0', name: 'Moneda gigante', text: 'Moneda más grande hasta ahora', stufen: [10, 13, 16, 19, 22, 25, 30] },
+    { id: 'tr', sym: '\ud83d\udcc5', name: 'Fiel compañero', text: 'Días seguidos (récord)', stufen: [2, 5, 10, 20, 50, 100, 365] },
+    { id: 'fe', sym: '\ud83c\udfaa', name: 'Rey de las fiestas', text: 'Fiestas completadas', stufen: [1, 3, 8, 15, 30, 52, 100] },
+    // 15.12. nachts: zwei Erfolge, die mit dem Weiterspielen wachsen \u2013 neue Welten entdecken und Überraschungen benutzen
+    { id: 'we', sym: '\ud83d\uddfa\ufe0f', name: 'Trotamundos', text: 'mundos descubiertos', stufen: [5, 12, 25, 56, 100, 250, 600, 1500] },
+    { id: 'wz', sym: '\ud83e\ude84', name: 'Hacedor de Maravillas', text: 'sorpresas usadas', stufen: [5, 25, 75, 200, 500, 1500, 4000] }
   ];
   var ERF_STUFE = ['Bronce', 'Plata', 'Oro', 'Platino', 'Diamante', 'Rubí', 'Esmeralda', 'Zafiro'];
   var ERF_FARBE = ['#d08a4a', '#c9d2dc', '#f2c23a', '#9fe6e0', '#c8ecff', '#ff6a7a', '#4fd08a', '#6a96ff'];
@@ -5602,18 +6005,18 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   }
   function zahlText(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
 
-  // 14.12.: Dein Türmchen wächst mit jedem geschafften Level um 1 Meter – unterwegs warten berühmte Höhen (bis Level 999.999)
+  // 14.12.: Dein Türmchen wächst mit jedem geschafften Level um 1 Meter \u2013 unterwegs warten berühmte Höhen (bis Level 999.999)
   // 15.12. nachts: mehr Zwischenziele, damit das nächste Ziel nie zu weit weg ist (vorher lagen z. B. zwischen Everest und Flugzeug-Höhe nur Lücken von Tausenden Metern)
   var TURM = [
-    [6, '🦒', 'una jirafa'], [12, '🏠', 'una casa'], [30, '🌳', 'un viejo roble'], [56, '🏛️', 'la Torre de Pisa'],
-    [93, '🗽', 'la Estatua de la Libertad'], [96, '🕰️', 'el Big Ben'], [110, '🎵', 'la Elbphilharmonie'], [157, '⛪', 'la Catedral de Colonia'], [291, '📡', 'la Torre Olímpica de Múnich'], [330, '🗼', 'la Torre Eiffel'],
-    [368, '📡', 'la Torre de TV de Berlín'], [443, '🏙️', 'el Empire State'], [634, '🗼', 'el Tokyo Skytree'], [828, '🏙️', 'el Burj Khalifa'],
-    [1000, '📏', 'un kilómetro entero'], [1141, '⛰️', 'el monte Brocken'], [1493, '🌲', 'el Feldberg de la Selva Negra'], [2713, '⛰️', 'el monte Watzmann'], [2962, '🏔️', 'el pico Zugspitze'],
-    [3798, '🏔️', 'el Grossglockner'], [4478, '🏔️', 'el Cervino'], [4806, '🏔️', 'el Mont Blanc'], [5895, '🌋', 'el Kilimanjaro'], [6961, '🏔️', 'el Aconcagua'],
-    [8849, '🏔️', 'el Everest'], [11000, '✈️', 'un avión en el cielo'], [16000, '⛈️', 'las nubes de tormenta más altas'], [21097, '🏃', 'una media maratón'],
-    [33000, '🎈', 'un globo meteorológico'], [42195, '🏅', 'una maratón entera'], [50450, '🚄', 'el túnel del Canal de la Mancha'], [80000, '🌠', 'las estrellas fugaces del cielo'],
-    [100000, '🚀', 'el borde del espacio'], [200000, '🌌', 'las auroras boreales'], [255000, '🚆', 'el trayecto Berlín–Hamburgo'], [408000, '🛰️', 'la estación espacial ISS'],
-    [540000, '🔭', 'el telescopio Hubble'], [612000, '🗺️', 'el trayecto Hamburgo–Múnich'], [876000, '🧭', 'toda Alemania, del mar del Norte a los Alpes'], [999999, '🏆', 'la gran meta: nivel 999.999']
+    [6, '\ud83e\udd92', 'una jirafa'], [12, '\ud83c\udfe0', 'una casa'], [30, '\ud83c\udf33', 'un viejo roble'], [56, '\ud83c\udfdb\ufe0f', 'la Torre de Pisa'],
+    [93, '\ud83d\uddfd', 'la Estatua de la Libertad'], [96, '\ud83d\udd70\ufe0f', 'el Big Ben'], [110, '\ud83c\udfb5', 'la Elbphilharmonie'], [157, '\u26ea', 'la Catedral de Colonia'], [291, '\ud83d\udce1', 'la Torre Olímpica de Múnich'], [330, '\ud83d\uddfc', 'la Torre Eiffel'],
+    [368, '\ud83d\udce1', 'la Torre de TV de Berlín'], [443, '\ud83c\udfd9\ufe0f', 'el Empire State'], [634, '\ud83d\uddfc', 'el Tokyo Skytree'], [828, '\ud83c\udfd9\ufe0f', 'el Burj Khalifa'],
+    [1000, '\ud83d\udccf', 'un kilómetro entero'], [1141, '\u26f0\ufe0f', 'el monte Brocken'], [1493, '\ud83c\udf32', 'el Feldberg de la Selva Negra'], [2713, '\u26f0\ufe0f', 'el monte Watzmann'], [2962, '\ud83c\udfd4\ufe0f', 'el pico Zugspitze'],
+    [3798, '\ud83c\udfd4\ufe0f', 'el Grossglockner'], [4478, '\ud83c\udfd4\ufe0f', 'el Cervino'], [4806, '\ud83c\udfd4\ufe0f', 'el Mont Blanc'], [5895, '\ud83c\udf0b', 'el Kilimanjaro'], [6961, '\ud83c\udfd4\ufe0f', 'el Aconcagua'],
+    [8849, '\ud83c\udfd4\ufe0f', 'el Everest'], [11000, '\u2708\ufe0f', 'un avión en el cielo'], [16000, '\u26c8\ufe0f', 'las nubes de tormenta más altas'], [21097, '\ud83c\udfc3', 'una media maratón'],
+    [33000, '\ud83c\udf88', 'un globo meteorológico'], [42195, '\ud83c\udfc5', 'una maratón entera'], [50450, '\ud83d\ude84', 'el túnel del Canal de la Mancha'], [80000, '\ud83c\udf20', 'las estrellas fugaces del cielo'],
+    [100000, '\ud83d\ude80', 'el borde del espacio'], [200000, '\ud83c\udf0c', 'las auroras boreales'], [255000, '\ud83d\ude86', 'el trayecto Berlín\u2013Hamburgo'], [408000, '\ud83d\udef0\ufe0f', 'la estación espacial ISS'],
+    [540000, '\ud83d\udd2d', 'el telescopio Hubble'], [612000, '\ud83d\uddfa\ufe0f', 'el trayecto Hamburgo\u2013Múnich'], [876000, '\ud83e\udded', 'toda Alemania, del mar del Norte a los Alpes'], [999999, '\ud83c\udfc6', 'la gran meta: nivel 999.999']
   ];
   function meterText(m) { return String(m).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' m'; }
   function turmNaechstes(m) { for (var i = 0; i < TURM.length; i++) if (TURM[i][0] > m) return TURM[i]; return null; }
@@ -5717,7 +6120,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     '.mt-turbo:active .mt-tk{transform:translateY(4px);box-shadow:inset 0 -5px 7px rgba(0,0,0,.25),0 0 0 1px var(--k),0 1px 0 var(--k),0 3px 4px rgba(0,0,0,.4)}',
     '.mt-tw{font-size:calc(13px*var(--u));font-weight:700;color:#fff6de;text-shadow:0 1px 2px rgba(0,0,0,.85),0 0 5px rgba(0,0,0,.5);white-space:nowrap}',
     '.mt-t0{--h:#cfe5ff;--d:#79a9e2;--k:#3f6ea5}.mt-t1{--h:#d3f5c5;--d:#7cc761;--k:#3f8a2a}.mt-t2{--h:#ffd9bd;--d:#f08f52;--k:#a8521d}.mt-t3{--h:#ecd6ff;--d:#b98ae6;--k:#7446a6}',
-    // 09.12.: fünfter Turbo „Regenbogen“ – der Ring füllt sich mit eingeschmolzenen Münzen; voll = eine Regenbogen-Münze geschenkt
+    // 09.12.: fünfter Turbo \u201eRegenbogen\u201c \u2013 der Ring füllt sich mit eingeschmolzenen Münzen; voll = eine Regenbogen-Münze geschenkt
     '.mt-t4{--h:#fff6c8;--d:#f59ac0;--k:#9a3f78;display:none}.mt-5t .mt-t4{display:flex}',
     '.mt-5t .mt-tw{font-size:calc(12px*var(--u));white-space:normal;line-height:1.05;text-align:center;max-width:100%}',
     '.mt-ring{position:absolute;left:50%;top:calc(-4px*var(--u));width:calc(58px*var(--u));height:calc(58px*var(--u));margin-left:calc(-29px*var(--u));border-radius:50%;pointer-events:none;' +
@@ -5782,7 +6185,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     '.mt-konf{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1}',
     '.mt-dreh{position:absolute;left:0;top:0;right:0;bottom:0;z-index:40;background:#5a3310;color:#fff3d6;display:none;flex-direction:column;align-items:center;justify-content:center;font-size:22px;font-weight:700;text-align:center;padding:20px;gap:10px}',
     '.mt-dreh b{font-size:54px;font-weight:400}',
-    /* ===== 14.12. Nachtschicht: Optik „Glas & Gold“ (wie das Ameisen-Spiel) – hinter allem das Bild der Welt ===== */
+    /* ===== 14.12. Nachtschicht: Optik \u201eGlas & Gold\u201c (wie das Ameisen-Spiel) \u2013 hinter allem das Bild der Welt ===== */
     '.mt-bg-welt{background:#1c1636}',
     '.mt-kul{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0}',
     '.mt-hud,.mt-brett,.mt-unten{position:relative;z-index:1}',
@@ -5795,7 +6198,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     '.mt-hmitte{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:calc(2px*var(--u))}',
     '.mt-welt{font-size:calc(12px*var(--u));line-height:1.15;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.mt-zeile{display:flex;align-items:center;gap:calc(5px*var(--u));min-width:0}',
-    /* 21.12. (sein Wunsch „die Aufgabe oben kann man nicht lesen“): am Handy bekommt die Aufgabe eine eigene breite Zeile unter dem Kopf,
+    /* 21.12. (sein Wunsch \u201edie Aufgabe oben kann man nicht lesen\u201c): am Handy bekommt die Aufgabe eine eigene breite Zeile unter dem Kopf,
        mit großer Schrift; oben bleiben Level und Welt (jetzt auch größer, notfalls zweizeilig) */
     '.mt-zielreihe{display:none;flex:none;position:relative;z-index:1;padding:calc(6px*var(--u)) calc(8px*var(--u)) 0;cursor:pointer}',
     '.mt-schmal .mt-zielreihe{display:block}',
@@ -5908,7 +6311,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     '.mt-glas .mt-box.mt-siegbox{display:flex;flex-direction:column}',
     '.mt-glas .mt-siegbox .mt-siegin{flex:1 1 auto;min-height:0;max-height:none;margin-bottom:calc(-4px*var(--u))}',
     '.mt-siegbox .mt-siegfuss{position:sticky;bottom:0;z-index:3;margin:0 -2px;padding:calc(14px*var(--u)) 2px calc(10px*var(--u));background:linear-gradient(rgba(35,24,66,0),#231842 calc(16px*var(--u)))}',
-    /* 21.12. (sein Bild): die zwei Knöpfe klebten aneinander, der Schatten von „Weiter“ lag auf „Nochmal spielen“, unten war er abgeschnitten */
+    /* 21.12. (sein Bild): die zwei Knöpfe klebten aneinander, der Schatten von \u201eWeiter\u201c lag auf \u201eNochmal spielen\u201c, unten war er abgeschnitten */
     '.mt-glas .mt-siegbox .mt-siegfuss .mt-gb+.mt-gb{margin-top:calc(14px*var(--u))}',
     '.mt-siegbox .mt-siegin{overflow-x:hidden}',   // der graue Strich darunter war ein Quer-Rollbalken (Fußzeile 2 px zu breit)
     '.mt-glas .mt-siegbox h2.mt-band{position:absolute;top:calc(-25px*var(--u));left:0;right:0;width:fit-content;max-width:calc(100% - 40px);margin:0 auto;padding:calc(9px*var(--u)) calc(28px*var(--u)) calc(11px*var(--u));border:0;border-radius:14px;font-size:calc(27px*var(--u));line-height:1;white-space:nowrap;color:#fff;' +
@@ -5989,10 +6392,183 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     '@media (prefers-reduced-motion:reduce){.mt-puls{animation:none;box-shadow:0 0 0 4px #fff,0 5px 0 #a3610c}.mt-sterne span,.mt-dlg{animation:none}.mt-fill{transition:none}.mt-wtitel,.mt-siegbox .mt-wst b,.mt-glas .mt-siegbox h2.mt-band,.mt-autsch .mt-bosscv,.mt-streich .mt-bosscv{animation:none}}'
   ].join('\n');
 
+  /* 01.01.2027: Grafit-Blau statt Lila und Braun, kompaktes Menü, Querformat fürs Handy. Gold bleibt nur für Münzen, Sterne und den großen Knopf. */
+  var CSS2 = '\n' + [
+    '.mt-bg-welt{background:#161d27}',
+    /* Kopf und Leiste unten: dunkles Glas */
+    '.mt-glas .mt-mehr,.mt-glas .mt-hud2,.mt-zielreihe .mt-zeile{border:1px solid rgba(255,255,255,.2);background:linear-gradient(rgba(74,90,111,.82),rgba(28,36,48,.88));box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 12px rgba(5,9,15,.34)}',
+    '.mt-zielreihe .mt-zeile{border-radius:calc(14px*var(--u))}',
+    '.mt-glas .mt-unten{border-top:1px solid rgba(255,255,255,.18);border-radius:calc(20px*var(--u)) calc(20px*var(--u)) 0 0;background:linear-gradient(rgba(58,71,89,.9),rgba(20,26,35,.95));box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 -8px 22px rgba(5,9,15,.34)}',
+    '.mt-glas .mt-hint span{border:1px solid rgba(255,255,255,.2);background:rgba(20,27,37,.92);color:#f2f6fb;font-weight:600}',
+    '.mt-plak{border-radius:calc(10px*var(--u))}',
+    '.mt-welt,.mt-schmal .mt-welt{display:flex;flex-direction:column;gap:calc(4px*var(--u));align-items:flex-start;white-space:nowrap}',
+    '.mt-welt span{max-width:100%;overflow:hidden;text-overflow:ellipsis}',
+    '.mt-pkt{display:flex;align-items:center;gap:calc(4px*var(--u));font-style:normal}',
+    '.mt-pkt b{width:calc(8px*var(--u));height:calc(8px*var(--u));border-radius:50%;background:rgba(255,255,255,.24)}',
+    '.mt-pkt b.mt-pf{background:#ffcf4a}',
+    '.mt-pkt b.mt-pj{background:#fff;box-shadow:0 0 0 2px rgba(255,207,74,.85)}',
+    '.mt-pkt b.mt-pb{width:auto;height:auto;background:none;box-shadow:none;font-size:calc(11px*var(--u));line-height:1;font-weight:400;opacity:.6;margin-left:1px}',
+    '.mt-pkt b.mt-pb.mt-pj{opacity:1}',
+    '.mt-rek{font-style:normal;font-size:.92em;color:#ffdf8a}.mt-bartxt{white-space:nowrap}',
+    /* wenig Platz im Kopf (in der App sitzen links zwei kleine Knöpfe, oder das Level ist vierstellig): Menü-Knopf und Level zweizeilig, der Name der Welt behält seinen Platz */
+    '.mt-knapp .mt-mehr{flex-direction:column;justify-content:center;gap:1px;min-width:calc(46px*var(--u));padding:0 calc(6px*var(--u));font-size:calc(12px*var(--u));line-height:1.1}.mt-knapp .mt-zr{font-size:1.5em}',
+    '.mt-knapp .mt-plak{white-space:normal;width:min-content;text-align:center;line-height:1.08;padding:0 calc(8px*var(--u));font-size:calc(14px*var(--u))}',
+    '.mt-boss .mt-welt{font-size:calc(14px*var(--u))}',
+    /* Turbos: runde Knöpfe in ruhigen Farben, \u221e = so oft du willst */
+    '.mt-t0{--h:#dbe6f3;--d:#8ea7c4;--k:#4d6480}.mt-t1{--h:#cdeebf;--d:#6fb75a;--k:#3b7a2c}.mt-t2{--h:#ffdcb4;--d:#e8923f;--k:#96541a}.mt-t3{--h:#c4f0ee;--d:#45aca8;--k:#1f6d6a}.mt-t4{--h:#ffffff;--d:#ccd5e1;--k:#76839a}',
+    '.mt-tk{width:calc(48px*var(--u));height:calc(48px*var(--u));border:1.5px solid rgba(255,255,255,.75);box-shadow:inset 0 -4px 6px rgba(0,0,0,.2),0 0 0 1px var(--k),0 4px 0 var(--k),0 8px 10px rgba(0,0,0,.34)}',
+    '.mt-tw{color:#eaf0f7;font-weight:600}',
+    '.mt-turbo.mt-leer .mt-tk{filter:grayscale(.9) brightness(.62);opacity:.75}',
+    '.mt-turbo.mt-leer .mt-tw{opacity:.6}',
+    '.mt-turbo.mt-leer .mt-badge{background:#8c98a8;color:#1a222d}',
+    '.mt-badge,.mt-5t .mt-badge,.mt-5t .mt-t4 .mt-badge{top:-5px;left:50%;margin-left:calc(11px*var(--u));transform:none;min-width:21px;height:21px;padding:0 5px;border-radius:11px;font-size:13px;color:#15202c;background:#fff}',
+    '.mt-badge.mt-hops{animation:mt-hops .55s ease-out}',
+    '@keyframes mt-hops{0%{transform:scale(1)}35%{transform:scale(1.7);background:#ffe27a}100%{transform:scale(1)}}',
+    '.mt-ring{background:conic-gradient(#ff5a5a,#ffa53a,#ffe14a,#62d36a,#4aa8ff,#5ad0e0 calc(var(--p,0)*1%),rgba(255,255,255,.16) 0);width:calc(56px*var(--u));height:calc(56px*var(--u));margin-left:calc(-28px*var(--u))}',
+    '.mt-geben{position:relative;border:1.5px solid #fff3b8;color:#4a2a00;box-shadow:inset 0 -4px 7px rgba(150,70,0,.3),0 0 0 1px #8f570c,0 5px 0 #8a500a,0 9px 14px rgba(0,0,0,.4)}',
+    '.mt-flut{font-style:normal;font-size:.68em;line-height:1;padding:.3em .6em;border-radius:99px;color:#fff;background:#1f6d9e;text-shadow:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}',
+    '.mt-flut:empty{display:none}',
+    '.mt-flut.mt-eilt{background:#cf3f2b;animation:mt-puls .7s ease-in-out infinite}',
+    /* Streifen oben: Level geschafft, Rekord, Geschenke */
+    '.mt-banner{position:absolute;left:var(--links,0px);right:0;margin:0 auto;width:max-content;top:calc(5px*var(--u));z-index:6;max-width:calc(100% - 16px - var(--links,0px));min-height:calc(50px*var(--u));box-sizing:border-box;padding:calc(6px*var(--u)) calc(18px*var(--u));display:flex;align-items:center;justify-content:center;gap:calc(10px*var(--u));border-radius:calc(15px*var(--u));color:#fff;font-size:calc(16px*var(--u));line-height:1.15;text-align:center;pointer-events:none;opacity:0;transform:translateY(-150%);transition:transform .3s cubic-bezier(.2,1.2,.4,1),opacity .2s;background:linear-gradient(#465567,#202936);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 10px 24px rgba(0,0,0,.45)}',
+    '.mt-banner.mt-da{opacity:1;transform:none}',
+    '.mt-breit .mt-banner{top:calc(62px*var(--u));min-height:calc(42px*var(--u))}',
+    '.mt-banner b{font-weight:800}.mt-banner em{font-style:normal;font-weight:800;white-space:nowrap;padding:.15em .55em;border-radius:99px;background:rgba(0,0,0,.28)}',
+    '.mt-bst i{font-style:normal;color:#ffd24a;font-size:1.15em;text-shadow:0 1px 1px rgba(0,0,0,.35)}.mt-bst i.mt-aus{color:rgba(0,0,0,.28);text-shadow:none}',
+    '.mt-banner.mt-bsieg{color:#3b2200;background:linear-gradient(#ffe48a,#f5bb36 60%,#e09a1e);box-shadow:inset 0 1px 0 #fff6cf,0 0 0 1px #8f570c,0 10px 24px rgba(0,0,0,.45)}',
+    '.mt-banner.mt-bsieg .mt-bst i{color:#fff;text-shadow:0 0 1px #7a4a00,0 1px 2px #7a4a00}.mt-banner.mt-bsieg .mt-bst i.mt-aus{color:rgba(90,50,0,.3);text-shadow:none}.mt-banner.mt-bsieg em{color:#fff;background:rgba(70,38,0,.62)}',
+    /* Fenster */
+    '.mt-glas .mt-dlg{background:rgba(8,12,18,.6)}',
+    '.mt-glas .mt-box{color:#eef2f7;border:1px solid rgba(255,255,255,.16);border-radius:calc(20px*var(--u));background:linear-gradient(#323d4b,#1e2631 62%,#19202a);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 24px 50px rgba(3,6,11,.6);padding:calc(14px*var(--u))}',
+    '.mt-glas .mt-box h2{color:#fff;background:none;border:0;box-shadow:none;text-shadow:0 1px 2px rgba(0,0,0,.4);padding:calc(4px*var(--u)) 0;margin:0 calc(44px*var(--u)) calc(8px*var(--u));font-size:calc(21px*var(--u))}',
+    '.mt-glas .mt-box h2.mt-hbreit{margin-left:0;margin-right:0}',
+    '.mt-box p{font-size:calc(16px*var(--u));margin:calc(6px*var(--u)) 0}',
+    '.mt-glas .mt-box .mt-klein,.mt-glas .mt-gb small{color:#a9b6c7}',
+    '.mt-box .mt-klein{font-size:calc(14px*var(--u))}',
+    '.mt-glas .mt-zu{position:sticky;float:right;z-index:5;width:40px;height:40px;right:auto;top:calc(-8px*var(--u));margin:calc(-8px*var(--u)) calc(-7px*var(--u)) -40px 0;font-size:17px;color:#dbe4ee;background:#465365;border:1px solid rgba(255,255,255,.2);box-shadow:0 2px 6px rgba(0,0,0,.3)}',
+    '.mt-glas .mt-gb,.mt-glas .mt-lv,.mt-glas .mt-blk,.mt-mk,.mt-reise button{color:#eef2f7;border:1px solid rgba(255,255,255,.13);background:linear-gradient(#45536500,#45536500),linear-gradient(#435064,#303b49);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 0 #10161e,0 5px 9px rgba(0,0,0,.24)}',
+    '.mt-gb{min-height:calc(52px*var(--u));margin-top:calc(8px*var(--u));padding:calc(6px*var(--u)) calc(12px*var(--u));border-radius:calc(13px*var(--u));font-size:calc(16.5px*var(--u));gap:calc(10px*var(--u))}',
+    '.mt-glas .mt-gb:active,.mt-mk:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 0 #10161e}',
+    '.mt-gb small{font-size:.8em}',
+    '.mt-glas .mt-gb>b{color:#ffd978}',
+    '.mt-glas .mt-gb{margin-top:calc(8px*var(--u))}',
+    '.mt-wk em{position:absolute;left:4px;top:4px;font-style:normal;font-size:calc(15px*var(--u));line-height:1;padding:3px 4px;border-radius:8px;background:rgba(14,20,28,.72)}',
+    '.mt-wk em:empty,.mt-wk i:empty{display:none}',
+    '.mt-wk span{hyphens:auto;overflow-wrap:break-word}',
+    '.mt-welten{grid-template-columns:repeat(auto-fill,minmax(calc(106px*var(--u)),1fr))}',
+    '.mt-glas .mt-gb.mt-haupt{min-height:calc(56px*var(--u));font-size:calc(19px*var(--u));color:#fff;border:1px solid rgba(255,255,255,.3);text-shadow:0 1px 1px rgba(5,50,22,.6);background:linear-gradient(#4cc274,#279150);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 3px 0 #135c2e,0 8px 14px rgba(0,0,0,.3)}',
+    '.mt-glas .mt-gb.mt-haupt small{color:#dff7e7}',
+    '.mt-glas .mt-gb.mt-haupt:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 1px 0 #135c2e}',
+    '.mt-glas .mt-gb.mt-neben{background:rgba(255,255,255,.07);box-shadow:none;font-size:calc(15.5px*var(--u));min-height:calc(46px*var(--u))}',
+    '.mt-glas .mt-gb.mt-gew,.mt-glas .mt-lv.mt-gew,.mt-glas .mt-blk.mt-gew{outline:none;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.35);border-color:rgba(255,255,255,.34);background:linear-gradient(#5b93cf,#2f659f);box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 2px 0 #173a60,0 5px 9px rgba(0,0,0,.24)}',
+    '.mt-glas .mt-lv{border-radius:calc(12px*var(--u));font-size:calc(20px*var(--u));width:calc(58px*var(--u));height:calc(58px*var(--u));min-width:52px;min-height:52px}',
+    '.mt-lvls{gap:calc(7px*var(--u))}',
+    '.mt-glas .mt-lv small{color:#ffd24a;text-shadow:none}',
+    '.mt-lv:disabled{opacity:.38}',
+    '.mt-liste div{font-size:calc(15.5px*var(--u));line-height:1.32;margin:0;padding:calc(7px*var(--u)) 0;gap:calc(10px*var(--u));align-items:center;border-top:1px solid rgba(255,255,255,.08)}',
+    '.mt-liste div:first-child{border-top:0}',
+    '.mt-liste{margin:calc(4px*var(--u)) 0}',
+    '.mt-liste div i .mt-ik{width:1.1em;height:1.1em}',
+    '.mt-liste div i .mt-mini{font-size:.72em}',   // Münz-Symbole so breit wie die anderen, sonst klebt der Text daran
+    /* Menü: alles auf einen Blick */
+    '.mt-mks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(7px*var(--u))}',
+    '.mt-mk{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:calc(70px*var(--u));padding:calc(6px*var(--u)) 3px;border-radius:calc(13px*var(--u));font:inherit;cursor:pointer}',
+    '.mt-mk i{font-style:normal;font-size:calc(21px*var(--u));line-height:1.1}',
+    '.mt-box .mt-ik path[stroke="#256b14"]{stroke:#7fe07a}.mt-box .mt-ik path[stroke="#1f4f8a"]{stroke:#9cc8ff}',   // dunkle Linien-Symbole im dunklen Fenster heller
+    '.mt-mk b{font-size:calc(13.5px*var(--u));font-weight:700;line-height:1.32;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.mt-mk small{font-size:calc(11.5px*var(--u));line-height:1.3;color:#a9b6c7;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.mt-rgl{display:flex;align-items:center;gap:calc(10px*var(--u));margin-top:calc(8px*var(--u));padding:calc(5px*var(--u)) calc(10px*var(--u)) calc(5px*var(--u)) calc(5px*var(--u));border-radius:calc(13px*var(--u));background:rgba(0,0,0,.24);box-shadow:inset 0 1px 3px rgba(0,0,0,.4)}',
+    '.mt-laut{flex:none;width:calc(44px*var(--u));height:calc(44px*var(--u));border-radius:calc(11px*var(--u));font-size:calc(20px*var(--u));color:#eef2f7;border:1px solid rgba(255,255,255,.13);background:linear-gradient(#435064,#303b49);cursor:pointer}',
+    '.mt-rgl label{flex:1;min-width:0;text-align:left;font-size:calc(14px*var(--u));font-weight:700;line-height:1.1}',
+    '.mt-rgl label span{display:block}',
+    '.mt-zwei>div{min-width:0}',
+    '.mt-quer .mt-zwei{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:0 calc(16px*var(--u));align-items:center}',
+    '.mt-quer .mt-zwei>.mt-siegfuss,.mt-breit .mt-zwei>.mt-siegfuss{grid-column:1/3}',
+    '.mt-quer .mt-zwei.mt-oben{align-items:start}',
+    '.mt-quer .mt-zwei.mt-uz{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}.mt-quer .mt-medaille{padding:4px 11px;font-size:calc(13px*var(--u));white-space:nowrap}',
+    '.mt-breit .mt-f-karte,.mt-breit .mt-f-album{max-width:calc(880px*var(--u))}.mt-breit .mt-album{grid-template-columns:repeat(auto-fill,minmax(calc(108px*var(--u)),1fr))}',
+    '.mt-box h3.mt-erfkopf{font-size:calc(16px*var(--u));margin:calc(13px*var(--u)) 0 calc(4px*var(--u))}.mt-box .mt-festleiste{font-size:calc(14.5px*var(--u));margin:calc(7px*var(--u)) 0}',
+    '.mt-breit .mt-f-sterne,.mt-breit .mt-f-erfolge,.mt-breit .mt-f-hilfe,.mt-breit .mt-f-ausblick,.mt-breit .mt-f-turm,.mt-breit .mt-f-auswahl{max-width:calc(760px*var(--u))}',
+    '.mt-breit .mt-f-sterne .mt-liste,.mt-breit .mt-f-hilfe .mt-liste,.mt-breit .mt-f-erfolge .mt-liste{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 calc(28px*var(--u))}',
+    '.mt-breit .mt-f-erfolge .mt-liste.mt-taliste{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 calc(20px*var(--u))}.mt-breit .mt-taliste div:nth-child(3){border-top:0}',
+    '.mt-breit .mt-f-sterne .mt-liste div:nth-child(2),.mt-breit .mt-f-hilfe .mt-liste div:nth-child(2),.mt-breit .mt-f-erfolge .mt-liste div:nth-child(2){border-top:0}',
+    '.mt-breit .mt-turmliste,.mt-breit .mt-wahl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(6px*var(--u)) calc(10px*var(--u))}.mt-breit .mt-turmliste div{margin-top:0}.mt-glas.mt-breit .mt-wahl .mt-gb{margin:0}.mt-breit .mt-wahl{margin-top:calc(8px*var(--u));gap:calc(9px*var(--u)) calc(10px*var(--u))}',
+    '.mt-breit .mt-f-karte>.mt-gb,.mt-breit .mt-f-album>.mt-gb,.mt-breit .mt-f-sterne>.mt-gb,.mt-breit .mt-f-erfolge>.mt-gb,.mt-breit .mt-f-hilfe>.mt-gb,.mt-breit .mt-f-ausblick>.mt-gb,.mt-breit .mt-f-turm>.mt-gb{max-width:calc(430px*var(--u));margin-left:auto;margin-right:auto}',
+    '.mt-breit .mt-box.mt-weit{max-width:calc(700px*var(--u))}',
+    '.mt-breit .mt-zwei.mt-oben{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0 calc(20px*var(--u));align-items:start}',
+    '.mt-breit .mt-weit .mt-siegfuss{display:flex;flex-direction:row-reverse;gap:calc(12px*var(--u))}.mt-glas.mt-breit .mt-weit .mt-siegfuss .mt-gb{margin-top:0;flex:1}.mt-glas.mt-breit .mt-weit .mt-siegfuss .mt-haupt{flex:1.6}',
+    '.mt-quer .mt-truhen{margin:0}.mt-quer .mt-truhrest{margin:0}',
+    '.mt-quer .mt-zwei .mt-liste div{padding:calc(5px*var(--u)) 0;font-size:calc(14.5px*var(--u))}',
+    '.mt-quer .mt-voll{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-rows:auto auto;gap:0 calc(16px*var(--u));align-content:center}',
+    '.mt-quer .mt-voll .mt-vt{grid-column:1;grid-row:1;align-self:end}.mt-quer .mt-voll .mt-vf{grid-column:1;grid-row:2;align-self:start}.mt-quer .mt-voll .mt-wege{grid-column:2;grid-row:1/3;align-self:center}',
+    '.mt-quer .mt-voll .mt-gb{padding:calc(4px*var(--u)) calc(11px*var(--u))}.mt-glas.mt-quer .mt-voll .mt-wege .mt-gb:first-child{margin-top:0}',
+    '.mt-quer .mt-zwei.mt-oben{grid-template-columns:minmax(0,1fr) minmax(0,1.06fr)}',
+    '.mt-quer .mt-lohn{gap:calc(5px*var(--u));margin:calc(3px*var(--u)) 0 calc(6px*var(--u))}.mt-quer .mt-lohn span{font-size:calc(12.5px*var(--u));padding:3px 9px 3px 5px}.mt-quer .mt-lohn i{font-size:1.35em}',
+    '.mt-rgl input{display:block;width:100%;height:calc(26px*var(--u));margin:0;accent-color:#e9b53a;cursor:pointer;touch-action:pan-y}',
+    '.mt-rgl>b{flex:none;width:3.2em;text-align:right;font-size:calc(14px*var(--u));color:#ffd978}',
+    /* Welt-Tafel */
+    '.mt-weltkopf{position:relative;height:calc(152px*var(--u));margin:calc(-14px*var(--u)) calc(-14px*var(--u)) calc(6px*var(--u))}',
+    '.mt-weltkopf canvas{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 42%;border-radius:calc(19px*var(--u)) calc(19px*var(--u)) 0 0;-webkit-mask:linear-gradient(#000 72%,rgba(0,0,0,0));mask:linear-gradient(#000 72%,rgba(0,0,0,0))}',
+    '.mt-weltkopf small{position:absolute;left:10px;top:10px;padding:4px 11px;border-radius:99px;font-size:calc(13px*var(--u));font-weight:800;color:#3b2200;background:linear-gradient(#ffe48a,#f0b02e);box-shadow:0 2px 6px rgba(0,0,0,.4)}',
+    '.mt-ergebnis{font-size:calc(18px*var(--u));line-height:1.6}',
+    /* Karte, Album, Türmchen, Erfolge in Grafit */
+    '.mt-wk{background:#2b3542;border:1px solid rgba(255,255,255,.13);color:#eef2f7;box-shadow:0 2px 0 #10161e,0 5px 9px rgba(0,0,0,.24)}',
+    '.mt-wk small{color:#a9b6c7}',
+    '.mt-wk.mt-gew{box-shadow:0 0 0 2.5px #5b9be0,0 5px 9px rgba(0,0,0,.24)}',
+    '.mt-reise{background:none}.mt-fund.mt-reise{background:rgba(80,170,255,.14)}',
+    '.mt-sprung input{background:#151c25;color:#fff;border:1px solid rgba(255,255,255,.22)}',
+    '.mt-turmliste div b{color:#a9b6c7}',
+    '.mt-turmliste .mt-da{background:rgba(70,190,110,.14)}.mt-turmliste .mt-da b{color:#7fe09a}',
+    '.mt-turmliste .mt-jetzt{background:rgba(255,200,70,.16);box-shadow:inset 0 0 0 1px rgba(255,210,90,.6)}',
+    '.mt-turmliste .mt-kommt,.mt-turmliste .mt-kommtneu{background:rgba(255,255,255,.05);box-shadow:none}',
+    '.mt-turmliste div{margin-top:4px;padding:calc(6px*var(--u)) 9px;font-size:calc(15px*var(--u))}',
+    '.mt-schatz{background:linear-gradient(#3b4757,#2b3542);border:1px solid rgba(255,255,255,.1);box-shadow:0 2px 0 #10161e}',
+    '.mt-schatz small{background:#5b6b80}.mt-schatz.mt-zuu{color:#8d9aab}',
+    '.mt-reiter button{background:rgba(255,255,255,.08);color:#cdd7e3;box-shadow:none}.mt-reiter button.mt-an{background:linear-gradient(#5b93cf,#2f659f);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}',
+    '.mt-galerie .mt-zuu canvas{background:#39455400;box-shadow:0 0 0 2px #55637a}',
+    '.mt-glas .mt-neu{color:#eef2f7;border:1px solid rgba(255,214,110,.5);background:rgba(255,200,80,.1);box-shadow:none}',
+    '.mt-festleiste span{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}.mt-festleiste span.mt-ok{color:#3b2200}',
+    '.mt-taok{background:rgba(90,200,120,.16)}',
+    '.mt-erfbar{background:rgba(0,0,0,.36)}',
+    '.mt-fund,.mt-tagauf,.mt-erfolg,.mt-festzeile,.mt-truhe{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}',
+    '.mt-box .mt-truhe{background:none;box-shadow:none}.mt-box div.mt-truhe{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);padding:10px 12px;margin:6px 0 10px;cursor:default}',
+    /* Sieg über den Endgegner */
+    '.mt-glas .mt-box.mt-siegbox{background:radial-gradient(ellipse 85% 40% at 50% 0%,rgba(255,206,110,.24),rgba(255,206,110,0) 72%),linear-gradient(#303b4a,#1a222d 70%);border-radius:24px}',
+    '.mt-siegbox .mt-siegfuss{background:linear-gradient(rgba(27,35,46,0),#1b232e calc(16px*var(--u)))}',
+    '.mt-glas .mt-siegbox .mt-klein{color:#b7c3d2}',
+    '.mt-siegbox .mt-gb.mt-neben{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);box-shadow:none}',
+    '.mt-lohn{display:flex;justify-content:center;gap:calc(7px*var(--u));flex-wrap:wrap;margin:calc(4px*var(--u)) 0 calc(8px*var(--u))}',
+    '.mt-lohn span{display:flex;align-items:center;gap:5px;padding:5px 11px 5px 7px;border-radius:99px;font-size:calc(14px*var(--u));font-weight:800;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}',
+    '.mt-lohn i{font-style:normal;font-size:1.5em;line-height:1;display:flex}',
+    /* Handy quer: Feld links, Knöpfe rechts */
+    '.mt-root.mt-quer{display:grid;grid-template-columns:minmax(0,1fr) calc(158px*var(--u));grid-template-rows:auto minmax(0,1fr)}',
+    '.mt-quer .mt-hud{grid-column:1;grid-row:1}.mt-quer .mt-brett{grid-column:1;grid-row:2}.mt-quer .mt-zielreihe{display:none}',
+    '.mt-quer .mt-unten{grid-column:2;grid-row:1/3;justify-content:center;gap:calc(12px*var(--u));padding:calc(8px*var(--u));border-top:0;border-left:1px solid rgba(255,255,255,.18);border-radius:calc(18px*var(--u)) 0 0 calc(18px*var(--u));background:linear-gradient(90deg,rgba(58,71,89,.9),rgba(20,26,35,.95))}',
+    '.mt-quer .mt-geben{width:100%;max-width:none;height:calc(54px*var(--u));font-size:calc(17.5px*var(--u))}',
+    '.mt-quer .mt-geben>.mt-ik,.mt-quer .mt-geben>i,.mt-quer .mt-geben>svg{display:none}.mt-quer .mt-geben span{white-space:nowrap}',
+    '.mt-quer .mt-turbos{display:grid;grid-template-columns:1fr 1fr;gap:calc(9px*var(--u)) 0}',
+    '.mt-quer.mt-5t .mt-t0{grid-column:1/3}',
+    '.mt-quer .mt-hud2{height:calc(44px*var(--u))}.mt-quer .mt-mehr{height:calc(44px*var(--u))}',
+    '.mt-quer .mt-hmitte{flex-direction:row;align-items:center;gap:calc(12px*var(--u))}.mt-quer .mt-welt{flex:0 1 auto;min-width:0;max-width:46%}.mt-quer .mt-zeile{flex:1;min-width:calc(150px*var(--u))}',
+    '.mt-breit .mt-hmitte{flex-direction:row;align-items:center;gap:calc(16px*var(--u))}.mt-breit .mt-welt{flex:0 0 auto;max-width:42%;font-size:calc(14px*var(--u))}.mt-breit .mt-zeile{flex:1;min-width:0;gap:calc(8px*var(--u))}',
+    '.mt-quer .mt-bar,.mt-breit .mt-bar{height:calc(26px*var(--u))}.mt-quer .mt-bartxt,.mt-breit .mt-bartxt{font-size:calc(14.5px*var(--u))}',
+    '.mt-quer .mt-mk b{font-size:calc(12.5px*var(--u))}',
+    '.mt-quer .mt-siegbox .mt-wst{height:calc(58px*var(--u))}.mt-quer .mt-siegbox .mt-wst b{width:calc(42px*var(--u));height:calc(42px*var(--u))}.mt-quer .mt-siegbox .mt-wst b:nth-child(2){width:calc(54px*var(--u));height:calc(54px*var(--u));margin-bottom:6px}',
+    '.mt-quer .mt-siegbox .mt-siegfuss{display:flex;flex-direction:row-reverse;gap:10px;padding:calc(10px*var(--u)) 2px calc(4px*var(--u))}.mt-glas.mt-quer .mt-siegbox .mt-siegfuss .mt-gb{margin-top:0;min-height:calc(48px*var(--u));flex:1}.mt-glas.mt-quer .mt-siegbox .mt-siegfuss .mt-haupt{flex:1.6}',
+    '.mt-glas.mt-quer .mt-box.mt-siegbox{padding:calc(30px*var(--u)) calc(16px*var(--u)) calc(10px*var(--u))}',
+    '.mt-quer .mt-box{max-width:calc(640px*var(--u))}',
+    '.mt-quer .mt-mks{grid-template-columns:repeat(6,minmax(0,1fr))}.mt-quer .mt-mk{min-height:calc(62px*var(--u))}',
+    '.mt-quer .mt-weltkopf{height:calc(92px*var(--u))}',
+    '.mt-quer .mt-lvls{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:calc(6px*var(--u))}.mt-glas.mt-quer .mt-lv{width:auto;min-width:0;height:calc(54px*var(--u))}',
+    '.mt-quer .mt-gb{min-height:calc(46px*var(--u))}.mt-glas.mt-quer .mt-gb{margin-top:calc(6px*var(--u))}',
+    '.mt-start>.mt-hud,.mt-start>.mt-zielreihe,.mt-start>.mt-brett,.mt-start>.mt-unten{visibility:hidden}',   // Startbild: dahinter steht nur das Bild der Welt
+    '@media (prefers-reduced-motion:reduce){.mt-banner{transition:none}.mt-badge.mt-hops,.mt-flut.mt-eilt{animation:none}}'
+  ].join('\n');
+
   function css() {
     if (document.getElementById('mt-css')) return;
     var s = document.createElement('style');
-    s.id = 'mt-css'; s.textContent = CSS;
+    s.id = 'mt-css'; s.textContent = CSS + CSS2;
     document.head.appendChild(s);
   }
 
@@ -6009,7 +6585,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
 
   function start(container, opts) {
     opts = opts || {};
-    // Name des Zahnrad-Knopfs (eine App mit eigenem „Menü“-Knopf kann ihn z. B. „Spiel“ nennen)
+    // Name des Zahnrad-Knopfs (eine App mit eigenem \u201eMenü\u201c-Knopf kann ihn z. B. \u201eSpiel\u201c nennen)
     var MENUE = opts.menue || 'Menú';
     css();
 
@@ -6023,8 +6599,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var d = null;
       try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { d = null; }
       if (!d || typeof d !== 'object') d = {};
-      // 14.12.: Sterne als kurze Zeichenkette statt Objekt (1 Zeichen je Level: Sterne 0–3, +4 = ohne Turbo) – reicht bis Level 999.999
-      // 14.12.: Hintergrund ist jetzt einmalig auf „Bild der Welt“ umgestellt (bgNeu); danach gilt wieder die eigene Wahl
+      // 14.12.: Sterne als kurze Zeichenkette statt Objekt (1 Zeichen je Level: Sterne 0\u20133, +4 = ohne Turbo) \u2013 reicht bis Level 999.999
+      // 14.12.: Hintergrund ist jetzt einmalig auf \u201eBild der Welt\u201c umgestellt (bgNeu); danach gilt wieder die eigene Wahl
       var s = { v: 2, df: (d.df === 0 || d.df === 1 || d.df === 2) ? d.df : null, ton: d.ton !== false, vib: d.vib !== false,
         sorte: PAL[d.sorte] ? d.sorte : 'klassisch', bg: d.bgNeu && /^(welt|holz|samt|truhe|nacht|wiese|marmor|kammer)$/.test(d.bg) ? d.bg : 'welt', bgNeu: 1,
         max: Math.max(1, Math.min(MAX_LV, d.max | 0)), ss: typeof d.ss === 'string' ? d.ss : packeSterne(d.st || {}, d.md || {}),
@@ -6036,18 +6612,29 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         tg: typeof d.tg === 'string' ? d.tg : '', tr: Math.max(0, d.tr | 0), bs: Math.max(0, d.bs | 0),
         // Erfolge: Zähler + schon gemeldete Stufe je Erfolg (neu = Stufen einmal still nachtragen, damit Altes nicht alles auf einmal meldet)
         e: d.e && typeof d.e === 'object' && d.e.st ? d.e : { vs: 0, bo: 0, kr: 0, ps: 0, top: 0, tr: 0, st: {}, neu: 1 },
-        // Tagesaufgaben: { tag, a: [[id, stand], …], b: Bonus für alle drei schon bekommen }
+        // Tagesaufgaben: { tag, a: [[id, stand], \u2026], b: Bonus für alle drei schon bekommen }
         ta: d.ta && typeof d.ta === 'object' && d.ta.a instanceof Array ? d.ta : null,
         // Fest der Woche: { wk: Wochen-Nummer, n: gesammelt, m: Belohnungen schon geholt }
         fe: d.fe && typeof d.fe === 'object' && typeof d.fe.wk === 'number' ? d.fe : null,
-        // 14.12. nachts: nv = welche „Das ist neu“-Tafel schon gezeigt wurde (Neulinge brauchen sie nicht)
-        nv: d.nv | 0 };
-      if (s.g && !(s.g.r instanceof Array && s.g.sp instanceof Array && s.g.lv > 0)) s.g = null;
+        // 14.12. nachts: nv = welche \u201eDas ist neu\u201c-Tafel schon gezeigt wurde (Neulinge brauchen sie nicht)
+        nv: d.nv | 0,
+        // 01.01.2027 (Umbau): nb = spielt schon auf dem mitwachsenden Brett · eg/eh = Endlos-Brett mit letztem Schritt, en = Rekord je Schwierigkeit
+        //  mg = das eigene Brett, solange man ein altes Level nachspielt
+        //  mu/ge = Musik und Geräusche (0\u2013100), mu0/ge0 = der Wert vor dem Ausschalten
+        nb: d.nb ? 1 : 0,
+        eg: d.eg && d.eg.r instanceof Array && d.eg.endlos ? d.eg : null, eh: d.eh instanceof Array ? d.eh : [],
+        en: [0, 1, 2].map(function (i) { return d.en instanceof Array ? d.en[i] | 0 : 0; }),
+        mg: typeof d.mg === 'string' ? d.mg : '',
+        mu: pegelLaden(d.mu, d.ton === false ? 0 : 60), ge: pegelLaden(d.ge, d.ton === false ? 0 : 80), mu0: pegelLaden(d.mu0, 60) || 60, ge0: pegelLaden(d.ge0, 80) || 80 };
+      s.ton = s.ge > 0;
+      if (s.g && !(s.g.r instanceof Array && s.g.sp instanceof Array && s.g.lv > 0 && s.g.ls && s.g.t0)) { s.g = null; s.h = []; }   // Bretter von vor dem Umbau passen nicht mehr
+      if (!s.nb && s.max <= 1 && !s.ss) s.nb = 1;   // ganz neu: nichts zu fragen
       s.al = albumAusMax(s.max);
       return s;
     }
-    // 14.12. nachts: Das Album wird beim Laden aus dem Fortschritt neu berechnet (jeder Endgegner unter „max“ ist besiegt).
-    //  So stimmt es immer – auch nachdem neue Welten dazugekommen sind und sich die Reihenfolge verschoben hat.
+    function pegelLaden(v, vor) { return typeof v === 'number' && v >= 0 ? Math.min(100, Math.round(v)) : vor; }
+    // 14.12. nachts: Das Album wird beim Laden aus dem Fortschritt neu berechnet (jeder Endgegner unter \u201emax\u201c ist besiegt).
+    //  So stimmt es immer \u2013 auch nachdem neue Welten dazugekommen sind und sich die Reihenfolge verschoben hat.
     function albumAusMax(max) {
       var a = [], T = THEMEN.length, i;
       for (i = 0; i < ALLE_THEMEN.length; i++) a.push(0);
@@ -6078,8 +6665,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     var sumCache = -1;
     function sichern() {
       if (tot) return;
-      S.g = G; S.h = hist.slice(-12);
-      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll oder gesperrt – Spiel läuft trotzdem */ }
+      if (G && G.endlos) { S.eg = G; S.eh = hist.slice(-12); }
+      else { S.g = G; S.h = hist.slice(-12); }
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* voll oder gesperrt \u2013 Spiel läuft trotzdem */ }
     }
     function sterneGesamt() {
       if (sumCache >= 0) return sumCache;
@@ -6107,7 +6695,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       return neu;
     }
     if (S.e.neu) { delete S.e.neu; S.e.tr = Math.max(S.e.tr | 0, S.tr | 0); ERFOLGE.forEach(function (e) { S.e.st[e.id] = erfStufe(e, erfWert(e.id)); }); }
-    // Tages-Truhe (14.12. abends): das erste geschaffte Level an jedem Tag schenkt Bonus-Sterne – je mehr Tage hintereinander, desto mehr
+    // Tages-Truhe (14.12. abends): das erste geschaffte Level an jedem Tag schenkt Bonus-Sterne \u2013 je mehr Tage hintereinander, desto mehr
     function tagText(versatz) { var d = new Date(Date.now() + (versatz || 0) * 864e5); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
     function truheOeffnen() {
       var heute = tagText(0);
@@ -6118,22 +6706,22 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       S.bs = (S.bs | 0) + n; sumCache = -1;
       return n;
     }
-    // 14.12. nachts: Tagesaufgaben – jeden Tag 3 kleine Aufgaben (je +2 Sterne, alle drei: +3 extra)
+    // 14.12. nachts: Tagesaufgaben \u2013 jeden Tag 3 kleine Aufgaben (je +2 Sterne, alle drei: +3 extra)
     var TA = {
-      lv: ['🎯', 'Supera 3 niveles', 3],
-      vs: ['✨', 'Fusiona 40 veces', 40],
-      md: ['🏅', 'Supera 2 niveles sin ningún turbo', 2],
-      neu: ['🗺️', 'Supera un nivel que sea nuevo para ti', 1],
-      bo: ['👑', 'Vence a un jefe (también vale uno antiguo)', 1],
-      kr: ['💎', 'Reúne 4 cristales', 4]
+      lv: ['\ud83c\udfaf', 'Supera 3 niveles', 3],
+      vs: ['\u2728', 'Fusiona 40 veces', 40],
+      md: ['\ud83c\udfc5', 'Supera 2 niveles sin ningún turbo', 2],
+      neu: ['\ud83d\uddfa\ufe0f', 'Supera un nivel que sea nuevo para ti', 1],
+      bo: ['\ud83d\udc51', 'Vence a un jefe (también vale uno antiguo)', 1],
+      kr: ['\ud83d\udc8e', 'Reúne 4 cristales', 4]
     };
     var TA_STERNE = 2, TA_ALLE = 3;
     function taHeute() {
       var h = tagText(0);
       if (S.ta && S.ta.tag === h) return S.ta;
       var pool = ['lv', 'vs', 'md', 'neu'];
-      if (S.max > 20) pool.push('bo');
-      if (S.max >= 70) pool.push('kr');
+      if (S.max >= 10) pool.push('bo');
+      if (S.max >= 20) pool.push('kr');
       var z = 0; for (var i = 0; i < h.length; i++) z = (z * 31 + h.charCodeAt(i)) >>> 0;   // fester Zufall je Tag
       var a = [];
       while (a.length < 3 && pool.length) { z = (z * 1103515245 + 12345) >>> 0; a.push([pool.splice((z >>> 8) % pool.length, 1)[0], 0]); }
@@ -6161,18 +6749,18 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       sumCache = -1;
       return fertig.length || alle ? { f: fertig, alle: alle } : null;
     }
-    // 14.12. nachts: Fest der Woche – jede Woche (Montag bis Sonntag) ein anderes Fest mit eigenen Sammel-Sachen
+    // 14.12. nachts: Fest der Woche \u2013 jede Woche (Montag bis Sonntag) ein anderes Fest mit eigenen Sammel-Sachen
     var FESTE = [
-      ['🌷', 'Fiesta de las flores', 'tulipanes'], ['🎪', 'Semana del circo', 'palomitas'], ['🧭', 'Semana pirata', 'brújulas'],
-      ['🍯', 'Semana de la miel', 'tarros de miel'], ['🌠', 'Noche estrellada', 'estrellas fugaces'], ['🍓', 'Fiesta de la fresa', 'fresas'],
-      ['🎈', 'Fiesta de los globos', 'globos'], ['🐚', 'Semana de playa', 'conchas'], ['🍪', 'Pastelería de galletas', 'galletas'],
-      ['🦋', 'Prado de mariposas', 'mariposas'], ['🌰', 'Mercado de otoño', 'castañas'], ['❄️', 'Magia de invierno', 'copos de nieve']
-    ];
+      ['\ud83c\udf37', 'Fiesta de las flores', 'tulipanes', 3, 5], ['\ud83c\udfaa', 'Semana del circo', 'palomitas', 1, 12], ['\ud83e\udded', 'Semana pirata', 'brújulas', 1, 12],
+      ['\ud83c\udf6f', 'Semana de la miel', 'tarros de miel', 4, 9], ['\ud83c\udf20', 'Noche estrellada', 'estrellas fugaces', 1, 12], ['\ud83c\udf53', 'Fiesta de la fresa', 'fresas', 5, 7],
+      ['\ud83c\udf88', 'Fiesta de los globos', 'globos', 1, 12], ['\ud83d\udc1a', 'Semana de playa', 'conchas', 6, 9], ['\ud83c\udf6a', 'Pastelería de galletas', 'galletas', 11, 2],
+      ['\ud83e\udd8b', 'Prado de mariposas', 'mariposas', 4, 9], ['\ud83c\udf30', 'Mercado de otoño', 'castañas', 9, 11], ['\u2744\ufe0f', 'Magia de invierno', 'copos de nieve', 12, 2]
+    ];   // dahinter: von Monat bis Monat
     var FEST_ZIEL = [40, 120, 250, 450, 700, 1000], FEST_LOHN = [2, 3, 5, 8, 12, 20];
     function festHeute() {
       var d = new Date(), tage = Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5), wk = Math.floor((tage + 3) / 7);   // 1.1.1970 war ein Donnerstag
       if (!S.fe || S.fe.wk !== wk) S.fe = { wk: wk, n: 0, m: 0 };
-      var f = FESTE[wk % FESTE.length];
+      var mo = new Date((wk * 7 - 3) * 864e5).getUTCMonth() + 1, l = FESTE.filter(function (x) { return x[3] <= x[4] ? mo >= x[3] && mo <= x[4] : mo >= x[3] || mo <= x[4]; }), f = l[wk % l.length];   // mo = Monat des Montags dieser Woche
       return { sym: f[0], name: f[1], ding: f[2], n: S.fe.n, m: S.fe.m, rest: 7 - ((tage + 3) % 7) };
     }
     function festRest(F) { return F.rest <= 1 ? 'termina hoy' : 'termina en ' + F.rest + ' días'; }
@@ -6196,43 +6784,44 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     root.innerHTML =
       // 14.12.: ganz hinten das Bild der Welt (still, wird nur beim Weltwechsel neu gemalt)
       '<canvas class="mt-kul" aria-hidden="true"></canvas>' +
-      // 09.12.: oben nur noch eine schmale Zeile (sein Wunsch: Spielfeld muss gut sichtbar sein) – Level, Sterne, Einstellungen
-      // und „Alle Spiele“ stecken im Zahnrad-Menü. 14.12.: Level auf Goldplakette, darüber der Name der Welt, rechts der Endgegner
+      // 09.12.: oben nur noch eine schmale Zeile (sein Wunsch: Spielfeld muss gut sichtbar sein) \u2013 Level, Sterne, Einstellungen
+      // und \u201eAlle Spiele\u201c stecken im Zahnrad-Menü. 14.12.: Level auf Goldplakette, darüber der Name der Welt, rechts der Endgegner
       '<div class="mt-hud">' +
-        '<button class="mt-k mt-mehr" type="button" aria-label="' + MENUE + ' – abrir"><span class="mt-zr">⚙</span><span>' + MENUE + '</span></button>' +
+        '<button class="mt-k mt-mehr" type="button" aria-label="' + MENUE + ' \u2013 abrir"><span class="mt-zr">\u2699</span><span>' + MENUE + '</span></button>' +
         '<div class="mt-hud2"><span class="mt-plak mt-lvl"></span><div class="mt-hmitte"><div class="mt-welt"></div>' +
-          '<div class="mt-zeile"><span class="mt-zielw">🎯</span><span class="mt-zielm"></span><div class="mt-bar"><div class="mt-fill"></div><div class="mt-bartxt"></div></div></div></div>' +
+          '<div class="mt-zeile"><span class="mt-zielw">\ud83c\udfaf</span><span class="mt-zielm"></span><div class="mt-bar"><div class="mt-fill"></div><div class="mt-bartxt"></div></div></div></div>' +
           '<span class="mt-bossb"><canvas class="mt-bosscv" width="88" height="88"></canvas><i class="mt-bossz"></i></span></div>' +
       '</div>' +
       '<div class="mt-zielreihe"></div>' +   // 21.12.: am Handy steht die Aufgabe hier (groesse() hängt .mt-zeile um)
       '<div class="mt-brett"><canvas class="mt-cv"></canvas><div class="mt-hint" role="status" aria-live="polite"><span></span></div></div>' +
       '<div class="mt-unten">' +
-        '<button class="mt-geben" type="button">' + IK.muenze + '<span>Más monedas</span></button>' +
+        '<button class="mt-geben" type="button">' + IK.muenze + '<span>Más monedas</span><em class="mt-flut"></em></button>' +
         '<div class="mt-turbos">' +
           '<button class="mt-turbo mt-t0" type="button" data-t="0"><span class="mt-tk">' + IK.zurueck + '</span><span class="mt-tw">Deshacer</span></button>' +
           '<button class="mt-turbo mt-t1" type="button" data-t="1"><span class="mt-tk">' + IK.plus + '</span><span class="mt-tw">Bandeja extra</span><span class="mt-badge"></span></button>' +
-          '<button class="mt-turbo mt-t2" type="button" data-t="2"><span class="mt-tk">' + IK.hammer + '</span><span class="mt-tw">Martillo</span></button>' +
-          '<button class="mt-turbo mt-t3" type="button" data-t="3"><span class="mt-tk">' + IK.besen + '</span><span class="mt-tw">Ordenar</span></button>' +
+          '<button class="mt-turbo mt-t2" type="button" data-t="2"><span class="mt-tk">' + IK.hammer + '</span><span class="mt-tw">Martillo</span><span class="mt-badge"></span></button>' +
+          '<button class="mt-turbo mt-t3" type="button" data-t="3"><span class="mt-tk">' + IK.besen + '</span><span class="mt-tw">Ordenar</span><span class="mt-badge"></span></button>' +
           '<button class="mt-turbo mt-t4" type="button" data-t="4"><span class="mt-ring"></span><span class="mt-tk">' + IK.regenbogen + '</span><span class="mt-tw">Arco&shy;íris</span><span class="mt-badge"></span></button>' +
         '</div>' +
       '</div>' +
-      '<div class="mt-dreh"><b>📱</b>Pon el teléfono en vertical, por favor.<br>Enseguida seguimos.</div>';
+      '<div class="mt-banner" role="status" aria-live="polite"></div>';
     container.appendChild(root);
 
     function q(s) { return root.querySelector(s); }
     var brett = q('.mt-brett'), cv = q('.mt-cv'), ctx = cv.getContext('2d');
-    var hintEl = q('.mt-hint span'), btnGeben = q('.mt-geben'), dreh = q('.mt-dreh');
-    var elLvl = q('.mt-lvl'), elZiel = q('.mt-zielm'), elFill = q('.mt-fill'), elBarTxt = q('.mt-bartxt');
+    var hintEl = q('.mt-hint span'), btnGeben = q('.mt-geben');
+    var elMehr = q('.mt-mehr'), elLvl = q('.mt-lvl'), elZiel = q('.mt-zielm'), elFill = q('.mt-fill'), elBarTxt = q('.mt-bartxt');
     var elWelt = q('.mt-welt'), elZielW = q('.mt-zielw'), elHud2 = q('.mt-hud2'), elBossB = q('.mt-bossb'), elBossZ = q('.mt-bossz'), bossCv = q('.mt-bosscv');
     var kulCv = q('.mt-kul'), kulX = kulCv.getContext('2d', { willReadFrequently: true }), kulKey = '', bossKey = '';
     var turboBtns = root.querySelectorAll('.mt-turbo');
-    var elZielR = q('.mt-zielreihe'), elZeile = q('.mt-zeile'), elHmitte = q('.mt-hmitte');
+    var elZielR = q('.mt-zielreihe'), elZeile = q('.mt-zeile'), elHmitte = q('.mt-hmitte'), elBanner = q('.mt-banner'), elFlut = q('.mt-flut');
 
     /* ---------- Sichtbarer Zustand ---------- */
-    // (Seifenblasen heißen hier sb – V.bl sind die Lichtblitze)
+    // (Seifenblasen heißen hier sb \u2013 V.bl sind die Lichtblitze)
     var V = { r: [], sp: [], eis: [], gs: [], nur: [], fe: [], ts: [], ps: [], pf: [], kr: [], gl: [], sb: [], kb: [], zh: [], rk: [], hn: [], ma: [], ku: [], wb: [], bo: [], hz: [], wd: [], sg: [], bm: [], su: [], kk: [], pu: [], kl: [], wu: [], wa: [], ch: [], zs: [], tw: [], tb: [], sn: [], tk: [], kf: -1, top: 1, topf: 0, krN: 0, hp: 0, bz: 0, vs: 0, psN: 0, lfN: 0, agN: 0, kuN: 0,
-      fl: [], ev: [], pt: [], bl: [], wf: [], mg: {}, pop: {}, auf: {}, kip: {}, sh: null, sel: null, selT: 0, ein: 0, glut: null };
-    var hammerAn = false, rbAn = false, wegNeu = false, kaeferNeu = false, DLG = null, dlgArt = '';
+      fl: [], ev: [], pt: [], bl: [], wf: [], mg: {}, pop: {}, auf: {}, kip: {}, sh: null, sel: null, selT: 0, ein: 0, glut: null,
+      sw: [], hg: null };   // sw = Zahlen, die das Schwein schon hat · hg = Kopf-Anzeige des gerade geschafften Levels (bis das Brett weitergeht)
+    var hammerAn = false, rbAn = false, wegNeu = false, kaeferNeu = false, neuKommt = false, DLG = null, dlgArt = '';
     var BW = 0, BH = 0, dpr = 1, U = 1, L = null, SPR = {};
     var raf = 0, tipp = null;
 
@@ -6241,11 +6830,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       V.r = G.r.map(function (r) { return r.slice(); });
       V.sp = G.sp.slice(); V.eis = G.eis.slice(); V.gs = G.gs.slice(); V.nur = G.nur.slice(); V.top = G.top; V.topf = G.topf | 0;
       V.fe = G.fe.slice(); V.ts = G.ts.slice(); V.ps = G.ps.slice(); V.pf = G.pf.slice(); V.kr = G.kr.slice();
-      V.krN = G.krN | 0; V.hp = G.boss ? G.boss.hp : 0; V.bz = G.boss ? G.boss.z : 0;
+      V.krN = G.krN | 0; V.hp = G.boss ? G.boss.hp : 0; V.bz = G.boss ? G.boss.z : 0; V.sw = (G.sw || []).slice();
       V.gl = G.gl.slice(); V.sb = G.bl.slice(); V.vs = G.vs | 0; V.psN = G.psN | 0; V.kb = G.kb.slice(); V.lfN = G.lfN | 0; V.agN = G.agN | 0; V.zh = G.zh.slice(); V.rk = G.rk.slice(); V.hn = G.hn.slice(); V.ma = G.ma.slice(); V.ku = G.ku.slice(); V.kuN = G.kuN | 0; V.wb = G.wb.slice(); V.bo = G.bo.slice(); V.hz = G.hz.slice(); V.wd = G.wd.slice(); V.sg = G.sg.slice(); V.bm = G.bm.slice(); V.su = G.su.slice(); V.kk = G.kk.slice(); V.pu = G.pu.slice(); V.kl = G.kl.slice(); V.wu = G.wu.slice(); V.ch = G.ch.slice(); V.zs = G.zs.slice(); V.tw = G.tw.slice(); V.tb = G.tb.slice(); V.sn = G.sn.slice(); V.tk = G.tk.slice(); V.kf = G.kf == null ? -1 : G.kf;
     }
     // 14.12.: Welt, Bild dahinter und Werkstoff der Schalen
-    function welt() { return weltInfo(G ? G.lv : 1); }
+    function welt() { return weltInfo(!G ? 1 : G.endlos ? (Math.floor((G.top - 2) / 3) * 11 % THEMEN.length) * WELT_LEN + 1 : G.lv); }   // Endlos-Brett: alle 3 Zahlen ein anderer Ort
     function mitWelt() { return S.bg === 'welt'; }
     function stoffId() { return mitWelt() ? 'w' + welt().th.stoff : S.bg; }
     function stoffF() { return mitWelt() ? METALL[welt().th.stoff] : (STOFF[S.bg] || STOFF.holz); }
@@ -6263,7 +6852,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       try { maleKulisse(kulX, W, H, info); } catch (e) { kulX.fillStyle = '#1c1636'; kulX.fillRect(0, 0, W, H); }
     }
     function bossBild() { // Bild des Endgegners oben rechts (nur neu malen, wenn er wechselt)
-      var an = !!(G && G.boss);
+      var an = !!(G && (V.hg || G).boss);
       if (elHud2.classList.contains('mt-boss') !== an) elHud2.classList.toggle('mt-boss', an);
       if (!an) { bossKey = ''; return; }
       var bi = bossInfo(G.lv);
@@ -6294,18 +6883,16 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       if (tot) return;
       var W = root.clientWidth, H = root.clientHeight;
       if (!W || !H) return;
-      U = Math.max(0.86, Math.min(1.45, Math.min(W / 390, H / 720)));
-      var breit = W >= 700; if (breit) U = Math.min(U, W / 660);
+      var quer = W > H && H < 480, breit = !quer && W >= 700, schmal = !quer && !breit;
+      U = quer ? Math.max(0.84, Math.min(1.1, H / 372)) : Math.max(0.86, Math.min(1.45, Math.min(W / 390, H / 720)));
+      if (breit) U = Math.min(U, W / 660);
       root.style.setProperty('--u', U.toFixed(3));
-      // Tablet: Turbos neben dem großen Knopf – mehr Platz für die Münzen
-      if (root.classList.contains('mt-breit') !== breit) { if (breit) root.classList.add('mt-breit'); else root.classList.remove('mt-breit'); }
-      // 21.12.: Handy (schmal) – die Aufgabe bekommt eine eigene Zeile unter dem Kopf, breit genug zum Lesen
-      if (root.classList.contains('mt-schmal') === breit) {
-        if (breit) root.classList.remove('mt-schmal'); else root.classList.add('mt-schmal');
-        (breit ? elHmitte : elZielR).appendChild(elZeile);
-      }
-      var grob = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
-      dreh.style.display = (grob && W > H && H < 480) ? 'flex' : 'none';
+      // Tablet und PC: Turbos neben dem großen Knopf · Handy quer: Knöpfe rechts neben dem Feld
+      if (root.classList.contains('mt-breit') !== breit) root.classList.toggle('mt-breit', breit);
+      if (root.classList.contains('mt-quer') !== quer) root.classList.toggle('mt-quer', quer);
+      // 21.12.: Handy hochkant \u2013 die Aufgabe bekommt eine eigene Zeile unter dem Kopf, breit genug zum Lesen
+      if (root.classList.contains('mt-schmal') !== schmal) { root.classList.toggle('mt-schmal', schmal); (schmal ? elZielR : elHmitte).appendChild(elZeile); }
+      kopfPassen();
       BW = brett.clientWidth; BH = brett.clientHeight;
       dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
       cv.width = Math.round(BW * dpr); cv.height = Math.round(BH * dpr);
@@ -6315,10 +6902,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       male();
     }
 
-    // 09.12. „von vorn“: Jede Schale ist eine Rinne, die vom Betrachter weg nach hinten läuft. Die Münzen stehen hochkant
+    // 09.12. \u201evon vorn\u201c: Jede Schale ist eine Rinne, die vom Betrachter weg nach hinten läuft. Die Münzen stehen hochkant
     // hintereinander; Münze 0 steht ganz vorn an der Lippe, jede weitere eine Stufe dahinter (schaut oben heraus).
     // Maße für "cols" Spalten: tw = Schalenbreite, rx/ry = halbe Münzfläche, th = Randdicke, step = Versatz je Münze nach hinten
-    // 09.12.: Münzen dicker (TH 0.09 → 0.2), sein Wunsch
+    // 09.12.: Münzen dicker (TH 0.09 \u2192 0.2), sein Wunsch
     var RY = 0.8, TH = 0.26, LIP = 0.32, MINST = 0.5; // MINST: kleinster Streifen je Münze (Anteil von ry), damit die Zahl lesbar bleibt
     function hoehe(ry, step) { return 9 * step + ry * (2 + TH + LIP * 0.35); } // von Oberkante Münze 0 bis Unterkante Schale
     function ber(cols, n, ob) {
@@ -6339,8 +6926,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     function anordnen() {
       if (!G || !BW) return;
       var n = V.r.length, a = null, c, r, i = 0;
-      // 14.12. abends: auf breiten, flachen Bildschirmen (PC, Tablet quer) dürfen alle Schalen in eine Reihe – die Münzen werden größer
-      for (c = 1; c <= Math.min(BW > BH * 1.5 ? 8 : 5, n); c++) {
+      // 14.12. abends: auf breiten, flachen Bildschirmen (PC, Tablet quer) dürfen alle Schalen in eine Reihe \u2013 die Münzen werden größer
+      for (c = 1; c <= Math.min(BW > BH * 1.5 ? 12 : 5, n); c++) {
         var k = ber(c, n);
         k = ber(c, n, 8 + k.ry * 0.6); // oben Luft lassen: angetippte Münzen heben sich sonst unter die Knöpfe
         if (!a || k.wert > a.wert * 1.02) a = k;
@@ -6365,8 +6952,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     // Wo steht Münze Nr. idx in Schale t? (x = Mitte, y = Unterkante der Münze)
     // Münze 0 steht ganz vorn an der Lippe, jede weitere eine Stufe dahinter (= weiter oben, schaut über die vordere hinaus)
     function mpos(t, idx) {
-      var p = L.pos[t], s = p.s;
-      return { x: p.cx, y: p.yc0 + s * ((CAP - 1 - idx) * L.step + L.D), s: s };
+      var p = L.pos[t], s = p.s, eng = V.r[t] && V.r[t].length >= CAP ? idx * (L.ry * 0.55 + 2) / (CAP - 1) : 0;   // ganz voll: etwas dichter, damit oben nichts übersteht
+      return { x: p.cx, y: p.yc0 + s * ((CAP - 1 - idx) * L.step + L.D + eng), s: s };
     }
 
     function spr(key, w, hh, fn) {
@@ -6418,10 +7005,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         // Mulde: hinten dunkel, nach vorn heller; an den Seiten Schatten
         var iw = m.w - 2 * w2, ih = m.h - w2 * 0.9 - m.lip * 0.45;
         rundRecht(x, x0 + w2, yT + w2 * 0.9, iw, ih, iw * 0.5, iw * 0.42);
-        if (glas) { // 14.12.: Mulde aus getöntem Glas – die Welt dahinter schimmert durch
+        if (glas) { // 14.12.: Mulde aus getöntem Glas \u2013 die Welt dahinter schimmert durch
           x.save(); x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000'; x.fill(); x.restore();
           g = x.createLinearGradient(0, yT, 0, yT + m.h);
-          g.addColorStop(0, 'rgba(8,6,20,.78)'); g.addColorStop(0.55, rgba(F[4], 0.7)); g.addColorStop(1, rgba(F[3], 0.62));
+          g.addColorStop(0, 'rgba(7,10,20,.8)'); g.addColorStop(0.55, 'rgba(17,24,38,.74)'); g.addColorStop(1, 'rgba(38,50,70,.66)');
         } else {
           g = x.createLinearGradient(0, yT, 0, yT + m.h);
           g.addColorStop(0, F[4]); g.addColorStop(0.5, F[3]); g.addColorStop(1, F[2]);
@@ -6435,7 +7022,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           x.restore();
         }
         g = x.createLinearGradient(x0 + w2, 0, x0 + m.w - w2, 0);
-        g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(0.2, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(255,240,200,.1)'); g.addColorStop(0.8, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
+        g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(0.2, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(215,230,255,.1)'); g.addColorStop(0.8, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
         x.fillStyle = g; x.fill();
         x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = 1; x.stroke();
         // Glanzlinie auf dem linken Rand
@@ -6518,7 +7105,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       qq = (p - 0.66) / 0.34; return { x: f.x1, y: yh + (f.y1 - yh) * qq * qq, e: 1, dreh: 0, an: f.b };
     }
 
-    // 3D-Vorhängeschloss um (0,0); offen 0…1 = Bügel schnappt auf
+    // 3D-Vorhängeschloss um (0,0); offen 0\u20261 = Bügel schnappt auf
     function maleVorhang(z, offen) {
       var g, b;
       ctx.save();
@@ -6547,7 +7134,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillRect(-z * 0.04, z * 0.38, z * 0.08, z * 0.26);
     }
 
-    // Gesperrte Schale: Deckel über der ganzen Rinne mit Schloss; auf = 0 (zu) … 1 (Schloss weg, Deckel nach hinten weggeklappt)
+    // Gesperrte Schale: Deckel über der ganzen Rinne mit Schloss; auf = 0 (zu) \u2026 1 (Schloss weg, Deckel nach hinten weggeklappt)
     function maleDeckel(p, wert, dx, auf) {
       var s = p.s, m = schaleMass(s), F = stoffF(), x0 = p.x0 + dx, g;
       var klapp = Math.max(0, (auf - 0.45) / 0.55), offen = Math.min(1, auf * 3), fall = Math.max(0, Math.min(1, (auf - 0.25) / 0.5));
@@ -6559,11 +7146,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
         rundRecht(ctx, x0 + 2, 0, m.w - 4, hD, m.ro - 2, m.ru - 2);
         g = ctx.createLinearGradient(x0, 0, x0 + m.w, 0);
-        g.addColorStop(0, F[3]); g.addColorStop(0.15, F[1]); g.addColorStop(0.28, F[0]); g.addColorStop(0.45, F[1]); g.addColorStop(0.8, F[2]); g.addColorStop(1, F[3]);
+        g.addColorStop(0, '#1c2534'); g.addColorStop(0.15, '#3a4a61'); g.addColorStop(0.28, '#56698a'); g.addColorStop(0.45, '#3d4d66'); g.addColorStop(0.8, '#28344a'); g.addColorStop(1, '#161e2b');
         ctx.fillStyle = g; ctx.fill();
         ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-        ctx.fillStyle = 'rgba(30,14,2,.46)'; ctx.fill(); // abgedunkelt: „noch zu“
-        ctx.strokeStyle = F[3]; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = F[2]; ctx.lineWidth = Math.max(1.5, m.wall * 0.5); ctx.stroke();
         // Schrift und Zahl-Münze unter dem Schloss
         var fs = Math.max(10, Math.min(22, m.w * 0.17));
         ctx.font = '700 ' + fs + 'px ' + SCHRIFT; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
@@ -6607,7 +7193,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       }
       ctx.restore();
     }
-    // Eis über der Schale: Münzen darin bleiben zu sehen; auf = 0 (fest) … 1 (weggetaut)
+    // Eis über der Schale: Münzen darin bleiben zu sehen; auf = 0 (fest) \u2026 1 (weggetaut)
     function maleEis(p, n, dx, auf) {
       var m = schaleMass(p.s), x0 = p.x0 + dx, cx = p.cx + dx, yT = p.yT, g;
       if (auf >= 1) return;
@@ -6626,10 +7212,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var fs = Math.max(11, Math.min(22, m.w * 0.17)), z = Math.min(m.w * 0.2, m.h * 0.11);
       schneeflocke(cx, yT + m.h * 0.2, z);
       schrift2('se derrite en', cx, yT + m.h * 0.44, fs, 'rgba(20,70,120,.92)');
-      schrift2('​ ' + n, cx, yT + m.h * 0.44 + fs * 1.25, fs, 'rgba(20,70,120,.92)');
+      schrift2('\u200b ' + n, cx, yT + m.h * 0.44 + fs * 1.25, fs, 'rgba(20,70,120,.92)');
       ctx.restore();
     }
-    // Geschenk über der Schale (Inhalt verborgen); auf = 0 … 1 (Deckel hebt ab)
+    // Geschenk über der Schale (Inhalt verborgen); auf = 0 \u2026 1 (Deckel hebt ab)
     function maleGeschenk(p, n, dx, auf) {
       var m = schaleMass(p.s), x0 = p.x0 + dx, cx = p.cx + dx, yT = p.yT, hD = m.h - m.lip * 0.55, g;
       var hoch = Math.max(0, (auf - 0.2) / 0.8);
@@ -6660,10 +7246,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.beginPath(); ctx.ellipse(cx - sz * 0.72, sy, sz * 0.78, sz * 0.44, -0.4, 0, 6.2832); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.ellipse(cx + sz * 0.72, sy, sz * 0.78, sz * 0.44, 0.4, 0, 6.2832); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(cx, sy, sz * 0.32, 0, 6.2832); ctx.fillStyle = '#ffe27a'; ctx.fill(); ctx.stroke();
-      schrift2('​ ' + n, cx, yT + hD * 0.38, Math.max(11, Math.min(22, m.w * 0.17)), 'rgba(70,0,10,.92)');
+      schrift2('\u200b ' + n, cx, yT + hD * 0.38, Math.max(11, Math.min(22, m.w * 0.17)), 'rgba(70,0,10,.92)');
       ctx.restore();
     }
-    // Zahl-Schale: Rand in der Farbe der Zahl (sieht man immer) …
+    // Zahl-Schale: Rand in der Farbe der Zahl (sieht man immer) \u2026
     function maleSchildRand(p, v, dx) {
       var m = schaleMass(p.s);
       ctx.save();
@@ -6674,7 +7260,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.stroke();
       ctx.restore();
     }
-    // … und großes Schild „nur 7“ oben in der Schale (die Münzen schieben sich davor)
+    // \u2026 und großes Schild \u201enur 7\u201c oben in der Schale (die Münzen schieben sich davor)
     function maleSchild(p, v, dx) {
       var m = schaleMass(p.s), cx = p.cx + dx, fs = Math.max(12, Math.min(21, m.w * 0.19));
       var c = sprM(v, p.s * 0.6, true), tw, w, cw, ch, hh;
@@ -6689,18 +7275,18 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var x = cx - w / 2, y = p.yT + m.h * 0.07;
       ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2;
       rundRecht(ctx, x, y, w, hh, hh * 0.4, hh * 0.4);
-      var g = ctx.createLinearGradient(0, y, 0, y + hh); g.addColorStop(0, '#fffdf3'); g.addColorStop(1, '#efd9a6');
+      var g = ctx.createLinearGradient(0, y, 0, y + hh); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#d5dfec');
       ctx.fillStyle = g; ctx.fill();
       ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-      ctx.strokeStyle = '#8a5426'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#4a2c12'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.strokeStyle = '#6d7f99'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#1d2738'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(NUR_WORT, x + fs * 0.35, y + hh / 2 + 1);
       ctx.drawImage(c, x + fs * 0.6 + tw, y + (hh - ch) / 2, cw, ch);
       ctx.restore();
     }
 
     // ===== 14.12. Nachtschicht: Regalbretter, Sparschwein, Kristall, Felsbrocken, Tresor, Würfe des Endgegners =====
-    function maleRegale() { // Regalbrett unter jeder Reihe – die Schalen stehen darauf (Holz, Stein, Eis … je Welt)
+    function maleRegale() { // Regalbrett unter jeder Reihe \u2013 die Schalen stehen darauf (Holz, Stein, Eis \u2026 je Welt)
       if (!mitWelt() || !L) return;
       var bid = welt().th.brett, B = BRETT[bid] || BRETT.holz, reihen = {}, i, k;
       for (i = 0; i < L.pos.length && i < V.r.length; i++) {
@@ -6729,8 +7315,42 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var m = schaleMass(p.s), yb = p.yB - m.lip * 0.55, ph = Math.min((yb - p.yT) * 0.86, m.w * 0.8), pw = Math.min(m.w * 0.84, ph * 1.18);
       return { cx: p.cx + (dx || 0), yb: yb, pw: pw, ph: ph, cy: yb - ph * 0.46, schlitz: yb - ph * 0.9 };
     }
-    function maleSchwein(p, dx, voll, wk) {
-      var M = schweinMass(p, dx), cx = M.cx, pw = M.pw, ph = M.ph, cy = M.cy, g;
+    // 01.01.2027: Das Schwein will von jeder Zahl genau eine \u2013 darum steht es jetzt kleiner unten, und darüber liegt seine Reihe
+    function sauMass(p, dx) {
+      var m = schaleMass(p.s), yb = p.yB - m.lip * 0.55, nz = V.top - Math.max(1, V.top - sorten(G, V.top) + 1) + 1;
+      var ph = Math.min((yb - p.yT) * 0.42, m.w * 0.72) * (nz <= 5 ? 1 : nz === 6 ? 0.86 : 0.66), pw = Math.min(m.w * 0.8, ph * 1.18);   // viele Zahlen: kleineres Schwein, größere Zahlen
+      return { cx: p.cx + (dx || 0), yb: yb, pw: pw, ph: ph, cy: yb - ph * 0.46, schlitz: yb - ph * 0.9 };
+    }
+    function reiheV() { var hi = V.top, lo = Math.max(1, hi - sorten(G, hi) + 1), l = []; for (var v = lo; v <= hi; v++) l.push(v); return l; }
+    function maleReihe(p, dx) { // alle Zahlen vom Brett: bunt = hat es schon, dunkler Ring = fehlt noch
+      for (var pn in V.pop) if (pn.slice(0, 2) === 'sw' && jetzt() - V.pop[pn] > 480) delete V.pop[pn];
+      var l = reiheV(), M = sauMass(p, dx), m = schaleMass(p.s), bw = m.w * 0.9, y0 = p.yT + 3, bh = M.schlitz - M.ph * 0.16 - y0, c, best = 1, z = 0, i;
+      for (c = 1; c <= 4; c++) { var q = Math.min(bw / c, bh / Math.ceil(l.length / c), m.w * 0.5); if (q > z + 0.4) { z = q; best = c; } }
+      var rows = Math.ceil(l.length / best), rx = z * 0.45, ry = rx * 0.94, th = ry * 0.16, hh = 2 * ry + th, yS = y0 + Math.max(0, (bh - rows * z) / 2);
+      var hand = V.sel != null && V.r[V.sel] && V.r[V.sel].length ? V.r[V.sel][V.r[V.sel].length - 1] : 0;
+      for (i = 0; i < l.length; i++) {
+        var v = l[i], r = Math.floor(i / best), inR = r === rows - 1 ? l.length - best * (rows - 1) : best, cx = M.cx + ((i % best) - (inR - 1) / 2) * z, cy = yS + (r + 0.5) * z, da = V.sw.indexOf(v) >= 0;
+        if (da) {
+          var pk = V.pop['sw' + v], sk = 1;
+          if (pk) { var qk = (jetzt() - pk) / 480; if (qk >= 1) delete V.pop['sw' + v]; else sk = 1 + 0.45 * Math.sin(Math.min(1, qk * 1.3) * Math.PI); }
+          bild(spr('sr' + v + '_' + Math.round(rx * 10), 2 * rx + 4, hh + 4, (function (v) { return function (x) { x.translate(2, 2); maleFront(x, rx, ry, th, v, S.sorte, 0); }; })(v)), cx - (rx + 2) * sk, cy - (hh / 2 + 2) * sk, sk);
+        } else {
+          var will = hand === v;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, cy, rx * 0.94, 0, 6.2832);
+          ctx.fillStyle = will ? 'rgba(255,214,90,.34)' : 'rgba(12,16,24,.62)'; ctx.fill();
+          ctx.lineWidth = Math.max(1.3, rx * 0.11); ctx.strokeStyle = will ? '#ffe27a' : 'rgba(255,255,255,.62)';
+          if (!will) ctx.setLineDash([rx * 0.34, rx * 0.25]); else { ctx.shadowColor = '#ffd24a'; ctx.shadowBlur = 9; }
+          ctx.stroke(); ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+          var fs = rx * (v > 99 ? 0.78 : 1.02);
+          ctx.font = '800 ' + fs + 'px ' + SCHRIFT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = will ? '#fff6c8' : 'rgba(255,255,255,.92)'; ctx.fillText(String(v), cx, cy + fs * 0.06);
+          ctx.restore();
+        }
+      }
+    }
+    function maleSchwein(p, dx, wk) {
+      var M = sauMass(p, dx), cx = M.cx, pw = M.pw, ph = M.ph, cy = M.cy, g;
       ctx.save();
       ctx.translate(cx, M.yb); ctx.rotate(wk || 0); ctx.translate(-cx, -M.yb);
       ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
@@ -6761,17 +7381,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.beginPath(); ctx.ellipse(cx - pw * 0.05, cy + ph * 0.1, pw * 0.022, ph * 0.035, 0, 0, 6.2832); ctx.fill();
       ctx.beginPath(); ctx.ellipse(cx + pw * 0.05, cy + ph * 0.1, pw * 0.022, ph * 0.035, 0, 0, 6.2832); ctx.fill();
       ctx.restore();
-      // Füllstand als goldene Pille über dem Schwein: „3/10“
-      var fs = Math.max(11, Math.min(18, p.s * L.tw * 0.15)), txt = voll + '/' + CAP;
-      ctx.font = '800 ' + fs + 'px ' + SCHRIFT;
-      var tw = ctx.measureText(txt).width + fs * 0.9, th2 = fs * 1.35, ty = p.yT + 3;
-      rundRecht(ctx, cx - tw / 2, ty, tw, th2, th2 / 2, th2 / 2);
-      g = ctx.createLinearGradient(0, ty, 0, ty + th2); g.addColorStop(0, '#fff0b0'); g.addColorStop(1, '#f2b632');
-      ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#8a5410'; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.fillStyle = '#4a2800'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, cx, ty + th2 / 2 + 0.5);
+      maleReihe(p, dx);
     }
 
-    // 14.12. nachts: Wunschbrunnen – runder Steinbrunnen mit Wasser, zwei Holzpfosten, rotes Dach, Eimer an der Kurbel.
+    // 14.12. nachts: Wunschbrunnen \u2013 runder Steinbrunnen mit Wasser, zwei Holzpfosten, rotes Dach, Eimer an der Kurbel.
     //  Darüber eine Pille mit den Wünschen (goldene Sterne = noch übrig)
     function brunnenMass(p, dx) {
       var M = schweinMass(p, dx), H = M.yb - p.yT, bw = M.pw * 1.02, bh = Math.min(H * 0.3, bw * 0.62);
@@ -6811,7 +7424,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, yo + er * 0.08, bw * 0.4, er * 0.72, 0, 0, 6.2832); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.beginPath(); ctx.ellipse(cx - bw * 0.14, yo - er * 0.12, bw * 0.08, er * 0.14, -0.2, 0, 6.2832); ctx.fill();
       ctx.restore();
-      // Wünsche als Pille: ★★☆
+      // Wünsche als Pille: \u2605\u2605\u2606
       var fs = Math.max(14, Math.min(22, p.s * L.tw * 0.19)), k2, sw = fs * 1.05;
       var tw = sw * 3 + fs * 0.6, th2 = fs * 1.4, ty = p.yT + 3;
       rundRecht(ctx, cx - tw / 2, ty, tw, th2, th2 / 2, th2 / 2);
@@ -6822,11 +7435,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         var sx2 = cx - sw + k2 * sw, an = k2 < rest;
         if (an) { ctx.shadowColor = '#ffd24a'; ctx.shadowBlur = 6; }
         ctx.fillStyle = an ? '#ffd84a' : 'rgba(190,215,240,.45)';
-        ctx.fillText('★', sx2, ty + th2 / 2 + 1);
+        ctx.fillText('\u2605', sx2, ty + th2 / 2 + 1);
         ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
       }
     }
-    // 14.12. nachts: Bestell-Korb – Weidenkorb, vorn hängt die Wunsch-Münze an einer roten Schleife
+    // 14.12. nachts: Bestell-Korb \u2013 Weidenkorb, vorn hängt die Wunsch-Münze an einer roten Schleife
     function korbMass(p, dx) {
       var M = schweinMass(p, dx), H = M.yb - p.yT, bh = Math.min(H * 0.4, M.pw * 1.0);
       return { cx: M.cx, yb: M.yb, bh: bh, yt: M.yb - bh, wt: M.pw * 0.55, wb: M.pw * 0.42, er: bh * 0.12 };
@@ -6888,7 +7501,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.lineCap = 'round'; ctx.lineWidth = er * 0.75; ctx.strokeStyle = '#b8783a'; ctx.stroke();
       ctx.lineWidth = er * 0.3; ctx.strokeStyle = '#f2c78a'; ctx.stroke();
       ctx.restore();
-      // darüber: „wünscht sich“ und die Wunsch-Münze mit roter Schleife (wie ein Geschenk-Anhänger)
+      // darüber: \u201ewünscht sich\u201c und die Wunsch-Münze mit roter Schleife (wie ein Geschenk-Anhänger)
       var m = schaleMass(p.s), fs = Math.max(10, Math.min(18, m.w * 0.16)), pille = Math.max(11, Math.min(18, p.s * L.tw * 0.15)) * 1.35 + 6;
       var oben = p.yT + pille, frei = yt - er - oben, ch = Math.max(14, Math.min(m.w * 0.78, frei - fs * 2.2)), gr = ch / L.D;
       var ty = oben + Math.max(0, (frei - fs * 1.9 - ch) / 2) + fs * 0.6, ym = ty + fs * 1.15 + ch, yo = ym - ch;
@@ -6911,8 +7524,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.beginPath(); ctx.moveTo(cx, sy); ctx.quadraticCurveTo(cx + sw * 1.3, sy - sw * 0.9, cx + sw * 1.1, sy + sw * 0.25); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.arc(cx, sy, sw * 0.32, 0, 6.2832); ctx.fillStyle = '#ff5a6a'; ctx.fill(); ctx.stroke();
       ctx.restore();
-      malePille(p, cx, voll + '/' + CAP);
+      malePille(p, cx, voll + '/' + korbWill() + '  \ud83c\udf08');
     }
+    function korbWill() { return Math.min(CAP, KORB + 2 * ((V.hg || G).auf === 'liefern' ? 0 : V.lfN | 0)); }
     function malePille(p, cx, txt) { // Füllstand als goldene Pille oben in der Schale
       var fs = Math.max(11, Math.min(18, p.s * L.tw * 0.15)), g;
       ctx.save();
@@ -6950,7 +7564,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.restore();
       maleStein(p.cx + dx, p.yB - m.lip * 0.9, Math.max(7, m.w * 0.13) * (sc || 1));
     }
-    // 14.12. abends: Glücksschale – goldgrüner Schein am Rand, vorn ein vierblättriges Kleeblatt mit „+1“
+    // 14.12. abends: Glücksschale \u2013 goldgrüner Schein am Rand, vorn ein vierblättriges Kleeblatt mit \u201e+1\u201c
     function maleKlee(cx, cy, z) {
       ctx.save();
       var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, z * 2.2);
@@ -6978,12 +7592,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
     function maleGlueckSchale(p, dx, links) {
       var m = schaleMass(p.s), z = Math.max(8, m.w * 0.19), cx = p.cx + dx - (links ? m.w * 0.27 : 0) - z * 0.3, cy = p.yB - m.lip * 0.9 - z * 0.35;
-      ctx.save();   // grüner Schein (nicht gold – gold heißt „ausgewählt“)
+      ctx.save();   // grüner Schein (nicht gold \u2013 gold heißt \u201eausgewählt\u201c)
       schalePfad(ctx, p.x0 + dx, p.yT, m, 2);
       ctx.strokeStyle = 'rgba(150,235,120,.95)'; ctx.lineWidth = 3; ctx.shadowColor = '#5fd84a'; ctx.shadowBlur = 14; ctx.stroke();
       ctx.restore();
       maleKlee(cx, cy, z);
-      // „+1“ als Goldschild rechts neben dem Kleeblatt
+      // \u201e+1\u201c als Goldschild rechts neben dem Kleeblatt
       var fs = Math.max(10, z * 0.8);
       ctx.save();
       ctx.font = '900 ' + fs + 'px ' + SCHRIFT;
@@ -6994,8 +7608,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillStyle = '#3a6a10'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+1', tx + tw / 2, ty + th2 / 2 + 0.5);
       ctx.restore();
     }
-    // 14.12. abends: Seifenblase – schillernde Kugel oben an der Schale, drin eine kleine Regenbogen-Münze (steht still)
-    // 14.12. nachts: Raketen-Schale – kleine rot-weiße Rakete oben in der Schale, daneben ein goldenes „+2“
+    // 14.12. abends: Seifenblase \u2013 schillernde Kugel oben an der Schale, drin eine kleine Regenbogen-Münze (steht still)
+    // 14.12. nachts: Raketen-Schale \u2013 kleine rot-weiße Rakete oben in der Schale, daneben ein goldenes \u201e+2\u201c
     function raketePunkt(t) { var p = L.pos[t], m = schaleMass(p.s), z = m.w * 0.25; return { x: p.cx - z * 0.55, y: p.yT + z * 1.9, z: z }; }
     function maleRakete(x, y, z, flamme) { // (x, y) = Mitte, z = halbe Höhe des Rumpfs
       var g;
@@ -7039,7 +7653,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.strokeStyle = 'rgba(255,190,110,.55)'; ctx.lineWidth = 2; ctx.shadowColor = '#ff9a2a'; ctx.shadowBlur = 10; ctx.stroke();
       ctx.restore();
       maleRakete(R.x + dx, R.y, z, 0);
-      // „+2“ als Goldschild rechts daneben
+      // \u201e+2\u201c als Goldschild rechts daneben
       var fs = Math.max(10, z * 0.95);
       ctx.save();
       ctx.font = '900 ' + fs + 'px ' + SCHRIFT;
@@ -7050,7 +7664,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillStyle = '#4a2800'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+2', tx + tw / 2, ty + th2 / 2 + 0.5);
       ctx.restore();
     }
-    // 14.12. nachts: Honigtopf – oben in der Schale goldener Honig mit zwei Tropfen, dazu ein Schild: noch so oft „Neue Münzen“
+    // 14.12. nachts: Honigtopf \u2013 oben in der Schale goldener Honig mit zwei Tropfen, dazu ein Schild: noch so oft \u201eNeue Münzen\u201c
     function maleHonig(i, dx) {
       var p = L.pos[i], m = schaleMass(p.s), x0 = p.x0 + dx, y0 = p.yT, w = m.w, h = w * 0.36, n = V.hn[i], g, k;
       ctx.save();
@@ -7072,7 +7686,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillStyle = 'rgba(255,255,255,.45)';   // Glanz
       ctx.beginPath(); ctx.ellipse(x0 + w * 0.3, y0 + h * 0.5, w * 0.16, h * 0.13, -0.2, 0, 6.2832); ctx.fill();
       ctx.restore();
-      // Schild mit der Zahl: so oft noch „Neue Münzen“, dann ist der Honig weg
+      // Schild mit der Zahl: so oft noch \u201eNeue Münzen\u201c, dann ist der Honig weg
       var r = Math.max(9, w * 0.17), cx = x0 + w * 0.5, cy = y0 + h * 0.62;
       ctx.save();
       ctx.shadowColor = 'rgba(90,50,0,.45)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
@@ -7085,8 +7699,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillText(String(n), cx, cy + r * 0.05);
       ctx.restore();
     }
-    // 14.12. nachts: Backofen – unten in der Schale glüht Kohle mit drei kleinen Flammen (stehen still), oben ein
-    // Ofen-Schild: Flamme + Zahl = noch so oft „Neue Münzen“, dann ist gebacken. Beim Backen leuchtet es kurz hell auf.
+    // 14.12. nachts: Backofen \u2013 unten in der Schale glüht Kohle mit drei kleinen Flammen (stehen still), oben ein
+    // Ofen-Schild: Flamme + Zahl = noch so oft \u201eNeue Münzen\u201c, dann ist gebacken. Beim Backen leuchtet es kurz hell auf.
     function flamme(x, y, hoch, breit) {
       var g = ctx.createLinearGradient(0, y - hoch, 0, y);
       g.addColorStop(0, 'rgba(255,240,170,.95)'); g.addColorStop(0.45, 'rgba(255,170,50,.95)'); g.addColorStop(1, 'rgba(230,70,20,.9)');
@@ -7098,7 +7712,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.bezierCurveTo(x - breit * 0.62, y - hoch * 0.42, x - breit * 0.25, y - hoch * 0.6, x, y - hoch);
       ctx.fill();
     }
-    // 14.12. nachts: Herz-Schalen – rosa Schein am Rand und ein glänzendes Herz oben; beide Freundinnen sehen gleich aus
+    // 14.12. nachts: Herz-Schalen \u2013 rosa Schein am Rand und ein glänzendes Herz oben; beide Freundinnen sehen gleich aus
     function herzPfad(x, y, s) { // s = halbe Breite
       ctx.beginPath();
       ctx.moveTo(x, y + s * 0.92);
@@ -7129,7 +7743,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.restore();
       maleHerz(x0 + w / 2, y0 + w * 0.26, Math.max(8, w * 0.19) * (1 + hell * 0.35));
     }
-    // 14.12. nachts: Wende-Schale – türkiser Rand und oben ein Schild mit zwei Dreh-Pfeilen + Zahl (steht still).
+    // 14.12. nachts: Wende-Schale \u2013 türkiser Rand und oben ein Schild mit zwei Dreh-Pfeilen + Zahl (steht still).
     // Beim Umdrehen leuchtet sie auf, ein großer Dreh-Pfeil schwingt einmal um die Schale.
     function pfeilRund(cx, cy, r, lw, col, rot) {
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot || 0);
@@ -7194,7 +7808,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.strokeText(String(V.wd[i]), sx + sw * 0.66, sy + sh * 0.53); ctx.fillText(String(V.wd[i]), sx + sw * 0.66, sy + sh * 0.53);
       ctx.restore();
     }
-    // 14.12. nachts: Zauberspiegel – silbrig-lila schimmerndes Glas mit zwei schrägen Spiegel-Glanzstreifen, oben ein Schild
+    // 14.12. nachts: Zauberspiegel \u2013 silbrig-lila schimmerndes Glas mit zwei schrägen Spiegel-Glanzstreifen, oben ein Schild
     // mit goldenem Handspiegel + Zahl und zwei kleinen Funkel-Sternchen (alles steht still). Beim Spiegeln blitzt ein
     // heller Lichtstreifen einmal quer durch die Schale.
     function handspiegel(cx, cy, z) {
@@ -7215,7 +7829,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.beginPath(); ctx.moveTo(cx, cy - z); ctx.quadraticCurveTo(cx, cy, cx + z, cy); ctx.quadraticCurveTo(cx, cy, cx, cy + z);
       ctx.quadraticCurveTo(cx, cy, cx - z, cy); ctx.quadraticCurveTo(cx, cy, cx, cy - z); ctx.fill(); ctx.restore();
     }
-    // 14.12. nachts: Sonnenblume – sonniger Schimmer im Glas, goldener Rand, ein Schild mit Wassertropfen + Zahl (so oft noch
+    // 14.12. nachts: Sonnenblume \u2013 sonniger Schimmer im Glas, goldener Rand, ein Schild mit Wassertropfen + Zahl (so oft noch
     // gießen) und links ein Tontopf, aus dem die Blume Stück für Stück wächst: Keimling, Blätter, Knospe, gelbe Spitzen.
     // Beim Aufblühen öffnet sich kurz eine große Sonnenblume. Sonst steht alles still.
     function blumeMass(i) {
@@ -7238,7 +7852,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       for (k = 0; k < 13; k++) { var wk = k * 2.4, rk = r * 0.08 * Math.sqrt(k + 1); ctx.beginPath(); ctx.arc(Math.cos(wk) * rk, Math.sin(wk) * rk, Math.max(0.8, r * 0.028), 0, 6.2832); ctx.fill(); }
       ctx.restore();
     }
-    function blumenKopf(cx, cy, r, p) { // p = 0 … 1: so viele der 12 Blütenblätter sind schon gelb
+    function blumenKopf(cx, cy, r, p) { // p = 0 \u2026 1: so viele der 12 Blütenblätter sind schon gelb
       var g, k, n = Math.round(p * 12);
       ctx.save(); ctx.translate(cx, cy);
       ctx.fillStyle = '#3a9a3a';   // zwei Blätter unten
@@ -7302,7 +7916,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         sonnenblume(kx, ky, kr * 2.1 * (0.5 + 0.5 * sk), al);
       }
     }
-    // 14.12. nachts: Spieluhr – zarter Rosé-Schimmer im Glas, Schild mit kleiner Holz-Spieluhr (offener Deckel mit rotem Samt,
+    // 14.12. nachts: Spieluhr \u2013 zarter Rosé-Schimmer im Glas, Schild mit kleiner Holz-Spieluhr (offener Deckel mit rotem Samt,
     // goldene Walze und Kurbel) und Zahl. Wenn sie spielt, steigen einmal ein paar Noten auf. Sonst steht alles still.
     function spieluhrBild(cx, cy, z) {
       var g;
@@ -7351,7 +7965,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       spieluhrBild(sx + sh * 0.3, sy + sh * 0.62, sh * 0.62);
       if (qu && !redMo) { // Noten steigen einmal auf
         ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        var NOTE = ['♪', '♫', '♪'];
+        var NOTE = ['\u266a', '\u266b', '\u266a'];
         for (var k = 0; k < 3; k++) {
           var qk = Math.max(0, Math.min(1, qu * 1.3 - k * 0.15));
           if (!qk) continue;
@@ -7364,9 +7978,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         ctx.restore();
       }
     }
-    // 14.12. nachts: Schmetterling – lindgrüner Schimmer, Schild mit Puppe am Zweiglein und Zahl (so oft muss noch etwas
+    // 14.12. nachts: Schmetterling \u2013 lindgrüner Schimmer, Schild mit Puppe am Zweiglein und Zahl (so oft muss noch etwas
     // verschmelzen). Schlüpft er, flattert ein bunter Falter von Schale zu Schale und zaubert die kleinsten Münzen größer.
-    function falterBild(cx, cy, z, f) {   // f = wie weit die Flügel offen sind (0,2 … 1)
+    function falterBild(cx, cy, z, f) {   // f = wie weit die Flügel offen sind (0,2 \u2026 1)
       var g;
       ctx.save(); ctx.translate(cx, cy);
       ctx.lineJoin = 'round';
@@ -7388,7 +8002,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.arc(-z * 0.3, -z * 0.82, z * 0.05, 0, 6.2832); ctx.arc(z * 0.3, -z * 0.82, z * 0.05, 0, 6.2832); ctx.fill();
       ctx.restore();
     }
-    function puppeBild(cx, cy, z, p, wa) {   // Puppe am Zweiglein – kurz vor dem Schlüpfen schimmert sie bunt
+    function puppeBild(cx, cy, z, p, wa) {   // Puppe am Zweiglein \u2013 kurz vor dem Schlüpfen schimmert sie bunt
       var g;
       ctx.save(); ctx.translate(cx, cy); if (wa) ctx.rotate(wa);
       ctx.strokeStyle = '#6a4020'; ctx.lineWidth = Math.max(1, z * 0.12); ctx.lineCap = 'round';
@@ -7448,7 +8062,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         ctx.restore();
       }
     }
-    // 14.12. nachts: Kurbel-Schale – stahlblauer Schimmer, Bronze-Schild mit Kurbelrad und goldenen Punkten (so viele Drehs
+    // 14.12. nachts: Kurbel-Schale \u2013 stahlblauer Schimmer, Bronze-Schild mit Kurbelrad und goldenen Punkten (so viele Drehs
     // sind übrig). Tippt man aufs Schild, dreht sich die Kurbel einmal herum und die unterste Münze kommt nach oben.
     function kurbelBild(cx, cy, z, a) {
       var g, k;
@@ -7466,7 +8080,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillStyle = '#ffd35a'; ctx.beginPath(); ctx.arc(0, 0, z * 0.13, 0, 6.2832); ctx.fill();
       ctx.restore();
     }
-    function kurbelMass(i) {   // etwas größer als die anderen Schilder – das hier tippt man ja selbst an
+    function kurbelMass(i) {   // etwas größer als die anderen Schilder \u2013 das hier tippt man ja selbst an
       var p = L.pos[i], m = schaleMass(p.s), w = m.w, r = Math.max(11, w * 0.2), sh = r * 2.1, sw = Math.min(w * 0.95, sh * 2.06);
       return { m: m, w: w, h: m.h, sw: sw, sh: sh, sx: p.cx - sw / 2, sy: p.yT + w * 0.12 };
     }
@@ -7516,8 +8130,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.restore();
       kurbelBild(sx + sh * 0.36, sy + sh * 0.5, sh * 0.7, qk ? eio(qk) * 6.2832 : 0);
     }
-    // 14.12. nachts: Chamäleon – grüner Blätter-Schimmer, Schild mit Chamäleon auf einem Ästchen. Es trägt schon die Farbe der
-    // Münzen, in die es als Nächstes umfärbt; die Zahl sagt, nach wie vielen „Neue Münzen“ es so weit ist. Steht sonst still.
+    // 14.12. nachts: Chamäleon \u2013 grüner Blätter-Schimmer, Schild mit Chamäleon auf einem Ästchen. Es trägt schon die Farbe der
+    // Münzen, in die es als Nächstes umfärbt; die Zahl sagt, nach wie vielen \u201eNeue Münzen\u201c es so weit ist. Steht sonst still.
     function hslText(c, dl) { return 'hsl(' + c[0] + ',' + c[1] + '%,' + Math.max(8, Math.min(92, c[2] + (dl || 0))) + '%)'; }
     function chamBild(cx, cy, z, c, blitz) {
       var g;
@@ -7526,7 +8140,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.beginPath(); ctx.moveTo(-z * 1.0, z * 0.52); ctx.quadraticCurveTo(0, z * 0.42, z * 0.9, z * 0.5); ctx.stroke();
       ctx.strokeStyle = hslText(c, -12); ctx.lineWidth = Math.max(1.2, z * 0.15);   // Ringelschwanz
       ctx.beginPath(); ctx.moveTo(-z * 0.4, z * 0.12); ctx.quadraticCurveTo(-z * 0.82, z * 0.16, -z * 0.8, -z * 0.12); ctx.arc(-z * 0.64, -z * 0.12, z * 0.16, Math.PI, Math.PI * 2.7); ctx.stroke();
-      ctx.lineWidth = Math.max(1, z * 0.11);   // Beinchen – greifen unten das Ästchen
+      ctx.lineWidth = Math.max(1, z * 0.11);   // Beinchen \u2013 greifen unten das Ästchen
       ctx.beginPath(); ctx.moveTo(-z * 0.18, z * 0.2); ctx.lineTo(-z * 0.26, z * 0.46); ctx.moveTo(z * 0.3, z * 0.2); ctx.lineTo(z * 0.36, z * 0.46); ctx.stroke();
       g = ctx.createLinearGradient(0, -z * 0.4, 0, z * 0.3); g.addColorStop(0, hslText(c, 18)); g.addColorStop(1, hslText(c, -10));
       ctx.fillStyle = g;
@@ -7581,8 +8195,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       chamBild(sx + sh * 0.52, sy + sh * 0.44, sh * 0.68, c, qc && !redMo ? hell : 0);
       ctx.restore();
     }
-    // 14.12. nachts: Glückswürfel – Schale mit zartem Lila-Schimmer, rotes Samt-Schild mit weißem Würfel. Ist er bereit,
-    // leuchtet das Schild golden und zeigt „Los!“ (steht still, kein Blinken); sonst die Zahl der „Neue Münzen“ bis dahin.
+    // 14.12. nachts: Glückswürfel \u2013 Schale mit zartem Lila-Schimmer, rotes Samt-Schild mit weißem Würfel. Ist er bereit,
+    // leuchtet das Schild golden und zeigt \u201eLos!\u201c (steht still, kein Blinken); sonst die Zahl der \u201eNeue Münzen\u201c bis dahin.
     var AUGEN = [[], [[0, 0]], [[-1, -1], [1, 1]], [[-1, -1], [0, 0], [1, 1]], [[-1, -1], [1, -1], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]];
     function wuerfelBild(cx, cy, z, augen, rot) {
       var g, k, a = z * 0.5;
@@ -7615,8 +8229,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       }
       return -1;
     }
-    // 14.12. nachts: Zauberstab – Schale mit goldenem Glitzer-Schimmer, Schild mit dunklem Stab und goldenem Stern.
-    // Lädt er noch, ist das Schild lila mit der Zahl der fehlenden Verschmelzungen; ist er bereit, wird es golden mit „Los!“.
+    // 14.12. nachts: Zauberstab \u2013 Schale mit goldenem Glitzer-Schimmer, Schild mit dunklem Stab und goldenem Stern.
+    // Lädt er noch, ist das Schild lila mit der Zahl der fehlenden Verschmelzungen; ist er bereit, wird es golden mit \u201eLos!\u201c.
     function stabStern(c, x, y, r) { c.beginPath(); for (var k = 0; k < 10; k++) { var a = k * 0.6283 - 1.5708, rr = k % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); }
     function stabBild(cx, cy, z, hell) {
       var x0 = cx - z * 0.4, y0 = cy + z * 0.36, x1 = cx + z * 0.18, y1 = cy - z * 0.18, sx = x1 + z * 0.1, sy = y1 - z * 0.1, g;
@@ -7681,8 +8295,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.restore();
       stabBild(sx + sh * 0.48, sy + sh * 0.5, sh * 0.74, bereit ? 0.6 + hell * 0.4 : hell);
     }
-    // 14.12. nachts: Tauschwaage – Schale mit türkisem Schimmer, Schild mit goldener Balkenwaage.
-    // Lädt sie noch, ist das Schild türkis mit der Zahl der fehlenden Verschmelzungen; ist sie bereit, wird es golden mit „Los!“.
+    // 14.12. nachts: Tauschwaage \u2013 Schale mit türkisem Schimmer, Schild mit goldener Balkenwaage.
+    // Lädt sie noch, ist das Schild türkis mit der Zahl der fehlenden Verschmelzungen; ist sie bereit, wird es golden mit \u201eLos!\u201c.
     function waageBild(cx, cy, z, hell) {
       var g = ctx.createLinearGradient(cx - z * 0.5, cy - z * 0.5, cx + z * 0.5, cy + z * 0.5);
       g.addColorStop(0, '#fff6c8'); g.addColorStop(0.45, '#f2b632'); g.addColorStop(1, '#9a5e08');
@@ -7693,7 +8307,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.fillStyle = g; ctx.strokeStyle = '#7a4a06'; ctx.lineWidth = Math.max(0.8, z * 0.035);
       ctx.beginPath(); ctx.moveTo(cx - z * 0.26, cy + z * 0.46); ctx.lineTo(cx + z * 0.26, cy + z * 0.46); ctx.lineTo(cx + z * 0.1, cy + z * 0.36); ctx.lineTo(cx - z * 0.1, cy + z * 0.36); ctx.closePath(); ctx.fill(); ctx.stroke();   // Fuß
       ctx.fillRect(cx - z * 0.045, cy - z * 0.34, z * 0.09, z * 0.72); ctx.strokeRect(cx - z * 0.045, cy - z * 0.34, z * 0.09, z * 0.72);   // Säule
-      rundRecht(ctx, cx - z * 0.46, cy - z * 0.34, z * 0.92, z * 0.08, z * 0.04, z * 0.04); ctx.fill(); ctx.stroke();   // Balken – gerade, im Gleichgewicht
+      rundRecht(ctx, cx - z * 0.46, cy - z * 0.34, z * 0.92, z * 0.08, z * 0.04, z * 0.04); ctx.fill(); ctx.stroke();   // Balken \u2013 gerade, im Gleichgewicht
       ctx.beginPath(); ctx.arc(cx, cy - z * 0.36, z * 0.08, 0, 6.2832); ctx.fill(); ctx.stroke();
       [-1, 1].forEach(function (s) { // Ketten und Waagschalen
         var px = cx + s * z * 0.38, py = cy + z * 0.08;
@@ -7749,8 +8363,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.restore();
       waageBild(sx + sh * 0.48, sy + sh * 0.5, sh * 0.8, bereit ? 0.6 + hell * 0.4 : hell);
     }
-    // 14.12. nachts: Brieftaube – Post-Schale mit himmelblauem Schimmer, Schild mit weißer Taube und Brief.
-    // Die Zahl zeigt, nach wie vielen „Neue Münzen“ sie wieder losfliegt.
+    // 14.12. nachts: Brieftaube \u2013 Post-Schale mit himmelblauem Schimmer, Schild mit weißer Taube und Brief.
+    // Die Zahl zeigt, nach wie vielen \u201eNeue Münzen\u201c sie wieder losfliegt.
     function taubeBild(cx, cy, z) {
       ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       var gm = ctx.createRadialGradient(cx - z * 0.15, cy - z * 0.2, z * 0.05, cx, cy, z * 0.62); gm.addColorStop(0, '#8ad2ff'); gm.addColorStop(1, '#1a5aa8');
@@ -7802,8 +8416,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.restore();
       taubeBild(sx + sh * 0.48, sy + sh * 0.5, sh * 0.8);
     }
-    // 15.12. nachts: Zaubertrank – grün-violetter Schimmer mit stillen Bläschen im Glas, Schild mit kleiner Zauberflasche.
-    // Braut er noch, ist das Schild violett mit der Zahl der „Neue Münzen“ bis „Los!“; bereit = Gold.
+    // 15.12. nachts: Zaubertrank \u2013 grün-violetter Schimmer mit stillen Bläschen im Glas, Schild mit kleiner Zauberflasche.
+    // Braut er noch, ist das Schild violett mit der Zahl der \u201eNeue Münzen\u201c bis \u201eLos!\u201c; bereit = Gold.
     function trankBei(x, y) {
       if (!L || !G) return -1;
       for (var i = 0; i < L.pos.length && i < G.r.length; i++) {
@@ -7872,8 +8486,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.restore();
       trankBild(sx + sh * 0.45, sy + sh * 0.52, sh * 0.82, bereit ? 0.5 + hell * 0.5 : hell);
     }
-    // 15.12. nachts: Sternschnuppe – nachtblauer Schimmer mit stillen Sternchen im Glas, Schild mit goldenem Stern und
-    // dreifarbigem Schweif. Ruht sie, ist das Schild nachtblau mit der Zahl der „Neue Münzen“ bis „Los!“; bereit = Gold.
+    // 15.12. nachts: Sternschnuppe \u2013 nachtblauer Schimmer mit stillen Sternchen im Glas, Schild mit goldenem Stern und
+    // dreifarbigem Schweif. Ruht sie, ist das Schild nachtblau mit der Zahl der \u201eNeue Münzen\u201c bis \u201eLos!\u201c; bereit = Gold.
     function schnuppeBei(x, y) {
       if (!L || !G) return -1;
       for (var i = 0; i < L.pos.length && i < G.r.length; i++) {
@@ -7982,7 +8596,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       }
       wuerfelBild(dxw, dyw, zw * sk, aug, rw);
     }
-    // 14.12. nachts: Kristallkugel – rechnet still im Hintergrund „Neue Münzen“ einmal zur Probe durch (auf einer Kopie)
+    // 14.12. nachts: Kristallkugel \u2013 rechnet still im Hintergrund \u201eNeue Münzen\u201c einmal zur Probe durch (auf einer Kopie)
     // und zeigt das Ergebnis als durchsichtige Münzen genau dort, wo sie hinfallen würden. Nach jedem Zug neu.
     var VOR = { key: '', liste: null, t: -1, akt: null };
     function vorschau() {
@@ -8111,10 +8725,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.strokeText(String(V.bo[i]), sx + sw * 0.64, sy + sh * 0.53); ctx.fillText(String(V.bo[i]), sx + sw * 0.64, sy + sh * 0.53);
       ctx.restore();
     }
-    // 14.12. nachts: Magnet-Schale – roter Hufeisen-Magnet mit Silber-Spitzen hängt oben über der Schale, feine blaue
+    // 14.12. nachts: Magnet-Schale \u2013 roter Hufeisen-Magnet mit Silber-Spitzen hängt oben über der Schale, feine blaue
     // Feldlinien darunter (stehen still). Wenn er zieht, schwingt er kurz.
 
-    // 14.12. nachts: Küken (sitzt im Nest unten in der Schale, bis die Schale leer ist) – rund, flauschig, Flügel unten
+    // 14.12. nachts: Küken (sitzt im Nest unten in der Schale, bis die Schale leer ist) \u2013 rund, flauschig, Flügel unten
     function kuekenMalen(cx, cy, z, flap, nest) {
       var g;
       ctx.save();
@@ -8130,7 +8744,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       g = ctx.createRadialGradient(cx - z * 0.35, cy - z * 0.35, z * 0.1, cx, cy, z * 1.1);
       g.addColorStop(0, '#fffbd0'); g.addColorStop(0.55, '#ffd83a'); g.addColorStop(1, '#e8a010');
       ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, cy, z, z * 0.9, 0, 0, 6.2832); ctx.fill();   // Körper
-      ctx.fillStyle = '#f0b422';   // Flügel (liegen an – beim Hüpfen flattern sie ein bisschen zur Seite)
+      ctx.fillStyle = '#f0b422';   // Flügel (liegen an \u2013 beim Hüpfen flattern sie ein bisschen zur Seite)
       [-1, 1].forEach(function (sd) {
         ctx.save(); ctx.translate(cx + sd * z * 0.78, cy + z * 0.05); ctx.rotate(sd * (0.35 + (flap || 0) * 0.7));
         ctx.beginPath(); ctx.ellipse(0, z * 0.12, z * 0.24, z * 0.42, 0, 0, 6.2832); ctx.fill(); ctx.restore();
@@ -8155,7 +8769,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.restore();
     }
 
-    // 14.12. nachts: Glückskäfer – roter Panzer mit schwarzen Punkten, sitzt rechts oben am Glas, warmer Goldschein (steht still)
+    // 14.12. nachts: Glückskäfer \u2013 roter Panzer mit schwarzen Punkten, sitzt rechts oben am Glas, warmer Goldschein (steht still)
     function kaeferPunkt(t) { var p = L.pos[t], m = schaleMass(p.s), z = Math.max(9, m.w * 0.2); return { x: p.cx + m.w * 0.3, y: p.yT + m.w * 0.62, z: z }; }
     function kaeferMalen(x, y, z, fluegel, rot) {
       var g;
@@ -8192,7 +8806,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
     function maleKaefer(i, dx, sc) {
       var K = kaeferPunkt(i), x = K.x + dx, z = K.z * (sc || 1);
-      ctx.save();   // weicher Goldschein dahinter – man sieht sofort: da wartet etwas
+      ctx.save();   // weicher Goldschein dahinter \u2013 man sieht sofort: da wartet etwas
       var g = ctx.createRadialGradient(x, K.y, 0, x, K.y, z * 2.1);
       g.addColorStop(0, 'rgba(255,236,150,.85)'); g.addColorStop(0.5, 'rgba(255,210,90,.35)'); g.addColorStop(1, 'rgba(255,200,80,0)');
       ctx.fillStyle = g; ctx.fillRect(x - z * 2.2, K.y - z * 2.2, z * 4.4, z * 4.4);
@@ -8243,7 +8857,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = Math.max(1.5, w * 0.06); ctx.lineCap = 'round'; ctx.stroke();
       ctx.restore();
     }
-    // 14.12. nachts: Zauberhut – schwarzer Zylinder mit lila Band und goldenem Stern, sitzt schräg oben auf der Schale
+    // 14.12. nachts: Zauberhut \u2013 schwarzer Zylinder mit lila Band und goldenem Stern, sitzt schräg oben auf der Schale
     function hutPunkt(t) { var p = L.pos[t], m = schaleMass(p.s), w = m.w * 0.76; return { x: p.cx, y: p.yT + w * 0.5, w: w }; }
     function maleHut(i, dx) {
       var H = hutPunkt(i), x = H.x + dx, y = H.y, w = H.w, g;
@@ -8351,10 +8965,10 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       felsStein(cx, cy, rx, ry, F, Math.max(0, 4 - n), true);
       var fs = Math.max(11, Math.min(21, m.w * 0.16));
       schrift2('se rompe en', cx, cy - fs * 0.45, fs, 'rgba(40,30,20,.92)');
-      schrift2('​ ' + n, cx, cy + fs * 0.75, fs, 'rgba(40,30,20,.92)');
+      schrift2('\u200b ' + n, cx, cy + fs * 0.75, fs, 'rgba(40,30,20,.92)');
       ctx.restore();
     }
-    function maleTresor(p, dx, auf) { // Stahltür mit Rad und goldenem Schlüsselloch; auf 0…1 = schwingt nach links auf
+    function maleTresor(p, dx, auf) { // Stahltür mit Rad und goldenem Schlüsselloch; auf 0\u20261 = schwingt nach links auf
       var m = schaleMass(p.s), x0 = p.x0 + dx, yT = p.yT, hD = m.h - m.lip * 0.55, cx = p.cx + dx, g;
       if (auf >= 1) return;
       ctx.save();
@@ -8382,7 +8996,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       g = ctx.createRadialGradient(cx - r * 0.06, dy - r * 0.06, 1, cx, dy, r * 0.2); g.addColorStop(0, '#fff3b0'); g.addColorStop(1, '#c98a10');
       ctx.beginPath(); ctx.arc(cx, dy, r * 0.2, 0, 6.2832); ctx.fillStyle = g; ctx.fill();   // goldenes Schlüsselloch
       ctx.fillStyle = '#2a1a04'; ctx.beginPath(); ctx.arc(cx, dy - r * 0.04, r * 0.06, 0, 6.2832); ctx.fill(); ctx.fillRect(cx - r * 0.025, dy - r * 0.02, r * 0.05, r * 0.12);
-      // darunter in zwei Zeilen: „geht auf mit“ und die Schlüssel-Münze
+      // darunter in zwei Zeilen: \u201egeht auf mit\u201c und die Schlüssel-Münze
       var fs = Math.max(11, Math.min(20, m.w * 0.17)), c = sprM(SCHL, p.s, true), ch = Math.min(fs * 2, hD * 0.2), sc = ch / c.lh, ty = dy + r + fs * 0.95;
       ctx.font = '800 ' + fs + 'px ' + SCHRIFT;
       var wT = ctx.measureText('se abre con').width;
@@ -8482,7 +9096,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           if (kw) { var qw = (t - kw) / 600; if (qw >= 1) delete V.kip[i + '_s']; else wk = 0.16 * Math.exp(-4 * qw) * Math.sin(qw * 16); }
           if (V.kb[i]) { bild(vorn, bx, bY); maleKorb(p, dx, V.pf[i] | 0, V.kb[i], wk); }   // der Korb steht vor der Schale
           else if (V.wb[i]) { bild(vorn, bx, bY); maleBrunnen(p, dx, V.wb[i], wk); }
-          else { maleSchwein(p, dx, V.pf[i] | 0, wk); bild(vorn, bx, bY); }
+          else { maleSchwein(p, dx, wk); bild(vorn, bx, bY); }
           if (zielOk) { schalePfad(ctx, p.x0 + dx, p.yT, m, 3); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,150,200,.95)'; ctx.shadowColor = '#ff7ab0'; ctx.shadowBlur = 14; ctx.stroke(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; }
           continue;
         }
@@ -8501,7 +9115,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         // Münzen, die gerade in diese Schale hinein- oder aus ihr herausgleiten, liegen hinter allen anderen
         for (j = V.fl.length - 1; j >= 0; j--) { var fa = V.fl[j], fpa = flugPos(fa, t); if (fpa && fpa.an === i) muenzeFlug(fa.v, fpa.x + dx, fpa.y, fa.s1, 0); }
         for (j = 0; j < V.fl.length; j++) { var fb = V.fl[j], fpb = flugPos(fb, t); if (fpb && fpb.ab === i) muenzeFlug(fb.v, fpb.x + dx, fpb.y, fb.s0, 0); }
-        // 14.12. nachts: Kristallkugel – durchsichtige Münzen zeigen, was beim nächsten „Neue Münzen“ hier landen würde
+        // 14.12. nachts: Kristallkugel \u2013 durchsichtige Münzen zeigen, was beim nächsten \u201eNeue Münzen\u201c hier landen würde
         if (VOR.t !== t) { VOR.t = t; VOR.akt = V.fl.length || Object.keys(V.mg).length ? null : vorschau(); }
         if (VOR.akt && V.sel !== i) for (var vk = 0; vk < VOR.akt.length; vk++) {
           var ve = VOR.akt[vk];
@@ -8510,7 +9124,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           for (var vj = Math.min(ve.n, CAP - r.length) - 1; vj >= 0; vj--) { var PV = mpos(i, r.length + vj); muenzeK(ve.v, PV.x + dx, PV.y, s, LEAN, false, einP, 1); }
           ctx.restore();
         }
-        // 14.12. nachts: Zauberspiegel – über der obersten Münze schwebt ihr durchsichtiges Spiegelbild (steht still):
+        // 14.12. nachts: Zauberspiegel \u2013 über der obersten Münze schwebt ihr durchsichtiges Spiegelbild (steht still):
         // genau diese Münze schenkt er als Nächstes
         if (V.sg[i] && V.sel !== i && !mg && r.length && r.length < CAP && r[r.length - 1] > 0 && r[r.length - 1] !== SCHL) {
           var PS = mpos(i, r.length);
@@ -8674,6 +9288,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
 
     /* ---------- Ton (alles selbst erzeugt) ---------- */
     var AC = null, master = null, letzterKlimper = 0;
+    // 01.01.2027: seit es Musik gibt, kräftiger \u2013 eine fallende Münze soll deutlich aus der Musik herausstechen
+    function geStark() { return 1.9 * Math.pow(S.ge / 80, 1.3); }
     function audioAn() {
       if (!S.ton || tot) return;
       try {
@@ -8681,8 +9297,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           var C = window.AudioContext || window.webkitAudioContext;
           if (!C) return;
           AC = new C();
-          master = AC.createGain(); master.gain.value = 0.55;
-          var comp = AC.createDynamicsCompressor();
+          master = AC.createGain(); master.gain.value = geStark();
+          var comp = AC.createDynamicsCompressor();   // fängt nur ab, wenn viele Münzen auf einmal fallen
+          comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 8; comp.attack.value = 0.002; comp.release.value = 0.12;
           master.connect(comp); comp.connect(AC.destination);
         }
         if (AC.state === 'suspended' && !document.hidden) { var pr = AC.resume(); if (pr && pr.catch) pr.catch(function () { }); }
@@ -8708,7 +9325,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       osz('sine', f, t, 0.1 + Math.random() * 0.07, 0.05);
       osz('sine', f * 1.51, t, 0.08, 0.026);
       osz('sine', f * 2.33, t, 0.05, 0.012);
-      osz('triangle', 480 + Math.random() * 140, t, 0.035, 0.03);
+      osz('triangle', 620 + Math.random() * 160, t, 0.05, 0.045, 430);   // der Körper: Metall auf Metall
     }
     function tonHeben() { if (bereit()) osz('sine', 1150 + Math.random() * 250, AC.currentTime, 0.06, 0.035); }
     function tonFusion() {
@@ -8748,6 +9365,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     function tonTreffer() { if (!bereit()) return; var t = AC.currentTime; osz('triangle', 190, t, 0.2, 0.09, 80); osz('sine', 1500, t, 0.1, 0.03, 700); osz('sine', 2400, t + 0.03, 0.08, 0.015, 1200); }
     function tonKnirsch() { if (!bereit()) return; var t = AC.currentTime; for (var i = 0; i < 4; i++) osz('triangle', 110 + Math.random() * 120, t + i * 0.045, 0.06, 0.06, 60); }
     function tonSchwein() { if (!bereit()) return; var t = AC.currentTime; osz('sine', 330, t, 0.13, 0.06, 470); osz('sine', 300, t + 0.16, 0.14, 0.06, 430); tonRegenbogen(); }
+    function tonHapps(n) { if (!bereit()) return; var t = AC.currentTime, f = 523 * Math.pow(2, [0, 2, 4, 5, 7, 9, 11, 12, 14][Math.min(8, Math.max(0, n - 1))] / 12); osz('triangle', f, t, 0.16, 0.07); osz('sine', f * 2, t + 0.02, 0.12, 0.025); osz('sine', 180, t, 0.07, 0.05, 120); }   // Schwein schnappt zu: mit jeder Zahl ein Ton höher
+    function tonFlut() { if (!bereit()) return; var t = AC.currentTime; osz('sine', 240, t, 0.5, 0.05, 620); osz('triangle', 360, t + 0.12, 0.45, 0.025, 820); }
+    function tonFrost() { if (!bereit()) return; var t = AC.currentTime, n = [0, 5, 10, 15]; for (var i = 0; i < n.length; i++) osz('sine', 1760 * Math.pow(2, n[i] / 12), t + i * 0.045, 0.16, 0.022); }
     function tonTresor() { if (!bereit()) return; var t = AC.currentTime; osz('triangle', 95, t, 0.16, 0.1, 70); osz('sine', 1800, t + 0.02, 0.05, 0.02); osz('triangle', 140, t + 0.18, 0.12, 0.07, 90); setTimeout(tonRegenbogen, 260); }
     function tonBoss() { if (!bereit()) return; var t = AC.currentTime; for (var i = 0; i < 3; i++) osz('sine', 720 + i * 60, t + i * 0.11, 0.09, 0.04, 520 + i * 40); }
     // 14.12. nachts: Küken gerettet = zwei helle Piepser
@@ -8766,7 +9386,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     function tonSpieluhr() { if (!bereit()) return; var t = AC.currentTime, n = [0, 4, 7, 12, 11, 7, 9, 12]; for (var i = 0; i < n.length; i++) osz('sine', 1046 * Math.pow(2, n[i] / 12), t + i * 0.1, 0.32, 0.026); }
     function tonPiep() { if (!bereit()) return; var t = AC.currentTime; osz('sine', 2200, t, 0.09, 0.05, 2900); osz('sine', 2400, t + 0.13, 0.11, 0.05, 3200); }
     function tonKristall() { if (!bereit()) return; var t = AC.currentTime, n = [0, 7, 12, 19]; for (var i = 0; i < n.length; i++) osz('sine', 1568 * Math.pow(2, n[i] / 12), t + i * 0.05, 0.3, 0.03); }
-    // 14.12. abends: Glücksschale = kleines Glockenspiel nach oben · Seifenblase = weiches „Plopp“ mit Glitzer
+    // 14.12. abends: Glücksschale = kleines Glockenspiel nach oben · Seifenblase = weiches \u201ePlopp\u201c mit Glitzer
     function tonGlueck() { if (!bereit()) return; var t = AC.currentTime, n = [0, 4, 7, 12, 16]; for (var i = 0; i < n.length; i++) osz('triangle', 784 * Math.pow(2, n[i] / 12), t + 0.25 + i * 0.06, 0.22, 0.035); }
     function tonBlase() { if (!bereit()) return; var t = AC.currentTime; osz('sine', 520, t, 0.09, 0.07, 1300); osz('sine', 2400, t + 0.05, 0.12, 0.02, 3000); osz('sine', 3100, t + 0.1, 0.1, 0.015); }
     function vib(ms) {
@@ -8775,9 +9395,32 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       try { navigator.vibrate(ms); } catch (e) { /* egal */ }
     }
 
+    /* ---------- Turbos: Sie kosten nichts und gehen nie aus (Wunsch 01.01.2027: Wo man sich keine Währung erspielen kann, sind sie unendlich) ---------- */
+    var HELFER = { h: { sym: '\ud83d\udd28', ik: 'hammer', name: 'Martillo', unter: 'Quita las monedas de delante de una bandeja' }, b: { sym: '\ud83e\uddf9', ik: 'besen', name: 'Ordenar', unter: 'Ordena todas las monedas por ti' },
+      p: { sym: '\u2795', ik: 'plus', name: 'Bandeja extra', unter: 'Una bandeja más para el resto de este mundo' }, r: { sym: '\ud83c\udf08', ik: 'regenbogen', name: 'Arcoíris', unter: 'Una moneda que encaja con cualquier número' } };
+    function turboZahl() { G.tu++; }   // nur für die Sterne: ganz ohne Turbo gibt es drei
+    function kopie(x) { return JSON.parse(JSON.stringify(x)); }
+
+    /* ---------- schmaler Streifen oben: Level geschafft, Rekord, Geschenke \u2013 nie mitten auf dem Feld ---------- */
+    var bannerListe = [], bannerAn = 0;
+    function banner(html, kl, ms) { bannerListe.push([html, kl || '', ms || 2300]); if (!bannerAn) bannerWeiter(); }
+    function bannerWeiter() {
+      var b = bannerListe.shift(); clearTimeout(bannerAn); bannerAn = 0;
+      if (!b || tot) { elBanner.className = 'mt-banner'; return; }
+      elBanner.className = 'mt-banner'; void elBanner.offsetWidth;
+      elBanner.innerHTML = b[0]; elBanner.className = 'mt-banner mt-da ' + b[1];
+      bannerAn = setTimeout(bannerWeiter, bannerListe.length > 1 ? Math.min(1500, b[2]) : b[2]);
+    }
+
+    /* ---------- Am Handy tippt man, am PC klickt man ---------- */
+    var MAUS = !(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+    var KLICK = [['Toca ', 'Haz clic en '], ['toca ', 'haz clic en '], ['Tócala', 'Haz clic'], ['tócala', 'haz clic'], ['tócalo', 'haz clic']];
+    function klick(txt) { if (MAUS && txt) KLICK.forEach(function (p) { txt = txt.split(p[0]).join(p[1]); }); return txt; }
+
     /* ---------- Hinweise ---------- */
-    var grund = '', kurz = '', hintTimer = 0, keinZugGesagt = false;
-    function zeigeHint() { var x = kurz || grund; if (hintEl.textContent !== x) hintEl.textContent = x; }
+    var grund = '', kurz = '', hintTimer = 0, keinZugGesagt = false, zoegerUhr = 0;
+    function zeigeHint() { var x = klick(kurz || grund); if (root.classList.contains('mt-quer')) x = x.replace('\ud83d\udc47', '\ud83d\udc49');   // quer liegt der Knopf rechts
+      if (hintEl.textContent !== x) hintEl.textContent = x; }
     function hinweis(txt, ms) {
       kurz = txt; clearTimeout(hintTimer);
       hintTimer = setTimeout(function () { kurz = ''; zeigeHint(); }, ms || 3200);
@@ -8786,47 +9429,56 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     function leerBrett() { for (var i = 0; i < G.r.length; i++) if (G.r[i].length) return false; return true; }
     function lage() { // Was soll man als Nächstes tun? Hinweis, Pfeil, pulsierender Knopf
       if (!G) return;
-      var z = G.won ? null : besterZug(G), lern = G.lv <= 3;
+      clearTimeout(zoegerUhr);
+      var z = G.won ? null : besterZug(G), lern = !G.endlos && G.lv <= 3;
       tipp = (lern && z && !G.won) ? z : null;
       var g = '';
       if (G.won) g = '';
-      else if (hammerAn) g = '🔨 Toca una bandeja para quitar sus monedas de delante';
-      else if (rbAn) g = '🌈 Toca la bandeja donde va la moneda arcoíris';
+      else if (hammerAn) g = '\ud83d\udd28 Toca una bandeja para quitar sus monedas de delante';
+      else if (rbAn) g = '\ud83c\udf08 Toca la bandeja donde va la moneda arcoíris';
       else if (V.sel != null) g = lern ? 'Ahora toca la bandeja adonde van las monedas' : '';
-      else if (leerBrett()) g = '👇 Toca “Más monedas”';
+      else if (leerBrett()) g = '\ud83d\udc47 Toca \u201cMás monedas\u201d';
+      else if (lern && G.lv === 1 && !G.vs && !G.zg && !z) g = '\ud83d\udc47 Otra vez \u201cMás monedas\u201d';
       else if (z) g = lern ? (G.lv === 1 ? 'Toca una bandeja y luego la de destino' : 'Junta números iguales: 10 iguales se fusionan') : '';
       else if (G.auf === 'knobel') {
-        if (!hatZug(G) && !keinZugGesagt && !kurz) { keinZugGesagt = true; hinweis('🧩 No quedan jugadas: toca ↩ Atrás (aquí es gratis) o coge una bandeja extra.', 5200); }
+        if (!hatZug(G) && !keinZugGesagt && !kurz) { keinZugGesagt = true; hinweis('\ud83e\udde9 No quedan jugadas: toca \u21a9 Atrás (aquí es gratis) o coge una bandeja extra.', 5200); }
       }
-      else if (frei(G) > 0) {
-        if (lern) g = '👇 Pide más monedas';
-        else if (!keinZugGesagt && !kurz) { keinZugGesagt = true; hinweis('¿Sin jugadas? 👇 Pide más monedas', 4000); }
+      else if (gebenGeht(G)) {
+        if (lern) g = '\ud83d\udc47 Pide más monedas';
+        else if (!keinZugGesagt) zoegerUhr = setTimeout(function () { // der goldene Knopf pulsiert schon \u2013 Worte gibt es erst, wenn jemand wirklich zögert
+          if (tot || DLG || startBild || kurz || G.won || V.sel != null || !gebenGeht(G) || besterZug(G)) return;
+          keinZugGesagt = true; hinweis('¿Sin jugadas? \ud83d\udc47 Pide más monedas', 4000);
+        }, 7000);
       }
       if (z) keinZugGesagt = false;
       grund = g; zeigeHint();
-      var knob = G.auf === 'knobel', gsp = btnGeben.querySelector('span'), gso = knob ? '🧩 Sin recarga' : 'Más monedas';
+      var knob = G.auf === 'knobel', gsp = btnGeben.querySelector('span'), gso = knob ? '\ud83e\udde9 Sin recarga' : 'Más monedas';
       if (gsp && gsp.textContent !== gso) gsp.textContent = gso;
       if (btnGeben.classList.contains('mt-aus') !== knob) btnGeben.classList.toggle('mt-aus', knob);
-      var puls = !knob && !G.won && !hammerAn && !rbAn && V.sel == null && !z && frei(G) > 0;
+      var puls = !knob && !G.won && !hammerAn && !rbAn && V.sel == null && !z && gebenGeht(G);
       if (btnGeben.classList.contains('mt-puls') !== puls) btnGeben.classList.toggle('mt-puls', puls);
-      var b = turboBtns[1].querySelector('.mt-badge');
-      b.textContent = G.ex >= 2 ? '0' : '​ ' + (2 - G.ex);
-      turboBtns[1].classList.toggle('mt-leer', G.ex >= 2);
+      turboBtns[0].classList.toggle('mt-leer', !hist.length);
+      for (var hi = 1; hi <= 4; hi++) {   // \u221e = so oft du willst; nur bei der Extra-Schale steht, wie viele in diesem Level noch gehen
+        var hb = turboBtns[hi].querySelector('.mt-badge'), hn = hi === 1 ? String(extraFrei(G)) : '\u221e';
+        if (hb.textContent !== hn) hb.textContent = hn;
+        turboBtns[hi].classList.toggle('mt-leer', hn === '0');
+      }
       turboBtns[2].classList.toggle('mt-an', hammerAn);
-      turboBtns[2].classList.toggle('mt-leer', G.auf === 'knobel');
+      var fl = G.fl > 0 && !G.won ? '\ud83c\udf0a ' + G.fl : '';   // Flut: so viele Züge noch, dann kommen die Münzen von allein
+      if (elFlut.textContent !== fl) { elFlut.textContent = fl; btnGeben.classList.toggle('mt-mitflut', !!fl); }
+      elFlut.classList.toggle('mt-eilt', G.fl === 1);
       turboBtns[4].classList.toggle('mt-an', rbAn);
       regenbogenZeigen();
       los();
     }
     // Regenbogen-Knopf: ab Level 4 da; der Ring zeigt, wie voll er mit eingeschmolzenen Münzen ist
     function regenbogenZeigen() {
-      var b = turboBtns[4], mit = G.lv >= NEU.rb || !!S.gesehen.rb;
+      var b = turboBtns[4], mit = G.endlos || G.lv >= NEU.rb || !!S.gesehen.rb;
       if (root.classList.contains('mt-5t') !== mit) { root.classList.toggle('mt-5t', mit); groesse(); }
       var p = Math.max(0, Math.min(TOPF, V.topf | 0));
-      b.style.setProperty('--p', String(Math.round(100 * p / TOPF)));
-      b.querySelector('.mt-badge').textContent = p + '/' + TOPF;
+      b.style.setProperty('--p', String(Math.round(100 * p / TOPF)));   // der Ring zeigt, wie voll er mit eingeschmolzenen Münzen ist
     }
-    function schluck() { // der Regenbogen-Knopf „schluckt“ die eingeschmolzenen Münzen
+    function schluck() { // der Regenbogen-Knopf \u201eschluckt\u201c die eingeschmolzenen Münzen
       var b = turboBtns[4];
       b.classList.remove('mt-schluck'); void b.offsetWidth; b.classList.add('mt-schluck');
       setTimeout(function () { b.classList.remove('mt-schluck'); }, 650);
@@ -8844,7 +9496,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var sx = BW / cr.width;
       return { x: (br.left + br.width / 2 - cr.left) * sx, y: (br.top + br.height / 2 - cr.top) * sx };
     }
-    // 14.12. nachts: Sortier-Level – was gerade zu sehen ist (die Ansicht hinkt der Rechnung beim Fliegen etwas hinterher)
+    // 14.12. nachts: Sortier-Level \u2013 was gerade zu sehen ist (die Ansicht hinkt der Rechnung beim Fliegen etwas hinterher)
     function sortiertSchale(i) { var r = V.r[i]; return !!r && !dicht(G, i) && !schwein(G, i) && !V.ku[i] && r.length >= SORT_MIN && rein(r) > 0; }
     function sortiertV() { var n = 0; for (var i = 0; i < V.r.length; i++) if (sortiertSchale(i)) n++; return n; }
     function maleHaken(i, dx) { // grüner Haken oben rechts: diese Schale zählt
@@ -8860,60 +9512,78 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, r * 0.26); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
       ctx.restore();
     }
-    // 21.12.: die eigene Aufgaben-Zeile (Handy) bekommt dieselben Farben wie der Kopf (Endgegner rot, Kristalle blau …)
+    // 21.12.: die eigene Aufgaben-Zeile (Handy) bekommt dieselben Farben wie der Kopf (Endgegner rot, Kristalle blau \u2026)
     var ZIEL_KL = ['mt-boss', 'mt-kris', 'mt-fleiss', 'mt-sparen', 'mt-liefern', 'mt-auftrag', 'mt-rettung', 'mt-sortier'];
-    function hud() {
+    function hud() { musikDran();
       hudFuellen();
       var k = 'mt-zielreihe';
       for (var i = 0; i < ZIEL_KL.length; i++) if (elHud2.classList.contains(ZIEL_KL[i])) k += ' ' + ZIEL_KL[i];
       if (elZielR.className !== k) elZielR.className = k;
     }
+    function weltZeile(sym, name, lv) { // Name der Welt und zehn Punkte: So weit bin ich in dieser Welt
+      var i10 = (lv - 1) % WELT_LEN, s = '';
+      for (var i = 0; i < WELT_LEN; i++) s += '<b class="' + (i < i10 ? 'mt-pf' : i === i10 ? 'mt-pj' : '') + (i === WELT_LEN - 1 ? ' mt-pb' : '') + '">' + (i === WELT_LEN - 1 ? '\ud83d\udc51' : '') + '</b>';
+      return '<span>' + sym + ' ' + name + '</span><i class="mt-pkt" aria-label="Nivel ' + (i10 + 1) + ' de ' + WELT_LEN + ' en este mundo">' + s + '</i>';
+    }
+    function weltSchreiben(x) { if (elWelt._k !== x) { elWelt._k = x; elWelt.innerHTML = x; kopfPassen(); } }
+    function kopfPassen() {   // Name der Welt nie abgeschnitten: erst Menü-Knopf und Level zweizeilig, reicht das nicht, wird der Name etwas kleiner
+      var ab = elMehr.getBoundingClientRect().left - root.getBoundingClientRect().left, eng = ab > 40, s = elWelt.firstElementChild, w, b;
+      root.style.setProperty('--links', eng ? Math.round(ab - 6) + 'px' : '0px');
+      var knapp = eng ? !root.classList.contains('mt-breit') : root.classList.contains('mt-schmal') && elLvl.textContent.length > 9;
+      if (root.classList.contains('mt-knapp') !== knapp) root.classList.toggle('mt-knapp', knapp);
+      if (!s) return;
+      s.style.fontSize = ''; w = elWelt.clientWidth; b = s.scrollWidth;
+      if (w > 20 && b > w) s.style.fontSize = Math.max(0.74, (w - 1) / b).toFixed(3) + 'em';
+      leiste(elBarTxt.textContent);
+    }
+    function leiste(t) {   // Text in der Aufgaben-Leiste: immer eine Zeile, notfalls etwas kleiner
+      if (elBarTxt.textContent !== t) elBarTxt.textContent = t;
+      var b = elBarTxt.parentNode.clientWidth, k = t + '|' + b + '|' + root.className, m, w;
+      if (elBarTxt._k === k || b < 20 || !t) return;
+      elBarTxt._k = k; elBarTxt.style.fontSize = '';
+      m = document.createRange(); m.selectNodeContents(elBarTxt); w = m.getBoundingClientRect().width;
+      if (w > b - 12) elBarTxt.style.fontSize = (parseFloat(getComputedStyle(elBarTxt).fontSize) * Math.max(0.7, (b - 12) / w)).toFixed(1) + 'px';
+    }
     function hudFuellen() {
-      elLvl.textContent = 'Nivel ' + zahlText(G.lv);
-      var W = welt(), kris = G.auf === 'kristall', boss = !!G.boss, fr, i, j;
+      var Q = V.hg || G, W = welt(), boss = !!Q.boss, auf = Q.auf, fr, i, j;   // V.hg: der Kopf bleibt beim alten Level, bis das Brett weitergeht
+      var lt = G.endlos ? 'Infinito' : 'Nivel ' + zahlText(Q.lv);
+      if (elLvl.textContent !== lt) { elLvl.textContent = lt; kopfPassen(); }
       bossBild();
-      if (elHud2.classList.contains('mt-kris') !== kris) elHud2.classList.toggle('mt-kris', kris);
-      // Zeile oben: Name der Welt (im Endgegner-Level sein Name)
-      var wt = boss ? '👑 ' + bossInfo(G.lv).name : W.th.sym + ' ' + 'Mundo ' + zahlText(W.nr) + ' · ' + W.name;
-      if (elWelt.textContent !== wt) elWelt.textContent = wt;
+      function kl(k, an) { if (elHud2.classList.contains(k) !== an) elHud2.classList.toggle(k, an); }
+      kl('mt-kris', auf === 'kristall');
+      weltSchreiben(G.endlos ? '<span>\u267e\ufe0f ' + W.name + '</span><i class="mt-rek">\ud83c\udfc6 Récord: ' + (S.en[G.df] ? S.en[G.df] : '\u2013') + '</i>' : boss ? '<span>\ud83d\udc51 ' + bossInfo(Q.lv).name + '</span>' : weltZeile(W.th.sym, W.name, Q.lv));
       if (boss) {
         elZielW.style.display = 'none'; elZiel.innerHTML = '';
-        fr = G.boss.max ? Math.max(0, V.hp) / G.boss.max : 0;
+        fr = Q.boss.max ? Math.max(0, V.hp) / Q.boss.max : 0;
         elFill.style.width = fr <= 0 ? '0' : Math.max(5, Math.round(fr * 100)) + '%';
-        elBarTxt.textContent = V.hp > 0 ? '❤ ' + V.hp + ' / ' + G.boss.max : '¡Victoria!';
-        elBossZ.textContent = V.hp > 0 ? String(Math.max(1, V.bz)) : '✔';
-        elBossB.setAttribute('aria-label', bossInfo(G.lv).name);
+        leiste(V.hp > 0 ? '\u2764 ' + V.hp + ' / ' + Q.boss.max : '¡Victoria!');
+        elBossZ.textContent = V.hp > 0 ? String(Math.max(1, V.bz)) : '\u2714';
+        elBossB.setAttribute('aria-label', bossInfo(Q.lv).name);
         return;
       }
       elZielW.style.display = '';
-      // 14.12. abends: Fleiß- und Sparschwein-Aufgabe zählen genauso in der Leiste mit
-      var zm = kris ? 'kristall' : G.auf === 'fleiss' || G.auf === 'sparen' || G.auf === 'liefern' || G.auf === 'auftrag' || G.auf === 'rettung' || G.auf === 'knobel' || G.auf === 'sortier' ? G.auf : '';
-      if (elHud2.classList.contains('mt-fleiss') !== (zm === 'fleiss' || zm === 'knobel')) elHud2.classList.toggle('mt-fleiss', zm === 'fleiss' || zm === 'knobel');
-      if (elHud2.classList.contains('mt-sparen') !== (zm === 'sparen')) elHud2.classList.toggle('mt-sparen', zm === 'sparen');
-      if (elHud2.classList.contains('mt-liefern') !== (zm === 'liefern')) elHud2.classList.toggle('mt-liefern', zm === 'liefern');
-      if (elHud2.classList.contains('mt-auftrag') !== (zm === 'auftrag')) elHud2.classList.toggle('mt-auftrag', zm === 'auftrag');
-      if (elHud2.classList.contains('mt-rettung') !== (zm === 'rettung')) elHud2.classList.toggle('mt-rettung', zm === 'rettung');
-      if (elHud2.classList.contains('mt-sortier') !== (zm === 'sortier')) elHud2.classList.toggle('mt-sortier', zm === 'sortier');
-      if (zm) {
-        var dk = zm === 'kristall' ? '1' : zm === 'fleiss' ? '2' : zm === 'sparen' ? '3' : zm === 'auftrag' ? '5' : zm === 'rettung' ? '6' : zm === 'knobel' ? '7' : zm === 'sortier' ? '8' : '4';
-        if (elZielW.getAttribute('data-k') !== dk) { elZielW.innerHTML = zm === 'kristall' ? IK.kristall : zm === 'fleiss' ? '✨' : zm === 'sparen' ? '🐷' : zm === 'auftrag' ? '🎯' : zm === 'rettung' ? '🐣' : zm === 'knobel' ? '🧩' : zm === 'sortier' ? '🗂️' : '🧺'; elZielW.setAttribute('data-k', dk); }
-        elZiel.innerHTML = zm === 'auftrag' ? miniHTML(G.agV, S.sorte) : '';
-        var nn = zm === 'kristall' ? V.krN : zm === 'fleiss' ? V.vs : zm === 'sparen' ? V.psN : zm === 'auftrag' ? V.agN : zm === 'rettung' ? V.kuN : zm === 'knobel' ? V.vs : zm === 'sortier' ? sortiertV() : V.lfN,
-          zz = zm === 'kristall' ? G.krZ : zm === 'fleiss' ? G.vsZ : zm === 'sparen' ? G.psZ : zm === 'auftrag' ? G.agZ : zm === 'rettung' ? G.kuZ : zm === 'knobel' ? G.vsZ : zm === 'sortier' ? G.soZ : G.lfZ;
-        fr = zz ? Math.min(1, nn / zz) : 0;
+      // Sonder-Ziele zählen in der Leiste mit: [Zeichen, Wort, geschafft, Ziel]
+      var Z = auf === 'kristall' ? [IK.kristall, 'Cristales', V.krN, Q.krZ] : auf === 'fleiss' ? ['\u2728', 'Fusiones', V.vs, Q.vsZ] : auf === 'sparen' ? ['\ud83d\udc37', Q.psZ === 1 ? 'Fila' : 'Filas llenas', V.psN, Q.psZ] :
+        auf === 'liefern' ? ['\ud83e\uddfa', 'Entregas', V.lfN, Q.lfZ] : auf === 'auftrag' ? ['\ud83c\udfaf', 'Monedas grandes', V.agN, Q.agZ] : auf === 'rettung' ? ['\ud83d\udc23', 'Rescatados', V.kuN, Q.kuZ] : auf === 'sortier' ? ['\ud83d\uddc2\ufe0f', 'Ordenadas', sortiertV(), Q.soZ] : null;
+      ['fleiss', 'sparen', 'liefern', 'auftrag', 'rettung', 'sortier'].forEach(function (x) { kl('mt-' + x, auf === x); });
+      var dk = Z ? auf : '0';
+      if (elZielW.getAttribute('data-k') !== dk) { elZielW.innerHTML = Z ? Z[0] : '\ud83c\udfaf'; elZielW.setAttribute('data-k', dk); }
+      if (Z) {
+        var zn = Z[2], zz = Z[3], zt = Z[1] + ': ' + Math.min(zn, zz) + ' de ' + zz;
+        elZiel.innerHTML = auf === 'auftrag' ? miniHTML(Q.agV, S.sorte) : '';
+        if (auf === 'auftrag') { zn = V.agN; zt = Q.agV + ' o más: ' + Math.min(zn, zz) + ' de ' + zz; }
+        fr = zz ? Math.min(1, zn / zz) : 0;
+        if (auf === 'sparen' && zz === 1 && !zn) { var lr = reiheV(), da = lr.filter(function (v) { return V.sw.indexOf(v) >= 0; }).length; fr = da / lr.length; zt = 'Fila: ' + da + ' de ' + lr.length; }   // eine Reihe: jede Zahl zählt sichtbar mit
         elFill.style.width = fr <= 0 ? '0' : Math.max(6, Math.round(fr * 100)) + '%';
-        elBarTxt.textContent = (zm === 'kristall' ? 'Cristales: ' : zm === 'fleiss' ? 'Fusionadas: ' : zm === 'sparen' ? 'Alcancía: ' : zm === 'auftrag' ? 'Desde ' + G.agV + ': ' : zm === 'rettung' ? 'Rescatados: ' : zm === 'knobel' ? 'Fusionadas: ' : zm === 'sortier' ? 'Ordenadas: ' : 'Entregado: ') + Math.min(nn, zz) + ' de ' + zz;
+        leiste(zt);
         return;
       }
-      if (elZielW.getAttribute('data-k') !== '0') { elZielW.textContent = '🎯'; elZielW.setAttribute('data-k', '0'); }
-      elZiel.innerHTML = miniHTML(G.zi, S.sorte);
-      var cnt = 0, da = 0;
-      for (i = 0; i < V.r.length; i++) for (j = 0; j < V.r[i].length; j++) { var c0 = V.r[i][j]; if (c0 === SCHL) continue; if (c0 === V.top) cnt++; if (c0 > da) da = c0; }
-      var span = Math.max(1, G.zi - G.st);
-      fr = V.top >= G.zi ? 1 : (V.top - G.st + Math.min(0.9, cnt / CAP)) / span;
+      var zi = G.endlos ? V.top + 1 : Q.zi, cnt = 0;
+      elZiel.innerHTML = miniHTML(zi, S.sorte);
+      for (i = 0; i < V.r.length; i++) for (j = 0; j < V.r[i].length; j++) if (V.r[i][j] === V.top) cnt++;
+      fr = V.top >= zi ? 1 : Math.min(1, cnt / CAP);
       elFill.style.width = fr <= 0 ? '0' : Math.max(6, Math.round(fr * 100)) + '%';
-      /* 09.12.: nur zeigen, was wirklich auf dem Tisch liegt (vorher stand hier der Startwert des Levels, z. B. „3“, obwohl noch keine 3 da war) */
-      elBarTxt.innerHTML = V.top >= G.zi ? '¡Lo lograste!' : da ? 'Moneda más alta: ' + da : '¡Vamos!';
+      leiste(V.top >= zi ? '¡Lo lograste!' : cnt >= CAP ? '¡Junta los ' + V.top + '!' : V.top + ': ' + cnt + ' de ' + CAP);
     }
 
     /* ---------- Animationen zu den Ereignissen der Spiellogik ---------- */
@@ -8922,7 +9592,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var p = L.pos[t];
       if (V.kb[t]) { var K = korbMass(p); return { x: K.cx, y: K.yt + L.D * p.s * 0.4 }; }   // in die Korb-Öffnung
       if (V.wb[t]) { var Bm = brunnenMass(p); return { x: Bm.cx, y: Bm.yo + L.D * p.s * 0.2 }; }   // ins Brunnen-Wasser
-      var M = schweinMass(p); return { x: M.cx, y: M.schlitz + L.D * p.s * 0.45 };
+      var M = sauMass(p); return { x: M.cx, y: M.schlitz + L.D * p.s * 0.45 };
     }
     function tresorZiel(t) { var p = L.pos[t], m = schaleMass(p.s), hD = m.h - m.lip * 0.55; return { x: p.cx, y: p.yT + hD * 0.4 + L.D * p.s * 0.5 }; }
 
@@ -8943,6 +9613,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             plan(f.t0 + f.dur, function (fast) {
               var ix = V.fl.indexOf(f); if (ix >= 0) V.fl.splice(ix, 1);
               if (e.brunnen) { if (!fast) { V.kip[e.b + '_s'] = jetzt(); if (i === 0) tonPlatsch(); } return; }
+              if (e.schwein && e.sw) { V.sw = e.sw.slice(); hud(); if (!fast) { V.kip[e.b + '_s'] = jetzt(); V.pop['sw' + e.v] = jetzt(); tonHapps(e.sw.length); vib(10); } return; }   // ins Sparschwein: die Zahl leuchtet in der Reihe auf
               if (e.schwein) { V.pf[e.b] = Math.min(CAP, (V.pf[e.b] | 0) + 1); if (!fast) { V.kip[e.b + '_s'] = jetzt(); klimper(); } return; }
               if (e.tresor) { if (!fast) { klimper(); vib(15); } return; }
               V.r[e.b].push(e.v);
@@ -8950,7 +9621,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             });
           })(i);
           t += (e.n - 1) * 80 * k + 470 * k;
-        } else if (e.typ === 'wunsch') { // 14.12. nachts: Wunschbrunnen – eine Münze steigt aus dem Wasser und fliegt zu ihrer Schale
+        } else if (e.typ === 'wunsch') { // 14.12. nachts: Wunschbrunnen \u2013 eine Münze steigt aus dem Wasser und fliegt zu ihrer Schale
           (function () {
             var tW = t, pW = L.pos[e.t], pZ = L.pos[e.ziel], Bw = pW ? brunnenMass(pW) : null, lz = V.r[e.ziel] ? V.r[e.ziel].length : 0, fW = null;
             plan(tW, function (fast) {
@@ -8969,22 +9640,21 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               if (fast) return;
               V.kip[e.ziel + '_' + (V.r[e.ziel].length - 1)] = jetzt(); klimper();
               if (e.leer) { var m4 = rohrMitte(e.t); funken(m4.x, m4.y, 24, 130, ['#fff', '#bfe8ff', '#ffe27a']); tonAuf(); }
-              hinweis(e.leer ? '⛲ Último deseo cumplido: el pozo se convierte en una bandeja normal.' : '⛲ Deseo cumplido: ¡un ' + e.v + '! Quedan ' + e.rest + (e.rest === 1 ? ' deseo.' : ' deseos.'), 3200);
+              hinweis(e.leer ? '\u26f2 Último deseo cumplido: el pozo se convierte en una bandeja normal.' : '\u26f2 Deseo cumplido: ¡un ' + e.v + '! Quedan ' + e.rest + (e.rest === 1 ? ' deseo.' : ' deseos.'), 3200);
             });
             t += 640 * k + 120 * k;
           })();
         } else if (e.typ === 'schwein') { // Sparschwein voll: es quiekt, glitzert und schenkt eine Regenbogen-Münze
           plan(t, function (fast) {
-            V.pf[e.t] = 0;
+            V.sw = [];
             if (e.n) { V.psN = Math.max(V.psN, e.n); hud(); }
             if (fast) return;
-            var M = schweinMass(L.pos[e.t]);
+            var M = sauMass(L.pos[e.t]);
             V.kip[e.t + '_s'] = jetzt();
             V.bl.push({ x: M.cx, y: M.cy, t0: jetzt(), dur: 520, r: L.D * 1.4 * L.pos[e.t].s });
             funken(M.cx, M.cy, 30, 160, ['#fff', '#ffb0c8', '#ffd24a', '#ff7ab0', '#a46cff']);
             tonSchwein(); vib([20, 30, 20]);
-            if (G.auf === 'sparen' && e.n && e.n < G.psZ) hinweis('🐷 Alcancía ' + e.n + ' de ' + G.psZ + ' está llena: ¡sigue así!', 3800);
-            else if (G.auf !== 'sparen') hinweis('🐷 ¡La alcancía está llena: una moneda arcoíris para ti!', 3800);
+            hinweis('\ud83d\udc37 ¡Fila completa! ¡' + e.rb + ' monedas arcoíris para ti!', 3800);
           });
           t += 380 * k;
         } else if (e.typ === 'korb') { // Bestell-Korb voll: geliefert! Er wünscht sich eine neue Zahl
@@ -8997,7 +9667,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             V.bl.push({ x: K.cx, y: K.yt + K.bh * 0.4, t0: jetzt(), dur: 520, r: L.D * 1.4 * L.pos[e.t].s });
             funken(K.cx, K.yt, 30, 160, ['#fff', '#ffe27a', '#ffb347', '#e8344a', '#7ad0ff']);
             tonAuf(); setTimeout(tonRegenbogen, 300); vib([20, 30, 20]);
-            if (e.n && e.n < G.lfZ) hinweis('🧺 ¡Entrega ' + e.n + ' de ' + G.lfZ + ' lista! Ahora la cesta quiere un ' + e.neu + '.', 4200);
+            hinweis('\ud83e\uddfa ¡Gracias! El cliente paga con monedas arcoíris. Ahora quiere la ' + e.neu + '.', 4400);
           });
           t += 380 * k;
         } else if (e.typ === 'korbneu') { // die gewünschte Zahl ist eingeschmolzen: der Korb wünscht sich eine andere
@@ -9005,7 +9675,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             V.kb[e.t] = e.v;
             if (fast) return;
             V.kip[e.t + '_s'] = jetzt();
-            hinweis('🧺 El número anterior se ha fundido: ahora la cesta quiere un ' + e.v + '.', 4200);
+            hinweis('\ud83e\uddfa El número anterior se ha fundido: ahora la cesta quiere un ' + e.v + '.', 4200);
           });
         } else if (e.typ === 'tresor') { // der Schlüssel steckt: die Tür schwingt auf
           var tT2 = t + 120 * k, dT2 = 900 * k;
@@ -9013,7 +9683,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             if (fast) return;
             V.auf[e.t] = { t0: tT2, dur: dT2 };
             tonTresor(); vib(25);
-            hinweis('🔓 ¡La caja fuerte está abierta: 3 monedas arcoíris para ti!', 3800);
+            hinweis('\ud83d\udd13 ¡La caja fuerte está abierta: 3 monedas arcoíris para ti!', 3800);
           });
           plan(tT2 + dT2, function (fast) {
             delete V.auf[e.t]; V.ts[e.t] = 0;
@@ -9039,7 +9709,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
                   if (!fast2) { V.kip[e.b + '_' + (V.r[e.b].length - 1)] = jetzt(); klimper(); }
                 });
               })(j);
-              if (V.maHin !== G.lv) { V.maHin = G.lv; hinweis('🧲 ¡El imán atrae las monedas que encajan!', 3500); }
+              if (V.maHin !== G.lv) { V.maHin = G.lv; hinweis('\ud83e\uddf2 ¡El imán atrae las monedas que encajan!', 3500); }
             });
           })(e, t);
           t += (e.n - 1) * 70 * k + 480 * k + 60 * k;
@@ -9064,7 +9734,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
                   if (!fast2) { V.kip[e.b + '_' + (V.r[e.b].length - 1)] = jetzt(); klimper(); }
                 });
               })(j);
-              if (V.tbHin !== G.lv) { V.tbHin = G.lv; hinweis('🕊️ ¡La paloma mensajera lleva las monedas a donde encajan!', 3500); }
+              if (V.tbHin !== G.lv) { V.tbHin = G.lv; hinweis('\ud83d\udd4a\ufe0f ¡La paloma mensajera lleva las monedas a donde encajan!', 3500); }
             });
           })(e, t);
           t += (e.n - 1) * 70 * k + 520 * k + 60 * k;
@@ -9087,11 +9757,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var pH = rohrMitte(e.b);
               funken(pH.x, pH.y, 22, 120, ['#fff', '#ffd0e4', '#ff7aa8', '#e8336f']);
               tonAuf(); vib(15);
-              if (V.hzHin !== G.lv) { V.hzHin = G.lv; hinweis('💞 ¡La bandeja amiga también se alegra! ' + e.k + (e.k === 1 ? ' moneda sube' : ' monedas suben') + ' un número.', 3800); }
+              if (V.hzHin !== G.lv) { V.hzHin = G.lv; hinweis('\ud83d\udc9e ¡La bandeja amiga también se alegra! ' + e.k + (e.k === 1 ? ' moneda sube' : ' monedas suben') + ' un número.', 3800); }
             });
           })(e, t);
           t += 1050 * k;   // 650 Flug + 400 Pause
-        } else if (e.typ === 'wende') { // Wende-Schale: zählt runter – bei 0 dreht sich der Stapel um
+        } else if (e.typ === 'wende') { // Wende-Schale: zählt runter \u2013 bei 0 dreht sich der Stapel um
           (function (e, tW) {
             plan(tW, function (fast) {
               V.wd[e.t] = e.n;
@@ -9104,11 +9774,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var pW = rohrMitte(e.t);
               funken(pW.x, pW.y, 22, 120, ['#ffffff', '#c8f4ff', '#5fd0f0', '#1a8ab8']);
               klimper(); vib(15);
-              if (V.wdHin !== G.lv) { V.wdHin = G.lv; hinweis('🔄 ¡Se ha dado la vuelta! Lo que estaba abajo ahora está arriba.', 3600); }
+              if (V.wdHin !== G.lv) { V.wdHin = G.lv; hinweis('\ud83d\udd04 ¡Se ha dado la vuelta! Lo que estaba abajo ahora está arriba.', 3600); }
             });
           })(e, t);
           if (e.dreh) t += 600 * k;
-        } else if (e.typ === 'spieluhr') { // Spieluhr: zählt runter – bei 0 spielt sie und legt gleiche Münzen zusammen
+        } else if (e.typ === 'spieluhr') { // Spieluhr: zählt runter \u2013 bei 0 spielt sie und legt gleiche Münzen zusammen
           (function (e, tU) {
             plan(tU, function (fast) {
               V.su[e.t] = e.n;
@@ -9121,11 +9791,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var pU = rohrMitte(e.t);
               funken(pU.x, pU.y, 16, 100, ['#ffffff', '#ffd6e0', '#ff8aa8', '#ffd35a']);
               tonSpieluhr(); vib(12);
-              if (V.suHin !== G.lv) { V.suHin = G.lv; hinweis('🎵 La caja de música ha ordenado: las monedas iguales ya están juntas.', 3600); }
+              if (V.suHin !== G.lv) { V.suHin = G.lv; hinweis('\ud83c\udfb5 La caja de música ha ordenado: las monedas iguales ya están juntas.', 3600); }
             });
           })(e, t);
           if (e.neu) t += 560 * k;
-        } else if (e.typ === 'stab') { // Zauberstab: lädt sich auf – oder verzaubert die oberen Münzen einer Schale
+        } else if (e.typ === 'stab') { // Zauberstab: lädt sich auf \u2013 oder verzaubert die oberen Münzen einer Schale
           (function (e, tS) {
             plan(tS, function (fast) {
               V.zs[e.t] = e.zs;
@@ -9138,11 +9808,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               for (var s = 1; s <= 6; s++) { var f = s / 7; funken(p0.x + (p1.x - p0.x) * f, p0.y + (p1.y - p0.y) * f - Math.sin(f * Math.PI) * 30, 3, 40, ['#ffffff', '#ffe98a', '#e0b8ff']); }
               funken(p1.x, p1.y, 18, 110, ['#ffffff', '#ffe98a', '#d8a8ff']);
               tonStab(); klimper(); vib([10, 30, 10]);
-              hinweis('🪄 ¡Abracadabra! Las monedas de arriba ahora tienen un número más.', 3200);
+              hinweis('\ud83e\ude84 ¡Abracadabra! Las monedas de arriba ahora tienen un número más.', 3200);
             });
           })(e, t);
           if (e.zauber) t += 480 * k;
-        } else if (e.typ === 'waage') { // Tauschwaage: lädt sich auf – oder tauscht die oberen Münzen zweier Schalen
+        } else if (e.typ === 'waage') { // Tauschwaage: lädt sich auf \u2013 oder tauscht die oberen Münzen zweier Schalen
           (function (e, tW) {
             plan(tW, function (fast) {
               V.tw[e.t] = e.tw;
@@ -9161,11 +9831,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               }
               funken(p0.x, p0.y, 12, 90, ['#ffffff', '#ffe98a', '#9af0e2']); funken(p1.x, p1.y, 12, 90, ['#ffffff', '#ffe98a', '#9af0e2']);
               tonWaage(); klimper(); vib([10, 30, 10]);
-              hinweis('⚖️ ¡Cambiado! Las monedas de arriba han cambiado de cuenco.', 3200);
+              hinweis('\u2696\ufe0f ¡Cambiado! Las monedas de arriba han cambiado de cuenco.', 3200);
             });
           })(e, t);
           if (e.tausch) t += 480 * k;
-        } else if (e.typ === 'cham') { // Chamäleon: zählt runter – bei 0 färbt es die obere Gruppe seiner Schale passend um
+        } else if (e.typ === 'cham') { // Chamäleon: zählt runter \u2013 bei 0 färbt es die obere Gruppe seiner Schale passend um
           (function (e, tC) {
             plan(tC, function (fast) {
               V.ch[e.t] = e.ch;
@@ -9177,11 +9847,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var cF = farbe(e.w, S.sorte), pC = rohrMitte(e.t);
               funken(pC.x, pC.y, 16, 100, ['#ffffff', hslText(cF, 20), hslText(cF, 0), '#c8ff9a']);
               klimper(); vib(12);
-              if (V.chHin !== G.lv) { V.chHin = G.lv; hinweis('🦎 El camaleón ha cambiado el color de las monedas de arriba: ahora combinan con las demás.', 3800); }
+              if (V.chHin !== G.lv) { V.chHin = G.lv; hinweis('\ud83e\udd8e El camaleón ha cambiado el color de las monedas de arriba: ahora combinan con las demás.', 3800); }
             });
           })(e, t);
           if (e.neu) t += 520 * k;
-        } else if (e.typ === 'trank') { // Zaubertrank: braut (zählt runter) – oder verwandelt die ganze Schale
+        } else if (e.typ === 'trank') { // Zaubertrank: braut (zählt runter) \u2013 oder verwandelt die ganze Schale
           (function (e, tT) {
             plan(tT, function (fast) {
               V.tk[e.t] = e.tk;
@@ -9195,11 +9865,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               funken(pS.x, pS.y, 18, 110, ['#ffffff', '#b6ffcf', '#3ad27a', '#c8a0ff', '#8a4ae8']);
               funken(pT.x, pT.y, 14, 90, ['#ffffff', '#b6ffcf', '#c8a0ff']);
               tonTrank(); vib([8, 30, 8]);
-              hinweis('🧪 ¡Poción mágica! Todas las monedas de la bandeja tienen ahora el número ' + e.v + '.', 3400);
+              hinweis('\ud83e\uddea ¡Poción mágica! Todas las monedas de la bandeja tienen ahora el número ' + e.v + '.', 3400);
             });
           })(e, t);
           if (e.brau) t += 420 * k;
-        } else if (e.typ === 'schnuppe') { // Sternschnuppe: zählt runter – oder erfüllt einen Wunsch (danach kommt die Lieferung)
+        } else if (e.typ === 'schnuppe') { // Sternschnuppe: zählt runter \u2013 oder erfüllt einen Wunsch (danach kommt die Lieferung)
           (function (e, tS) {
             plan(tS, function (fast) {
               V.sn[e.t] = e.sn;
@@ -9208,11 +9878,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var pS = stabPunkt(e.t);
               funken(pS.x, pS.y, 24, 130, ['#ffffff', '#fff3a0', '#ffd24a', '#b8d8ff', '#ffb8e0']);
               tonSchnuppe(); vib([6, 24, 6]);
-              hinweis('🌠 ¡Deseo cumplido: todas las monedas iguales!', 3200);
+              hinweis('\ud83c\udf20 ¡Deseo cumplido: todas las monedas iguales!', 3200);
             });
           })(e, t);
           if (e.wunsch) t += 380 * k;
-        } else if (e.typ === 'wuerfel') { // Glückswürfel: lädt sich auf – oder wird geworfen und bringt etwas Gutes
+        } else if (e.typ === 'wuerfel') { // Glückswürfel: lädt sich auf \u2013 oder wird geworfen und bringt etwas Gutes
           (function (e, tW) {
             var dW = 750 * k;
             plan(tW, function (fast) {
@@ -9234,14 +9904,14 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               if (e.ziele) { var seenW = {}; e.ziele.forEach(function (z) { if (!seenW[z[0]]) { seenW[z[0]] = 1; var pm = rohrMitte(z[0]); funken(pm.x, pm.y, 10, 80); } }); klimper(); }
               if (e.b != null) { var pg = rohrMitte(e.b); funken(pg.x, pg.y, 14, 90); klimper(); }
               if (e.augen === 6) tonGlueck();
-              hinweis('🎲 Has sacado un ' + e.augen + ' – ' + (e.art === 'klein' ? '¡las monedas más pequeñas suben un número!' :
+              hinweis('\ud83c\udfb2 Has sacado un ' + e.augen + ' \u2013 ' + (e.art === 'klein' ? '¡las monedas más pequeñas suben un número!' :
                 e.art === 'gruppe' ? '¡el grupo más grande de arriba sube un número!' :
                 e.augen === 6 ? (e.rb ? '¡premio gordo: monedas arcoíris para ti!' : 'por desgracia ahora no hay sitio para una moneda arcoíris.') :
                 e.rb ? '¡una moneda arcoíris para ti!' : 'por desgracia ahora no hay sitio para una moneda arcoíris.'), 3800);
             });
           })(e, t);
           if (e.wurf) t += 820 * k;
-        } else if (e.typ === 'kurbel') { // Kurbel-Schale: dreht sich – die unterste Münze kommt nach oben (oder lädt sich auf)
+        } else if (e.typ === 'kurbel') { // Kurbel-Schale: dreht sich \u2013 die unterste Münze kommt nach oben (oder lädt sich auf)
           (function (e, tK) {
             plan(tK, function (fast) {
               V.kl[e.t] = e.kl;
@@ -9257,7 +9927,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             });
           })(e, t);
           if (e.dreh) t += 260 * k;
-        } else if (e.typ === 'falter') { // Schmetterling: jede Verschmelzung zählt – schlüpft er, flattert er von Schale zu Schale
+        } else if (e.typ === 'falter') { // Schmetterling: jede Verschmelzung zählt \u2013 schlüpft er, flattert er von Schale zu Schale
           (function (e, tF) {
             var dF = 420 * k, wF = null, orte = [], war = {};
             plan(tF, function (fast) {
@@ -9284,12 +9954,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
                 if (fast) return;
                 var pm = rohrMitte(b);
                 funken(pm.x, pm.y, 12, 90, ['#ffffff', '#ffd0f0', '#b0e0ff', '#ffe680']); klimper();
-                if (oi === orte.length - 1 && V.faHin !== G.lv) { V.faHin = G.lv; hinweis('🦋 ¡Ha nacido una mariposa y ha subido un número las monedas más pequeñas!', 3800); }
+                if (oi === orte.length - 1 && V.faHin !== G.lv) { V.faHin = G.lv; hinweis('\ud83e\udd8b ¡Ha nacido una mariposa y ha subido un número las monedas más pequeñas!', 3800); }
               });
             });
           })(e, t);
           if (e.schlupf) t += (300 + 420 * Math.max(1, e.ziele.length ? e.ziele.map(function (z) { return z[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).length : 1) + 150) * k;
-        } else if (e.typ === 'blume') { // Sonnenblume: jede Verschmelzung gießt sie – blüht sie auf, schenkt sie 2 Regenbogen-Münzen
+        } else if (e.typ === 'blume') { // Sonnenblume: jede Verschmelzung gießt sie \u2013 blüht sie auf, schenkt sie 2 Regenbogen-Münzen
           (function (e, tB) {
             plan(tB, function (fast) {
               V.bm[e.t] = e.bm;
@@ -9300,11 +9970,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var pB = blumePunkt(e.t);
               funken(pB.x, pB.y, 26, 130, ['#fff6b0', '#ffe14a', '#f2a81a', '#9ade6a']);
               tonGlueck(); vib([10, 30, 10]);
-              if (V.bmHin !== G.lv) { V.bmHin = G.lv; hinweis('🌻 ¡El girasol ha florecido: 2 monedas arcoíris para ti!', 3600); }
+              if (V.bmHin !== G.lv) { V.bmHin = G.lv; hinweis('\ud83c\udf3b ¡El girasol ha florecido: 2 monedas arcoíris para ti!', 3600); }
             });
           })(e, t);
           if (e.blueht) t += 520 * k;
-        } else if (e.typ === 'spiegel') { // Zauberspiegel: zählt runter – bei 0 legt er ein Spiegelbild der obersten Münze dazu
+        } else if (e.typ === 'spiegel') { // Zauberspiegel: zählt runter \u2013 bei 0 legt er ein Spiegelbild der obersten Münze dazu
           (function (e, tS) {
             plan(tS, function (fast) {
               V.sg[e.t] = e.n;
@@ -9318,15 +9988,15 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var pS = rohrMitte(e.t);
               funken(pS.x, pS.y, 20, 110, ['#ffffff', '#f0e6ff', '#c8a8ff', '#8a58e0']);
               klimper(); vib(12);
-              if (V.sgHin !== G.lv) { V.sgHin = G.lv; hinweis('🪞 ¡Reflejo! El espejo mágico te regala una moneda más.', 3600); }
+              if (V.sgHin !== G.lv) { V.sgHin = G.lv; hinweis('\ud83e\ude9e ¡Reflejo! El espejo mágico te regala una moneda más.', 3600); }
             });
           })(e, t);
           if (e.neu) t += 480 * k;
-        } else if (e.typ === 'ofen') { // Backofen: zählt runter – bei 0 werden die obersten gleichen Münzen eine Zahl größer
+        } else if (e.typ === 'ofen') { // Backofen: zählt runter \u2013 bei 0 werden die obersten gleichen Münzen eine Zahl größer
           (function (e, tO) {
             plan(tO, function (fast) {
               V.bo[e.t] = e.n;
-              if (e.warte && !fast && V.boW !== G.lv) { V.boW = G.lv; hinweis('🔥 El horno no hornea tu número más alto: mete monedas más pequeñas y seguirá calentando.', 4200); }
+              if (e.warte && !fast && V.boW !== G.lv) { V.boW = G.lv; hinweis('\ud83d\udd25 El horno no hornea tu número más alto: mete monedas más pequeñas y seguirá calentando.', 4200); }
               if (!e.k) return;
               var rO = V.r[e.t], j;
               for (j = Math.max(0, rO.length - e.k); j < rO.length; j++) { rO[j] = e.nv; if (!fast) V.kip[e.t + '_' + j] = jetzt(); }
@@ -9335,7 +10005,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var pO = rohrMitte(e.t);
               funken(pO.x, pO.y, 24, 130, ['#fff3c0', '#ffd27a', '#ff9a3a', '#f0641e']);
               tonAuf(); vib(15);
-              if (V.boHin !== G.lv) { V.boHin = G.lv; hinweis('🔥 ¡Recién horneado! ' + e.k + (e.k === 1 ? ' moneda sube' : ' monedas suben') + ' un número.', 3800); }
+              if (V.boHin !== G.lv) { V.boHin = G.lv; hinweis('\ud83d\udd25 ¡Recién horneado! ' + e.k + (e.k === 1 ? ' moneda sube' : ' monedas suben') + ' un número.', 3800); }
             });
           })(e, t);
           if (e.k) t += 520 * k;
@@ -9346,7 +10016,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             var pH = L.pos[e.t];
             funken(pH.cx, pH.yT + L.D * pH.s * 0.4, 18, 110, ['#fff6c8', '#ffd84a', '#f5a623', '#d4860e']);
             tonAuf();
-            hinweis(e.fusion ? '🍯 La miel ha desaparecido: ya puedes volver a sacar monedas de esta bandeja.' : '🍯 La miel se ha escurrido: la bandeja vuelve a estar libre.', 3600);
+            hinweis(e.fusion ? '\ud83c\udf6f La miel ha desaparecido: ya puedes volver a sacar monedas de esta bandeja.' : '\ud83c\udf6f La miel se ha escurrido: la bandeja vuelve a estar libre.', 3600);
           });
           if (!e.n) t += 200 * k;
         } else if (e.typ === 'broeckel') { // Felsbrocken bröckelt ein Stück
@@ -9367,7 +10037,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             var m = rohrMitte(e.t);
             funken(m.x, m.y, 32, 170, ['#d8d2c6', '#a8a094', '#8a8478', '#6a6458', '#fff']);
             tonKnirsch(); tonAuf(); vib(25);
-            hinweis('🪨 ¡La roca se deshizo: las monedas de debajo son tuyas!', 3600);
+            hinweis('\ud83e\udea8 ¡La roca se deshizo: las monedas de debajo son tuyas!', 3600);
           });
           plan(tF + dF2, function () { delete V.auf[e.t]; V.fe[e.t] = 0; });
           t += dF2 + 100 * k;
@@ -9380,14 +10050,14 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               if (fast) return;
               elHud2.classList.remove('mt-streich'); void elHud2.offsetWidth; elHud2.classList.add('mt-streich');
               tonBoss(); vib([10, 40, 10]);
-              hinweis(wo < 0 ? bn + ' quiso hacer una travesura, pero no encontró nada. 😄' :
-                e.art === 'klau' ? '🖐️ ' + bn + (e.n === 1 ? ' te robó una moneda.' : ' te robó 2 monedas.') :
-                e.art === 'frost' ? '❄️ ' + bn + (e.n === 1 ? ' congeló una bandeja: se derrite con la próxima fusión.' : ' congeló una bandeja: se derrite tras 2 fusiones.') :
-                e.art === 'fels' ? '🪨 ' + bn + ' lanzó una roca: se rompe con “Más monedas”.' :
-                e.art === 'tinte' ? '🫧 ' + bn + ' manchó monedas con tinta: se verán de nuevo cuando queden delante.' :
-                e.art === 'wirbel' ? '🌀 ' + bn + ' ha hecho girar una bandeja: lo que estaba abajo ahora está arriba.' :
-                e.art === 'honig' ? '🍯 ' + bn + ' echó miel en una bandeja: solo podrás sacar monedas tras una fusión allí o tras estos “Más monedas”: ' + e.n + '×.' :
-                '🗑️ ' + bn + ' te lanzó 2 monedas pequeñas.', 4400);
+              hinweis(wo < 0 ? bn + ' quiso hacer una travesura, pero no encontró nada. \ud83d\ude04' :
+                e.art === 'klau' ? '\ud83d\udd90\ufe0f ' + bn + (e.n === 1 ? ' te robó una moneda.' : ' te robó 2 monedas.') :
+                e.art === 'frost' ? '\u2744\ufe0f ' + bn + (e.n === 1 ? ' congeló una bandeja: se derrite con la próxima fusión.' : ' congeló una bandeja: se derrite tras 2 fusiones.') :
+                e.art === 'fels' ? '\ud83e\udea8 ' + bn + ' lanzó una roca: se rompe con \u201cMás monedas\u201d.' :
+                e.art === 'tinte' ? '\ud83e\udee7 ' + bn + ' manchó monedas con tinta: se verán de nuevo cuando queden delante.' :
+                e.art === 'wirbel' ? '\ud83c\udf00 ' + bn + ' ha hecho girar una bandeja: lo que estaba abajo ahora está arriba.' :
+                e.art === 'honig' ? '\ud83c\udf6f ' + bn + ' echó miel en una bandeja: solo podrás sacar monedas tras una fusión allí o tras estos \u201cMás monedas\u201d: ' + e.n + '×.' :
+                '\ud83d\uddd1\ufe0f ' + bn + ' te lanzó 2 monedas pequeñas.', 4400);
             });
             if (wo < 0) { t += 500 * k; return; }
             var p = L.pos[wo];
@@ -9433,7 +10103,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           })();
         } else if (e.typ === 'treffer') { // Verschmelzung trifft den Endgegner: ein Stern fliegt hinauf
           (function () {
-            var tH = t, BP2 = domPunkt(elBossB), von = e.t >= 0 ? rohrMitte(e.t) : { x: BW / 2, y: BH * 0.45 }, wH = null, dH = 650 * k;
+            var tH = t - (e.hp <= 0 ? 260 * k : 0), BP2 = domPunkt(elBossB), von = e.t >= 0 ? rohrMitte(e.t) : { x: BW / 2, y: BH * 0.45 }, wH = null, dH = 650 * k;
             BP2.y = Math.max(BP2.y, -L.D);
             plan(tH, function (fast) { if (fast) return; wH = { art: 'stern', x0: von.x, y0: von.y, x1: BP2.x, y1: BP2.y, t0: jetzt(), dur: dH, z: 13, bogen: 50 }; V.wf.push(wH); });
             plan(tH + dH, function (fast) {
@@ -9444,9 +10114,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               elHud2.classList.remove('mt-autsch'); void elHud2.offsetWidth; elHud2.classList.add('mt-autsch');
               tonTreffer(); vib(20);
             });
-            t += (e.hp <= 0 ? dH + 450 : 180) * k;
+            t = tH + (e.hp <= 0 ? dH + 420 * k : 180 * k);
           })();
-        } else if (e.typ === 'kueken') { // 14.12. nachts: Küken gerettet – hüpft aus der leeren Schale zur Anzeige
+        } else if (e.typ === 'kueken') { // 14.12. nachts: Küken gerettet \u2013 hüpft aus der leeren Schale zur Anzeige
           (function () {
             var tU = t, dU = 760 * k, wU = null, pU = L.pos[e.t], zU = domPunkt(elZielW);
             zU.y = Math.max(zU.y, -L.D);
@@ -9464,7 +10134,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
                 V.ku[e.neu] = 1; if (e.liste) V.r[e.neu] = e.liste.slice();
                 if (!fast) { V.pop['u' + e.neu] = jetzt(); var m3 = rohrMitte(e.neu); funken(m3.x, m3.y, 10, 70, ['#fff', '#fff3a0', '#ffd23a']); }
               }
-              if (!fast && e.n < G.kuZ) hinweis('🐣 Pollito ' + e.n + ' de ' + G.kuZ + ' rescatado!' + (e.neu >= 0 ? ' Otro ya se esconde bajo otras monedas.' : ''), 3200);
+              if (!fast && !e.still && e.n < G.kuZ) hinweis('\ud83d\udc23 Pollito ' + e.n + ' de ' + G.kuZ + ' rescatado!' + (e.neu >= 0 ? ' Otro ya se esconde bajo otras monedas.' : ''), 3200);
             });
             t += (e.n >= G.kuZ ? dU + 300 : 220) * k;
           })();
@@ -9483,7 +10153,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               if (wK) { var ix = V.wf.indexOf(wK); if (ix >= 0) V.wf.splice(ix, 1); }
               V.krN = Math.max(V.krN, e.n); hud();
               if (e.neu >= 0) { V.kr[e.neu] = 1; if (!fast) { V.pop['k' + e.neu] = jetzt(); var m2 = rohrMitte(e.neu); funken(m2.x, m2.y, 12, 80, ['#fff', '#bff4ff', '#7ee0ff']); } }
-              if (!fast && !e.still && e.n < G.krZ) hinweis('💎 Cristal ' + e.n + ' de ' + G.krZ + '!' + (e.neu >= 0 ? ' Ya brilla otro en otra parte.' : ''), 3000);
+              if (!fast && !e.still && e.n < (V.hg || G).krZ) hinweis('\ud83d\udc8e Cristal ' + e.n + ' de ' + (V.hg || G).krZ + '!' + (e.neu >= 0 ? ' Ya brilla otro en otra parte.' : ''), 3000);
             });
             t += (e.n >= G.krZ ? dK + 300 : 200) * k;
           })();
@@ -9503,7 +10173,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               V.pop['f' + e.t] = jetzt();
               var KP2 = kaeferPunkt(e.t); funken(KP2.x, KP2.y, 12, 90, ['#fff', '#ffe27a', '#ff8a7a']);
               tonKaefer(); vib(10);
-              hinweis('🐞 ¡Ha aterrizado una mariquita! Tócala: trae un regalo para ti.', 4800);
+              hinweis('\ud83d\udc1e ¡Ha aterrizado una mariquita! Tócala: trae un regalo para ti.', 4800);
             });
           })();
           t += dF;
@@ -9526,21 +10196,21 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             if (!e.kf) V.zh[e.t] = 0;
             if (fast) return;
             if (e.kf) {
-              hinweis(e.art === 'stern' ? '🐞 La mariquita te regala una estrella extra ⭐: será tuya en cuanto superes el nivel.' :
-                e.art === 'klein' ? '🐞 La mariquita se ha llevado las monedas más pequeñas (' + e.v + ') de las bandejas mezcladas: ¡al arcoíris!' :
-                '🐞 ¡La mariquita te regala 2 monedas arcoíris!', 4400);
+              hinweis(e.art === 'stern' ? '\ud83d\udc1e La mariquita te regala una estrella extra \u2b50: será tuya en cuanto superes el nivel.' :
+                e.art === 'klein' ? '\ud83d\udc1e La mariquita se ha llevado las monedas más pequeñas (' + e.v + ') de las bandejas mezcladas: ¡al arcoíris!' :
+                '\ud83d\udc1e ¡La mariquita te regala 2 monedas arcoíris!', 4400);
               return;
             }
             var pH = hutPunkt(e.t);
             V.bl.push({ x: pH.x, y: pH.y - pH.w * 0.2, t0: jetzt(), dur: 520, r: pH.w * 0.9 });
             funken(pH.x, pH.y - pH.w * 0.25, 34, 170, ['#fff', '#d8b4ff', '#ffe27a', '#a46cff', '#7ad0ff']);
             tonAuf(); setTimeout(tonRegenbogen, 220); vib([10, 30, 10]);
-            hinweis(e.art === 'stern' ? '🎩 ¡Abracadabra! Una estrella extra ⭐: será tuya en cuanto superes el nivel.' :
-              e.art === 'klein' ? '🎩 ¡Abracadabra! Las monedas más pequeñas (' + e.v + ') de las bandejas mezcladas han desaparecido: ¡al arcoíris!' :
-              '🎩 ¡Abracadabra! ¡2 monedas arcoíris para ti!', 4200);
+            hinweis(e.art === 'stern' ? '\ud83c\udfa9 ¡Abracadabra! Una estrella extra \u2b50: será tuya en cuanto superes el nivel.' :
+              e.art === 'klein' ? '\ud83c\udfa9 ¡Abracadabra! Las monedas más pequeñas (' + e.v + ') de las bandejas mezcladas han desaparecido: ¡al arcoíris!' :
+              '\ud83c\udfa9 ¡Abracadabra! ¡2 monedas arcoíris para ti!', 4200);
           });
           t += 300 * k;
-        } else if (e.typ === 'blase') { // Seifenblase platzt: Glitzern, ein „Plopp“ – die zwei Regenbogen-Münzen fliegen gleich heraus
+        } else if (e.typ === 'blase') { // Seifenblase platzt: Glitzern, ein \u201ePlopp\u201c \u2013 die zwei Regenbogen-Münzen fliegen gleich heraus
           plan(t, function (fast) {
             V.sb[e.t] = 0;
             if (fast) return;
@@ -9548,7 +10218,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             V.bl.push({ x: pB.x, y: pB.y, t0: jetzt(), dur: 420, r: pB.r * 1.6 });
             funken(pB.x, pB.y, 26, 140, ['#fff', '#e8f8ff', '#ffd6f4', '#c9f2ff', '#fff6b0']);
             tonBlase(); vib([10, 20, 10]);
-            hinweis('🫧 ¡Plop! La pompa ha estallado: ¡2 monedas arcoíris para ti!', 3600);
+            hinweis('\ud83e\udee7 ¡Plop! La pompa ha estallado: ¡2 monedas arcoíris para ti!', 3600);
           });
           t += 260 * k;
         } else if (e.typ === 'geben') {
@@ -9556,7 +10226,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             e.wuerfel != null && L.pos[e.wuerfel] ? wuerfelPunkt(e.wuerfel) : e.blume != null && L.pos[e.blume] ? blumePunkt(e.blume) : e.blase != null && L.pos[e.blase] ? blasePunkt(e.blase) : e.kf && L.pos[e.hut] ? kaeferPunkt(e.hut) : e.hut != null && L.pos[e.hut] ? hutPunkt(e.hut) : null; // Regenbogen-Münze kommt aus dem Regenbogen-Knopf, dem Sparschwein bzw. der Seifenblase
           if (e.gratis) plan(t, function (fast) {
             V.topf = e.rest != null ? e.rest : Math.max(0, V.topf - TOPF); regenbogenZeigen();
-            if (!fast) { schluck(); tonRegenbogen(); vib([20, 40, 20]); hinweis('🌈 Tu arcoíris está lleno: ¡una moneda arcoíris para ti!', 4000); }
+            if (!fast) { schluck(); tonRegenbogen(); vib([20, 40, 20]); hinweis('\ud83c\udf08 Tu arcoíris está lleno: ¡una moneda arcoíris para ti!', 4000); }
           });
           e.liste.forEach(function (g) {
             var p = L.pos[g.t];
@@ -9593,7 +10263,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
                 plan(jetzt() + 1150, function () { var ix = V.wf.indexOf(wR); if (ix >= 0) V.wf.splice(ix, 1); });
                 funken(RP.x, RP.y + RP.z, 26, 150, ['#fff', '#ffe27a', '#ff9a2a', '#ff4a2a']);
                 tonRakete();
-                hinweis('🚀 Bandeja cohete: ¡las monedas han subido 2 números de golpe!', 3800);
+                hinweis('\ud83d\ude80 Bandeja cohete: ¡las monedas han subido 2 números de golpe!', 3800);
               }
             }
             for (var q = 0; q < V.eis.length; q++) if (V.eis[q] > 1) V.eis[q]--; // Eis/Geschenk zählen sichtbar mit
@@ -9604,7 +10274,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
                 var mA = rohrMitte(e.t);
                 funken(mA.x, mA.y - L.D * 0.4, 16, 120, ['#fff', '#ffe27a', '#ff6a5a', '#ffd24a']);
                 tonAuf();
-                if (e.ag < G.agZ) hinweis('🎯 Encargo ' + e.ag + ' de ' + G.agZ + ' cumplido.', 2200);
+                if (e.ag < (V.hg || G).agZ) hinweis('\ud83c\udfaf Encargo ' + e.ag + ' de ' + (V.hg || G).agZ + ' cumplido.', 2200);
               }
             }
             hud();
@@ -9625,7 +10295,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             if (fast) return;
             V.auf[e.t] = { t0: tA, dur: dA };
             tonAuf(); vib(20);
-            hinweis('🎉 ¡Hurra, nueva bandeja abierta!', 3600);
+            hinweis('\ud83c\udf89 ¡Hurra, nueva bandeja abierta!', 3600);
           });
           plan(tA + dA, function (fast) {
             delete V.auf[e.t];
@@ -9644,8 +10314,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
               var c = V.r[a][j]; if (schmilzt(c, e.lo) && zahlen.indexOf(wert(c)) < 0) zahlen.push(wert(c));
             }
             zahlen.sort(function (x, y) { return x - y; });
-            var wer = zahlen.length ? 'Las monedas de ' + zahlen.map(function (z) { return z + '​'; }).join(' y ') : 'Las monedas pequeñas';
-            if (!e.still) { hinweis('✨ ' + wer + ' ya no te hacen falta: se funden en tu arcoíris', 4400); if (!S.gesehen.weg) wegNeu = true; }
+            var wer = zahlen.length ? 'Las monedas de ' + zahlen.map(function (z) { return z + '\u200b'; }).join(' y ') : 'Las monedas pequeñas';
+            if (!e.still) { if ((S.gesehen.wegN | 0) < 3) { S.gesehen.wegN = (S.gesehen.wegN | 0) + 1; hinweis('\u2728 ' + wer + ' ya no te hacen falta: se funden en tu arcoíris', 4400); } if (!S.gesehen.weg) wegNeu = true; }
             if (fast) return;
             V.glut = { lo: e.lo, t0: jetzt(), nur: e.nur || null };   // nur = vom Zauberhut: nur diese Schalen
             tonGlut(); vib(15);
@@ -9688,7 +10358,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
             V.auf[e.t] = { t0: tT, dur: dT };
             if (gesch) tonRegenbogen(); else tonAuf();
             vib(20);
-            hinweis(gesch ? '🎁 ¡Regalo abierto: monedas arcoíris para ti!' : '❄️ La bandeja de hielo se derritió: ¡sus monedas ya son tuyas!', 3800);
+            hinweis(gesch ? '\ud83c\udf81 ¡Regalo abierto: monedas arcoíris para ti!' : '\u2744\ufe0f La bandeja de hielo se derritió: ¡sus monedas ya son tuyas!', 3800);
           });
           plan(tT + dT, function (fast) {
             delete V.auf[e.t];
@@ -9703,33 +10373,107 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           });
           t += 340 * k;
         } else if (e.typ === 'sieg') {
-          plan(t + 350 * k, function () { zeigeSieg(); });
-          t += 350 * k;
+          plan(t, function () { sync(); zeigeSieg(); });
+        } else if (e.typ === 'flut') { // 01.01.2027: Welt-Regel \u201eFlut\u201c \u2013 neue Münzen kommen von allein
+          plan(t, function (fast) { if (!fast) { tonFlut(); vib(12); hinweis('\ud83c\udf0a ¡La marea trae monedas nuevas!', 2600); } });
+          t += 160 * k;
+        } else if (e.typ === 'besonders') { // die Regel der Welt meldet sich: an einer Schale taucht etwas auf
+          plan(t, function (fast) {
+            feldSetzen(e.t, e.z); if (e.z2) feldSetzen(e.t2, e.z2);
+            if (!S.gesehen[e.art]) neuKommt = true;
+            if (fast) return;
+            [e.t, e.t2].forEach(function (x) {
+              if (x == null || !L.pos[x]) return;
+              var m = rohrMitte(x); funken(m.x, m.y, 20, 120, ['#fff', '#ffe9a0', '#bfe8ff', '#ffd24a']);
+              V.bl.push({ x: m.x, y: m.y, t0: jetzt(), dur: 420, r: L.D * 1.1 * L.pos[x].s });
+            });
+            if (e.art === 'fels') tonKnirsch(); else if (e.art === 'eis') tonFrost(); else tonWisch();
+            vib(10);
+            hinweis(KOMMT[e.art] || 'Nuevo en el tablero: ' + NEU_TEXT[e.art][0] + ' ' + NEU_TEXT[e.art][1], 3000);
+          });
+          t += 300 * k;
+        } else if (e.typ === 'geschafft') { // Level 1\u20139 einer Welt: nur ein Streifen oben, das Brett bleibt stehen
+          plan(t + 200 * k, function (fast) { siegStreifen(e.d); if (!fast) funken(BW / 2, 10, 26, 190, ['#fff', '#ffe27a', '#ffd24a', '#7fe07a', '#7ad0ff']); });
+          t += 620 * k;
+        } else if (e.typ === 'brett') { // das Brett wächst: neue Schalen, neues Ziel
+          plan(t, function (fast) {
+            V.hg = null; sync(); kulMalen(); if (!L || L.n !== V.r.length) anordnen(); hud();
+            if (!e.endlos) neuKommt = true; else if (e.regel && !S.gesehen[e.regel]) neuKommt = true;
+            if (fast) return;
+            e.neu.forEach(function (x) { if (!L.pos[x]) return; var m = rohrMitte(x); funken(m.x, m.y, 26, 150, ['#fff', '#b9f0a0', '#ffe27a', '#7ad1ff']); V.bl.push({ x: m.x, y: m.y, t0: jetzt(), dur: 460, r: L.D * 1.2 * L.pos[x].s }); });
+            if (e.neu.length) tonAuf();
+            if (e.endlos) endlosMeldung(e); else hinweis(zielText(), 4200);
+          });
+          t += (e.neu.length ? 420 : 200) * k;
         }
       });
       plan(t + 40, function () { sync(); hud(); nachRuhe(); });
       los();
     }
 
+    function feldSetzen(t, z) { FELDER.forEach(function (k) { if (z[k] == null) return; V[k === 'bl' ? 'sb' : k][t] = k === 'r' ? z.r.slice() : z[k]; }); }   // (Seifenblasen heißen in V sb)
     function nachRuhe() {
       if (G.auf === 'sortier') hud();
       lage();
+      if (neuKommt && !G.won && !DLG) {
+        neuKommt = false;
+        if (G.auf === 'boss' && !G.zg && !G.gb) { zeigeBoss(); return; }
+        if (zeigeNeu(neuImLevel())) return;
+      }
       if (!G.won && !DLG && wegNeu) { wegNeu = false; zeigeNeu('weg'); return; }
       if (!G.won && !DLG && kaeferNeu) { kaeferNeu = false; zeigeNeu('kaefer'); return; }   // beim ersten Glückskäfer kurz erklären // beim ersten Einschmelzen kurz erklären
-      if (!G.won && !DLG && festgefahren(G)) zeigeFest();   // 14.12.: ins Sparschwein oder in den Tresor geht vielleicht noch etwas
+      if (!G.won && !DLG && stehtStill()) zeigeFest();   // 14.12.: ins Sparschwein oder in den Tresor geht vielleicht noch etwas
     }
 
     /* ---------- Spielzüge ---------- */
+    function stehtStill() { return !gebenGeht(G) && !hatZug(G); }   // wirklich gar nichts geht mehr
+    // Vor jedem Zug das ganze Brett merken (samt Zufall). Zurück ist frei, auch im Endlos-Brett
     function merke() {
-      hist.push(JSON.stringify({ r: G.r, sp: G.sp, eis: G.eis, gs: G.gs, nur: G.nur, top: G.top, vs: G.vs, topf: G.topf,
-        fe: G.fe, ts: G.ts, ps: G.ps, pf: G.pf, kr: G.kr, krN: G.krN, boss: G.boss, gl: G.gl, bl: G.bl, psN: G.psN, kb: G.kb, lfN: G.lfN, agN: G.agN, zh: G.zh, rk: G.rk, hn: G.hn, ma: G.ma, ku: G.ku, kuN: G.kuN, wb: G.wb, bo: G.bo, hz: G.hz, wd: G.wd, sg: G.sg, bm: G.bm, su: G.su, kk: G.kk, pu: G.pu, kl: G.kl, wu: G.wu, ch: G.ch, zs: G.zs, tw: G.tw, tb: G.tb, sn: G.sn, tk: G.tk, kf: G.kf, wz: G.wz }));
-      if (hist.length > 40) hist.shift();
+      var ls = G.ls; G.ls = '';
+      hist.push(JSON.stringify({ g: G }));
+      G.ls = ls;
+      while (hist.length > 40) hist.shift();
     }
     function nachAktion(ev, liftVon) {
+      if (G.endlos) ev = ev.concat(endlosWeiter(G));
+      ev.forEach(function (e) {
+        if (e.typ === 'brett' && e.endlos) endlosRekord(e);
+      });
       if (G.won && !G.gez) siegBuchen();
+      if (G.won && G.auf !== 'boss') ev = weiterMachen(ev);
+      else if (G.won) ev = bisTreffer(ev);
       sichern();
       spiele(ev, liftVon);
       lage();
+    }
+    function keinSieg(e) { return e.typ !== 'sieg'; }
+    function bisTreffer(ev) { // Endgegner besiegt: nach dem letzten Treffer hält nichts mehr auf \u2013 gleich kommt die Belohnung
+      for (var q = ev.length - 1; q >= 0; q--) if (ev[q].typ === 'treffer' && ev[q].hp <= 0) return ev.slice(0, q + 1).concat([{ typ: 'sieg' }]);
+      return ev;
+    }
+    // 01.01.2027: Level 1\u20139 einer Welt geschafft \u2013 kein Fenster, das Brett bleibt stehen und wächst weiter
+    function weiterMachen(ev) {
+      var d = { lv: G.lv, st: G.sterne, truhe: G.truhe, ta: G.ta, erf: G.erf || [], jub: G.jub, fest: G.fest, frei: neuFrei, turbo: G.tu }, fertig = G.lv;
+      neuFrei = [];
+      V.hg = { lv: G.lv, auf: G.auf, boss: null, zi: G.zi, krZ: G.krZ, vsZ: G.vsZ, psZ: G.psZ, lfZ: G.lfZ, agV: G.agV, agZ: G.agZ, kuZ: G.kuZ, soZ: G.soZ };
+      ev = ev.filter(keinSieg).concat([{ typ: 'geschafft', d: d }], levelWeiter(G).filter(keinSieg));
+      hist = []; if (G.lv >= S.max) S.mg = '';   // bis hierher selbst gespielt: dieses Brett gilt
+      if (typeof opts.onNext === 'function') { try { opts.onNext(fertig, G.lv); } catch (e) { /* Seite kümmert sich */ } }
+      return ev;
+    }
+    function siegStreifen(d) {
+      var st = ''; for (var i = 0; i < 3; i++) st += '<i class="' + (i < d.st ? '' : 'mt-aus') + '">\u2605</i>';
+      banner('<span class="mt-bst">' + st + '</span><b>Nivel ' + zahlText(d.lv) + ' superado</b>', 'mt-bsieg', 2400);
+      if (d.jub) banner('<b>' + (d.lv % 1000 ? '\ud83c\udf89 ' : '\ud83c\udfc6 ') + jubName(d.lv) + '!</b><em>+' + d.jub + ' \u2b50</em>', '', 2600);
+      if (d.truhe) banner('<b>\ud83c\udf81 Cofre diario</b><em>+' + d.truhe + ' \u2b50</em>', '', 2200);
+      if (d.ta) {
+        d.ta.f.slice(0, 2).forEach(function (id) { banner('<b>\ud83d\udccb ' + TA[id][1] + '</b><em>+' + TA_STERNE + ' \u2b50</em>', '', 2200); });
+        if (d.ta.alle) banner('<b>\ud83c\udf89 ¡Tareas diarias hechas!</b><em>+' + TA_ALLE + ' \u2b50</em>', '', 2200);
+      }
+      if (d.fest && d.fest.neu.length) { var F = festHeute(); d.fest.neu.forEach(function (i) { banner('<b>' + F.sym + ' ' + F.name + '</b><em>+' + FEST_LOHN[i] + ' \u2b50</em>', '', 2200); }); }
+      d.erf.forEach(function (q) { var e = erfNach(q[0]); if (e) banner('<b>\ud83c\udfc6 ' + e.name + ': ' + erfName(q[1]) + '</b>', '', 2200); });
+      d.frei.forEach(function (f) { banner('<b>\ud83c\udf81 Nuevo: ' + f.name + '</b><em>en el menú</em>', '', 2600); });
+      tonSieg(); vib([20, 40, 20]);
     }
     var neuFrei = [];
     function siegBuchen() {
@@ -9743,7 +10487,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       G.turmVor = turmMeter();
       if (S.max < G.lv + 1) S.max = Math.min(MAX_LV, G.lv + 1);
       G.turmNach = turmMeter();
-      // Endgegner besiegt: sein Schatz kommt ins Album (je Reise eine bessere Ausgabe: Bronze, Silber, Gold …)
+      // Endgegner besiegt: sein Schatz kommt ins Album (je Reise eine bessere Ausgabe: Bronze, Silber, Gold \u2026)
       G.fund = null;
       if (G.auf === 'boss') {
         var wi = weltInfo(G.lv), idx = themaNr(wi.w), stufe = wi.reise + 1;
@@ -9754,19 +10498,18 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       }
       G.truhe = truheOeffnen();
       if (G.hs) { S.bs = (S.bs | 0) + (G.hs | 0); sumCache = -1; }   // Bonus-Stern vom Zauberhut
-      // 14.12. nachts: Jubiläum – jedes 100. Level feiert beim ersten Sieg (1.000er, 10.000er … noch größer), bis Level 999.999
+      // 14.12. nachts: Jubiläum \u2013 jedes 100. Level feiert beim ersten Sieg (1.000er, 10.000er \u2026 noch größer), bis Level 999.999
       G.jub = erstSieg ? jubLohn(G.lv) : 0;
       if (G.jub) { S.bs = (S.bs | 0) + G.jub; sumCache = -1; }
-      // Reise geschafft: der letzte Endgegner aller 32 Welten ist besiegt – große Feier + 30 Sterne
+      // Reise geschafft: der letzte Endgegner aller 32 Welten ist besiegt \u2013 große Feier + 30 Sterne
       var rl = THEMEN.length * WELT_LEN;
       G.reise = erstSieg && G.lv % rl === 0 ? G.lv / rl : 0;
       if (G.reise) { S.bs = (S.bs | 0) + REISE_LOHN; sumCache = -1; }
-      // 14.12. nachts: Bonus-Runde „Drei Truhen“ – ab Level 525 alle 50 Level (beim ersten Sieg)
-      var tAb = (reiseMotto(G.lv) || {}).truhen || 50;   // Schatz-Reise: alle 25 Level
-      G.dt = erstSieg && G.lv >= NEU.truhen && (G.lv - NEU.truhen) % tAb === 0 ? 1 : 0;
+      // Bonus-Runde \u201eDrei Truhen\u201c: nach jedem dritten Endgegner (Schatz-Reise: nach jedem zweiten)
+      G.dt = erstSieg && G.auf === 'boss' && (weltNr(G.lv) + 1) % ((reiseMotto(G.lv) || {}).truhen ? 2 : 3) === 0 ? 1 : 0;
       G.ta = taZaehlen(erstSieg);
       G.fest = festZaehlen();
-      // Erfolge zählen (erst beim Sieg – so kann man mit „Zurück“ nichts doppelt zählen)
+      // Erfolge zählen (erst beim Sieg \u2013 so kann man mit \u201eZurück\u201c nichts doppelt zählen)
       var Z = S.e;
       Z.vs = (Z.vs | 0) + (G.vs | 0); Z.kr = (Z.kr | 0) + (G.krN | 0); Z.ps = (Z.ps | 0) + (G.psN | 0);
       if ((G.top | 0) > (Z.top | 0)) Z.top = G.top | 0;
@@ -9775,22 +10518,19 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       if ((S.tr | 0) > (Z.tr | 0)) Z.tr = S.tr | 0;
       G.erf = erfPruefen();
       var nachher = sterneGesamt();
-      // 14.12. abends: auch Sachen melden, die man schon hatte, bevor es sie gab (alter Spielstand mit vielen Sternen) – höchstens 2 auf einmal
+      // 14.12. abends: auch Sachen melden, die man schon hatte, bevor es sie gab (alter Spielstand mit vielen Sternen) \u2013 höchstens 2 auf einmal
       neuFrei = FREI.filter(function (f) { return f.ab <= nachher && (f.ab > vorher || f.ab > (S.fz | 0)); })
         .sort(function (a, b) { return a.ab - b.ab; }).slice(0, 2);
       neuFrei.forEach(function (f) { if (f.ab > (S.fz | 0)) S.fz = f.ab; });
     }
 
     var REISE_LOHN = 30;
-    // 14.12. nachts: Vorschau – was kommt als Nächstes? (neue Besonderheit, sonst die nächste Welt) – damit man immer weiß: da kommt noch was
-    function baldNeu(lv) {
-      var best = null, k;
-      for (k in NEU) if (NEU[k] > lv && (NEU_TEXT[k] || k === 'boss') && (!best || NEU[k] < NEU[best])) best = k;
-      if (best && NEU[best] - lv <= 40) return { n: NEU[best] - lv, txt: best === 'boss' ? '👑 Jefe final' : NEU_TEXT[best][0] + ' ' + NEU_TEXT[best][1], welt: 0 };
+    // 14.12. nachts: Vorschau \u2013 was kommt als Nächstes? (neue Besonderheit, sonst die nächste Welt) \u2013 damit man immer weiß: da kommt noch was
+    function baldNeu(lv) { // die nächste Welt mit ihrer Regel
       var nw = (weltNr(lv) + 1) * WELT_LEN + 1;
       if (nw > MAX_LV) return null;
-      var wi = weltInfo(nw);
-      return { n: nw - lv, txt: wi.th.sym + ' ' + wi.name, welt: 1 };
+      var wi = weltInfo(nw), R = weltRegel(wi.w), N = NEU_TEXT[R.art2 || R.art];
+      return { n: nw - lv, txt: wi.th.sym + ' ' + wi.name + (N ? ' con ' + N[0] + ' ' + N[1] : ''), welt: 1 };
     }
     function jubLohn(lv) { return lv % 100 ? 0 : lv % 100000 === 0 ? 500 : lv % 10000 === 0 ? 100 : lv % 1000 === 0 ? 25 : 5; }
     function jubName(lv) { return lv % 100000 === 0 ? 'Aniversario gigante' : lv % 10000 === 0 ? 'Gran aniversario' : lv % 1000 === 0 ? 'Aniversario de mil' : 'Aniversario'; }
@@ -9801,12 +10541,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var b = V.sel, grund = stabGeht(G, t, b);
       if (grund) {
         wackel(grund === 'laden' || grund === 'wahl' ? t : b);
-        hinweis(grund === 'laden' ? '🪄 La varita mágica todavía se está cargando. Fusiones hasta “¡Ya!”: ' + (G.zs[t] - 1) :
-          grund === 'wahl' ? '🪄 Toca primero la bandeja cuyas monedas de arriba deben crecer, y luego la varita mágica.' :
-          grund === 'top' ? '🪄 No puede hacer más grande la moneda más grande: elige otra bandeja.' :
-          grund === 'nur' ? '🪄 No hechiza la bandeja de número: elige otra bandeja.' :
-          grund === 'leer' ? '🪄 Aquí no hay nada: elige una bandeja con monedas.' :
-          grund === 'rb' ? '🪄 Arriba no hay ninguna moneda con número: elige otra bandeja.' : '🪄 Esta bandeja no sirve ahora mismo: elige otra.', 4400);
+        hinweis(grund === 'laden' ? '\ud83e\ude84 La varita mágica todavía se está cargando. Fusiones hasta \u201c¡Ya!\u201d: ' + (G.zs[t] - 1) :
+          grund === 'wahl' ? '\ud83e\ude84 Toca primero la bandeja cuyas monedas de arriba deben crecer, y luego la varita mágica.' :
+          grund === 'top' ? '\ud83e\ude84 No puede hacer más grande la moneda más grande: elige otra bandeja.' :
+          grund === 'nur' ? '\ud83e\ude84 No hechiza la bandeja de número: elige otra bandeja.' :
+          grund === 'leer' ? '\ud83e\ude84 Aquí no hay nada: elige una bandeja con monedas.' :
+          grund === 'rb' ? '\ud83e\ude84 Arriba no hay ninguna moneda con número: elige otra bandeja.' : '\ud83e\ude84 Esta bandeja no sirve ahora mismo: elige otra.', 4400);
         if (grund !== 'laden' && grund !== 'wahl') V.sel = null;
         lage(); return;
       }
@@ -9819,14 +10559,14 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var b = V.sel, grund = waageGeht(G, t, b);
       if (grund) {
         wackel(grund === 'laden' || grund === 'wahl' || grund === 'eigen' ? t : b);
-        hinweis(grund === 'laden' ? '⚖️ La balanza de cambio todavía se está cargando. Fusiones hasta “¡Ya!”: ' + (G.tw[t] - 1) :
-          grund === 'wahl' ? '⚖️ Toca primero otro cuenco y después la balanza. Entonces las monedas de arriba de los dos cuencos se intercambian.' :
-          grund === 'eigen' ? '⚖️ El cuenco de la balanza está cerrado ahora mismo: espera a que vuelva a estar libre.' :
-          grund === 'gleich' ? '⚖️ Los dos cuencos tienen el mismo número arriba: no hay nada que cambiar.' :
-          grund === 'voll' ? '⚖️ No hay sitio suficiente: elige un cuenco con menos monedas.' :
-          grund === 'nur' ? '⚖️ Con el cuenco de número no cambia: elige otro cuenco.' :
-          grund === 'leer' ? '⚖️ Los dos cuencos están vacíos: elige un cuenco con monedas.' :
-          grund === 'schl' ? '⚖️ La llave no la cambia: mejor llévala a la caja fuerte.' : '⚖️ Este cuenco no sirve ahora mismo: elige otro.', 4400);
+        hinweis(grund === 'laden' ? '\u2696\ufe0f La balanza de cambio todavía se está cargando. Fusiones hasta \u201c¡Ya!\u201d: ' + (G.tw[t] - 1) :
+          grund === 'wahl' ? '\u2696\ufe0f Toca primero otro cuenco y después la balanza. Entonces las monedas de arriba de los dos cuencos se intercambian.' :
+          grund === 'eigen' ? '\u2696\ufe0f El cuenco de la balanza está cerrado ahora mismo: espera a que vuelva a estar libre.' :
+          grund === 'gleich' ? '\u2696\ufe0f Los dos cuencos tienen el mismo número arriba: no hay nada que cambiar.' :
+          grund === 'voll' ? '\u2696\ufe0f No hay sitio suficiente: elige un cuenco con menos monedas.' :
+          grund === 'nur' ? '\u2696\ufe0f Con el cuenco de número no cambia: elige otro cuenco.' :
+          grund === 'leer' ? '\u2696\ufe0f Los dos cuencos están vacíos: elige un cuenco con monedas.' :
+          grund === 'schl' ? '\u2696\ufe0f La llave no la cambia: mejor llévala a la caja fuerte.' : '\u2696\ufe0f Este cuenco no sirve ahora mismo: elige otro.', 4400);
         if (grund !== 'laden' && grund !== 'wahl' && grund !== 'eigen') V.sel = null;
         lage(); return;
       }
@@ -9840,11 +10580,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var grund = trankGeht(G, t);
       if (grund) {
         wackel(t);
-        hinweis(grund === 'warte' ? '🧪 La poción mágica aún se está preparando – faltan ' + (G.tk[t] - 1) + ' × “Más monedas” y el cartel dirá “¡Ya!”.' :
-          grund === 'leer' ? '🧪 Primero pon monedas en esta bandeja – luego todas tendrán el número de la de arriba.' :
-          grund === 'oben' ? '🧪 Arriba tiene que haber una moneda con número – la poción convierte todas las demás en ese número.' :
-          grund === 'top' ? '🧪 La poción no puede convertir en el número más alto – pon encima una moneda más pequeña.' :
-          grund === 'gleich' ? '🧪 Aquí todas las monedas ya tienen el mismo número – guarda la poción para después.' : '🧪 La bandeja está cerrada ahora mismo.', 4200);
+        hinweis(grund === 'warte' ? '\ud83e\uddea La poción mágica aún se está preparando \u2013 faltan ' + (G.tk[t] - 1) + ' × \u201cMás monedas\u201d y el cartel dirá \u201c¡Ya!\u201d.' :
+          grund === 'leer' ? '\ud83e\uddea Primero pon monedas en esta bandeja \u2013 luego todas tendrán el número de la de arriba.' :
+          grund === 'oben' ? '\ud83e\uddea Arriba tiene que haber una moneda con número \u2013 la poción convierte todas las demás en ese número.' :
+          grund === 'top' ? '\ud83e\uddea La poción no puede convertir en el número más alto \u2013 pon encima una moneda más pequeña.' :
+          grund === 'gleich' ? '\ud83e\uddea Aquí todas las monedas ya tienen el mismo número \u2013 guarda la poción para después.' : '\ud83e\uddea La bandeja está cerrada ahora mismo.', 4200);
         lage(); return;
       }
       hammerAn = false; rbAn = false; V.sel = null;
@@ -9857,7 +10597,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var grund = schnuppeGeht(G, t);
       if (grund) {
         wackel(t);
-        hinweis(grund === 'warte' ? '🌠 La estrella fugaz está recargando su brillo: faltan ' + (G.sn[t] - 1) + ' × “Más monedas” y el cartel volverá a decir “¡Ya!”.' : '🌠 Esta bandeja está cerrada ahora mismo.', 4000);
+        hinweis(grund === 'warte' ? '\ud83c\udf20 La estrella fugaz está recargando su brillo: faltan ' + (G.sn[t] - 1) + ' × \u201cMás monedas\u201d y el cartel volverá a decir \u201c¡Ya!\u201d.' : '\ud83c\udf20 Esta bandeja está cerrada ahora mismo.', 4000);
         lage(); return;
       }
       if (frei(G) === 0) { zeigeFest(); return; }
@@ -9870,7 +10610,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var grund = wuerfelGeht(G, t);
       if (grund) {
         wackel(t);
-        hinweis(grund === 'warte' ? '🎲 El dado aún descansa: faltan ' + (G.wu[t] - 1) + ' × “Más monedas” y el cartel volverá a decir “¡Ya!”.' : '🎲 Esta bandeja está cerrada ahora mismo.', 4000);
+        hinweis(grund === 'warte' ? '\ud83c\udfb2 El dado aún descansa: faltan ' + (G.wu[t] - 1) + ' × \u201cMás monedas\u201d y el cartel volverá a decir \u201c¡Ya!\u201d.' : '\ud83c\udfb2 Esta bandeja está cerrada ahora mismo.', 4000);
         lage(); return;
       }
       merke();
@@ -9881,14 +10621,14 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var grund = kurbelGeht(G, t);
       if (grund) {
         wackel(t);
-        hinweis(grund === 'leer' ? '🔧 La manivela necesita un descanso: con cada “Más monedas” recupera un giro.' :
-          grund === 'wenig' ? '🔧 Para girar la manivela, la bandeja necesita al menos 2 monedas.' :
-          grund === 'gleich' ? '🔧 Aquí solo hay monedas iguales: girar no cambiaría nada.' : '🔧 Esta bandeja está cerrada ahora mismo.', 3800);
+        hinweis(grund === 'leer' ? '\ud83d\udd27 La manivela necesita un descanso: con cada \u201cMás monedas\u201d recupera un giro.' :
+          grund === 'wenig' ? '\ud83d\udd27 Para girar la manivela, la bandeja necesita al menos 2 monedas.' :
+          grund === 'gleich' ? '\ud83d\udd27 Aquí solo hay monedas iguales: girar no cambiaría nada.' : '\ud83d\udd27 Esta bandeja está cerrada ahora mismo.', 3800);
         lage(); return;
       }
       merke();
       nachAktion(kurbelDrehen(G, t));
-      if (V.klHin !== G.lv) { V.klHin = G.lv; hinweis('🔧 ¡Manivela girada! La moneda de abajo está ahora arriba del todo.', 3200); }
+      if (V.klHin !== G.lv) { V.klHin = G.lv; hinweis('\ud83d\udd27 ¡Manivela girada! La moneda de abajo está ahora arriba del todo.', 3200); }
     }
     function tippSchacht(t) {
       flush(); audioAn();
@@ -9900,42 +10640,44 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       }
       if (G.sp[t]) {
         wackel(t); V.sel = null;
-        hinweis('🔒 Esta bandeja sigue cerrada. Se abrirá sola cuando consigas un ' + G.sp[t] + ' por primera vez.', 4200);
+        hinweis('\ud83d\udd12 Esta bandeja sigue cerrada. Se abrirá sola cuando consigas un ' + G.sp[t] + ' por primera vez.', 4200);
         lage(); return;
       }
       if (G.eis[t]) {
         var mal = G.eis[t] + (G.eis[t] === 1 ? ' fusión' : ' fusiones');
         wackel(t); V.sel = null;
-        hinweis(G.gs[t] ? '🎁 El regalo se abre tras ' + mal + ' – ¡dentro hay monedas arcoíris!' : '❄️ Esta bandeja está congelada. Se derrite tras ' + mal + ' más.', 4400);
+        hinweis(G.gs[t] ? '\ud83c\udf81 El regalo se abre tras ' + mal + ' \u2013 ¡dentro hay monedas arcoíris!' : '\u2744\ufe0f Esta bandeja está congelada. Se derrite tras ' + mal + ' más.', 4400);
         lage(); return;
       }
       if (G.fe[t]) {
         wackel(t); V.sel = null;
-        hinweis('🪨 Tiene una roca encima. Se rompe un poco con cada “Más monedas”. Veces restantes: ' + G.fe[t] + '.', 4400);
+        hinweis('\ud83e\udea8 Tiene una roca encima. Se rompe un poco con cada \u201cMás monedas\u201d. Veces restantes: ' + G.fe[t] + '.', 4400);
         lage(); return;
       }
       var schlDa = false;
       for (var q0 = 0; q0 < G.r.length; q0++) if (G.r[q0].indexOf(SCHL) >= 0) schlDa = true;
       if (G.ts[t] && (V.sel == null || rbAn || hammerAn)) {
         wackel(t); V.sel = null;
-        hinweis(schlDa ? '🔐 Toca la moneda llave y luego la caja fuerte: ¡se abrirá!' : '🔐 En la caja fuerte hay 3 monedas arcoíris. Pronto llegará una moneda llave: encaja justo aquí.', 4600);
+        hinweis(schlDa ? '\ud83d\udd10 Toca la moneda llave y luego la caja fuerte: ¡se abrirá!' : '\ud83d\udd10 En la caja fuerte hay 3 monedas arcoíris. Pronto llegará una moneda llave: encaja justo aquí.', 4600);
         lage(); return;
       }
       if (schwein(G, t) && (V.sel == null || rbAn || hammerAn)) {
         if (rbAn || hammerAn) wackel(t);
-        hinweis('🐷 Alimenta la alcancía: toca primero una bandeja y luego el cerdito. ¡Con 10 monedas recibes una moneda arcoíris!', 4600);
+        if (G.wb[t]) hinweis('\u26f2 Echa 3 monedas iguales: primero toca la bandeja y después toca el pozo.', 4200);
+        else if (G.kb[t]) hinweis('\ud83e\uddfa El cliente quiere ' + (korbBraucht(G) - G.pf[t]) + ' veces el ' + G.kb[t] + '. Primero toca la bandeja con el ' + G.kb[t] + ' y después toca la cesta.', 4600);
+        else hinweis(schweinText(), 5000);
         lage(); return;
       }
-      if (rbAn) { // Turbo „Regenbogen“: eine Regenbogen-Münze auf diese Schale
+      if (rbAn) { // Turbo \u201eRegenbogen\u201c: eine Regenbogen-Münze auf diese Schale
         if (G.r[t].length >= CAP) { wackel(t); hinweis('Esta bandeja está llena. Toca una con espacio.'); return; }
         if (G.r[t].length && G.r[t][G.r[t].length - 1] === SCHL) { wackel(t); hinweis('No se puede poner nada sobre la moneda llave: llévala a la caja fuerte.'); return; }
         merke();
-        G.tu++; rbAn = false;
+        turboZahl(); rbAn = false;
         G.r[t].push(RB);
         var evR = [{ typ: 'geben', liste: [{ t: t, v: RB, n: 1 }], turbo: 1 }];
         pruefe(G, evR);
         tonRegenbogen(); vib(15);
-        hinweis('🌈 Una moneda arcoíris: ¡va sobre cualquier número!');
+        hinweis('\ud83c\udf08 Una moneda arcoíris: ¡va sobre cualquier número!');
         nachAktion(evR);
         return;
       }
@@ -9945,18 +10687,18 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         var p = L.pos[t], n0 = G.r[t].length;
         var n = hammer(G, t), evH = [];
         if (G.ku[t] && !G.r[t].length) { V.r[t] = []; pruefe(G, evH); }   // Küken freigeklopft
-        G.tu++; hammerAn = false;
-        if (evH.length) { hinweis('🔨 ¡Fuera!'); nachAktion(evH); return; }
+        turboZahl(); hammerAn = false;
+        if (evH.length) { hinweis('\ud83d\udd28 ¡Fuera!'); nachAktion(evH); return; }
         sync();
         for (var i = 0; i < n; i++) funken(mpos(t, n0 - 1 - i).x, mpos(t, n0 - 1 - i).y - 0.5 * L.D * p.s, 5, 90, ['#fff', '#ffd9a0', '#ffb070']);
         tonNein(); klimper(); vib(25);
-        hinweis('🔨 ¡Fuera! ' + n + (n === 1 ? ' moneda' : ' monedas') + ' menos.');
+        hinweis('\ud83d\udd28 ¡Fuera! ' + n + (n === 1 ? ' moneda' : ' monedas') + ' menos.');
         sichern(); hud(); nachRuhe();
         return;
       }
       if (V.sel == null && G.hn[t]) { // Honigtopf: herausnehmen geht nicht
         wackel(t);
-        hinweis('🍯 Esta bandeja está pegajosa: solo puedes meter monedas. La miel desaparece tras una fusión aquí o tras estos “Más monedas”: ' + G.hn[t] + '×.', 5000);
+        hinweis('\ud83c\udf6f Esta bandeja está pegajosa: solo puedes meter monedas. La miel desaparece tras una fusión aquí o tras estos \u201cMás monedas\u201d: ' + G.hn[t] + '×.', 5000);
         lage(); return;
       }
       if (V.sel == null) {
@@ -9971,12 +10713,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         wackel(t);
         var oben = G.r[t][G.r[t].length - 1], hand = G.r[a][G.r[a].length - 1];
         if (G.ts[t]) hinweis('En la caja fuerte solo cabe la moneda llave.', 4000);
-        else if (schwein(G, t) && hand === SCHL) hinweis('La alcancía no se come la llave: va en la caja fuerte 🔐.', 4400);
-        else if (hand === SCHL) hinweis('La moneda llave va en la caja fuerte 🔐: tócala.', 4000);
+        else if (schwein(G, t) && hand === SCHL) hinweis('La alcancía no se come la llave: va en la caja fuerte \ud83d\udd10.', 4400);
+        else if (hand === SCHL) hinweis('La moneda llave va en la caja fuerte \ud83d\udd10: tócala.', 4000);
         else if (oben === SCHL) hinweis('No se puede poner nada sobre la moneda llave: llévala a la caja fuerte.', 4000);
-        else if (G.wb[t]) hinweis('⛲ En el pozo de los deseos van siempre 3 monedas iguales a la vez, pero no el número más alto ni monedas arcoíris.', 4800);
-        else if (G.kb[t]) hinweis('🧺 La cesta solo quiere monedas de ' + G.kb[t] + ', o monedas arcoíris.', 4200);
-        else if (schwein(G, t)) hinweis('🐷 Eso no cabe en la hucha.', 3200);
+        else if (G.wb[t]) hinweis('\u26f2 En el pozo de los deseos van siempre 3 monedas iguales a la vez, pero no el número más alto ni monedas arcoíris.', 4800);
+        else if (G.kb[t]) hinweis('\ud83e\uddfa La cesta solo quiere monedas de ' + G.kb[t] + ', o monedas arcoíris.', 4200);
+        else if (schwein(G, t)) hinweis(hand === RB ? '\ud83d\udc37 El cerdito no acepta monedas arcoíris: todavía las necesitas.' : G.sw.indexOf(hand) >= 0 ? '\ud83d\udc37 El ' + hand + ' ya lo tiene el cerdito. ' + fehltText() : schweinText(), 4200);
         else if (G.r[t].length >= CAP) hinweis('Esta bandeja está llena. Elige una con espacio.');
         else if (G.nur[t] && hand !== G.nur[t]) hinweis('En esta bandeja solo van monedas de ' + G.nur[t] + ', y también las arcoíris: lo dice el cartel.', 4600);
         else hinweis('No encaja: sobre un ' + oben + ' solo va otro ' + oben + '. Tu ' + hand + ' va sobre un ' + hand + ', una moneda arcoíris o una bandeja vacía.', 4600);
@@ -9986,13 +10728,18 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       nachAktion(ziehen(G, a, t), a);
     }
 
+    function fehltText() { var l = reiheFehlt(G); return l.length === 1 ? 'Solo falta el ' + l[0] + '!' : 'Todavía faltan: ' + l.join(', ') + '.'; }
+    function schweinText() { return '\ud83d\udc37 El cerdito quiere una sola moneda de cada número. ' + fehltText(); }
     function gebenKlick() {
       flush(); audioAn();
       if (DLG || G.won) return;
       hammerAn = false; rbAn = false;
       V.sel = null;
-      if (G.auf === 'knobel') { hinweis('🧩 En un nivel de ingenio no llegan monedas nuevas: ordena las que ya hay.', 4200); lage(); return; }
-      if (frei(G) === 0) { zeigeFest(); return; }
+      if (G.auf === 'knobel') { hinweis('\ud83e\udde9 En un nivel de ingenio no llegan monedas nuevas: ordena las que ya hay.', 4200); lage(); return; }
+      if (!gebenGeht(G)) {
+        if (stehtStill()) { zeigeFest(); return; }
+        hinweis('No caben más monedas, pero ' + (sparschwein(G) >= 0 ? 'el cerdito acepta una más: ' + fehltText() : 'aún queda una jugada.'), 4200); tonNein(); lage(); return;
+      }
       merke();
       nachAktion(geben(G));
     }
@@ -10005,44 +10752,31 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       if (i === 0) {
         hammerAn = false;
         if (!hist.length) { hinweis('Ahora no hay nada que deshacer.'); lage(); return; }
-        var s = JSON.parse(hist.pop());
-        while (s.r.length < G.r.length) s.r.push([]);
-        ['sp', 'eis', 'gs', 'nur', 'fe', 'ts', 'ps', 'pf', 'kr', 'gl', 'bl', 'kb', 'zh', 'rk', 'hn', 'ma', 'ku', 'wb', 'bo', 'hz', 'wd', 'sg', 'bm', 'su', 'kk', 'pu', 'kl', 'wu', 'ch', 'zs', 'tw', 'tb', 'sn', 'tk'].forEach(function (k) { if (s[k] instanceof Array) G[k] = s[k]; });
-        G.r = s.r; G.top = s.top; G.vs = s.vs;
-        if (typeof s.topf === 'number') G.topf = s.topf;
-        if (typeof s.krN === 'number') G.krN = s.krN;
-        if (typeof s.psN === 'number') G.psN = s.psN;
-        if (typeof s.wz === 'number') G.wz = s.wz;
-        if (typeof s.lfN === 'number') G.lfN = s.lfN;
-        if (typeof s.agN === 'number') G.agN = s.agN;
-        if (typeof s.kuN === 'number') G.kuN = s.kuN;
-        if (typeof s.kf === 'number') G.kf = s.kf;
-        if (s.boss && G.boss) G.boss = s.boss;
-        ergaenze(G);
-        if (G.auf !== 'knobel') G.tu++;   // im Knobel-Level darf man frei ausprobieren
-        sync(); V.ein = jetzt(); tonWisch();
+        var q2 = JSON.parse(hist.pop()); q2.g.ls = G.ls; G = ergaenze(q2.g);
+        sync(); if (!L || L.n !== V.r.length) anordnen(); V.ein = jetzt(); tonWisch();
         hinweis('Última jugada deshecha.');
         sichern(); hud(); nachRuhe();
       } else if (i === 1) {
         hammerAn = false;
-        if (!extraSchacht(G)) { hinweis('Solo hay 2 bandejas extra por nivel. Prueba el Martillo u Ordenar.', 4200); lage(); return; }
-        G.tu++;
+        if (!extraFrei(G)) { hinweis('Ahora mismo no hay más bandejas extra. Prueba el martillo u ordenar.', 4200); lage(); return; }
+        merke();
+        var ep = extraSchacht(G) - 1;
+        turboZahl();
         sync(); anordnen();
-        var m = rohrMitte(G.r.length - 1);
+        var m = rohrMitte(ep);
         funken(m.x, m.y, 20, 130, ['#fff', '#b9f0a0', '#ffe27a']);
         tonAuf(); vib(15);
-        hinweis('¡Una bandeja extra para este nivel!');
+        hinweis(G.endlos ? '¡Una bandeja extra para ti!' : '¡Una bandeja extra hasta el final de este mundo!');
         sichern(); hud(); nachRuhe();
       } else if (i === 2) {
-        if (G.auf === 'knobel') { hammerAn = false; hinweis('🧩 En un nivel de ingenio necesitas todas las monedas: el martillo descansa. ¿Te has liado? ↩ Atrás u ✨ Ordenar.', 4800); lage(); return; }
         hammerAn = !hammerAn;
         lage();
       } else if (i === 3) {
         hammerAn = false;
         if (leerBrett()) { hinweis('Aún no hay nada que ordenar.'); lage(); return; }
         merke();
-        G.tu++;
-        hinweis('✨ ¡Todo bien ordenado!');
+        turboZahl();
+        hinweis('\u2728 ¡Todo bien ordenado!');
         nachAktion(aufraeumen(G));
       } else if (i === 4) { // Regenbogen-Münze holen: erst den Knopf, dann die Schale antippen
         hammerAn = false;
@@ -10054,115 +10788,85 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
 
     // Erklär-Fenster, wenn in einem Level etwas Neues vorkommt (jedes nur einmal)
     var NEU_TEXT = {
-      rb: ['🌈', 'Monedas arcoíris', 'Van sobre cualquier número y cualquier número va sobre ellas. Al fusionar, cuentan como una más.'],
-      rbt: ['', 'El arcoíris de abajo', 'Tócalo y luego una bandeja: allí aparece una moneda arcoíris (cuenta como turbo). Además, se llena solo con monedas fundidas. Cuando está lleno, te regala una moneda arcoíris.'],
-      eis: ['❄️', 'Bandeja de hielo', 'Las monedas de dentro están congeladas. Cada fusión derrite un poco el hielo; el número indica cuántas faltan. Luego son tuyas.'],
-      nur: ['🏷️', 'Bandeja numerada', 'El cartel indica qué número puede entrar (las arcoíris también). Si se fusionan allí, el cartel sube un número.'],
-      verd: ['❓', 'Monedas ocultas', 'Algunas monedas están boca abajo. Cuando llegan al frente, se dan la vuelta.'],
-      gs: ['🎁', 'Bandeja regalo', 'Contiene 2 monedas arcoíris. El regalo se abre solo tras unas cuantas fusiones.'],
-      bonus: ['⭐', 'Nivel bonus', 'Cada diez niveles hay un nivel bonus: muchas monedas arcoíris y un regalo.'],
-      weg: ['✨', '¿Adónde van las monedas pequeñas?', 'En cuanto consigues una nueva moneda más alta, ya no necesitas los números más pequeños. Brillan en naranja un momento y vuelan a tu arcoíris de abajo. Con ' + TOPF + ' monedas se llena y te regala una moneda arcoíris. Nunca pierdes nada que aún necesites.'],
-      // 14.12. Nachtschicht
-      schwein: ['🐷', 'Alcancía', 'Se come cualquier moneda que le metas: ideal para las que estorban. Con 10 monedas se rompe y te regala una moneda arcoíris.'],
-      kristall: ['💎', 'Nivel de cristales', 'Aquí no hay moneda meta: en algunas bandejas brilla un cristal. Fusiona allí 10 monedas iguales y será tuyo. Junta tantos como indica la barra de arriba.'],
-      fels: ['🪨', 'Roca', 'Hay una roca sobre una bandeja. Con cada “Más monedas” se rompe un poco; el número indica cuántas veces faltan. Luego las monedas de debajo son tuyas.'],
-      tresor: ['🔐', 'Caja fuerte', 'La caja fuerte guarda 3 monedas arcoíris. Pronto llegará una moneda llave dorada. Tócala y luego la caja fuerte: ¡se abrirá!'],
-      // 14.12. abends
-      gluck: ['🍀', 'Bandeja de la suerte', 'La bandeja del trébol da suerte: si fusionas allí 10 monedas iguales, recibes 3 monedas nuevas en vez de 2.'],
-      fleiss: ['✨', 'Nivel de esfuerzo', 'Aquí cuenta cada fusión, da igual el número. En la barra de arriba ves cuántas fusiones necesitas.'],
-      blase: ['🫧', 'Pompa de jabón', 'Sobre una bandeja flota una pompa de jabón. Fusiona 10 monedas iguales en esa bandeja: estalla y te regala 2 monedas arcoíris.'],
-      sparen: ['🐷', 'Nivel de la alcancía', 'Llena la alcancía tantas veces como indica la barra de arriba. Cada vez recibes además una moneda arcoíris.'],
-      // 14.12. nachts
-      hut: ['🎩', 'Sombrero mágico', 'Sobre una bandeja hay un sombrero mágico. Fusiona allí 10 monedas iguales y te hará aparecer una sorpresa: 2 monedas arcoíris, una estrella extra o hará desaparecer las monedas más pequeñas de las bandejas mezcladas.'],
-      magnet: ['🧲', 'Bandeja imán', 'Sobre una bandeja cuelga un imán. Con cada “Más monedas” atrae monedas de otras bandejas: el mismo número que ya tiene en su bandeja. Si su bandeja está vacía, toma él solo un grupo. ¡Un gran ayudante!'],
-      honig: ['🍯', 'Tarro de miel', 'Una bandeja tiene miel pegajosa: puedes meter monedas, pero no sacarlas. La miel desaparece en cuanto fusiones allí 10 monedas iguales, o sola cuando hayas pulsado “Más monedas” tantas veces como indica el cartel.'],
-      rakete: ['🚀', 'Bandeja cohete', 'En una bandeja hay un pequeño cohete con “+2”. Si fusionas allí 10 monedas iguales, suben 2 números en vez de uno: ¡diez 7 se convierten en dos 9! Luego el cohete sale volando.'],
-      sortier: ['🗂️', 'Nivel de orden', 'Aquí cuenta el orden: consigue que varias bandejas estén ordenadas a la vez, cada una con al menos 6 monedas del mismo número (las monedas arcoíris también cuentan). Las bandejas ordenadas llevan una marca verde. Arriba ves cuántas necesitas. Pero cuidado: con 10 iguales se fusionan, ¡y la bandeja vuelve a quedar casi vacía!'],
-      trank: ['🧪', 'Poción mágica', 'Sobre una bandeja hay una poción mágica. Cuando el cartel diga “¡Ya!”, tócala: todas las monedas de esa bandeja toman el número de la moneda de arriba – un montón de colores se convierte en una pila ordenada. Si la bandeja queda llena, se fusiona al instante. Después prepara una poción nueva durante 5 × “Más monedas”. No puede convertir en el número más alto.'],
-      schnuppe: ['🌠', 'Estrella Fugaz', 'En una bandeja brilla una estrella fugaz. Cuando el cartel diga “¡Ya!”, tócala y pide un deseo: al instante llegan monedas nuevas, todas con el número que hay arriba en su bandeja, y caen donde encajan. Después recarga su brillo durante 5 × “Más monedas”. Solo tu número más alto no se puede pedir.'],
-      taube: ['🕊️', 'Paloma mensajera', 'En un cuenco hay una paloma mensajera: es el cuenco del correo. ¡Pon dentro las monedas que ahora no encajan en ningún sitio! Cada dos veces que pulsas “Más monedas”, la paloma echa a volar y lleva las monedas iguales de arriba a un cuenco que tenga el mismo número arriba; lo que más le gusta es llenar un cuenco. El número del cartel indica cuándo vuelve a volar.'],
-      waage: ['⚖️', 'Balanza de cambio', 'En un cuenco hay una balanza dorada. Cada fusión la carga. Cuando el cartel dice “¡Ya!”, toca primero otro cuenco y después la balanza: ¡las monedas iguales de arriba de los dos cuencos se intercambian! Así llevas las monedas a donde encajan.'],
-      stab: ['🪄', 'Varita mágica', 'En una bandeja hay una varita mágica. Cada fusión la carga. Cuando el cartel diga “¡Ya!”, toca primero una bandeja y luego la varita: ¡sus monedas iguales de arriba suben un número! Tú decides dónde ayuda más.'],
-      welten3: ['🗺️', 'Y todavía más mundos nuevos', 'A partir del viaje 9, cada viaje trae otros 8 mundos totalmente nuevos: entonces tres de cada cuatro mundos son nuevos.'],
-      welten2: ['🗺️', 'Aún más mundos nuevos', 'A partir del viaje 7, cada viaje trae otros 8 mundos totalmente nuevos: entonces la mitad de todos los mundos son nuevos.'],
-      welten: ['🗺️', 'Mundos nuevos', 'A partir del viaje 5 aparecen en cada viaje 8 mundos totalmente nuevos entre los ya conocidos.'],
-      cham: ['🦎', 'Camaleón', 'En una bandeja hay un camaleón. Cada pocas veces “Más monedas” cambia el color de las monedas de arriba de su bandeja para que combinen con las que más se repiten arriba en las otras bandejas (como mucho 2 números más o menos). Ya lleva el color al que las va a cambiar. ¡Así puedes dejar ahí las monedas sobrantes!'],
-      wuerfel: ['🎲', 'Dado mágico', 'En una bandeja hay un dado mágico. Cuando el cartel dice “¡Ya!”, tócalo y tira: con 1 o 2 ganas una moneda arcoíris, con 3 o 4 las monedas más pequeñas suben un número, con 5 sube el grupo más grande de arriba, ¡y con 6 ganas dos monedas arcoíris! Después descansa durante 4 veces “Más monedas”.'],
-      kurbel: ['🔧', 'Bandeja con manivela', 'Una bandeja tiene una manivela. Toca la manivela de arriba: gira y la moneda de abajo sube del todo. ¡Así recuperas monedas enterradas! Los puntos dorados muestran cuántos giros te quedan. Con cada “Más monedas” ganas un giro.'],
-      falter: ['🦋', 'Mariposa', 'En una bandeja cuelga una crisálida. Cada vez que se fusionan monedas en cualquier sitio, la mariposa de dentro crece; el número del cartel indica cuántas veces faltan. Entonces nace y revolotea por el tablero: hasta 8 de las monedas más pequeñas suben un número. Después aparece una crisálida nueva.'],
-      orakel: ['🔮', 'Bola de cristal', 'En una bandeja hay una bola de cristal. Te revela lo que traerá el próximo “Más monedas”: unas monedas transparentes muestran exactamente qué monedas llegan y en qué bandeja caerán. Después de cada jugada vuelve a mirar, así puedes planear con calma.'],
-      spieluhr: ['🎵', 'Caja de música', 'En una bandeja hay una caja de música. Cada vez que metes monedas (y con cada “Más monedas”), el número del cartel baja; al llegar a 0 toca una melodía y ordena su bandeja: las monedas iguales se juntan y el grupo más grande queda arriba. Después vuelve a darse cuerda.'],
-      blume: ['🌻', 'Girasol', 'En una bandeja crece un girasol. Cada fusión, en cualquier bandeja, lo riega un poco. El número junto a la gota indica cuántas faltan. Entonces florece y te regala 2 monedas arcoíris. Después crece otro, que tarda un poco más.'],
-      spiegel: ['🪞', 'Espejo mágico', 'En una bandeja hay un espejo mágico. Con cada “Más monedas” el número del cartel baja; al llegar a 0 crea un reflejo de la moneda de arriba: ¡una moneda más, de regalo! Luego vuelve a cargarse. No refleja monedas arcoíris y, si la bandeja está llena, espera.'],
-      wende: ['🔄', 'Bandeja giratoria', '¡Esta bandeja se da la vuelta de vez en cuando! Con cada “Más monedas” el número del cartel baja. Al llegar a 0 gira: lo que estaba al fondo queda arriba, muy útil para llegar a monedas enterradas. Si solo tiene un número, espera.'],
-      truhen: ['🗝️', 'Tres cofres', 'Ronda extra: cada 50 niveles encuentras una llave al ganar. Abre uno de tres cofres: elige uno y llévate 3, 5 o incluso 12 estrellas.'],
-      herz: ['💞', 'Bandejas corazón', 'Dos bandejas llevan un corazón: son mejores amigas. Si fusionas 10 monedas iguales en una de ellas, la otra también se alegra: sus monedas iguales de arriba suben un número. Si así se llena, se fusiona enseguida: ¡una reacción en cadena! Solo tu número más alto no crece.'],
-      ofen: ['🔥', 'Horno', 'Bajo una bandeja brilla un horno. Mete monedas: con cada “Más monedas” el número del cartel baja. Al llegar a 0, las monedas iguales de arriba quedan horneadas, ¡y suben un número! Luego el horno vuelve a calentarse. Solo tu número más alto no se hornea.'],
-      kaefer: ['🐞', 'Mariquita', 'A partir de ahora, a veces aterriza una mariquita en una bandeja. Tócala: se va volando y te deja un regalo: 2 monedas arcoíris, una estrella extra o se lleva las monedas más pequeñas de las bandejas mezcladas.'],
-      knobel: ['🧩', 'Nivel de ingenio', 'Aquí no llegan monedas nuevas: todo lo que necesitas ya está en el tablero. Ordénalas para que 10 iguales acaben en una bandeja y se fusionen. Arriba pone cuántas veces. ¿Te has liado? ↩ Atrás es gratis aquí: prueba sin miedo.'],
-      brunnen: ['⛲', 'Pozo de los Deseos', 'Echa 3 monedas iguales al pozo de los deseos: a cambio te regala una moneda con un número más y la pone donde encaja. Tiene 3 deseos; después se convierte en una bandeja normal. Con el número más alto no funciona.'],
-      rettung: ['🐣', 'Rescate de Pollitos', 'En algunas bandejas hay un pollito en su nido bajo las monedas. Vacía su bandeja del todo y saldrá saltando, ¡rescatado! Sobre los pollitos no caen monedas nuevas. Arriba, en la barra, ves cuántos faltan.'],
-      auftrag: ['🎯', 'Nivel de encargo', 'Aquí tienes un encargo: crea varias veces una moneda grande. En la barra de arriba pone a partir de qué número cuenta y cuántas veces. Cuenta cada fusión que dé una moneda así (o una aún mayor).'],
-      liefern: ['🧺', 'Cesta de pedidos', 'Encima de la cesta ves qué moneda quiere. Mete 10 monedas con justo ese número (las de arcoíris también cuentan). Así completas una entrega: recibes una moneda arcoíris y la cesta pide un número nuevo. Entrega tantas veces como indica la barra de arriba.']
+      rb: ['\ud83c\udf08', 'Monedas arcoíris', 'Encajan con cualquier número y cuentan como una más al fusionar.'],
+      schwein: ['\ud83d\udc37', 'Alcancía', 'Quiere una sola moneda de cada número. Cuando su fila está llena, te regala varias monedas arcoíris de golpe: encajan con cualquier número.'],
+      weg: ['\u2728', '¿Adónde van las monedas pequeñas?', 'Cuando consigues una nueva moneda más grande, ya no necesitas las más pequeñas. Vuelan al arcoíris de abajo. Con ' + TOPF + ' monedas, te regala una moneda arcoíris.'],
+      kunde: ['\ud83e\uddfa', 'Clientes', 'En la cesta ves qué número quiere el cliente y cuántas monedas. Échalas dentro: te paga con dos monedas arcoíris.'],
+      flut: ['\ud83c\udf0a', 'Marea', 'Tras 5 jugadas llegan monedas nuevas por sí solas. El número del botón indica cuándo.'],
+      endlos: ['\u267e\ufe0f', 'Tablero infinito', 'Un tablero que nunca acaba. Cada 3 números nuevos llega una regla nueva. ¿Hasta dónde llegarás?'],
+      // Ziele der Level
+      kristall: ['\ud83d\udc8e', 'Junta cristales', 'En algunas bandejas brilla un cristal. Fusiona allí 10 monedas iguales y será tuyo.'],
+      fleiss: ['\u2728', 'A fusionar', 'Aquí cuenta cada fusión, sea cual sea el número. Arriba ves cuántas necesitas.'],
+      sparen: ['\ud83d\udc37', 'Alimenta al cerdito', 'Completa la fila de la alcancía: una moneda de cada número. Arriba ves cuántas veces.'],
+      liefern: ['\ud83e\uddfa', 'Atiende a los clientes', 'En la cesta ves qué número quiere el cliente y cuántas monedas. Arriba ves cuántas entregas hacen falta.'],
+      auftrag: ['\ud83c\udfaf', 'Monedas grandes', 'Crea varias veces una moneda grande. Arriba ves desde qué número cuenta y cuántas necesitas.'],
+      rettung: ['\ud83d\udc23', 'Rescata a los pollitos', 'En algunas bandejas hay un pollito bajo las monedas. Vacía la bandeja del todo y saldrá de un salto.'],
+      sortier: ['\ud83d\uddc2\ufe0f', 'Pon orden', 'Varias bandejas deben estar ordenadas a la vez: al menos 6 monedas con el mismo número. Con 10 se fusionan y la bandeja vuelve a quedar casi vacía.'],
+      // Regeln der Welten
+      eis: ['\u2744\ufe0f', 'Bandeja de hielo', 'La bandeja está congelada. Cada fusión la derrite un poco: el número indica cuántas faltan.'],
+      nur: ['\ud83c\udff7\ufe0f', 'Bandeja numerada', 'Solo puede entrar el número del cartel, y las monedas arcoíris. Así la bandeja está siempre ordenada.'],
+      verd: ['\u2753', 'Monedas ocultas', 'De vez en cuando, algunas monedas de una bandeja mezclada se dan la vuelta. Cuando una queda arriba, vuelves a ver su número.'],
+      gs: ['\ud83c\udf81', 'Bandeja regalo', 'Dentro hay 2 monedas arcoíris. Tras unas cuantas fusiones, el regalo se abre solo.'],
+      fels: ['\ud83e\udea8', 'Roca', 'Bloquea una bandeja. Con cada \u201cMás monedas\u201d se desmorona un poco: el número indica cuántas faltan.'],
+      tresor: ['\ud83d\udd10', 'Caja fuerte', 'Dentro hay 3 monedas arcoíris. Pronto llegará rodando una moneda llave dorada: métela en la caja fuerte y se abrirá.'],
+      gluck: ['\ud83c\udf40', 'Bandeja de la suerte', 'Si aquí se fusionan 10 monedas iguales, recibes 3 nuevas en vez de 2.'],
+      blase: ['\ud83e\udee7', 'Pompa de jabón', 'Fusiona en su bandeja: estalla y te regala 2 monedas arcoíris.'],
+      hut: ['\ud83c\udfa9', 'Sombrero mágico', 'Fusiona en su bandeja y hará magia: monedas arcoíris, una estrella extra o se lleva monedas pequeñas.'],
+      magnet: ['\ud83e\uddf2', 'Bandeja imán', 'Con cada \u201cMás monedas\u201d, el imán atrae de otras bandejas las monedas que encajan.'],
+      honig: ['\ud83c\udf6f', 'Tarro de miel', 'Entra todo y no sale nada, hasta que fusiones ahí o la miel se haya escurrido.'],
+      rakete: ['\ud83d\ude80', 'Bandeja cohete', 'Si fusionas aquí, las monedas suben 2 números de golpe. Después, el cohete se va volando.'],
+      trank: ['\ud83e\uddea', 'Poción mágica', 'Cuando el cartel diga \u201c¡Ya!\u201d, toca la poción: todas las monedas de su bandeja tendrán el número de la de arriba.'],
+      schnuppe: ['\ud83c\udf20', 'Estrella Fugaz', 'Cuando el cartel diga \u201c¡Ya!\u201d, toca la estrella fugaz: llegan monedas nuevas, todas con el número que hay arriba en su bandeja.'],
+      taube: ['\ud83d\udd4a\ufe0f', 'Paloma mensajera', 'Pon en su bandeja las monedas que ahora no encajan. Cada dos \u201cMás monedas\u201d, la paloma las lleva adonde corresponden.'],
+      waage: ['\u2696\ufe0f', 'Balanza de cambio', 'Cuando el cartel diga \u201c¡Ya!\u201d: primero toca otra bandeja y después toca la balanza. Las monedas de arriba cambian de sitio.'],
+      stab: ['\ud83e\ude84', 'Varita mágica', 'Cuando el cartel diga \u201c¡Ya!\u201d: primero toca una bandeja y después toca la varita. Sus monedas de arriba suben un número.'],
+      cham: ['\ud83e\udd8e', 'Camaleón', 'Cada pocas \u201cMás monedas\u201d, cambia las monedas de arriba de su bandeja para que encajen. Su color revela a qué número.'],
+      wuerfel: ['\ud83c\udfb2', 'Dado mágico', 'Cuando el cartel diga \u201c¡Ya!\u201d, toca el dado y tíralo. Cada número trae algo bueno.'],
+      kurbel: ['\ud83d\udd27', 'Bandeja con manivela', 'Toca la manivela y la moneda de abajo sube arriba. Los puntos dorados indican cuántas veces quedan.'],
+      falter: ['\ud83e\udd8b', 'Mariposa', 'Con cada fusión crece en su capullo. Cuando sale, hasta 8 de las monedas más pequeñas suben un número.'],
+      orakel: ['\ud83d\udd2e', 'Bola de cristal', 'Unas monedas transparentes te muestran qué traerá el próximo \u201cMás monedas\u201d y dónde caerá.'],
+      spieluhr: ['\ud83c\udfb5', 'Caja de música', 'Pon monedas en su bandeja. Cuando el número llega a 0, suena una melodía y se juntan las monedas iguales.'],
+      blume: ['\ud83c\udf3b', 'Girasol', 'Cada fusión lo riega. Cuando florece, te regala 2 monedas arcoíris.'],
+      spiegel: ['\ud83e\ude9e', 'Espejo mágico', 'Cada pocas \u201cMás monedas\u201d crea un reflejo de la moneda de arriba: una moneda más, de regalo.'],
+      wende: ['\ud83d\udd04', 'Bandeja giratoria', 'Cada pocas \u201cMás monedas\u201d se da la vuelta: lo que estaba abajo queda arriba.'],
+      herz: ['\ud83d\udc9e', 'Bandejas corazón', 'Dos bandejas van juntas. Si fusionas en una, las monedas de arriba de la otra suben un número.'],
+      ofen: ['\ud83d\udd25', 'Horno', 'Lo que está arriba en su bandeja se hornea y, tras unas cuantas \u201cMás monedas\u201d, sube un número.'],
+      kaefer: ['\ud83d\udc1e', 'Mariquita', 'A veces aterriza en una bandeja. Toca la mariquita y te dejará un regalo.'],
+      brunnen: ['\u26f2', 'Pozo de los Deseos', 'Echa 3 monedas iguales y recibirás una con un número más. Tiene 3 deseos.'],
+      truhen: ['\ud83d\udddd\ufe0f', 'Tres cofres', 'Tras algunos jefes encuentras una llave. ¡Elige uno de los tres cofres!']
     };
-    function neuImLevel() { // was liegt in diesem Level wirklich auf dem Tisch? (auch bei einem geladenen Spielstand)
-      var k = [], t, da = {};
-      for (t = 0; t < G.r.length; t++) {
-        if (G.eis[t]) da[G.gs[t] ? 'gs' : 'eis'] = 1;
-        if (G.nur[t]) da.nur = 1;
-        if (G.ps[t]) da[G.kb[t] ? 'liefern' : 'schwein'] = 1;
-        if (G.fe[t] && !G.boss) da.fels = 1;
-        if (G.ts[t]) da.tresor = 1;
-        if (G.gl[t]) da.gluck = 1;
-        if (G.bl[t]) da.blase = 1;
-        if (G.zh[t]) da.hut = 1;
-        if (G.rk[t]) da.rakete = 1;
-        if (G.hn[t]) da.honig = 1;
-        if (G.ma[t]) da.magnet = 1;
-        if (G.wb[t]) da.brunnen = 1;
-        if (G.bo[t]) da.ofen = 1;
-        if (G.hz[t]) da.herz = 1;
-        if (G.wd[t]) da.wende = 1;
-        if (G.sg[t]) da.spiegel = 1;
-        if (G.bm[t]) da.blume = 1;
-        if (G.su[t]) da.spieluhr = 1;
-        if (G.kk[t]) da.orakel = 1;
-        if (G.pu[t]) da.falter = 1;
-        if (G.kl[t]) da.kurbel = 1;
-        if (G.wu[t]) da.wuerfel = 1;
-        if (G.ch[t]) da.cham = 1;
-        if (G.zs[t]) da.stab = 1;
-        if (G.tw[t]) da.waage = 1;
-        if (G.tb[t]) da.taube = 1;
-        if (G.sn[t]) da.schnuppe = 1;
-        if (G.tk[t]) da.trank = 1;
-        for (var j = 0; j < G.r[t].length; j++) if (G.r[t][j] < 0) da.verd = 1;
+    // kurze Meldung, wenn die Regel der Welt wieder zuschlägt (sonst: \u201eNeu auf dem Brett: \u2026\u201c)
+    var KOMMT = { eis: '\u2744\ufe0f ¡Brr! Una bandeja se ha congelado.', fels: '\ud83e\udea8 ¡Pum! Hay una roca sobre una bandeja.', verd: '\u2753 Algunas monedas se han dado la vuelta.', honig: '\ud83c\udf6f Uy, aquí ahora hay miel pegajosa.' };
+    function artBild(n) { return n === 'rb' ? miniHTML(RB, S.sorte) : n === 'weg' ? IK.regenbogen : n === 'kristall' ? IK.kristall : n === 'tresor' ? miniHTML(SCHL, S.sorte) : NEU_TEXT[n][0]; }
+    function neuImLevel() { // Was liegt hier, das noch nie erklärt wurde? (Regel der Welt, Ziel des Levels, Sparschwein)
+      var k = [], R = weltRegel(weltNr(G.lv));
+      if (sparschwein(G) >= 0) k.push('schwein');
+      if (G.endlos) { if (G.ea) k.push(G.ea); }
+      else {
+        if (R.art && R.art !== 'schwein') k.push(R.art);
+        if (R.art2) k.push(R.art2);
+        if (G.auf !== 'muenze' && G.auf !== 'boss' && !(G.auf === 'sparen' && !S.gesehen.schwein) && !(G.auf === 'liefern' && k.indexOf('kunde') >= 0)) k.push(G.auf);
       }
-      if (G.auf === 'kristall' || G.auf === 'fleiss' || G.auf === 'sparen' || G.auf === 'auftrag' || G.auf === 'rettung' || G.auf === 'knobel' || G.auf === 'sortier') da[G.auf] = 1;
-      if (G.lv >= NEU.rb) k.push('rb', 'rbt');
-      ['kristall', 'fleiss', 'sparen', 'liefern', 'auftrag', 'rettung', 'knobel', 'sortier', 'eis', 'nur', 'verd', 'gs', 'schwein', 'fels', 'tresor', 'gluck', 'blase', 'hut', 'rakete', 'honig', 'magnet', 'brunnen', 'ofen', 'herz', 'wende', 'spiegel', 'blume', 'spieluhr', 'orakel', 'falter', 'kurbel', 'wuerfel', 'cham', 'stab', 'waage', 'taube', 'schnuppe', 'trank'].forEach(function (n) { if (da[n]) k.push(n); });
-      if (G.bonus) k.push('bonus');
-      return k.filter(function (n) { return !S.gesehen[n]; });
+      return k.filter(function (n, i) { return NEU_TEXT[n] && !S.gesehen[n] && k.indexOf(n) === i; });
     }
-    function zielText() { // Was ist in diesem Level zu tun? (ein Satz)
-      if (G.auf === 'boss') return 'Nivel ' + zahlText(G.lv) + ': ¡Vence a ' + bossInfo(G.lv).name + '! Cada fusión es un golpe.';
-      if (G.auf === 'kristall') return 'Nivel ' + zahlText(G.lv) + ': Junta ' + G.krZ + ' cristales 💎: fusiona monedas en bandejas con cristal.';
-      if (G.auf === 'fleiss') return 'Nivel ' + zahlText(G.lv) + ': Fusiona ' + G.vsZ + '× ✨ – da igual el número.';
-      if (G.auf === 'sparen') return 'Nivel ' + zahlText(G.lv) + ': Llena la alcancía ' + G.psZ + '× 🐷.';
-      if (G.auf === 'liefern') return 'Nivel ' + zahlText(G.lv) + ': Llena la cesta de pedidos ' + G.lfZ + '× 🧺, con el número que pide.';
-      if (G.auf === 'auftrag') return 'Nivel ' + zahlText(G.lv) + ': Haz ' + G.agZ + '× una moneda de ' + G.agV + ' o más 🎯';
-      if (G.auf === 'rettung') return 'Nivel ' + zahlText(G.lv) + ': Rescata ' + G.kuZ + ' pollitos 🐣: vacía sus bandejas del todo.';
-      if (G.auf === 'sortier') return 'Nivel ' + zahlText(G.lv) + ': Ordena ' + G.soZ + ' bandejas 🗂️ – cada una con al menos ' + SORT_MIN + ' monedas del mismo número.';
-      if (G.auf === 'knobel') return 'Nivel ' + zahlText(G.lv) + ': Nivel de ingenio 🧩: ¡no llegan monedas nuevas! Pon 10 iguales en una bandeja. Fusiones necesarias: ' + G.vsZ + '.';
-      return 'Nivel ' + zahlText(G.lv) + ': Forma una moneda con el número ' + G.zi + '.';
+    function zielText() { // Was ist zu tun? (ein Satz)
+      if (G.endlos) return '\u267e\ufe0f Haz monedas cada vez más grandes. ¡Ahora, el ' + (G.top + 1) + '!';
+      if (G.auf === 'boss') return '\ud83d\udc51 ¡Vence a ' + bossInfo(G.lv).name + '! Cada fusión es un golpe.';
+      if (G.auf === 'kristall') return G.krZ === 1 ? '\ud83d\udc8e Consigue el cristal: fusiona en su bandeja.' : '\ud83d\udc8e Reúne ' + G.krZ + ' cristales: fusiona en las bandejas con cristal.';
+      if (G.auf === 'fleiss') return '\u2728 Fusiona ' + G.vsZ + ' veces, con cualquier número.';
+      if (G.auf === 'sparen') return G.psZ === 1 ? '\ud83d\udc37 Completa la fila de la alcancía: una moneda de cada número.' : '\ud83d\udc37 Completa la fila de la alcancía ' + G.psZ + ' veces.';
+      if (G.auf === 'liefern') return '\ud83e\uddfa Atiende a ' + G.lfZ + ' clientes: en la cesta ves qué número quieren.';
+      if (G.auf === 'auftrag') return '\ud83c\udfaf Crea ' + G.agZ + '× una moneda de ' + G.agV + ' o más.';
+      if (G.auf === 'rettung') return '\ud83d\udc23 Rescata a ' + G.kuZ + ' pollitos: vacía sus bandejas del todo.';
+      if (G.auf === 'sortier') return '\ud83d\uddc2\ufe0f Ordena ' + G.soZ + ' bandejas: en cada una, al menos ' + SORT_MIN + ' monedas iguales.';
+      return '\ud83c\udfaf Crea el ' + G.zi + ': pon 10 veces el ' + G.top + ' en una bandeja.';
     }
     function zeigeNeu(keys) {
       if (typeof keys === 'string') keys = [keys];
       if (!keys.length || DLG) return false;
-      var html = '<h2>' + (keys.length === 1 && keys[0] === 'weg' ? '' : '¡Nuevo! ') + (keys.length === 1 ? NEU_TEXT[keys[0]][1] : 'Ya disponible') + '</h2><div class="mt-liste">';
+      var html = '<h2>' + (keys.length === 1 ? (keys[0] === 'weg' ? '' : 'Nuevo: ') + NEU_TEXT[keys[0]][1] : 'Ya disponible') + '</h2><div class="mt-liste">';
       keys.forEach(function (n) {
-        var T = NEU_TEXT[n], sym = n === 'rb' ? miniHTML(RB, S.sorte) : n === 'rbt' || n === 'weg' ? IK.regenbogen : n === 'kristall' ? IK.kristall : n === 'tresor' ? miniHTML(SCHL, S.sorte) : T[0];
-        html += '<div><i>' + sym + '</i><span>' + (keys.length > 1 ? '<b>' + T[1] + ':</b> ' : '') + T[2] + '</span></div>';
+        html += '<div><i>' + artBild(n) + '</i><span>' + (keys.length > 1 ? '<b>' + NEU_TEXT[n][1] + ':</b> ' : '') + NEU_TEXT[n][2] + '</span></div>';
         S.gesehen[n] = 1;
       });
       html += '</div>' + gb('ok', '', 'Entendido', '', '', 'mt-haupt');
@@ -10173,53 +10877,95 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       return true;
     }
 
-    function neuesLevel(lv, still) {
-      flush();
-      lv = Math.max(1, Math.min(MAX_LV, lv | 0));
-      G = neu(lv, S.df == null ? 0 : S.df, (Date.now() ^ (Math.random() * 0x7fffffff)) | 0);
-      hist = []; V.sel = null; hammerAn = false; rbAn = false; wegNeu = false; V.pt = [];
+    function zufallsSaat() { return (Date.now() ^ (Math.random() * 0x7fffffff)) | 0; }
+    function brettNeu() { // ein anderes Brett kommt auf den Tisch
+      V.sel = null; hammerAn = false; rbAn = false; wegNeu = false; kaeferNeu = false; neuKommt = false; keinZugGesagt = false; V.pt = []; V.hg = null;
       elHud2.classList.remove('mt-besiegt', 'mt-autsch', 'mt-streich');
-      sync(); kulMalen(); anordnen(); hud(); sichern(); lage(); male();
-      if (!still) {
-        var R = regeln(lv, G.df);
-        var extra = lv === 2 ? ' 10 iguales se fusionan en el número siguiente.' : lv === 3 ? ' Si te quedas sin espacio, los turbos de abajo te ayudan, todas las veces que quieras.' :
-          (lv === 4 && R.schloss.length) ? ' La bandeja con el 🔒 se abre sola.' : G.bonus ? ' ⭐ Nivel bonus: ¡muchas monedas arcoíris!' : '';
-        hinweis(zielText() + extra, extra ? 5500 : 3800);
-      }
-      var wi = weltInfo(lv);
-      if (G.auf === 'boss') zeigeBoss();
-      else zeigeNeu(neuImLevel());
-      if (wi.erstes === lv && !still && lv > 1) { if (DLG) DLG._nachZu = weltKarte; else weltKarte(); }
+      sync(); kulMalen(); anordnen(); V.ein = jetzt(); hud(); sichern(); lage(); male();
     }
-    // 14.12.: große Tafel beim Betreten einer neuen Welt (blendet sich von selbst aus)
-    var wtEl = null, wtTimer = 0;
-    function weltKarte() {
-      if (tot || !G) return;
-      if (wtEl && wtEl.parentNode) wtEl.parentNode.removeChild(wtEl);
-      clearTimeout(wtTimer);
-      var wi = weltInfo(G.lv);
-      var lb = weltLieb(G.lv), lbT = lb && NEU_TEXT[lb] ? '<em>Aquí a menudo: ' + NEU_TEXT[lb][0] + ' ' + NEU_TEXT[lb][1] + '</em>' : '';
-      var moW = reiseMotto(G.lv);
-      wtEl = h('div', 'mt-wtitel', '<div><small>' + wi.th.sym + ' WELT ' + wi.nr + (wi.reise ? ' · REISE ' + (wi.reise + 1) : '') + '</small><b>' + wi.name + '</b>' + (wi.th.neu && wi.reise === neuWeltReise(wi.th) ? '<em>✨ ¡Un mundo totalmente nuevo!</em>' : '') + lbT + (moW ? '<em>' + moW.sym + ' ' + moW.name + '</em>' : '') + '</div>');
-      root.appendChild(wtEl);
+    // still = ohne Fenster · t0 = höchste Zahl, mit der die neue Welt anfängt (die Zahlen klettern von Welt zu Welt weiter)
+    function neuesLevel(lv, still, t0) {
+      flush();
+      if (G.endlos) endlosWeg();
+      lv = Math.max(1, Math.min(MAX_LV, lv | 0));
+      var df = S.df == null ? 0 : S.df, alt = null;
+      if (G.lv === S.max && lv !== G.lv && !G.won) { G.ls = G.ls || ''; S.mg = JSON.stringify(G); }   // das eigene Brett ganz vorn wartet, solange man ein altes Level nachspielt
+      if (lv === S.max && S.mg) { try { alt = JSON.parse(S.mg); } catch (e) { alt = null; } S.mg = ''; if (!alt || alt.lv !== lv || alt.df !== df || !alt.ls) alt = null; }
+      G = alt ? ergaenze(alt) : neu(lv, df, zufallsSaat(), t0);
+      hist = [];
+      brettNeu();
+      hinweis(alt ? 'Tu tablero del nivel ' + zahlText(lv) + ' sigue aquí. ' + zielText() : zielText(), 4200);
+      if (!still) auftakt();
+    }
+    function auftakt() { // neue Welt: ihre Tafel · Endgegner: stellt sich vor · sonst nur, was noch nie erklärt wurde
+      var weiter = function () { if (G.auf === 'boss' && !G.zg && !G.gb) zeigeBoss(); else zeigeNeu(neuImLevel()); };
+      if (!G.endlos && weltNr(G.lv) && (G.lv - 1) % WELT_LEN === 0 && !G.zg && !G.gb) zeigeWelt(weiter); else weiter();
+    }
+    // Nur dieses Level noch einmal: Das Brett steht wieder da wie am Anfang des Levels
+    function levelNochmal() {
+      flush();
+      if (G.endlos) { endlosAn(true); return; }
+      var lv = G.lv, N = nochmal(G, zufallsSaat());
+      if (!N) { neuesLevel(lv, true); return; }
+      G = N; hist = [];
+      brettNeu();
+      hinweis('\ud83d\udd04 ¡Otra vez! ' + zielText(), 4200);
+    }
+
+    /* ---------- Endlos-Brett: hört nie auf, mit Rekord je Schwierigkeit ---------- */
+    function endlosWeg() { // Endlos-Brett wegräumen (bleibt gespeichert), das Level-Brett steht wieder da
+      if (!G.endlos) return;
+      sichern();
+      if (S.g) { G = ergaenze(S.g); hist = S.h || []; } else { G = neu(S.max, S.df == null ? 0 : S.df, zufallsSaat()); hist = []; }
+    }
+    function endlosAus() { flush(); zu(); endlosWeg(); brettNeu(); hinweis(zielText(), 4200); auftakt(); }
+    function endlosAn(frisch) {
+      flush(); zu();
+      if (!G.endlos) sichern();
+      var df = S.df == null ? 0 : S.df;
+      if (!frisch && S.eg && S.eg.df === df) { G = ergaenze(S.eg); hist = S.eh || []; }
+      else { G = neuEndlos(df, zufallsSaat()); hist = []; }
+      brettNeu();
+      hinweis(zielText(), 4200);
+      if (stehtStill()) zeigeFest(); else zeigeNeu(S.gesehen.endlos ? neuImLevel() : ['endlos'].concat(neuImLevel()));
+    }
+    function endlosRekord(e) { if (e.top > (S.en[G.df] | 0)) { if (S.en[G.df] && !G.rk2) G.rk2 = 1; S.en[G.df] = e.top; } }
+    function endlosMeldung(e) {
+      var neuR = G.rk2 === 1; if (neuR) G.rk2 = 2;   // \u201eNeuer Rekord\u201c nur einmal je Brett feiern
+      banner((neuR ? '<b>\ud83c\udfc6 ¡Nuevo récord: ' + e.top + '!</b>' : '<b>\u267e\ufe0f ¡Ya tienes el ' + e.top + '!</b>'), neuR ? 'mt-bsieg' : '', 2200);
+      if (neuR) tonSieg(); else tonAuf();
+      if (e.regel && NEU_TEXT[e.regel]) hinweis('Nueva regla: ' + NEU_TEXT[e.regel][0] + ' ' + NEU_TEXT[e.regel][1], 3600);
+    }
+
+    // Tafel beim Betreten einer neuen Welt: ihr Bild, ihre Regel in einem Satz, ihr Endgegner
+    function zeigeWelt(dann) {
+      var wi = welt(), R = weltRegel(wi.w), bi = bossInfo(wi.letztes), b, c, kx;
+      var html = '<div class="mt-weltkopf"><canvas width="620" height="240"></canvas><small>Mundo ' + zahlText(wi.nr) + '</small></div><h2>' + wi.th.sym + ' ' + wi.name + '</h2><div class="mt-liste">';
+      [R.art, R.art2].forEach(function (a) { if (!NEU_TEXT[a]) return; html += '<div><i>' + artBild(a) + '</i><span><b>' + NEU_TEXT[a][1] + ':</b> ' + NEU_TEXT[a][2] + '</span></div>'; S.gesehen[a] = 1; });
+      html += '<div><i>\ud83d\udc51</i><span>Al final espera <b>' + bi.name + '</b> y guarda: ' + wi.th.ssym + ' ' + wi.th.schatz + '</span></div></div>' + gb('ok', '', '¡Vamos!', '', '', 'mt-haupt');
+      sichern();
+      b = fenster('welt', html);
+      c = b.querySelector('canvas'); kx = c.getContext('2d', { willReadFrequently: true }); kx.scale(620 / 920, 620 / 920);
+      try { maleKulisse(kx, 920, 356, wi); } catch (e) { kx.fillStyle = '#2b3542'; kx.fillRect(0, 0, 920, 356); }
       tonAuf();
-      wtTimer = setTimeout(function () { if (wtEl && wtEl.parentNode) wtEl.parentNode.removeChild(wtEl); wtEl = null; }, redMo ? 1800 : 2700);
+      DLG._nachZu = typeof dann === 'function' ? dann : null;
+      b._klick = function () { zu(); lage(); };
     }
     function bossTut(bi) {
-      var l = bi.arten.map(function (a) { return BOSS_TUT[a][0]; });   // „a, b und c“
+      var l = bi.arten.map(function (a) { return BOSS_TUT[a][0]; });   // \u201ea, b und c\u201c
       return l.length > 2 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : l.join(' y ');
     }
     function zeigeBoss() { // Endgegner stellt sich vor
       var bi = bossInfo(G.lv), wi = weltInfo(G.lv), erst = !S.gesehen.boss;
-      var html = '<h2>👑 ¡Jefe!</h2><canvas class="mt-bossbild" width="240" height="240"></canvas>' +
+      var html = '<h2>\ud83d\udc51 ¡Jefe!</h2>' + '<div class="mt-zwei"><div><canvas class="mt-bossbild" width="240" height="240"></canvas>' +
         '<p style="margin:2px 0 4px"><b style="font-size:1.2em">' + bi.name + '</b></p>' +
-        '<p>' + bi.ruf + ' ' + bossTut(bi) + ' ' + bi.arten.map(function (a) { return BOSS_TUT[a][1]; }).join('') + '</p>' +
-        '<div class="mt-liste">' +
-        (bi.mal ? '<div><i>🎖️</i><span>' + bi.ruf + ' ya estuvo aquí y ahora lleva <b>' + bossSchmuck(bi.mal).map(function (s) { return SCHMUCK_NAME[s]; }).join(' y ') + '</b>.</span></div>' : '') +
-        '<div><i>✨</i><span>Cada fusión es un <b>golpe</b>. Tras <b>' + G.boss.max + ' golpes</b>, ' + bi.ruf + ' se rinde.</span></div>' +
-        (erst ? '<div><i>⏳</i><span>El número rojo de la imagen indica cuántos “Más monedas” faltan para la próxima travesura.</span></div>' : '') +
+        '<p>' + bi.ruf + ' ' + bossTut(bi) + ' ' + bi.arten.map(function (a) { return BOSS_TUT[a][1]; }).join('') + '</p></div>' +
+        '<div><div class="mt-liste">' +
+        (bi.mal ? '<div><i>\ud83c\udf96\ufe0f</i><span>' + bi.ruf + ' ya estuvo aquí y ahora lleva <b>' + bossSchmuck(bi.mal).map(function (s) { return SCHMUCK_NAME[s]; }).join(' y ') + '</b>.</span></div>' : '') +
+        '<div><i>\u2728</i><span>Cada fusión es un <b>golpe</b>. Tras <b>' + G.boss.max + ' golpes</b>, ' + bi.ruf + ' se rinde.</span></div>' +
+        (erst ? '<div><i>\u23f3</i><span>El número rojo de la imagen indica cuántos \u201cMás monedas\u201d faltan para la próxima travesura.</span></div>' : '') +
         '<div><i>' + wi.th.ssym + '</i><span>Aquí se guarda el tesoro de este mundo: <b>' + wi.th.schatz + '</b>. Si ganas, irá a tu álbum.</span></div>' +
-        '</div>' + gb('ok', '', '¡Vamos!', '', '', 'mt-haupt');
+        '</div>' + gb('ok', '', '¡Vamos!', '', '', 'mt-haupt') + '</div></div>';
       S.gesehen.boss = 1; sichern();
       var b = fenster('boss', html);
       var c = b.querySelector('.mt-bossbild');
@@ -10241,12 +10987,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
     function fenster(art, html, fest) {
       zu();
-      var d = h('div', 'mt-dlg'), b = h('div', 'mt-box', html);
+      var d = h('div', 'mt-dlg'), b = h('div', 'mt-box mt-f-' + art, klick(html));
       d._fest = !!fest;
       if (!fest) {
-        var x = h('button', 'mt-zu', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar');
+        var x = h('button', 'mt-zu', '\u2715'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar');
         x.addEventListener('click', function () { zu(); lage(); });
-        b.appendChild(x);
+        b.insertBefore(x, b.firstChild);
         d.addEventListener('click', function (e) { if (e.target === d) { zu(); lage(); } });
       }
       d.appendChild(b); root.appendChild(d);
@@ -10265,90 +11011,139 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     function zeigeWillkommen() {
       var b = fenster('start',
         '<h2 style="margin-left:0;margin-right:0">¡Bienvenido a<br>Torres de Monedas!</h2><p>¿Cómo quieres jugar?</p>' +
-        gb('d0', '🌱', 'Relajado', 'Muy tranquilo, mucho espacio') +
-        gb('d1', '🙂', 'Normal', 'Para pensar un poco') +
-        gb('d2', '🔥', 'Difícil', 'Para amantes de los retos') +
-        '<p class="mt-klein">Puedes cambiarlo cuando quieras arriba, en “⚙ ' + MENUE + '”.</p>', true);
+        gb('d0', '\ud83c\udf31', 'Relajado', 'Muy tranquilo, mucho espacio') +
+        gb('d1', '\ud83d\ude42', 'Normal', 'Para pensar un poco') +
+        gb('d2', '\ud83d\udd25', 'Difícil', 'Para amantes de los retos') +
+        '<p class="mt-klein">Puedes cambiarlo cuando quieras arriba, en \u201c\u2699 ' + MENUE + '\u201d.</p>', true);
       b._klick = function (a) {
-        S.df = +a.charAt(1); S.nv = NEUHEITEN_V;
+        S.df = +a.charAt(1); S.nv = NEUHEITEN_V; S.nb = 1;
         zu(); neuesLevel(1);
       };
     }
 
-    // 14.12. nachts: Wer schon gespielt hat, sieht einmal, was alles dazugekommen ist – mit Knopf zu „Was kommt noch?“
+    // 01.01.2027: Wer schon vor dem Umbau gespielt hat, sieht einmal, was neu ist \u2013 und darf von vorn anfangen oder weitermachen
     var NEUHEITEN_V = 1;
-    function zeigeNeuheiten(dann) {
-      var b = fenster('neuheiten', '<h2>🎉 ¡Torres de Monedas ha crecido!</h2><div class="mt-liste">' +
-        '<div><i>🗺️</i><span><b>56 mundos</b>, cada uno con su propia imagen, y cada viaje en otro momento del día.</span></div>' +
-        '<div><i>👑</i><span><b>Un jefe cada 20 niveles</b>: 60 animales distintos, y cada uno guarda un tesoro para tu álbum.</span></div>' +
-        '<div><i>✨</i><span><b>Más de 30 sorpresas</b> como el imán, el horno, la varita mágica o la paloma mensajera, que van llegando poco a poco.</span></div>' +
-        '<div><i>🧭</i><span><b>Viajes con su propio lema</b>, cofres del tesoro, rueda de premios y aniversarios.</span></div>' +
-        '<div><i>🎨</i><span><b>26 tipos de moneda</b> para desbloquear con tus estrellas.</span></div>' +
-        '</div><p class="mt-klein">Llega hasta el nivel 999.999. Lo que viene después lo ves siempre en “⚙ ' + MENUE + '” → “🔭 ¿Qué viene ahora?”.</p>' +
-        gb('ausblick', '🔭', '¿Qué viene ahora?', 'Las próximas sorpresas', '›') +
-        gb('ok', '', 'Seguir jugando', '', '', 'mt-haupt'));
-      b._klick = function (a) { if (a === 'ausblick') { zeigeAusblick(dann); return; } zu(); if (dann) dann(); };
+    function zeigeUmbau() {
+      var b = fenster('umbau', '<h2 class="mt-hbreit">\ud83c\udf89 ¡Todo renovado!</h2>' + '<div class="mt-zwei mt-uz"><div class="mt-liste">' +
+        '<div><i>\ud83d\udcc8</i><span><b>El tablero crece contigo:</b> 10 niveles en el mismo tablero, cada vez más bandejas y números más grandes.</span></div>' +
+        '<div><i>\ud83d\udc37</i><span><b>La alcancía</b> quiere una sola de cada número, y a cambio te da varias monedas arcoíris.</span></div>' +
+        '<div><i>\ud83d\uddfa\ufe0f</i><span><b>Cada mundo se juega distinto:</b> clientes, imán, hielo, marea \u2026</span></div>' +
+        '<div><i>\ud83d\udd28</i><span><b>Turbos siempre que quieras:</b> son gratis y nunca se acaban.</span></div>' +
+        '<div><i>\u267e\ufe0f</i><span><b>Tablero infinito:</b> ¿hasta dónde llegarás?</span></div></div>' + '<div>' +
+        gb('vorn', '\ud83c\udf31', 'Empezar desde el principio', 'Recomendado: conservas estrellas y tipos de moneda; el álbum y la torre vuelven a crecer', '', 'mt-haupt') +
+        gb('bleib', '\u25b6', 'Seguir desde el nivel ' + zahlText(S.max) + ' sin reiniciar', '', '', 'mt-neben') + '</div></div>', true);
+      b._klick = function (a) {
+        S.nb = 1; S.nv = NEUHEITEN_V; S.gesehen = {};
+        if (a === 'vorn') {
+          try { // der alte Stand bleibt aufgehoben: Menü \u2192 \u201e\u21a9 Alten Spielstand zurückholen\u201c
+            var alt = localStorage.getItem(KEY), L3 = JSON.parse(localStorage.getItem(KEY + '-vorher') || '[]');
+            if (!(L3 instanceof Array)) L3 = [];
+            if (alt) { L3.unshift({ z: Date.now(), k: 'Nivel ' + zahlText(S.max) + ' · \u2b50 ' + zahlText(sterneGesamt()), d: alt }); localStorage.setItem(KEY + '-vorher', JSON.stringify(L3.slice(0, 2))); }
+          } catch (e) { /* ohne Speicher geht es auch so */ }
+          S.bs = sterneGesamt(); S.ss = ''; sumCache = -1; S.max = 1; S.al = albumAusMax(1); S.mg = '';
+        }
+        zu(); neuesLevel(S.max);
+      };
     }
 
     function zeigeSchwierigkeit() {
       var html = '<h2>Dificultad</h2>';
       var t = ['Muy tranquilo, mucho espacio', 'Para pensar un poco', 'Para amantes de los retos'];
-      for (var i = 0; i < 3; i++) html += gb('d' + i, STUFEN[i].sym, STUFEN[i].name, t[i], S.df === i ? '✔ en uso' : '', S.df === i ? 'mt-gew' : '');
-      html += '<p class="mt-klein">Si cambias, el nivel actual empieza de nuevo. Conservas tus estrellas.</p>';
+      for (var i = 0; i < 3; i++) html += gb('d' + i, STUFEN[i].sym, STUFEN[i].name, t[i], S.df === i ? '\u2714 en uso' : '', S.df === i ? 'mt-gew' : '');
+      html += '<p class="mt-klein">Si cambias, empiezas con un tablero nuevo. Conservas nivel y estrellas.</p>';
       var b = fenster('schwer', html);
       b._klick = function (a) {
         var d = +a.charAt(1);
         zu();
-        if (d !== S.df) { S.df = d; neuesLevel(G.lv, true); hinweis(STUFEN[d].sym + ' Ahora juegas en modo “' + STUFEN[d].name + '”. El nivel empieza de nuevo.', 4200); }
+        if (d !== S.df) { S.df = d; S.mg = ''; if (G.endlos) endlosAn(false); else neuesLevel(G.lv, true); hinweis(STUFEN[d].sym + ' Ahora juegas en modo \u201c' + STUFEN[d].name + '\u201c.', 4200); }
       };
     }
 
-    function schalter(an) { return an ? '✔ sí' : 'no'; }
+    function mk(a, sym, titel, unter, cls) { return '<button type="button" class="mt-mk ' + (cls || '') + '" data-a="' + a + '"><i>' + sym + '</i><b>' + titel + '</b><small>' + unter + '</small></button>'; }
+    function regler(w, sym, name) {
+      return '<div class="mt-rgl"><button type="button" class="mt-laut" data-a="stumm" data-w="' + w + '" aria-label="' + name + ' sí o no">' + (S[w] ? sym : '\ud83d\udd07') + '</button>' +
+        '<label><span>' + name + '</span><input type="range" min="0" max="100" step="5" value="' + S[w] + '" data-r="' + w + '" aria-label="' + name + '"></label><b>' + (S[w] ? S[w] + ' %' : 'no') + '</b></div>';
+    }
+    function pegel(w, v) { // Musik (mu) oder Geräusche (ge) lauter und leiser \u2013 man hört es sofort
+      S[w] = Math.max(0, Math.min(100, v | 0));
+      if (w === 'ge') {
+        S.ton = S.ge > 0;
+        if (S.ton) { audioAn(); if (master) master.gain.value = geStark(); } else if (AC) { try { AC.suspend(); } catch (e) { } }
+      } else musikLaut();
+    }
     function zeigeMehr() {
-      var sorte = FREI.filter(function (f) { return f.id === S.sorte; })[0], bg = FREI.filter(function (f) { return f.id === S.bg; })[0];
-      var b = fenster('mehr', '<h2>' + MENUE + '</h2>' +
-        (startDa() ? gb('heim', '🏠', 'Pantalla de inicio', 'Volver al inicio', '›') : typeof opts.heim === 'function' ? gb('heim', '🏠', 'Todos los juegos', 'Volver a la lista de juegos', '›') : '') +
-        gb('level', '🗺️', 'Elegir nivel', 'Ahora: Nivel ' + zahlText(G.lv) + ' · Mundo ' + zahlText(welt().nr), '›') +
-        gb('ausblick', '🔭', '¿Qué viene ahora?', 'Las próximas sorpresas', '›') +
-        gb('turm', '🗼', 'Tu torre', meterText(turmMeter()) + ' de alto', '›') +
-        gb('album', '📖', 'Álbum', albumZahl() + ' de ' + ALLE_THEMEN.length + ' tesoros · Galería de jefes', '›') +
-        gb('erfolge', '🏆', 'Logros y estrellas', sterneGesamt() + ' estrellas · rango ' + stufe(), '›') +
-        gb('ton', S.ton ? '🔊' : '🔇', 'Sonido', '', schalter(S.ton)) +
-        gb('vib', '📳', 'Vibración', '', schalter(S.vib)) +
-        gb('schwer', STUFEN[S.df].sym, 'Dificultad', STUFEN[S.df].name, '›') +
-        gb('sorte', IK.muenze, 'Tipo de moneda', sorte.name, '›') +
-        gb('bg', symHTML(bg), 'Fondo', bg.name, '›') +
-        gb('hilfe', '❓', 'Cómo se juega', '', '›') +
-        gb('neu', '🔄', 'Reiniciar nivel', 'Este nivel otra vez desde el principio') + '<div class="mt-stand"></div>');
-      if (vonVorn) vonVorn.fuelle(b.querySelector('.mt-stand'), function (sym, titel, unter) { return gb('stand', sym, titel, unter, '›'); });
+      var sorte = FREI.filter(function (f) { return f.id === S.sorte; })[0], bg = FREI.filter(function (f) { return f.id === S.bg; })[0], en = S.en[S.df == null ? 0 : S.df] | 0;
+      var b = fenster('mehr', '<h2>' + MENUE + '</h2><div class="mt-mks">' +
+        (startDa() ? mk('heim', '\ud83c\udfe0', 'Inicio', 'volver') : typeof opts.heim === 'function' ? mk('heim', '\ud83c\udfe0', 'Todos los juegos', 'volver') : '') +
+        mk('level', '\ud83d\uddfa\ufe0f', 'Mundos', 'Nivel ' + zahlText(G.endlos ? S.max : G.lv)) +
+        (G.endlos ? mk('no', '\ud83c\udfaf', 'Jugar niveles', 'se guarda') : mk('endlos', '\u267e\ufe0f', 'Tablero infinito', en ? 'Récord ' + en : 'nunca acaba')) +
+        mk('erfolge', '\ud83c\udfc6', 'Logros', '\u2b50 ' + zahlText(sterneGesamt())) +
+        mk('album', '\ud83d\udcd6', 'Álbum', albumZahl() + ' de ' + ALLE_THEMEN.length) +
+        mk('turm', '\ud83d\uddfc', 'Torre', meterText(turmMeter())) +
+        mk('sorte', IK.muenze, 'Monedas', sorte.kurz || sorte.name.replace(/[ -](Münzen|coins)$/i, '')) +
+        mk('bg', symHTML(bg), 'Fondo', bg.name) +
+        mk('ausblick', '\ud83d\udd2d', '¿Qué viene?', 'Avance') +
+        mk('schwer', STUFEN[S.df].sym, 'Dificultad', STUFEN[S.df].name) +
+        mk('hilfe', '\u2753', 'Cómo se juega', 'en breve') +
+        mk('vib', S.vib ? '\ud83d\udcf3' : '\ud83d\udcf4', 'Vibración', S.vib ? 'sí' : 'no') + '</div>' +
+        regler('mu', '\ud83c\udfb5', 'Música') + regler('ge', '\ud83d\udd0a', 'Sonidos') +
+        gb('neu', '\ud83d\udd04', G.endlos ? 'Nuevo tablero infinito' : 'Reiniciar nivel', G.endlos ? 'Conservas tu récord' : 'El tablero vuelve a estar como al empezar el nivel') + '<div class="mt-stand"></div>');
+      if (vonVorn) vonVorn.fuelle(b.querySelector('.mt-stand'), function (sym, titel, unter) { return gb('stand', sym, titel, unter); });
+      b.addEventListener('input', function (e) {
+        var w = e.target && e.target.getAttribute && e.target.getAttribute('data-r'); if (!w) return;
+        pegel(w, +e.target.value);
+        if (S[w]) S[w + '0'] = S[w];
+        reglerZeigen(e.target); if (w === 'ge') klimper();
+      });
+      b.addEventListener('change', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-r')) sichern(); });
+      function reglerZeigen(r) { var z = r.parentNode.parentNode, w = r.getAttribute('data-r'); z.querySelector('b').textContent = S[w] ? S[w] + ' %' : 'no'; z.querySelector('button').textContent = S[w] ? (w === 'mu' ? '\ud83c\udfb5' : '\ud83d\udd0a') : '\ud83d\udd07'; }
       b._klick = function (a, n) {
         if (a === 'heim') { if (!zumStart()) { flush(); sichern(); if (typeof opts.heim === 'function') opts.heim(); } }
         else if (a === 'level') zeigeLevel();
+        else if (a === 'endlos') endlosAn(false);
+        else if (a === 'no') endlosAus();
         else if (a === 'turm') zeigeTurm();
         else if (a === 'ausblick') zeigeAusblick();
         else if (a === 'album') zeigeAlbum();
-        else if (a === 'sterne') zeigeSterne();
         else if (a === 'erfolge') zeigeErfolge();
-        else if (a === 'ton') { S.ton = !S.ton; if (S.ton) { audioAn(); setTimeout(klimper, 120); } else if (AC) { try { AC.suspend(); } catch (e) { } } sichern(); zeigeMehr(); }
-        else if (a === 'vib') { S.vib = !S.vib; if (S.vib) vib(20); sichern(); zeigeMehr(); }
+        else if (a === 'stumm') { // Symbol: ganz aus und wieder zurück auf den alten Wert
+          var w = n.getAttribute('data-w'), r = b.querySelector('input[data-r=' + w + ']');
+          if (S[w]) { S[w + '0'] = S[w]; pegel(w, 0); } else pegel(w, S[w + '0'] || 60);
+          r.value = S[w]; reglerZeigen(r); sichern(); if (w === 'ge') setTimeout(klimper, 120);
+        }
+        else if (a === 'vib') { S.vib = !S.vib; if (S.vib) vib(20); sichern(); n.querySelector('i').textContent = S.vib ? '\ud83d\udcf3' : '\ud83d\udcf4'; n.querySelector('small').textContent = S.vib ? 'sí' : 'no'; }
         else if (a === 'schwer') zeigeSchwierigkeit();
         else if (a === 'sorte') zeigeAuswahl('sorte');
         else if (a === 'bg') zeigeAuswahl('bg');
         else if (a === 'hilfe') zeigeHilfe();
-        else if (a === 'neu') { zu(); neuesLevel(G.lv, true); hinweis('🔄 El nivel empieza de nuevo. ¡Que te diviertas!'); }
+        else if (a === 'neu') { zu(); levelNochmal(false); }
       };
     }
+    /* ---------- Musik (01.01.2027, Baustein mt-musik.js): eigener Regler, unabhängig von den Geräuschen. Spielt schon auf dem Startbild ---------- */
+    var MU = null;
+    function musikDran() {   // darf beliebig oft kommen: Läuft das Richtige schon, passiert nichts
+      if (tot || !G) return;
+      if (!S.mu) { if (MU) MU.stop(); else { var T0 = window.SpielStartmusik && SpielStartmusik.von('muenzen'); if (T0) T0.weg(0.3); } return; }
+      if (!MU) {
+        if (!window.MuenzMusik || !MuenzMusik.neu) return;
+        MU = MuenzMusik.neu({ ort: root, fremd: opts.fremdeMusik, laut: function () { return Math.pow(S.mu / 60, 1.15); },
+          pfad: function (n) { return typeof opts.datei === 'function' ? opts.datei(n) : 'mt-' + n + '.js'; } });
+      }
+      MU.start(G.endlos ? 'endlos' : welt().th.id, startBild ? 'start' : !G.endlos && G.auf === 'boss' ? 'boss' : 'level');
+    }
+    function musikLaut() { musikDran(); if (MU) MU.laut(); }
 
     function zeigeAuswahl(art) {
-      var n = sterneGesamt(), html = '<h2>' + (art === 'sorte' ? 'Tipo de moneda' : 'Fondo') + '</h2><p class="mt-klein">Tienes ⭐ ' + zahlText(n) + ' estrellas. Con ellas desbloqueas cosas nuevas.</p>';
+      var n = sterneGesamt(), html = '<h2>' + (art === 'sorte' ? 'Tipo de moneda' : 'Fondo') + '</h2><p class="mt-klein">Tienes \u2b50 ' + zahlText(n) + ' estrellas. Con ellas desbloqueas cosas nuevas.</p>';
+      html += '<div class="mt-wahl">';
       FREI.forEach(function (f) {
         if (f.art !== art) return;
         var frei2 = n >= f.ab, gew = (art === 'sorte' ? S.sorte : S.bg) === f.id;
         var bildchen = art === 'sorte' ? '<canvas data-sorte="' + f.id + '" width="10" height="10"></canvas>' : '';
-        html += '<button type="button" class="mt-gb ' + (gew ? 'mt-gew' : '') + (frei2 ? '' : ' mt-zuu') + '" data-a="' + f.id + '"><i>' + (frei2 ? symHTML(f) : '🔒') + '</i><span>' + f.name +
-          '<small>' + (frei2 ? f.text : 'Disponible con ' + zahlText(f.ab) + ' estrellas: te faltan ' + zahlText(f.ab - n)) + '</small></span>' + bildchen + (gew ? '<b>✔</b>' : '') + '</button>';
+        html += '<button type="button" class="mt-gb ' + (gew ? 'mt-gew' : '') + (frei2 ? '' : ' mt-zuu') + '" data-a="' + f.id + '"><i>' + (frei2 ? symHTML(f) : '\ud83d\udd12') + '</i><span>' + f.name +
+          '<small>' + (frei2 ? f.text : 'Disponible con ' + zahlText(f.ab) + ' estrellas: te faltan ' + zahlText(f.ab - n)) + '</small></span>' + bildchen + (gew ? '<b>\u2714</b>' : '') + '</button>';
       });
-      var b = fenster('auswahl', html);
+      var b = fenster('auswahl', html + '</div>');
       var cs = b.querySelectorAll('canvas[data-sorte]');
       for (var i = 0; i < cs.length; i++) {
         var c = cs[i], rx = 17 * U, ry = rx * 0.8, th = ry * 0.26, w = 2 * rx, d = Math.min(3, window.devicePixelRatio || 1);
@@ -10359,8 +11154,8 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       }
       b._klick = function (id) {
         var f = FREI.filter(function (z) { return z.id === id; })[0];
-        if (!istFrei(f)) { hinweis(''); f = null; b.querySelector('.mt-klein').innerHTML = '🔒 Para eso te faltan unas estrellas. Cada nivel superado da hasta 3 ⭐.'; return; }
-        waehle(f); zu(); hinweis('✨ ' + f.name + ' – ¡qué elegante!');
+        if (!istFrei(f)) { hinweis(''); f = null; b.querySelector('.mt-klein').innerHTML = '\ud83d\udd12 Para eso te faltan unas estrellas. Cada nivel superado da hasta 3 \u2b50.'; return; }
+        waehle(f); zu(); hinweis('\u2728 ' + f.name + ' \u2013 ¡qué elegante!');
       };
     }
     function waehle(f) {
@@ -10371,30 +11166,30 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
 
     function zeigeErfolge() {
       var n = sterneGesamt(), heute = S.tg === tagText(0);
-      var html = '<h2>🏆 Logros</h2><p><b>⭐ ' + n + ' estrellas · Rango ' + stufe() + '</b></p>' +
+      var html = '<h2>\ud83c\udfc6 Logros</h2><p><b>\u2b50 ' + n + ' estrellas · Rango ' + stufe() + '</b></p>' +
         '<div class="mt-fund mt-truhe"><i>' + TRUHE_SVG + '</i><span><b>Cofre diario</b><br><small class="mt-klein">' +
-        (heute ? 'Ya lo has abierto hoy ✔ – mañana habrá otro.' : 'Te está esperando: ¡supera un nivel hoy!') +
+        (heute ? 'Ya lo has abierto hoy \u2714 \u2013 mañana habrá otro.' : 'Te está esperando: ¡supera un nivel hoy!') +
         (S.tr > 1 ? '<br>' + S.tr + ' días seguidos' : '') + '</small></span></div>';
       // Tagesaufgaben
       var T = taHeute();
-      html += '<h3 class="mt-erfkopf">📋 Tareas de hoy</h3><div class="mt-liste mt-erfliste mt-taliste">';
+      html += '<h3 class="mt-erfkopf">\ud83d\udccb Tareas de hoy</h3><div class="mt-liste mt-erfliste mt-taliste">';
       T.a.forEach(function (x) {
         var d = TA[x[0]], ok = x[1] >= d[2], pz = Math.max(3, Math.min(100, Math.round(100 * x[1] / d[2])));
         html += '<div' + (ok ? ' class="mt-taok"' : '') + '><i>' + d[0] + '</i><span><b>' + d[1] + '</b>' +
-          '<small>' + (ok ? '✔ Hecho: +' + TA_STERNE + ' ⭐' : x[1] + ' de ' + d[2] + ' · +' + TA_STERNE + ' ⭐') + '</small>' +
+          '<small>' + (ok ? '\u2714 Hecho: +' + TA_STERNE + ' \u2b50' : x[1] + ' de ' + d[2] + ' · +' + TA_STERNE + ' \u2b50') + '</small>' +
           '<u class="mt-erfbar"><s style="width:' + pz + '%"></s></u></span></div>';
       });
-      html += '</div><p class="mt-klein">' + (T.b ? '¡Las tres hechas: mañana habrá tareas nuevas! 🎉' : 'Las tres hechas: +' + TA_ALLE + ' ⭐ extra.') + '</p>';
+      html += '</div><p class="mt-klein">' + (T.b ? '¡Las tres hechas: mañana habrá tareas nuevas! \ud83c\udf89' : 'Las tres hechas: +' + TA_ALLE + ' \u2b50 extra.') + '</p>';
       // Fest der Woche
       var F = festHeute(), fn = F.m < FEST_ZIEL.length ? FEST_ZIEL[F.m] : 0, fv = F.m ? FEST_ZIEL[F.m - 1] : 0;
       html += '<h3 class="mt-erfkopf">' + F.sym + ' Fiesta de la semana: ' + F.name + '</h3>' +
-        '<p class="mt-klein mt-links">Reúne ' + F.ding + ' ' + F.sym + ' – cada fusión cuenta 1 y cada nivel superado 5 extra. ' + (festRest(F).charAt(0).toUpperCase() + festRest(F).slice(1)) + '.</p>' +
+        '<p class="mt-klein mt-links">Reúne ' + F.ding + ' ' + F.sym + ' \u2013 cada fusión cuenta 1 y cada nivel superado 5 extra. ' + (festRest(F).charAt(0).toUpperCase() + festRest(F).slice(1)) + '.</p>' +
         '<div class="mt-festleiste">' + FEST_ZIEL.map(function (z, i) {
-          return '<span' + (i < F.m ? ' class="mt-ok"' : '') + '><b>' + (i < F.m ? '✔' : '+' + FEST_LOHN[i] + ' ⭐') + '</b><small>' + zahlText(z) + '</small></span>';
+          return '<span' + (i < F.m ? ' class="mt-ok"' : '') + '><b>' + (i < F.m ? '\u2714' : '+' + FEST_LOHN[i] + ' \u2b50') + '</b><small>' + zahlText(z) + '</small></span>';
         }).join('') + '</div>' +
         '<p class="mt-klein mt-links"><b>' + zahlText(F.n) + ' ' + F.ding + '</b>' + (fn ? ' · próxima recompensa con ' + zahlText(fn) : ' · ¡todo conseguido: la semana que viene hay una fiesta nueva!') + '</p>' +
         (fn ? '<u class="mt-erfbar mt-festbar"><s style="width:' + Math.max(3, Math.round(100 * (F.n - fv) / (fn - fv))) + '%"></s></u>' : '');
-      html += '<h3 class="mt-erfkopf">🏆 Insignias</h3><div class="mt-liste mt-erfliste">';
+      html += '<h3 class="mt-erfkopf">\ud83c\udfc6 Insignias</h3><div class="mt-liste mt-erfliste">';
       ERFOLGE.forEach(function (e) {
         var w = erfWert(e.id), st = erfStufe(e, w), nz = erfZiel(e, st), vz = st ? erfZiel(e, st - 1) : 0;
         var pz = Math.max(3, Math.min(100, Math.round(100 * (w - vz) / Math.max(1, nz - vz))));
@@ -10402,84 +11197,41 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           '<small>' + e.text + ': ' + zahlText(w) + ' · ' + erfName(st + 1) + ' con ' + zahlText(nz) + '</small>' +
           '<u class="mt-erfbar"><s style="width:' + pz + '%"></s></u></span></div>';
       });
-      html += '</div>' + gb('sterne', '⭐', '¿Qué desbloqueo con estrellas?', '', '›') + gb('ok', '', 'Entendido', '', '', 'mt-haupt');
+      html += '</div>' + gb('sterne', '\u2b50', '¿Qué desbloqueo con estrellas?', '', '\u203a') + gb('ok', '', 'Entendido', '', '', 'mt-haupt');
       var b = fenster('erfolge', html);
       b._klick = function (a) { if (a === 'sterne') zeigeSterne(); else { zu(); lage(); } };
     }
 
     function zeigeSterne() {
       var n = sterneGesamt(), st = stufe(), bis = st * STERNE_JE_STUFE - n;
-      var html = '<h2>Tus estrellas</h2><p><b>⭐ ' + n + ' estrellas · Rango ' + st + '</b></p>' +
-        '<p class="mt-klein">Solo ' + bis + (bis === 1 ? ' estrella' : ' estrellas') + ' más para el rango ' + (st + 1) + '. Cada nivel da hasta 3 estrellas: 3 sin turbos, 2 con 1–2 turbos y, si no, 1.</p>' +
+      var html = '<h2>Tus estrellas</h2><p><b>\u2b50 ' + n + ' estrellas · Rango ' + st + '</b></p>' +
+        '<p class="mt-klein">Solo ' + bis + (bis === 1 ? ' estrella' : ' estrellas') + ' más para el rango ' + (st + 1) + '. Cada nivel da hasta 3 estrellas: 3 sin turbos, 2 con 1 o 2 turbos y, si no, 1. Deshacer no cuenta.</p>' +
         '<p class="mt-klein">' + TRUHE_SVG + ' Cada día, el primer nivel que superas te regala un cofre diario con estrellas extra' +
-        (S.tr > 1 ? ' – ahora mismo ' + S.tr + ' días seguidos!' : '.') + '</p><div class="mt-liste">';
+        (S.tr > 1 ? ' \u2013 ahora mismo ' + S.tr + ' días seguidos!' : '.') + '</p><div class="mt-liste">';
       FREI.forEach(function (f) {
         var da = n >= f.ab;
-        html += '<div><i>' + (da ? symHTML(f) : '🔒') + '</i><span><b>' + f.name + '</b><br>' +
-          (da ? '✔ ya es tuyo' + (f.ab ? '' : ' (desde el inicio)') : 'Disponible con ' + f.ab + ' estrellas: te faltan ' + (f.ab - n)) + '</span></div>';
+        html += '<div><i>' + (da ? symHTML(f) : '\ud83d\udd12') + '</i><span><b>' + f.name + '</b><br>' +
+          (da ? '\u2714 ya es tuyo' + (f.ab ? '' : ' (desde el inicio)') : 'Disponible con ' + f.ab + ' estrellas: te faltan ' + (f.ab - n)) + '</span></div>';
       });
-      html += '</div><p class="mt-klein">Puedes elegirlo todo arriba, en “⚙ ' + MENUE + '”.</p>' + gb('ok', '', 'Entendido', '', '', 'mt-haupt');
+      html += '</div><p class="mt-klein">Puedes elegirlo todo arriba, en \u201c\u2699 ' + MENUE + '\u201d.</p>' + gb('ok', '', 'Entendido', '', '', 'mt-haupt');
       var b = fenster('sterne', html);
       b._klick = function () { zu(); lage(); };
     }
 
     function zeigeHilfe() {
-      var b = fenster('hilfe', '<h2>Cómo se juega</h2><div class="mt-liste">' +
-        '<div><i>' + IK.muenze + '</i><span>Toca <b>“Más monedas”</b>. Las monedas ruedan a las bandejas.</span></div>' +
-        '<div><i>👆</i><span><b>Toca una bandeja:</b> las monedas iguales de delante se levantan. Luego toca la bandeja adonde van: debe estar vacía o tener delante el mismo número.</span></div>' +
-        '<div><i>✨</i><span>Si hay <b>10 iguales</b> en una bandeja, se fusionan en 2 monedas con el número siguiente.</span></div>' +
-        '<div><i>🎯</i><span>Así formas la moneda con el <b>número objetivo</b> de arriba.</span></div>' +
+      var html = '<h2>Cómo se juega</h2><div class="mt-liste">' +
+        '<div><i>' + IK.muenze + '</i><span>Con <b>\u201cMás monedas\u201d</b> ruedan monedas a las bandejas.</span></div>' +
+        '<div><i>\ud83d\udc46</i><span><b>Primero toca una bandeja y después toca la otra:</b> así pasan las monedas iguales de delante. Funciona si está vacía o tiene delante el mismo número.</span></div>' +
+        '<div><i>\u2728</i><span>Si hay <b>10 iguales</b> en una bandeja, se convierten en 2 monedas con el número siguiente.</span></div>' +
+        '<div><i>\ud83c\udfaf</i><span>Arriba está tu <b>objetivo</b>. Al lograrlo, sigues en el mismo tablero: 10 niveles, y luego llega un mundo nuevo.</span></div>' +
+        '<div><i>\ud83d\udc37</i><span><b>Alcancía:</b> ' + NEU_TEXT.schwein[2] + '</span></div>' +
         '<div><i>' + IK.hammer + '</i><span>Los <b>turbos</b> de abajo ayudan cuando falta espacio. Son gratis y nunca se acaban. Sin turbos consigues 3 estrellas.</span></div>' +
-        '<div><i>' + miniHTML(RB, S.sorte) + '</i><span><b>Moneda arcoíris:</b> va sobre cualquier número y cualquier número va sobre ella. Cuenta al fusionar.</span></div>' +
-        '<div><i>' + IK.regenbogen + '</i><span><b>Fundir:</b> cuando consigues una nueva moneda más alta, los números más pequeños ya no hacen falta. Brillan en naranja y vuelan a tu arcoíris de abajo. Con ' + TOPF + ' monedas te regala una moneda arcoíris.</span></div>' +
-        '<div><i>❄️</i><span>Las <b>bandejas de hielo</b> y los <b>🎁 regalos</b> se abren tras unas fusiones. Los regalos traen monedas arcoíris.</span></div>' +
-        '<div><i>🏷️</i><span><b>Bandeja numerada:</b> solo entra el número del cartel.</span></div>' +
-        '<div><i>❓</i><span>Las <b>monedas ocultas</b> se dan la vuelta al llegar al frente.</span></div>' +
-        '<div><i>🐷</i><span><b>Alcancía:</b> se come cualquier moneda. Con 10 recibes una moneda arcoíris.</span></div>' +
-        '<div><i>🪨</i><span>Las <b>rocas</b> se rompen con cada “Más monedas”.</span></div>' +
-        '<div><i>🔐</i><span><b>Caja fuerte:</b> se abre con la moneda llave dorada; dentro hay 3 monedas arcoíris.</span></div>' +
-        '<div><i>' + IK.kristall + '</i><span><b>Nivel de cristales:</b> fusiona monedas en bandejas con cristal hasta tenerlos todos.</span></div>' +
-        '<div><i>🍀</i><span><b>Bandeja de la suerte:</b> fusionar allí da 3 monedas nuevas en vez de 2.</span></div>' +
-        '<div><i>🫧</i><span><b>Pompa de jabón:</b> estalla al fusionar en su bandeja y regala 2 monedas arcoíris.</span></div>' +
-        '<div><i>✨</i><span><b>Nivel de esfuerzo:</b> cada fusión cuenta, tantas como indica arriba.</span></div>' +
-        '<div><i>🐷</i><span><b>Nivel de la alcancía:</b> llena la alcancía tantas veces como indica arriba.</span></div>' +
-        '<div><i>🎩</i><span><b>Sombrero mágico:</b> fusiona en su bandeja y hará aparecer una sorpresa.</span></div>' +
-        '<div><i>🍯</i><span><b>Tarro de miel:</b> solo puedes meter monedas, no sacarlas, hasta que haya una fusión allí o la miel se haya escurrido.</span></div>' +
-        '<div><i>🧲</i><span><b>Bandeja imán:</b> con cada “Más monedas” el imán atrae monedas iguales de otras bandejas.</span></div>' +
-        '<div><i>🎉</i><span><b>Aniversario:</b> Cada 100 niveles hay fiesta con estrellas extra. En 1.000, 10.000 y 100.000 recibes muchísimas.</span></div>' +
-        '<div><i>🗂️</i><span><b>Nivel de orden:</b> ordena varias bandejas a la vez, con al menos 6 monedas iguales en cada una.</span></div>' +
-        '<div><i>🗝️</i><span><b>Tres cofres:</b> desde el nivel 525 hay una ronda extra cada 50 niveles: elige un cofre.</span></div>' +
-        '<div><i>🪄</i><span><b>Varita mágica:</b> Cuando el cartel diga “¡Ya!”: toca primero una bandeja y luego la varita; sus monedas de arriba suben un número.</span></div>' +
-        '<div><i>⚖️</i><span><b>Balanza de cambio:</b> Cuando el cartel dice “¡Ya!”: toca primero otro cuenco y después la balanza; las monedas de arriba de los dos cuencos se intercambian.</span></div>' +
-        '<div><i>🧪</i><span><b>Poción mágica:</b> Cuando el cartel diga “¡Ya!”, tócala – todas las monedas de su bandeja toman el número de la de arriba.</span></div>' +
-        '<div><i>🌠</i><span><b>Estrella fugaz:</b> cuando el cartel diga “¡Ya!”, tócala y llegarán al instante monedas nuevas, todas con el número de arriba de su bandeja.</span></div>' +
-        '<div><i>🕊️</i><span><b>Paloma mensajera:</b> Pon monedas en el cuenco del correo; cada dos veces que pulsas “Más monedas”, la paloma las lleva a un cuenco con el mismo número arriba.</span></div>' +
-        '<div><i>🦎</i><span><b>Camaleón:</b> cambia el color de las monedas de arriba de su bandeja para que combinen con las demás; su propio color te dice cuál.</span></div>' +
-        '<div><i>🎲</i><span><b>Dado mágico:</b> cuando el cartel dice “¡Ya!”, tócalo y tira: cada número trae algo bueno.</span></div>' +
-        '<div><i>🔧</i><span><b>Bandeja con manivela:</b> toca la manivela y la moneda de abajo sube arriba. Los puntos dorados muestran cuántos giros quedan.</span></div>' +
-        '<div><i>🦋</i><span><b>Mariposa:</b> fusiona monedas unas cuantas veces; entonces nace y sube un número las monedas más pequeñas.</span></div>' +
-        '<div><i>🔮</i><span><b>Bola de cristal:</b> unas monedas transparentes muestran qué caerá con el próximo “Más monedas” y dónde.</span></div>' +
-        '<div><i>🎵</i><span><b>Caja de música:</b> mete monedas unas cuantas veces y tocará una melodía mientras junta las monedas iguales.</span></div>' +
-        '<div><i>🌻</i><span><b>Girasol:</b> cada fusión lo riega. Cuando florece, recibes 2 monedas arcoíris.</span></div>' +
-        '<div><i>🪞</i><span><b>Espejo mágico:</b> tras unas cuantas “Más monedas” añade una copia de la moneda de arriba: una moneda más, gratis.</span></div>' +
-        '<div><i>🔄</i><span><b>Bandeja giratoria:</b> tras unas cuantas “Más monedas” se da la vuelta: lo de abajo queda arriba.</span></div>' +
-        '<div><i>💞</i><span><b>Bandejas corazón:</b> fusionar en una hace que las monedas de arriba de la otra suban un número.</span></div>' +
-        '<div><i>🔥</i><span><b>Horno:</b> lo que esté arriba en su bandeja sube un número tras unas cuantas “Más monedas”.</span></div>' +
-        '<div><i>🐞</i><span><b>Mariquita:</b> A veces aterriza en una bandeja: tócala y recibirás un regalo.</span></div>' +
-        '<div><i>🧩</i><span><b>Nivel de ingenio:</b> No llegan monedas nuevas: ordena las que hay. Allí ↩ Atrás es gratis.</span></div>' +
-        '<div><i>⛲</i><span><b>Pozo de los Deseos:</b> 3 monedas iguales dentro y sale una con un número más. 3 deseos.</span></div>' +
-        '<div><i>🐣</i><span><b>Rescate de Pollitos:</b> Vacía del todo las bandejas con un pollito y saldrá saltando.</span></div>' +
-        '<div><i>🚀</i><span><b>Bandeja cohete:</b> fusiona en ella y las monedas suben 2 números de golpe.</span></div>' +
-        '<div><i>🎯</i><span><b>Nivel de encargo:</b> crea varias veces una moneda grande; la barra de arriba indica a partir de qué número y cuántas veces.</span></div>' +
-        '<div><i>🧺</i><span><b>Nivel de entregas:</b> la cesta de pedidos quiere un número: mete 10 monedas de ese número, tantas veces como indica arriba.</span></div>' +
-        '<div><i>' + TRUHE_SVG + '</i><span><b>Cofre diario:</b> el primer nivel que superas cada día da estrellas extra. Si juegas varios días seguidos, se hace más grande.</span></div>' +
-        '<div><i>🎡</i><span><b>Rueda de premios:</b> si vences a un jefe por primera vez, puedes girarla una vez para ganar estrellas extra.</span></div>' +
-        '<div><i>🎪</i><span><b>Fiesta de la semana:</b> cada semana una fiesta distinta: reúne tulipanes, palomitas, conchas… mientras juegas y gana hasta 50 ⭐. Está en “Logros”.</span></div>' +
-        '<div><i>📋</i><span><b>Tareas diarias:</b> cada día 3 tareas pequeñas nuevas: +2 ⭐ cada una y +3 ⭐ extra por las tres. Están en “Logros”.</span></div>' +
-        '<div><i>🏆</i><span><b>Logros:</b> consigue insignias de bronce, plata, oro y rangos cada vez más altos: los verás en “Logros”.</span></div>' +
-        '<div><i>👑</i><span><b>Jefe:</b> hay uno al final de cada mundo (cada 20 niveles). Cada fusión es un golpe. Si ganas, su tesoro es tuyo.</span></div>' +
-        '<div><i>🗼</i><span><b>Tu torre</b> crece un metro con cada nivel: ¿llegarás al espacio?</span></div>' +
-        '</div>' + gb('ok', '', 'Entendido', '', '', 'mt-haupt'));
+        '<div><i>' + IK.zurueck + '</i><span><b>Deshacer</b> es gratis. Deshaz todas las jugadas que quieras.</span></div>' +
+        '<div><i>' + IK.regenbogen + '</i><span><b>Arcoíris:</b> ' + NEU_TEXT.weg[2] + '</span></div>' +
+        (MAUS ? '<div><i>\u2328\ufe0f</i><span><b>Teclado:</b> barra espaciadora = Más monedas, Z = Deshacer, 1 a 4 = turbos, Esc = Menú.</span></div>' : '') + '</div>';
+      var l = Object.keys(NEU_TEXT).filter(function (k) { return S.gesehen[k] && ['schwein', 'weg', 'rb', 'sparen', 'liefern'].indexOf(k) < 0; });
+      if (l.length) html += '<h3 class="mt-erfkopf">Lo que ya conoces</h3><div class="mt-liste">' + l.map(function (k) { return '<div><i>' + artBild(k) + '</i><span><b>' + NEU_TEXT[k][1] + ':</b> ' + NEU_TEXT[k][2] + '</span></div>'; }).join('') + '</div>';
+      var b = fenster('hilfe', html + gb('ok', '', 'Entendido', '', '', 'mt-haupt'));
       b._klick = function () { zu(); lage(); };
     }
 
@@ -10497,49 +11249,50 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     }
     function weltSterne(w) { var n = 0, a = w * WELT_LEN + 1; for (var i = a; i < a + WELT_LEN; i++) n += stGet(i); return n; }
     function zeigeLevel(arg) {
-      if (arg == null) arg = { w: weltNr(G.lv) };
+      if (arg == null) arg = { w: weltNr(G.endlos ? S.max : G.lv) };
       if (arg.r != null) { zeigeReise(arg.r); return; }
       var w = Math.max(0, Math.min(weltNr(S.max), arg.w)), wi = weltInfo(w * WELT_LEN + 1), a = w * WELT_LEN + 1, bi = bossInfo(a + WELT_LEN - 1);
+      var RW = weltRegel(w), rt = [RW.art, RW.art2].filter(function (x) { return NEU_TEXT[x]; }).map(function (x) { return NEU_TEXT[x][0] + ' ' + NEU_TEXT[x][1]; }).join(' · ');
       var html = '<h2>' + wi.th.sym + ' ' + wi.name + '</h2>' +
-        '<div class="mt-reise"><button type="button" data-a="w' + (w - 1) + '"' + (w > 0 ? '' : ' disabled') + ' aria-label="Mundo anterior">◀</button>' +
-        '<b>Mundo ' + zahlText(wi.nr) + '<br><small class="mt-klein">⭐ ' + weltSterne(w) + ' de ' + WELT_LEN * 3 + '</small></b>' +
-        '<button type="button" data-a="w' + (w + 1) + '"' + (w < weltNr(S.max) ? '' : ' disabled') + ' aria-label="Mundo siguiente">▶</button></div>' +
+        '<div class="mt-reise"><button type="button" data-a="w' + (w - 1) + '"' + (w > 0 ? '' : ' disabled') + ' aria-label="Mundo anterior">\u25c0</button>' +
+        '<b>Mundo ' + zahlText(wi.nr) + '<br><small class="mt-klein">\u2b50 ' + weltSterne(w) + ' de ' + WELT_LEN * 3 + '</small></b>' +
+        '<button type="button" data-a="w' + (w + 1) + '"' + (w < weltNr(S.max) ? '' : ' disabled') + ' aria-label="Mundo siguiente">\u25b6</button></div>' +
         '<div class="mt-lvls">';
       for (var i = a; i < a + WELT_LEN && i <= MAX_LV; i++) {
         var s = stGet(i), offen = i <= S.max, boss = istBoss(i);
         html += '<button type="button" class="mt-lv' + (i === G.lv ? ' mt-gew' : '') + '" data-a="' + i + '"' + (offen ? '' : ' disabled') + '>' +
-          (boss ? '👑' : '<span' + (i >= 10000 ? ' class="mt-z5"' : i >= 1000 ? ' class="mt-z4"' : '') + '>' + i + '</span>') + '<small>' + (offen ? (s ? '★★★'.slice(0, s) : '') + (mdGet(i) ? '🏅' : '') : '🔒') + '</small></button>';
+          (boss ? '\ud83d\udc51' : '<span' + (i >= 10000 ? ' class="mt-z5"' : i >= 1000 ? ' class="mt-z4"' : '') + '>' + i + '</span>') + '<small>' + (offen ? (s ? '\u2605\u2605\u2605'.slice(0, s) : '') + (mdGet(i) ? '\ud83c\udfc5' : '') : '\ud83d\udd12') + '</small></button>';
       }
-      var ende = Math.min(MAX_LV, a + WELT_LEN - 1);   // 15.12. nachts: die letzte Welt endet bei 999.999 – dort gibt es keinen Endgegner mehr
-      html += '</div><p class="mt-klein">' + (ende === a + WELT_LEN - 1 ? '👑 = Jefe ' + bi.name + ' · ' : '') + 'Nivel ' + zahlText(a) + '–' + zahlText(ende) + '</p>' +
-        gb('karte', '🗺️', 'Todos los mundos', 'Mapa de viaje con todos los mundos', '›');
+      var ende = Math.min(MAX_LV, a + WELT_LEN - 1);   // 15.12. nachts: die letzte Welt endet bei 999.999 \u2013 dort gibt es keinen Endgegner mehr
+      html += '</div><p class="mt-klein">' + (rt ? 'Aquí hay: <b>' + rt + '</b><br>' : '') + (ende === a + WELT_LEN - 1 ? '\ud83d\udc51 Jefe: ' + bi.name : 'Nivel ' + zahlText(a) + '\u2013' + zahlText(ende)) + '</p>' +
+        gb('karte', '\ud83d\uddfa\ufe0f', 'Todos los mundos', 'Mapa de viaje con todos los mundos', '\u203a');
       var b = fenster('level', html);
       b._klick = function (x) {
         if (x === 'karte') { zeigeReise(Math.floor(w / THEMEN.length)); return; }
         if (x.charAt(0) === 'w') { zeigeLevel({ w: +x.slice(1) }); return; }
         var lv = +x; if (!(lv > 0) || lv > S.max) return;
-        zu(); if (lv !== G.lv || G.won) neuesLevel(lv); else lage();
+        zu(); if (lv !== G.lv || G.won || G.endlos) neuesLevel(lv); else lage();
       };
     }
     function zeigeReise(r) {
       var maxW = weltNr(S.max), maxR = Math.floor(maxW / THEMEN.length);
       r = Math.max(0, Math.min(maxR, r | 0));
       var w0 = r * THEMEN.length, info0 = weltInfo(w0 * WELT_LEN + 1), moK = reiseMotto(w0 * WELT_LEN + 1);
-      var html = '<h2>🗺️ Mapa de Viaje</h2>' +
-        '<div class="mt-reise"><button type="button" data-a="r' + (r - 1) + '"' + (r > 0 ? '' : ' disabled') + ' aria-label="Viaje anterior">◀</button>' +
+      var html = '<h2>\ud83d\uddfa\ufe0f Mapa de Viaje</h2>' +
+        '<div class="mt-reise"><button type="button" data-a="r' + (r - 1) + '"' + (r > 0 ? '' : ' disabled') + ' aria-label="Viaje anterior">\u25c0</button>' +
         '<b>Viaje ' + (r + 1) + '<br><small class="mt-klein">' + ZEIT_KURZ[info0.zeit] + (info0.deko ? ' · ' + DEKO_KURZ[info0.deko] : '') + ' · Tesoros de ' + AUSGABE[Math.min(4, r)] + (moK ? '<br>' + moK.sym + ' ' + moK.name : '') + '</small></b>' +
-        '<button type="button" data-a="r' + (r + 1) + '"' + (r < maxR ? '' : ' disabled') + ' aria-label="Viaje siguiente">▶</button></div>' +
+        '<button type="button" data-a="r' + (r + 1) + '"' + (r < maxR ? '' : ' disabled') + ' aria-label="Viaje siguiente">\u25b6</button></div>' +
         '<div class="mt-welten">';
       for (var w = w0; w < w0 + THEMEN.length; w++) {
-        var wi = weltInfo(w * WELT_LEN + 1), zuu = w > maxW, besiegt = stGet((w + 1) * WELT_LEN) > 0;
-        html += '<button type="button" class="mt-wk' + (w === weltNr(G.lv) ? ' mt-gew' : '') + (zuu ? ' mt-zuu' : '') + '" data-a="w' + w + '"' + (zuu ? ' disabled' : '') + '>' +
+        var wi = weltInfo(w * WELT_LEN + 1), zuu = w > maxW, besiegt = stGet((w + 1) * WELT_LEN) > 0, RR = weltRegel(w);
+        html += '<button type="button" class="mt-wk' + (w === weltNr(G.endlos ? S.max : G.lv) ? ' mt-gew' : '') + (zuu ? ' mt-zuu' : '') + '" data-a="w' + w + '"' + (zuu ? ' disabled' : '') + '>' +
           '<canvas data-w="' + w + '" width="184" height="116"></canvas><span>Mundo ' + zahlText(wi.nr) + '<small>' + wi.th.name + '</small></span>' +
-          '<i>' + (zuu ? '🔒' : besiegt ? '👑' : wi.th.sym) + '</i></button>';
+          '<em>' + [RR.art, RR.art2].map(function (a) { return NEU_TEXT[a] ? NEU_TEXT[a][0] : ''; }).join('') + '</em><i>' + (zuu ? '\ud83d\udd12' : besiegt ? '\ud83d\udc51' : '') + '</i></button>';
       }
-      html += '</div><div class="mt-sprung"><label for="mt-spr">Ir al nivel</label><input id="mt-spr" type="number" inputmode="numeric" min="1" max="' + S.max + '" placeholder="1 – ' + S.max + '"><button type="button" data-a="spring">Ir ▶</button></div>' +
-        '<p class="mt-klein">Alcanzado: nivel ' + S.max.toLocaleString('es-ES') + '.<br>Tras ' + THEMEN.length + ' mundos empieza el siguiente viaje, a otra hora del día, con hojas de otoño, nieve o farolillos en la imagen, nuevos jefes y un lema propio. A partir del viaje 5 aparecen además 8 mundos totalmente nuevos, y a partir de los viajes 7 y 9, otros 8 cada vez.' +
-        (moK ? '<br>Este viaje: <b>' + moK.sym + ' ' + moK.name + '</b> – ' + moK.txt : '') + '</p>' +
-        gb('ausblick', '🔭', '¿Qué viene ahora?', 'Las próximas sorpresas', '›');
+      html += '</div><div class="mt-sprung"><label for="mt-spr">Ir al nivel</label><input id="mt-spr" type="number" inputmode="numeric" min="1" max="' + S.max + '" placeholder="1 \u2013 ' + S.max + '"><button type="button" data-a="spring">Ir \u25b6</button></div>' +
+        '<p class="mt-klein">Alcanzado: nivel ' + S.max.toLocaleString('es-ES') + '.<br>Tras ' + THEMEN.length + ' mundos empieza el siguiente viaje: a otra hora del día, con nuevos jefes, y cada mundo recibe una segunda regla.' +
+        (moK ? '<br>Este viaje: <b>' + moK.sym + ' ' + moK.name + '</b> \u2013 ' + moK.txt : '') + '</p>' +
+        gb('ausblick', '\ud83d\udd2d', '¿Qué viene ahora?', 'Las próximas sorpresas', '\u203a');
       var b = fenster('karte', html);
       var cs = b.querySelectorAll('canvas[data-w]');
       for (var i = 0; i < cs.length; i++) {
@@ -10556,64 +11309,64 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         if (x === 'spring') {
           var lv = Math.floor(+inp.value);
           if (!(lv >= 1)) { hinweis('Escribe un número de nivel, por ejemplo ' + Math.max(1, Math.floor(S.max / 2)) + '.'); return; }
-          if (lv > S.max) { hinweis('Nivel más alto hasta ahora: ' + S.max + ' – aún no puedes ir más allá.', 3800); inp.value = S.max; return; }
+          if (lv > S.max) { hinweis('Nivel más alto hasta ahora: ' + S.max + ' \u2013 aún no puedes ir más allá.', 3800); inp.value = S.max; return; }
           zu(); neuesLevel(lv);
         }
       };
     }
 
-    // 14.12. nachts: „Was kommt noch?“ – die nächsten Überraschungen auf einen Blick, damit man sieht: es kommt immer wieder Neues
+    // 14.12. nachts: \u201eWas kommt noch?\u201c \u2013 die nächsten Überraschungen auf einen Blick, damit man sieht: es kommt immer wieder Neues
     function ausblickListe(ab) {
-      var L2 = [], k, n, rl = THEMEN.length * WELT_LEN;
-      for (k in NEU) if (NEU_TEXT[k] && NEU[k] > ab) L2.push({ lv: NEU[k], sym: NEU_TEXT[k][0], t: 'Nuevo: ' + NEU_TEXT[k][1], neu: 1 });
+      var L2 = [], n, rl = THEMEN.length * WELT_LEN;
       var nb = Math.ceil((ab + 1) / WELT_LEN) * WELT_LEN;
-      if (nb <= MAX_LV) { var bi = bossInfo(nb), wb = weltInfo(nb); L2.push({ lv: nb, sym: '👑', t: 'Jefe ' + bi.name, txt: 'Su tesoro: ' + wb.th.ssym + ' ' + wb.th.schatz }); }
+      if (nb <= MAX_LV) { var bi = bossInfo(nb), wb = weltInfo(nb); L2.push({ lv: nb, sym: '\ud83d\udc51', t: 'Jefe ' + bi.name, txt: 'Su tesoro: ' + wb.th.ssym + ' ' + wb.th.schatz }); }
       var nw = (weltNr(ab) + 1) * WELT_LEN + 1;
-      for (n = 0; n < 2 && nw <= MAX_LV; n++, nw += WELT_LEN) {
-        var wi = weltInfo(nw), ganzNeu = wi.th.neu && wi.reise === neuWeltReise(wi.th);
-        L2.push({ lv: nw, sym: wi.th.sym, t: 'Mundo ' + zahlText(wi.nr) + ': ' + wi.name, txt: ganzNeu ? '✨ ¡Un mundo totalmente nuevo!' : '', neu: ganzNeu ? 1 : 0 });
+      var viele = root.clientHeight >= 800 || root.classList.contains('mt-breit') ? 6 : 5;   // am Handy soll alles ohne Scrollen passen
+      for (n = 0; n < viele && nw <= MAX_LV; n++, nw += WELT_LEN) {
+        var wi = weltInfo(nw), R = weltRegel(wi.w);
+        L2.push({ lv: nw, sym: wi.th.sym, t: 'Mundo ' + zahlText(wi.nr) + ': ' + wi.name, txt: [R.art, R.art2].filter(function (a) { return NEU_TEXT[a]; }).map(function (a) { return NEU_TEXT[a][0] + ' ' + NEU_TEXT[a][1]; }).join(' · '), neu: 1 });
       }
       for (n = 1; n <= 2; n++) {
         var rs = (Math.floor((ab - 1) / rl) + n) * rl + 1; if (rs > MAX_LV) break;
         var ri = weltInfo(rs), mo = reiseMotto(rs);
-        L2.push({ lv: rs, sym: '🧭', t: 'Viaje ' + (ri.reise + 1) + ' empieza', txt: ZEIT_KURZ[ri.zeit] + (ri.deko ? ' · ' + DEKO_KURZ[ri.deko] : '') + (mo ? ' · ' + mo.sym + ' ' + mo.name : '') + ' · Tesoros de ' + ri.ausgabe });
+        L2.push({ lv: rs, sym: '\ud83e\udded', t: 'Viaje ' + (ri.reise + 1) + ' empieza', txt: ZEIT_KURZ[ri.zeit] + (ri.deko ? ' · ' + DEKO_KURZ[ri.deko] : '') + (mo ? ' · ' + mo.sym + ' ' + mo.name : '') + ' · cada mundo con una segunda regla' });
       }
       var nj = Math.ceil((ab + 1) / 100) * 100, nt = Math.ceil((ab + 1) / 1000) * 1000;
-      if (nj <= MAX_LV) L2.push({ lv: nj, sym: nj % 1000 ? '🎉' : '🏆', t: jubName(nj), txt: '+' + jubLohn(nj) + ' ⭐ de aniversario' });
-      if (nt !== nj && nt <= MAX_LV) L2.push({ lv: nt, sym: '🏆', t: jubName(nt), txt: '+' + jubLohn(nt) + ' ⭐ de aniversario' });
+      if (nj <= MAX_LV) L2.push({ lv: nj, sym: nj % 1000 ? '\ud83c\udf89' : '\ud83c\udfc6', t: jubName(nj), txt: '+' + jubLohn(nj) + ' \u2b50 de aniversario' });
+      if (nt !== nj && nt <= MAX_LV) L2.push({ lv: nt, sym: '\ud83c\udfc6', t: jubName(nt), txt: '+' + jubLohn(nt) + ' \u2b50 de aniversario' });
       L2.sort(function (a, b) { return a.lv - b.lv || (b.neu | 0) - (a.neu | 0); });
       return L2;
     }
     function zeigeAusblick(dann) {
-      var ab = S.max, L2 = ausblickListe(ab).slice(0, 9), fr = naechstesFrei();
-      var html = '<h2>🔭 ¿Qué viene ahora?</h2><p>Has llegado hasta el nivel <b>' + zahlText(ab) + '</b>.<br>Esto es lo que te espera:</p><div class="mt-turmliste">';
+      var ab = S.max, L2 = ausblickListe(ab).slice(0, root.clientHeight >= 800 || root.classList.contains('mt-breit') ? 9 : 8), fr = naechstesFrei();
+      var html = '<h2>\ud83d\udd2d ¿Qué viene ahora?</h2><p>Has llegado hasta el nivel <b>' + zahlText(ab) + '</b>.<br>Esto es lo que te espera:</p><div class="mt-turmliste">';
       L2.forEach(function (e, i) {
         html += '<div class="' + (i ? (e.neu ? 'mt-kommtneu' : 'mt-kommt') : 'mt-jetzt') + '"><i>' + e.sym + '</i><span>' + e.t +
           (e.txt ? '<br><small class="mt-klein">' + e.txt + '</small>' : '') +
           (i ? '' : '<br><small class="mt-klein">faltan ' + zahlText(e.lv - ab) + ' niveles</small>') + '</span><b>Nivel ' + zahlText(e.lv) + '</b></div>';
       });
-      html += '</div>' + (fr ? '<p class="mt-klein">🎨 Lo próximo que desbloqueas: <b>' + fr.name + '</b> – faltan ' + zahlText(fr.ab - sterneGesamt()) + ' ⭐</p>' : '') +
-        '<p class="mt-klein">… y después sigue y sigue: nuevos viajes, nuevos jefes, tesoros y aniversarios, hasta el nivel 999.999.</p>' +
+      html += '</div>' + (fr ? '<p class="mt-klein">\ud83c\udfa8 Lo próximo que desbloqueas: <b>' + fr.name + '</b> \u2013 faltan ' + zahlText(fr.ab - sterneGesamt()) + ' \u2b50</p>' : '') +
+        '<p class="mt-klein">\u2026 y después sigue y sigue, hasta el nivel 999.999.</p>' +
         gb('ok', '', 'Seguir jugando', '', '', 'mt-haupt');
       var b = fenster('ausblick', html);
       b._klick = function () { zu(); lage(); if (typeof dann === 'function') dann(); };
     }
-    // 14.12.: Dein Türmchen wächst mit jedem Level einen Meter – mit Meilensteinen von der Giraffe bis zum Weltall
+    // 14.12.: Dein Türmchen wächst mit jedem Level einen Meter \u2013 mit Meilensteinen von der Giraffe bis zum Weltall
     function zeigeTurm() {
-      var m = turmMeter(), nx = turmNaechstes(m), html = '<h2>🗼 Tu Torre</h2>' +
+      var m = turmMeter(), nx = turmNaechstes(m), html = '<h2>\ud83d\uddfc Tu Torre</h2>' +
         '<p>Cada nivel superado suma un metro.<br>Tu torre ya mide <b>' + meterText(m) + '</b>.</p><div class="mt-turmliste">';
       TURM.forEach(function (t) {
         var da = m >= t[0], jetzt2 = nx && nx[0] === t[0];
         html += '<div class="' + (da ? 'mt-da' : jetzt2 ? 'mt-jetzt' : 'mt-fern') + '"><i>' + t[1] + '</i><span>' + t[2].charAt(0).toUpperCase() + t[2].slice(1) +
-          (jetzt2 ? '<br><small class="mt-klein">faltan ' + meterText(t[0] - m) + '</small>' : '') + '</span><b>' + (da ? '✔ ' : '') + meterText(t[0]) + '</b></div>';
+          (jetzt2 ? '<br><small class="mt-klein">faltan ' + meterText(t[0] - m) + '</small>' : '') + '</span><b>' + (da ? '\u2714 ' : '') + meterText(t[0]) + '</b></div>';
       });
       html += '</div>' + gb('ok', '', 'Seguir construyendo', '', '', 'mt-haupt');
       var b = fenster('turm', html);
       var akt = b.querySelector('.mt-jetzt'); if (akt && akt.scrollIntoView) akt.scrollIntoView({ block: 'center' });
       b._klick = function () { zu(); lage(); };
     }
-    // 14.12.: Schatz-Album – jeder Endgegner bewacht den Schatz seiner Welt, auf jeder Reise in einer schöneren Ausgabe
-    // 14.12. nachts: Endgegner-Galerie – alle Tiere der zwölf Familien; wen man schon besiegt hat, sieht man in Farbe, die anderen als Schattenriss
+    // 14.12.: Schatz-Album \u2013 jeder Endgegner bewacht den Schatz seiner Welt, auf jeder Reise in einer schöneren Ausgabe
+    // 14.12. nachts: Endgegner-Galerie \u2013 alle Tiere der zwölf Familien; wen man schon besiegt hat, sieht man in Farbe, die anderen als Schattenriss
     function galerieDaten() {
       var zahl = {}, erst = {}, s, w, lv;
       for (s = 0; s < BOSS_SAETZE.length; s++) BOSS_ART.forEach(function (a, ai) {
@@ -10634,7 +11387,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         html += '<div class="mt-schatz' + (z ? ' mt-ed' + Math.min(4, D.erst[f].s) : ' mt-zuu') + '"><canvas width="132" height="132" data-f="' + f + '"></canvas>' + (z ? art : '???') +
           '<small>' + (z ? z + '× derrotado' : 'desde el nivel ' + zahlText(D.erst[f].lv)) + '</small></div>';
       });
-      var b = fenster('album', '<h2>📖 Álbum</h2><div class="mt-reiter"><button type="button" data-a="sch">📖 Tesoros</button><button type="button" class="mt-an" data-a="gal">👑 Jefes</button></div>' +
+      var b = fenster('album', '<h2>\ud83d\udcd6 Álbum</h2><div class="mt-reiter"><button type="button" data-a="sch">\ud83d\udcd6 Tesoros</button><button type="button" class="mt-an" data-a="gal">\ud83d\udc51 Jefes</button></div>' +
         '<p><b>' + n + ' de ' + liste.length + ' jefes derrotados</b></p>' +
         '<p class="mt-klein">Cada viaje trae nuevos animales jefe. Los que ya has derrotado aparecen aquí en color; los demás te esperan todavía como siluetas.</p>' +
         '<div class="mt-album mt-galerie">' + html + '</div>' + gb('ok', '', '¡Qué bonito!', '', '', 'mt-haupt'));
@@ -10656,30 +11409,37 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         html += '<div class="mt-schatz' + (st ? ' mt-ed' + Math.min(4, st - 1) : ' mt-zuu') + '"><i>' + th.ssym + '</i>' + (st ? th.schatz : '???') +
           '<small>' + (st ? AUSGABE[Math.min(4, st - 1)] : th.sym + ' ' + th.name + (th.neu && S.max < neuWeltAb(i - THEMEN.length) ? ' · desde el nivel ' + zahlText(neuWeltAb(i - THEMEN.length)) : '')) + '</small></div>';
       });
-      var b = fenster('album', '<h2>📖 Álbum</h2><div class="mt-reiter"><button type="button" class="mt-an" data-a="sch">📖 Tesoros</button><button type="button" data-a="gal">👑 Jefes</button></div>' +
+      var b = fenster('album', '<h2>\ud83d\udcd6 Álbum</h2><div class="mt-reiter"><button type="button" class="mt-an" data-a="sch">\ud83d\udcd6 Tesoros</button><button type="button" data-a="gal">\ud83d\udc51 Jefes</button></div>' +
         '<p><b>' + n + ' de ' + ALLE_THEMEN.length + ' tesoros</b></p>' +
         '<p class="mt-klein">Cada jefe guarda el tesoro de su mundo. En cada viaje nuevo hay una edición más bonita: bronce, plata, oro, diamante y arcoíris.</p>' +
         '<div class="mt-album">' + html + '</div>' + gb('ok', '', '¡Qué bonito!', '', '', 'mt-haupt'));
       b._klick = function (a) { if (a === 'gal') { zeigeGalerie(); return; } if (a === 'sch') return; zu(); lage(); };
     }
 
-    function zeigeFest() {
+    function zeigeFest() { // Nichts geht mehr: Turbo nehmen, zurück \u2013 oder dieses Level (im Endlos-Brett: ein neues Brett)
       if (DLG) return;
-      var html = '<h2>¡Todo lleno!</h2><p>No pasa nada: un turbo te ayuda a seguir. Elige uno:</p>' +
-        gb('t3', IK.besen, 'Ordenar', 'Ordena todas las monedas por ti') +
-        gb('t2', IK.hammer, 'Martillo', 'Quita las monedas de delante de una bandeja') +
-        (G.ex < 2 ? gb('t1', IK.plus, 'Bandeja extra', 'Una bandeja más para este nivel') : '') +
-        (hist.length ? gb('t0', IK.zurueck, 'Deshacer', 'Deshace la última jugada') : '') +
-        gb('neu', '🔄', 'Otra vez', 'Empezar este nivel de nuevo', '', 'mt-neben');
+      var sonder = false; for (var so = 0; so < G.r.length; so++) if (G.r[so].length < 10 && waehlerisch(G, so)) sonder = true;
+      var rest = hist.length ? gb('t0', IK.zurueck, 'Deshacer', 'Deshace el último paso, gratis') : '', en = S.en[G.df] | 0;
+      [['b', 't3'], ['h', 't2'], ['p', 't1']].forEach(function (x) {
+        var H2 = HELFER[x[0]]; if (x[0] === 'p' && !extraFrei(G)) return;
+        rest += gb(x[1], IK[H2.ik], H2.name, x[0] === 'p' && G.endlos ? 'Una bandeja más en este tablero' : H2.unter, '', x[0] === 'b' ? 'mt-haupt' : '');   // grün = so geht es ohne Umweg weiter
+      });
+      rest = '<div class="mt-wege">' + rest + '</div>';
+      var html = '<h2>¡Todo lleno!</h2>' + '<div class="mt-voll"><div class="mt-vt">' + (G.endlos ? '<p class="mt-ergebnis">Has llegado hasta el ' + miniHTML(G.top, S.sorte) + '.<br>' + (G.top >= en ? '<b>\ud83c\udfc6 ¡Es tu récord!</b>' : 'Tu récord: <b>' + en + '</b>') + '</p>' : '') +
+        '<p>' + (sonder ? 'Todas las bandejas normales están llenas. En la bandeja especial solo cabe su propio número.' : 'No queda sitio y nada encaja.') + ' Un turbo te ayuda a seguir:</p></div>' + rest + '<div class="mt-vf">' +
+        (G.endlos ? gb('endlosneu', '\u267e\ufe0f', 'Nuevo tablero infinito', '', '', 'mt-neben') + gb('no', '\ud83d\uddfa\ufe0f', 'Volver a los mundos', '', '', 'mt-neben') :
+          gb('nochmal', '\ud83d\udd04', 'Repetir este nivel', 'El tablero vuelve a estar como al empezar el nivel', '', 'mt-neben')) + '</div></div>';
       var b = fenster('fest', html);
       b._klick = function (a) {
         zu();
-        if (a === 'neu') { neuesLevel(G.lv, true); hinweis('🔄 ¡Vamos de nuevo!'); }
+        if (a === 'nochmal') levelNochmal();
+        else if (a === 'endlosneu') endlosAn(true);
+        else if (a === 'no') endlosAus();
         else turbo(+a.charAt(1));
       };
     }
 
-    // 14.12. abends: Glücksrad – wer einen Endgegner zum ersten Mal besiegt, darf einmal drehen (Bonus-Sterne, alle 20 Level, endlos)
+    // 14.12. abends: Glücksrad \u2013 wer einen Endgegner zum ersten Mal besiegt, darf einmal drehen (Bonus-Sterne, alle 20 Level, endlos)
     var RAD = [1, 3, 2, 5, 1, 2, 3, 10], RAD_GEW = [2, 2, 2, 2, 2, 2, 2, 1];
     var RAD_FARBE = ['#4a9ae9', '#e9584a', '#5cc24a', '#a66be0', '#2fb8a8', '#f28a2e', '#f07aa8', '#f5c23a'];
     function maleRad(cv, rot) {
@@ -10718,12 +11478,11 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     function tonTick() { if (bereit()) osz('triangle', 1900, AC.currentTime, 0.025, 0.03); }
     function zeigeRad() {
       var bi = bossInfo(G.lv);
-      var b = fenster('rad', '<h2 class="mt-band">Rueda de premios</h2><div class="mt-siegin">' +
-        '<p><b>' + bi.name + '</b> ha sido vencido: ¡como premio puedes girar una vez la rueda de premios!</p>' +
-        '<div class="mt-rad"><canvas class="mt-radcv"></canvas></div><p class="mt-radtxt">&nbsp;</p>' +
-        gb('drehen', '', '¡Girar!', '', '', 'mt-haupt') + '</div>', true);
+      var b = fenster('rad', '<h2 class="mt-band">Rueda de premios</h2>' + '<div class="mt-siegin mt-zwei"><div><div class="mt-rad"><canvas class="mt-radcv"></canvas></div></div><div>' +
+        '<p><b>' + bi.name + '</b> ha sido vencido: ¡como premio puedes girar una vez la rueda de premios!</p><p class="mt-radtxt">&nbsp;</p>' +
+        gb('drehen', '', '¡Girar!', '', '', 'mt-haupt') + '</div></div>', true);
       b.classList.add('mt-siegbox');
-      var cv = b.querySelector('.mt-radcv'), gr = Math.round(Math.min(250, root.clientWidth * 0.62, root.clientHeight * 0.36));
+      var cv = b.querySelector('.mt-radcv'), gr = Math.round(Math.min(250, root.clientWidth * 0.62, root.clientHeight * (root.classList.contains('mt-quer') ? 0.62 : 0.36)));
       cv._d = Math.max(1, Math.min(window.devicePixelRatio || 1, 2.5));
       cv.width = Math.round(gr * cv._d); cv.height = Math.round((gr + 12) * cv._d); cv.style.width = gr + 'px'; cv.style.height = (gr + 12) + 'px';
       maleRad(cv, 0);
@@ -10737,7 +11496,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         for (i = 0; i < RAD.length; i++) { sum += RAD_GEW[i]; if (w < sum) { idx = i; break; } }
         var seg = 6.2832 / RAD.length, ziel = 6.2832 * 5 + (6.2832 - (idx + 0.5) * seg) + (Math.random() - 0.5) * seg * 0.6;
         var dauer = redMo ? 900 : 4200, t0 = jetzt(), letzt = 0;
-        // Sterne sofort gutschreiben (nur einmal drehen – und nichts geht verloren, falls die Seite beim Drehen neu lädt)
+        // Sterne sofort gutschreiben (nur einmal drehen \u2013 und nichts geht verloren, falls die Seite beim Drehen neu lädt)
         var n = RAD[idx];
         G.rad = 0; S.bs = (S.bs | 0) + n; sumCache = -1;
         var nachher = sterneGesamt();
@@ -10748,9 +11507,9 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         function fertig() {
           if (erledigt) return; erledigt = true;
           maleRad(cv, ziel);
-          b.querySelector('.mt-radtxt').innerHTML = n >= 10 ? '🎉 <b>¡Premio gordo: +' + n + ' ⭐!</b>' : '<b>+' + n + ' ⭐ para ti</b>';
+          b.querySelector('.mt-radtxt').innerHTML = n >= 10 ? '\ud83c\udf89 <b>¡Premio gordo: +' + n + ' \u2b50!</b>' : '<b>+' + n + ' \u2b50 para ti</b>';
           tonGlueck(); vib([20, 40, 20]); if (n >= 10) konfetti(DLG);
-          knopf.outerHTML = gb('weiter', '', 'Continuar ▶', '', '', 'mt-haupt');
+          knopf.outerHTML = gb('weiter', '', 'Continuar \u25b6', '', '', 'mt-haupt');
         }
         if (document.hidden) { fertig(); return; }
         (function lauf() {
@@ -10763,7 +11522,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       };
     }
 
-    // 14.12. nachts: Bonus-Runde „Drei Truhen“ – such dir eine aus! Darin liegen +3, +5 oder +12 Sterne.
+    // 14.12. nachts: Bonus-Runde \u201eDrei Truhen\u201c \u2013 such dir eine aus! Darin liegen +3, +5 oder +12 Sterne.
     // Danach gehen auch die anderen beiden auf, damit man sieht, was drin gewesen wäre.
     function maleTruhe(cv, auf, n, gross) {
       var x = cv.getContext('2d'), d = cv._d, W = cv.width / d, H = cv.height / d, g, k;
@@ -10776,7 +11535,7 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         g.addColorStop(0, 'rgba(255,244,170,' + (0.95 * auf) + ')'); g.addColorStop(0.45, 'rgba(255,200,60,' + (0.4 * auf) + ')'); g.addColorStop(1, 'rgba(255,190,40,0)');
         x.fillStyle = g; x.fillRect(0, 0, W, H);
       }
-      if (auf >= 0.5) { // offen: der Deckel ist nach hinten geklappt – man sieht seine Innenseite
+      if (auf >= 0.5) { // offen: der Deckel ist nach hinten geklappt \u2013 man sieht seine Innenseite
         var oa = Math.min(1, (auf - 0.5) * 2), ob = by - H * 0.03, ot = ob - lh * (0.55 + 0.6 * oa);
         var offenD = function () { x.beginPath(); x.moveTo(bx + bw * 0.02, ob); x.lineTo(bx - bw * 0.03, ot + lh * 0.3); x.quadraticCurveTo(cx, ot - lh * 0.4, bx + bw * 1.03, ot + lh * 0.3); x.lineTo(bx + bw * 0.98, ob); x.closePath(); };
         offenD(); g = x.createLinearGradient(0, ot, 0, ob); g.addColorStop(0, '#6a3812'); g.addColorStop(1, '#2e1504');
@@ -10844,12 +11603,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       var preise = [3, 5, 12], i, j, tmp;
       for (i = preise.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); tmp = preise[i]; preise[i] = preise[j]; preise[j] = tmp; }
       var html = '<h2 class="mt-band">Tres cofres</h2><div class="mt-siegin">' +
-        '<p>🗝️ <b>¡Ronda extra!</b> Has encontrado una llave. Abre uno de los tres cofres: ¡elige uno!</p><div class="mt-truhen">';
+        '<p>\ud83d\udddd\ufe0f <b>¡Ronda extra!</b> Has encontrado una llave. Abre uno de los tres cofres: ¡elige uno!</p><div class="mt-truhen">';
       for (i = 0; i < 3; i++) html += '<button type="button" class="mt-truhe" data-a="t' + i + '" aria-label="Cofre ' + (i + 1) + '"><canvas></canvas></button>';
       html += '</div><p class="mt-truhtxt">¡Toca un cofre!</p><p class="mt-klein mt-truhrest"></p><div class="mt-truhknopf"></div></div>';
       var b = fenster('truhen', html, true);
       b.classList.add('mt-siegbox');
-      var cvs = [].slice.call(b.querySelectorAll('.mt-truhe canvas')), cw = Math.round(Math.max(70, Math.min(118, (root.clientWidth * 0.82 - 24) / 3))), ch = Math.round(cw * 1.42);
+      var cvs = [].slice.call(b.querySelectorAll('.mt-truhe canvas')), cw = Math.round(Math.max(70, Math.min(118, (root.clientWidth * 0.82 - 24) / 3, root.classList.contains('mt-quer') ? root.clientHeight * 0.22 : 999))), ch = Math.round(cw * 1.42);
       cvs.forEach(function (cv) {
         cv._d = Math.max(1, Math.min(window.devicePixelRatio || 1, 2.5));
         cv.width = Math.round(cw * cv._d); cv.height = Math.round(ch * cv._d); cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
@@ -10883,14 +11642,14 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         klimper();
         oeffne(wahl, true, function () {
           if (tot) return;
-          b.querySelector('.mt-truhtxt').innerHTML = n >= 10 ? '🎉 <b>¡Premio gordo: +' + n + ' ⭐!</b>' : '<b>+' + n + ' ⭐ para ti</b>';
+          b.querySelector('.mt-truhtxt').innerHTML = n >= 10 ? '\ud83c\udf89 <b>¡Premio gordo: +' + n + ' \u2b50!</b>' : '<b>+' + n + ' \u2b50 para ti</b>';
           tonGlueck(); vib([20, 40, 20]); if (n >= 10) konfetti(DLG);
           setTimeout(function () {
             if (tot) return;
             var rest = [];
-            for (var q = 0; q < 3; q++) if (q !== wahl) { oeffne(q, false); rest.push('+' + preise[q] + ' ⭐'); }
+            for (var q = 0; q < 3; q++) if (q !== wahl) { oeffne(q, false); rest.push('+' + preise[q] + ' \u2b50'); }
             b.querySelector('.mt-truhrest').textContent = 'En los otros cofres había: ' + rest.join(' y ') + '.';
-            b.querySelector('.mt-truhknopf').innerHTML = gb('weiter', '', 'Continuar ▶', '', '', 'mt-haupt');
+            b.querySelector('.mt-truhknopf').innerHTML = gb('weiter', '', 'Continuar \u25b6', '', '', 'mt-haupt');
           }, redMo ? 0 : 750);
         });
       };
@@ -10902,36 +11661,37 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       if (G.dt) { zeigeTruhen(); return; }
       var st = G.sterne || 1, i, wi = weltInfo(G.lv), boss = G.auf === 'boss', html = '';
       // 14.12.: dunkles Glas mit Goldband, facettierte Sterne, Messingschild mit Welt und Level
-      html += '<h2 class="mt-band">' + (boss ? '¡Victoria! 👑' : '¡Lo lograste!') + '</h2><div class="mt-siegin"><div class="mt-wst">';
+      html += '<h2 class="mt-band">' + (boss ? '¡Victoria! \ud83d\udc51' : '¡Lo lograste!') + '</h2>' + '<div class="mt-siegin mt-zwei mt-oben"><div><div class="mt-wst">';
       for (i = 0; i < 3; i++) html += '<b' + (i < st ? '' : ' class="mt-aus"') + '>' + (i < st ? STERN_SVG : STERN_LEER) + '</b>';
       html += '</div><div class="mt-schild">' + wi.th.sym + ' ' + wi.name + '<small>Mundo ' + zahlText(wi.nr) + ' · Nivel ' + G.lv.toLocaleString('es-ES') + '</small></div>';
-      html += boss ? '<p>' + bossInfo(G.lv).name + ' se rinde y se marcha refunfuñando. 😄</p>' :
-        G.auf === 'kristall' ? '<p>¡Los ' + G.krZ + ' cristales 💎 recogidos!</p>' :
-        G.auf === 'fleiss' ? '<p>' + G.vsZ + '× fusionadas ✨ – ¡qué esfuerzo!</p>' :
-        G.auf === 'sparen' ? '<p>La alcancía se llenó ' + G.psZ + '× 🐷 – ¡bien ahorrado!</p>' :
-        G.auf === 'liefern' ? '<p>' + G.lfZ + ' entregas hechas 🧺: ¡la cesta está feliz!</p>' :
-        G.auf === 'auftrag' ? '<p>Encargo cumplido 🎯: ' + G.agZ + '× una moneda de ' + G.agV + ' o más, ¡conseguido!</p>' :
-        G.auf === 'rettung' ? '<p>¡Los ' + G.kuZ + ' pollitos rescatados 🐣: ¡pían de alegría!</p>' :
-        G.auf === 'knobel' ? '<p>¡Acertijo resuelto 🧩! Qué bien ordenado.</p>' :
-        G.auf === 'sortier' ? '<p>' + G.soZ + ' bandejas bien ordenadas 🗂️ – ¡qué gusto da el orden!</p>' :
+      html += boss ? '<p>' + bossInfo(G.lv).name + ' se rinde y se marcha refunfuñando.</p>' :
+        G.auf === 'kristall' ? '<p>¡Los ' + G.krZ + ' cristales \ud83d\udc8e recogidos!</p>' :
+        G.auf === 'fleiss' ? '<p>' + G.vsZ + '× fusionadas \u2728 \u2013 ¡qué esfuerzo!</p>' :
+        G.auf === 'sparen' ? '<p>La alcancía se llenó ' + G.psZ + '× \ud83d\udc37 \u2013 ¡bien ahorrado!</p>' :
+        G.auf === 'liefern' ? '<p>' + G.lfZ + ' entregas hechas \ud83e\uddfa: ¡la cesta está feliz!</p>' :
+        G.auf === 'auftrag' ? '<p>Encargo cumplido \ud83c\udfaf: ' + G.agZ + '× una moneda de ' + G.agV + ' o más, ¡conseguido!</p>' :
+        G.auf === 'rettung' ? '<p>¡Los ' + G.kuZ + ' pollitos rescatados \ud83d\udc23: ¡pían de alegría!</p>' :
+        G.auf === 'knobel' ? '<p>¡Acertijo resuelto \ud83e\udde9! Qué bien ordenado.</p>' :
+        G.auf === 'sortier' ? '<p>' + G.soZ + ' bandejas bien ordenadas \ud83d\uddc2\ufe0f \u2013 ¡qué gusto da el orden!</p>' :
         '<p>La moneda con el número ' + miniHTML(G.zi, S.sorte) + ' ya es tuya.</p>';
-      html += G.tu === 0 ? '<div class="mt-medaille">🏅 ¡Sin turbos!</div>' :
-        '<p class="mt-klein">Con ' + G.tu + (G.tu === 1 ? ' turbo' : ' turbos') + ' – ¡genial! Sin ningún turbo consigues 3 estrellas.</p>';
+      html += G.tu === 0 ? '<div class="mt-medaille">\ud83c\udfc5 ¡Sin turbos!</div>' :
+        '<p class="mt-klein">Con ' + G.tu + (G.tu === 1 ? ' turbo' : ' turbos') + ' \u2013 ¡genial! Sin ningún turbo consigues 3 estrellas.</p>';
+      html += '</div><div>';
       if (G.reise) {
         var wn = weltInfo(Math.min(MAX_LV, G.lv + 1)), zt = TAGESZEIT[wn.zeit] || '', moN = reiseMotto(Math.min(MAX_LV, G.lv + 1));
-        html += '<div class="mt-fund mt-jub mt-reise"><i>🌍</i><span><b>¡Viaje ' + G.reise + ' completado!</b><br>Has recorrido los ' + THEMEN.length + ' mundos: +' + REISE_LOHN + ' ⭐' +
-          '<br><small class="mt-klein">A continuación: los mismos mundos ' + zt + (wn.deko ? ', ' + DEKO_TXT[wn.deko] : '') + ' – con otros jefes y mejores tesoros.</small>' +
-          (moN ? '<br><small class="mt-klein">Lema del nuevo viaje: <b>' + moN.sym + ' ' + moN.name + '</b> – ' + moN.txt + '</small>' : '') + '</span></div>';
+        html += '<div class="mt-fund mt-jub mt-reise"><i>\ud83c\udf0d</i><span><b>¡Viaje ' + G.reise + ' completado!</b><br>Has recorrido los ' + THEMEN.length + ' mundos: +' + REISE_LOHN + ' \u2b50' +
+          '<br><small class="mt-klein">A continuación: los mismos mundos ' + zt + (wn.deko ? ', ' + DEKO_TXT[wn.deko] : '') + ' \u2013 con otros jefes y una segunda regla en cada uno.</small>' +
+          (moN ? '<br><small class="mt-klein">Lema del nuevo viaje: <b>' + moN.sym + ' ' + moN.name + '</b> \u2013 ' + moN.txt + '</small>' : '') + '</span></div>';
       }
-      if (G.jub) html += '<div class="mt-fund mt-jub"><i>' + (G.lv % 1000 ? '🎉' : '🏆') + '</i><span><b>' + jubName(G.lv) + ': nivel ' + zahlText(G.lv) + '!</b><br>+' + G.jub + ' ⭐ de aniversario' +
-        (G.lv % 1000 ? '<br><small class="mt-klein">Cada 100 niveles hay fiesta: en el nivel ' + zahlText(Math.ceil((G.lv + 1) / 1000) * 1000) + ' recibes ' + jubLohn(Math.ceil((G.lv + 1) / 1000) * 1000) + ' ⭐!</small>' : '') + '</span></div>';
+      if (G.jub) html += '<div class="mt-fund mt-jub"><i>' + (G.lv % 1000 ? '\ud83c\udf89' : '\ud83c\udfc6') + '</i><span><b>' + jubName(G.lv) + ': nivel ' + zahlText(G.lv) + '!</b><br>+' + G.jub + ' \u2b50 de aniversario' +
+        (G.lv % 1000 ? '<br><small class="mt-klein">Cada 100 niveles hay fiesta: en el nivel ' + zahlText(Math.ceil((G.lv + 1) / 1000) * 1000) + ' recibes ' + jubLohn(Math.ceil((G.lv + 1) / 1000) * 1000) + ' \u2b50!</small>' : '') + '</span></div>';
       if (G.fund) {
         var F = G.fund;
         html += '<div class="mt-fund"><i>' + F.th.ssym + '</i><span>' + (F.neu ? '<b>¡Tesoro encontrado!</b><br>' : '<b>Ya tienes este tesoro.</b><br>') +
-          F.th.schatz + ' · Edición: ' + AUSGABE[Math.min(4, F.stufe - 1)] + '<br><small class="mt-klein">ya está en tu 📖 álbum</small></span></div>';
+          F.th.schatz + ' · Edición: ' + AUSGABE[Math.min(4, F.stufe - 1)] + '<br><small class="mt-klein">ya está en tu \ud83d\udcd6 álbum</small></span></div>';
       }
-      if (G.truhe) html += '<div class="mt-fund mt-truhe"><i>' + TRUHE_SVG + '</i><span><b>Cofre diario: +' + G.truhe + ' ⭐</b><br><small class="mt-klein">' +
-        (S.tr >= 5 ? S.tr + ' días seguidos: ¡el cofre más grande! 🎉' :
+      if (G.truhe) html += '<div class="mt-fund mt-truhe"><i>' + TRUHE_SVG + '</i><span><b>Cofre diario: +' + G.truhe + ' \u2b50</b><br><small class="mt-klein">' +
+        (S.tr >= 5 ? S.tr + ' días seguidos: ¡el cofre más grande! \ud83c\udf89' :
           S.tr > 1 ? S.tr + ' días seguidos: ¡el cofre se hace más grande!' : 'Vuelve mañana: ¡el cofre será más grande!') + '</small></span></div>';
       if (G.fest) { // Fest der Woche: schmale Zeile, bei einer Belohnung ein eigenes Kästchen
         var FW = festHeute(), fz = FW.m < FEST_ZIEL.length ? FEST_ZIEL[FW.m] : 0;
@@ -10939,42 +11699,42 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
           (fz ? '<u class="mt-erfbar"><s style="width:' + Math.max(3, Math.round(100 * FW.n / fz)) + '%"></s></u><small>' + zahlText(FW.n) + ' de ' + zahlText(fz) + ' hasta la próxima recompensa</small>'
             : '<small>Todas las recompensas de la fiesta conseguidas: ' + zahlText(FW.n) + ' reunidos.</small>') + '</span></div>';
         G.fest.neu.forEach(function (i) {
-          html += '<div class="mt-fund mt-tagauf"><i>🎉</i><span><b>Recompensa de la fiesta ' + (i + 1) + ' de ' + FEST_ZIEL.length + ': +' + FEST_LOHN[i] + ' ⭐</b>' +
-            (i === FEST_ZIEL.length - 1 ? '<br>¡Fiesta completada: el trofeo de la fiesta es tuyo! 🏆' : '<br>' + FW.name + ' ' + FW.sym) + '</span></div>';
+          html += '<div class="mt-fund mt-tagauf"><i>\ud83c\udf89</i><span><b>Recompensa de la fiesta ' + (i + 1) + ' de ' + FEST_ZIEL.length + ': +' + FEST_LOHN[i] + ' \u2b50</b>' +
+            (i === FEST_ZIEL.length - 1 ? '<br>¡Fiesta completada: el trofeo de la fiesta es tuyo! \ud83c\udfc6' : '<br>' + FW.name + ' ' + FW.sym) + '</span></div>';
         });
       }
       if (G.ta) { // Tagesaufgaben
         G.ta.f.slice(0, 2).forEach(function (id) {
-          html += '<div class="mt-fund mt-tagauf"><i>' + TA[id][0] + '</i><span><b>📋 Tarea diaria hecha: +' + TA_STERNE + ' ⭐</b><br>' + TA[id][1] + '</span></div>';
+          html += '<div class="mt-fund mt-tagauf"><i>' + TA[id][0] + '</i><span><b>\ud83d\udccb Tarea diaria hecha: +' + TA_STERNE + ' \u2b50</b><br>' + TA[id][1] + '</span></div>';
         });
-        if (G.ta.alle) html += '<div class="mt-fund mt-tagauf"><i>🎉</i><span><b>¡Todas las tareas diarias hechas!</b><br>+' + TA_ALLE + ' ⭐ extra: mañana habrá nuevas.</span></div>';
+        if (G.ta.alle) html += '<div class="mt-fund mt-tagauf"><i>\ud83c\udf89</i><span><b>¡Todas las tareas diarias hechas!</b><br>+' + TA_ALLE + ' \u2b50 extra: mañana habrá nuevas.</span></div>';
       }
       (G.erf || []).forEach(function (q) {
         var e = erfNach(q[0]); if (!e) return;
-        html += '<div class="mt-fund mt-erfolg"><i>' + erfAbzeichen(e, q[1]) + '</i><span><b>🏆 Nuevo logro: ' + e.name + '</b><br>' +
+        html += '<div class="mt-fund mt-erfolg"><i>' + erfAbzeichen(e, q[1]) + '</i><span><b>\ud83c\udfc6 Nuevo logro: ' + e.name + '</b><br>' +
           erfName(q[1]) + ' · ' + e.text + ': ' + zahlText(erfZiel(e, q[1] - 1)) + '</span></div>';
       });
       // Türmchen: wie hoch ist es jetzt, was kommt als Nächstes?
       var m = turmMeter(), nx = turmNaechstes(m), la = turmLetztes(m), vor = G.turmVor == null ? m : G.turmVor;
-      if (la && la[0] > vor && la[0] <= m) html += '<p><b>🎉 ¡Tu torre ya es tan alta como ' + la[2] + ' ' + la[1] + '!</b></p>';
+      if (la && la[0] > vor && la[0] <= m) html += '<p><b>\ud83c\udf89 ¡Tu torre ya es tan alta como ' + la[2] + ' ' + la[1] + '!</b></p>';
       var von = la ? la[0] : 0, pz = nx ? Math.max(3, Math.round(100 * (m - von) / Math.max(1, nx[0] - von))) : 100;
-      html += '<div class="mt-turmzeile"><i>🗼</i><div style="flex:1">Tu torre: <b>' + meterText(m) + '</b>' +
+      html += '<div class="mt-turmzeile"><i>\ud83d\uddfc</i><div style="flex:1">Tu torre: <b>' + meterText(m) + '</b>' +
         (nx ? '<br><small class="mt-klein">Próxima meta: ' + nx[1] + ' ' + nx[2] + ' (' + meterText(nx[0]) + ')</small>' : '') +
         '<div class="mt-turmbar"><u style="width:' + pz + '%"></u></div></div></div>';
       var bn = G.lv < MAX_LV ? baldNeu(G.lv) : null;
-      if (bn && !(bn.welt && bn.n === 1)) html += '<p class="mt-klein mt-bald">🔜 ' + (bn.n === 1 ? 'En el siguiente nivel: ' : 'Solo faltan ' + bn.n + ' niveles para ' + (bn.welt ? 'el siguiente mundo: ' : 'algo nuevo: ')) + '<b>' + bn.txt + '</b></p>';
+      if (bn) html += '<p class="mt-klein mt-bald">\ud83d\udd1c ' + (bn.n === 1 ? 'A continuación: ' : 'Solo faltan ' + bn.n + ' niveles para el próximo mundo: ') + '<b>' + bn.txt + '</b></p>';
       neuFrei.forEach(function (f) {
-        html += '<div class="mt-neu"><p>🎁 <b>Nuevo para ti: ' + f.name + '</b></p>' + gb('nimm-' + f.id, symHTML(f), 'Probar ahora', '', '', 'mt-neben') + '</div>';
+        html += '<div class="mt-neu"><p>\ud83c\udf81 <b>Nuevo para ti: ' + f.name + '</b></p>' + gb('nimm-' + f.id, symHTML(f), 'Probar ahora', '', '', 'mt-neben') + '</div>';
       });
       var nf = naechstesFrei(), n = sterneGesamt();
-      html += '<p class="mt-klein">⭐ ' + n + ' estrellas · Rango ' + stufe() + (nf ? '<br>Solo ' + (nf.ab - n) + ' ⭐ más para: ' + nf.name : '') + '</p>';
+      html += '<p class="mt-klein">\u2b50 ' + n + ' estrellas · Rango ' + stufe() + (nf ? '<br>Solo ' + (nf.ab - n) + ' \u2b50 más para: ' + nf.name : '') + '</p>';
       var ende = G.lv >= MAX_LV, naechsteWelt = !ende && weltInfo(G.lv + 1).erstes === G.lv + 1;
-      if (ende) html += '<p><b>🏆 Increíble: ¡superaste los ' + MAX_LV.toLocaleString('es-ES') + ' niveles!</b></p>';
-      // 15.12. nachts: die beiden Knöpfe stehen unten fest – auch wenn viele Belohnungen auf einmal kommen, sieht man „Weiter ▶“ immer
-      html += '<div class="mt-siegfuss">' + (ende ? '' : gb('weiter', '', naechsteWelt ? 'Mundo siguiente ▶' : 'Continuar ▶', '', '', 'mt-haupt')) + gb('nochmal', '', '🔄 Jugar otra vez', '', '', 'mt-neben') + '</div></div>';
+      if (ende) html += '<p><b>\ud83c\udfc6 Increíble: ¡superaste los ' + MAX_LV.toLocaleString('es-ES') + ' niveles!</b></p>';
+      // 15.12. nachts: die beiden Knöpfe stehen unten fest \u2013 auch wenn viele Belohnungen auf einmal kommen, sieht man \u201eWeiter \u25b6\u201c immer
+      html += '</div><div class="mt-siegfuss">' + (ende ? '' : gb('weiter', '', naechsteWelt ? 'Mundo siguiente \u25b6' : 'Continuar \u25b6', '', '', 'mt-haupt')) + gb('nochmal', '', '\ud83d\udd04 Jugar otra vez', '', '', 'mt-neben') + '</div></div>';
       kurz = ''; zeigeHint();
       var b = fenster('sieg', html, true);
-      b.classList.add('mt-siegbox');
+      b.classList.add('mt-siegbox'); b.classList.add('mt-weit');
       hud();
       tonSieg(); vib([30, 60, 30]);
       konfetti(DLG);
@@ -10982,12 +11742,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       b._klick = function (a, knopf) {
         if (a === 'weiter') {
           var fertig = G.lv; neuFrei = [];
-          zu(); neuesLevel(Math.min(MAX_LV, fertig + 1));
+          var tz = G.top; zu(); neuesLevel(Math.min(MAX_LV, fertig + 1), false, tz);
           if (typeof opts.onNext === 'function') { try { opts.onNext(fertig, fertig + 1); } catch (e) { /* Seite kümmert sich */ } }
-        } else if (a === 'nochmal') { neuFrei = []; zu(); neuesLevel(G.lv); }
+        } else if (a === 'nochmal') { neuFrei = []; zu(); levelNochmal(false); }
         else if (a.indexOf('nimm-') === 0) {
           var f = FREI.filter(function (z) { return z.id === a.slice(5); })[0];
-          if (f) { waehle(f); knopf.innerHTML = '<span style="text-align:center">✔ Aplicado</span>'; }
+          if (f) { waehle(f); knopf.innerHTML = '<span style="text-align:center">\u2714 Aplicado</span>'; }
         }
       };
     }
@@ -11064,9 +11824,40 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
     q('.mt-mehr').addEventListener('click', function () { flush(); audioAn(); zeigeMehr(); });
     // kein Doppeltipp-Zoom, kein Markieren
     var letzterTouch = 0;
-    function keinDoppel(e) { var t = Date.now(); if (t - letzterTouch < 350) e.preventDefault(); letzterTouch = t; }
+    function keinDoppel(e) { var t = Date.now(), el = e.target; if (t - letzterTouch < 350 && !(el && el.closest && el.closest('button,input,label,a'))) e.preventDefault(); letzterTouch = t; }
     root.addEventListener('touchend', keinDoppel, { passive: false });
     root.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+    /* ---------- Tastatur am PC (01.01.2027): Leertaste = Neue Münzen, Z = Zurück, 1 bis 4 = Turbos, Esc = schließen oder Menü ---------- */
+    function taste(e) {
+      var k = e.key, z = e.target;
+      if (tot || startBild || !root.isConnected || e.altKey || e.metaKey || e.ctrlKey && k !== 'z' && k !== 'Z') return;
+      if (k === 'Escape') {
+        e.preventDefault(); if (e.repeat) return;
+        if (DLG) { if (!DLG._fest) { zu(); lage(); } return; }
+        flush(); audioAn();
+        if (hammerAn || rbAn) { hammerAn = false; rbAn = false; lage(); male(); } else if (V.sel != null) { V.sel = null; lage(); male(); } else zeigeMehr();
+        return;
+      }
+      if (z && z.matches && z.matches('input:not([type=range]),textarea,select')) return;
+      var los1 = k === ' ' || k === 'Enter';
+      if (DLG) {   // offenes Fenster: Leertaste und Enter drücken den großen Knopf
+        var hb = los1 && !(z && z.closest && z.closest('.mt-dlg button')) ? DLG.querySelector('.mt-haupt') : null;
+        if (hb) { e.preventDefault(); if (!e.repeat) hb.click(); }
+        return;
+      }
+      if (los1) { e.preventDefault(); if (!e.repeat) gebenKlick(); return; }   // gedrückt halten füllt nicht das ganze Brett
+      if (e.repeat) return;
+      var t = k === 'z' || k === 'Z' || k === 'Backspace' ? 0 : '1234'.indexOf(k) + 1 || -1;
+      if (k.length > 1 && t > 0 || t < 0 || !turboBtns[t].offsetWidth) return;
+      e.preventDefault(); turbo(t);
+    }
+    document.addEventListener('keydown', taste);
+    if (MAUS) {   // am PC: kurze Erklärung, wenn die Maus auf einem Knopf steht
+      btnGeben.title = 'Más monedas (barra espaciadora)';
+      ['Deshace la última jugada (tecla Z)', 'Una bandeja más hasta el final de este mundo (tecla 1)', 'Quita las monedas de delante de una bandeja (tecla 2)', 'Ordena todas las monedas (tecla 3)', 'Una moneda arcoíris que vale para cualquier número (tecla 4)'].forEach(function (x, i) { turboBtns[i].title = x; });
+      elMehr.title = MENUE + ' (Esc)';
+    }
 
     function sichtbar() {
       if (tot) return;
@@ -11088,48 +11879,61 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
 
     /* ---------- Startbildschirm (12.12.2026): gemeinsamer Baukasten im Schatzkammer-Look ---------- */
     var startBild = null, gestartet = false;
-    var TURM_SVG = '<svg viewBox="0 0 150 140" aria-hidden="true"><defs><radialGradient id="mtGold" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#fff6c4"/><stop offset=".45" stop-color="#ffd54a"/><stop offset="1" stop-color="#e8a312"/></radialGradient></defs><ellipse cx="75" cy="121" rx="44" ry="11" fill="#b8740c" stroke="#4a2a04" stroke-width="2.4"/><rect x="31" y="112" width="88" height="9" fill="#d8920f"/><path d="M31 112v9M119 112v9" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="112" rx="44" ry="11" fill="url(#mtGold)" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="112" rx="36" ry="7" fill="none" stroke="#fff1b0" stroke-width="1.6" opacity=".8"/><ellipse cx="75" cy="105" rx="42" ry="11" fill="#b8740c" stroke="#4a2a04" stroke-width="2.4"/><rect x="33" y="96" width="84" height="9" fill="#d8920f"/><path d="M33 96v9M117 96v9" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="96" rx="42" ry="11" fill="url(#mtGold)" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="96" rx="34" ry="7" fill="none" stroke="#fff1b0" stroke-width="1.6" opacity=".8"/><ellipse cx="75" cy="89" rx="40" ry="11" fill="#b8740c" stroke="#4a2a04" stroke-width="2.4"/><rect x="35" y="80" width="80" height="9" fill="#d8920f"/><path d="M35 80v9M115 80v9" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="80" rx="40" ry="11" fill="url(#mtGold)" stroke="#4a2a04" stroke-width="2.4"/><ellipse cx="75" cy="80" rx="32" ry="7" fill="none" stroke="#fff1b0" stroke-width="1.6" opacity=".8"/><g transform="translate(0 2)"><circle cx="75" cy="42" r="34" fill="#c47f0c" stroke="#4a2a04" stroke-width="2.6"/><circle cx="72" cy="40" r="32" fill="url(#mtGold)" stroke="#4a2a04" stroke-width="2.6"/><circle cx="72" cy="40" r="25" fill="none" stroke="#fff1b0" stroke-width="2" opacity=".85"/><circle cx="63" cy="36" r="3.6" fill="#3a1f02"/><circle cx="81" cy="36" r="3.6" fill="#3a1f02"/><circle cx="64.3" cy="34.7" r="1.2" fill="#fff"/><circle cx="82.3" cy="34.7" r="1.2" fill="#fff"/><path d="M63 46q9 8 18 0" fill="none" stroke="#3a1f02" stroke-width="2.6" stroke-linecap="round"/><circle cx="57" cy="45" r="3.4" fill="#ff8a5a" opacity=".55"/><circle cx="87" cy="45" r="3.4" fill="#ff8a5a" opacity=".55"/><path d="M52 22q8-8 16-9" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".75"/></g><path d="M122 30l2.6 6.2 6.4 2.6-6.4 2.6-2.6 6.2-2.6-6.2-6.4-2.6 6.4-2.6z" fill="#fff6c4"/><path d="M24 70l1.8 4.2 4.2 1.8-4.2 1.8-1.8 4.2-1.8-4.2-4.2-1.8 4.2-1.8z" fill="#fff6c4"/></svg>';
     function startFolge() {
       if (gestartet || tot) return; gestartet = true;
-      var offen = !!DLG;   /* hat man auf dem Startbildschirm schon ein Fenster gewählt, kommt kein Hinweis darüber */
-      if (S.df == null) { if (!offen) zeigeWillkommen(); }
-      else if (G.won) { if (!G.gez) siegBuchen(); if (!offen) zeigeSieg(); }
-      else if (festgefahren(G)) { if (!offen) zeigeFest(); }
-      else if (!offen) {
-        if (!G.zg && !G.gb) hinweis(zielText(), 3800);
-        else hinweis('¡Qué bien que vuelvas! Sigues justo donde lo dejaste.', 3200);
-        var danach = function () { if (G.auf === 'boss' && !G.zg && !G.gb) zeigeBoss(); else zeigeNeu(neuImLevel()); };
-        if (S.nv < NEUHEITEN_V) { S.nv = NEUHEITEN_V; sichern(); zeigeNeuheiten(danach); }
-        else danach();
-      }
+      if (S.df == null) { if (!DLG) zeigeWillkommen(); return; }
+      if (!S.nb) { zeigeUmbau(); return; }
+      if (DLG || G.endlos) return;   // auf dem Startbildschirm schon etwas gewählt: kein Fenster darüber
+      if (G.won) { if (G.auf === 'boss') { if (!G.gez) siegBuchen(); zeigeSieg(); } else nachAktion([]); }
+      else if (stehtStill()) zeigeFest();
+      else { hinweis(!G.zg && !G.gb ? zielText() : '¡Qué bien que vuelvas! Sigues justo donde lo dejaste.', 3800); auftakt(); }
+    }
+    // Drei Münz-Türmchen, wie sie gerade auf dem Brett liegen: in der Mitte die größte Zahl, obenauf eine Regenbogen-Münze
+    function heldMalen(cv, t) {
+      if (!cv) return;
+      var x = cv.getContext('2d', { willReadFrequently: true });
+      x.setTransform(2, 0, 0, 2, 0, 0); x.clearRect(0, 0, 320, 260);
+      try {
+        [[74, t - 1, 4, 41], [246, t - 2, 3, 41], [160, t, 5, 49]].forEach(function (q) {
+          var rx = q[3], ry = rx * 0.8, th = ry * 0.26, st = ry * 0.5, yb = q[3] > 45 ? 254 : 246, i, g;
+          g = x.createRadialGradient(q[0], yb, 2, q[0], yb, rx * 1.25); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+          x.save(); x.translate(0, yb * 0.8); x.scale(1, 0.2); x.fillStyle = g; x.fillRect(q[0] - rx * 1.3, yb - rx * 1.3, rx * 2.6, rx * 2.6); x.restore();
+          for (i = q[2] - 1; i >= 0; i--) { x.save(); x.translate(q[0] - rx, yb - 2 * ry - th - i * st); maleFront(x, rx, ry, th, q[1], S.sorte, i ? st : 0); x.restore(); }
+        });
+        x.save(); x.translate(160, 46); x.rotate(0.16); x.translate(-37, -36); maleFront(x, 37, 30, 8, RB, 'klassisch', 0); x.restore();
+      } catch (e) { /* Bild ist nur Schmuck */ }
     }
     function zeigeStartbild() {
       if (!window.SpielStartbild || opts.ohneStartbild || startBild) { startFolge(); return; }
-      var neuling = S.df == null, n = sterneGesamt();
+      if (G.endlos) { endlosWeg(); sync(); kulMalen(); anordnen(); hud(); }   // der Startbildschirm zeigt immer das Level-Spiel; das Endlos-Brett hat seine eigene Kachel
+      var neuling = S.df == null, n = sterneGesamt(), en = S.en[S.df == null ? 0 : S.df] | 0;
+      gestartet = false;
       startBild = window.SpielStartbild.zeige(root, {
         hintergrund: 'voll', z: 30, klasse: 'sb-muenzen', css: START_CSS,
-        welt: { a: '#7a4214', b: '#2e1503', c: '#ffcf5a', h: '#ffe7a0', g: ['#fff3b0', '#ffbf1b'], l: ['#8ef06a', '#3aae2c', '#21721a'] },
+        welt: { a: '#3a4a5e', b: '#141b25', c: '#ffcf5a', h: '#ffe7a0', g: ['#fff3b0', '#ffbf1b'], l: ['#5fd186', '#279150', '#135c2e'] },
         titel: 'Torres de|Monedas'.split('|'), titelGroesse: [60, 60],
-        figurHtml: TURM_SVG,
-        deko: ['🪙', '✨'], dekoZahl: 10,
-        unter: neuling ? '10 iguales se fusionan: ¡forma la gran moneda objetivo!' : (function () { var F = festHeute(); return F.sym + ' ' + F.name + ': ' + zahlText(F.n) + ' ' + F.ding + ' · ' + festRest(F); })(),
+        figurHtml: '<canvas class="mt-held" width="640" height="520"></canvas>',
+        unter: neuling ? '10 iguales se fusionan: ¡forma la gran moneda objetivo!' : (function () { var F = festHeute(); return F.sym + ' ' + F.name + ': ' + zahlText(F.n) + ' ' + F.ding + (F.rest <= 1 ? ' · termina hoy' : ' · quedan ' + F.rest + ' días'); })(),
         // ganz weit hinten kürzer, damit die drei Schildchen auch auf schmalen Handys nebeneinander passen
-        pillen: neuling ? [] : [{ sym: '⭐', wert: zahlText(n), titel: 'Tus estrellas' }, { sym: welt().th.sym, wert: G.lv >= 10000 ? zahlText(G.lv) : 'Nivel ' + zahlText(G.lv), titel: 'Mundo ' + zahlText(welt().nr) + ': ' + welt().name + ' · Nivel ' + zahlText(G.lv) },
-          { sym: '🗼', wert: turmMeter() >= 10000 ? zahlText(Math.round(turmMeter() / 1000)) + ' km' : meterText(turmMeter()), titel: 'Así de alta es tu torre: ' + meterText(turmMeter()) }],
+        pillen: neuling ? [] : [{ sym: '\u2b50', wert: zahlText(n), titel: 'Tus estrellas' }, { sym: welt().th.sym, wert: G.lv >= 10000 ? zahlText(G.lv) : 'Nivel ' + zahlText(G.lv), titel: 'Mundo ' + zahlText(welt().nr) + ': ' + welt().name + ' · Nivel ' + zahlText(G.lv) },
+          { sym: '\ud83d\uddfc', wert: turmMeter() >= 10000 ? zahlText(Math.round(turmMeter() / 1000)) + ' km' : meterText(turmMeter()), titel: 'Así de alta es tu torre: ' + meterText(turmMeter()) }],
         heim: typeof opts.heim === 'function' ? function () { flush(); if (G && S.df != null) sichern(); opts.heim(); } : null,
-        haupt: { text: 'Jugar', unter: neuling ? 'Empieza por el nivel 1' : 'Nivel ' + zahlText(G.lv) + ' · ' + (G.auf === 'boss' ? '¡Jefe!' : G.auf === 'kristall' ? 'Junta cristales' : G.auf === 'fleiss' ? 'Nivel de esfuerzo' : G.auf === 'sparen' ? 'Nivel de la alcancía' : G.auf === 'liefern' ? 'Nivel de entregas' : G.auf === 'auftrag' ? 'Nivel de encargo' : G.auf === 'rettung' ? 'Rescate de Pollitos' : G.auf === 'knobel' ? 'Nivel de ingenio' : G.auf === 'sortier' ? 'Nivel de orden' : 'Meta: moneda ' + G.zi) },
+        haupt: { text: 'Jugar', unter: neuling ? 'Empieza por el nivel 1' : 'Nivel ' + zahlText(G.lv) + ' · ' + (G.auf === 'boss' ? '¡Jefe!' : NEU_TEXT[G.auf] ? NEU_TEXT[G.auf][1] : 'Meta: moneda ' + G.zi) },
         kacheln: neuling ? [] : [
-          { sym: '🗺️', text: 'Mundos', unter: 'Elegir nivel', fn: function () { zeigeLevel(); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'Mapa de viaje: elige mundos y niveles' },
-          { sym: '🗼', text: 'Tu torre', unter: meterText(turmMeter()), fn: function () { zeigeTurm(); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: '¿Qué altura tiene ya tu torre?' },
-          { sym: '📖', text: 'Álbum', unter: albumZahl() + ' de ' + ALLE_THEMEN.length, fn: function () { zeigeAlbum(); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'Los tesoros de los jefes' },
-          { sym: '🏆', text: 'Logros', unter: taFertig() < 3 ? '📋 Hoy ' + taFertig() + ' de 3' : n + ' ⭐ · rango ' + stufe(), fn: function () { zeigeErfolge(); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'Tus logros, estrellas y lo que desbloqueas' },
-          { sym: '🎨', text: 'Monedas', unter: 'Tipo y fondo', fn: function () { zeigeAuswahl('sorte'); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'Elige el tipo de moneda' },
-          { sym: '❓', text: 'Cómo se juega', unter: 'en pocas palabras', fn: function () { zeigeHilfe(); }, farbe: ['#ffe48a', '#f2b632', '#7a4a06'], titel: 'Cómo jugar a Torres de Monedas' }
+          { sym: '\ud83d\uddfa\ufe0f', text: 'Mundos', unter: 'Elige un nivel', fn: function () { zeigeLevel(); }, farbe: ['#46556a', '#2d3847', '#10161e'], titel: 'Mapa de viaje: elige mundos y niveles' },
+          { sym: '\u267e\ufe0f', text: 'Tablero infinito', unter: en ? 'Récord: ' + en : 'nunca acaba', fn: function () { if (S.nb) endlosAn(false); }, farbe: ['#46556a', '#2d3847', '#10161e'], titel: 'Un tablero que nunca acaba' },
+          { sym: '\ud83d\udcd6', text: 'Álbum', unter: albumZahl() + ' de ' + ALLE_THEMEN.length, fn: function () { zeigeAlbum(); }, farbe: ['#46556a', '#2d3847', '#10161e'], titel: 'Los tesoros de los jefes' },
+          { sym: '\ud83c\udfc6', text: 'Logros', unter: taFertig() < 3 ? 'Hoy ' + taFertig() + ' de 3' : n + ' \u2b50 · rango ' + stufe(), fn: function () { zeigeErfolge(); }, farbe: ['#46556a', '#2d3847', '#10161e'], titel: 'Tus logros, estrellas y lo que desbloqueas' },
+          { sym: '\u2699\ufe0f', text: 'Ajustes', unter: 'Música y más', fn: function () { zeigeMehr(); }, farbe: ['#46556a', '#2d3847', '#10161e'], titel: 'Música y sonidos, tipo de moneda, fondo, dificultad' },
+          { sym: '\u2753', text: 'Cómo se juega', unter: 'en breve', fn: function () { zeigeHilfe(); }, farbe: ['#46556a', '#2d3847', '#10161e'], titel: 'Cómo jugar a Torres de Monedas' }
         ],
-        beimZu: function () { startBild = null; startFolge(); }
+        beimZu: function () { startBild = null; root.classList.remove('mt-start'); musikDran(); startFolge(); }
       });
+      musikDran();
+      root.classList.add('mt-start');
+      heldMalen(root.querySelector('.mt-held'), neuling ? 3 : Math.max(3, G.top));
     }
-    /* 12.12.: Zurück und 🏠 im Spiel führen zum Startbildschirm – dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
+    /* 12.12.: Zurück und \ud83c\udfe0 im Spiel führen zum Startbildschirm \u2013 dort weiterspielen oder etwas anderes wählen (sein Wunsch) */
     function startDa() { return !!window.SpielStartbild && !(opts && opts.ohneStartbild); }
     function zumStart() {
       if (tot || startBild || !startDa()) return false;
@@ -11140,37 +11944,35 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       lage(); male(); zeigeStartbild(); return !!startBild;
     }
     var START_CSS = '' +
-      /* Holzbretter mit warmem Licht */
-      '.sb-muenzen.sb-voll .sb-grund{background:radial-gradient(90% 60% at 50% 30%,rgba(255,200,90,.45),rgba(255,200,90,0) 70%),' +
-        'repeating-linear-gradient(90deg,rgba(0,0,0,.22) 0 2px,rgba(0,0,0,0) 2px 68px),repeating-linear-gradient(90deg,rgba(255,255,255,.04) 0 14px,rgba(0,0,0,.04) 14px 31px),' +
-        'linear-gradient(#8a4c1c,#5e3010 60%,#3a1c08)}' +
+      /* Grafit mit goldenem Licht hinter dem Türmchen */
+      '.sb-muenzen.sb-voll .sb-grund{background:radial-gradient(62% 34% at 50% 26%,rgba(255,214,120,.34),rgba(255,214,120,0) 74%),linear-gradient(rgba(16,22,31,.62),rgba(16,22,31,.3) 20%,rgba(16,22,31,.38) 44%,rgba(14,19,27,.9) 64%,rgba(14,19,27,.97))}' +
+      '.sb-muenzen.sb-quer .sb-grund{background:radial-gradient(34% 60% at 27% 40%,rgba(255,214,120,.34),rgba(255,214,120,0) 74%),linear-gradient(90deg,rgba(16,22,31,.42),rgba(16,22,31,.42) 46%,rgba(14,19,27,.88) 62%,rgba(14,19,27,.94))}' +
       '.sb-muenzen.sb-voll .sb-grund::after{content:none}' +
-      '.sb-muenzen .sb-deko i{opacity:.5}' +
-      '.sb-muenzen .sb-strahl{background:repeating-conic-gradient(rgba(255,220,120,.22) 0deg 9deg,rgba(255,220,120,0) 9deg 22.5deg)}' +
-      /* goldene Plaketten mit Nieten */
-      '.sb-muenzen .sb-kachel{background:linear-gradient(#ffe99a,#f6c443 55%,#e0a020);color:#4a2a04;box-shadow:inset 0 0 0 2px #fff3c0,inset 0 0 0 4px #b07a14,0 4px 0 #6b3c06,0 8px 14px rgba(0,0,0,.35);border-radius:14px}' +
-      '.sb-muenzen .sb-kachel:active{box-shadow:inset 0 0 0 2px #fff3c0,inset 0 0 0 4px #b07a14,0 1px 0 #6b3c06}' +
-      '.sb-muenzen .sb-kachel::after{content:"";position:absolute;inset:7px;pointer-events:none;background:radial-gradient(circle at 0 0,#8a5a10 2px,rgba(0,0,0,0) 2.6px),radial-gradient(circle at 100% 0,#8a5a10 2px,rgba(0,0,0,0) 2.6px),radial-gradient(circle at 0 100%,#8a5a10 2px,rgba(0,0,0,0) 2.6px),radial-gradient(circle at 100% 100%,#8a5a10 2px,rgba(0,0,0,0) 2.6px)}' +
-      '.sb-muenzen .sb-ks{background:radial-gradient(circle at 40% 35%,#fff6c4,#ffd54a 50%,#d8920f);border-radius:50%;box-shadow:0 0 0 2px #8a5a10,inset 0 -2px 0 rgba(0,0,0,.15)}' +
-      '.sb-muenzen .sb-kt b{color:#4a2a04;text-shadow:0 1px 0 rgba(255,255,255,.5)}' +
-      '.sb-muenzen .sb-kt small{color:#6b4210;text-shadow:none;opacity:1}' +
-      '.sb-muenzen .sb-figur svg{width:160px;height:149px}' +
-      '.sb-muenzen .sb-maskott{width:160px;height:150px}' +
-      '.sb-kurz.sb-muenzen .sb-figur svg{width:118px;height:110px}' +
-      '.sb-kurz.sb-muenzen .sb-maskott{width:118px;height:112px}' +
-      '.sb-quer.sb-muenzen .sb-figur svg{width:80px;height:75px}' +
-      '.sb-quer.sb-muenzen .sb-maskott{width:84px;height:78px}';
+      '.sb-muenzen .sb-deko i{opacity:.28}' +
+      '.sb-muenzen .sb-strahl{background:repeating-conic-gradient(rgba(255,224,140,.16) 0deg 9deg,rgba(255,224,140,0) 9deg 22.5deg)}' +
+      '.sb-muenzen .sb-kachel{border-radius:14px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.22),0 3px 0 #10161e,0 7px 12px rgba(0,0,0,.3)}' +
+      '.sb-muenzen .sb-kachel:active{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 1px 0 #10161e}' +
+      '.sb-muenzen .sb-kachel::before{display:none}' +
+      '.sb-muenzen .sb-ks{background:rgba(255,255,255,.1);border-radius:11px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}' +
+      '.sb-muenzen .sb-kt b{color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.4)}' +
+      '.sb-muenzen .sb-kt small{color:#b3c0d0;text-shadow:none;opacity:1}' +
+      '.sb-muenzen .mt-held{display:block;width:236px;height:192px}' +
+      '.sb-muenzen .sb-maskott{width:236px;height:192px}' +
+      '.sb-kurz.sb-muenzen .mt-held{width:160px;height:130px}' +
+      '.sb-kurz.sb-muenzen .sb-maskott{width:160px;height:130px}' +
+      '.sb-quer.sb-muenzen .mt-held{width:150px;height:122px}' +
+      '.sb-quer.sb-muenzen .sb-maskott{width:150px;height:122px}';
 
-    /* 19.12.: ↺ Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht im Zahnrad-Menü) */
+    /* 19.12.: \u21ba Spielstand zurücksetzen (gemeinsamer Baustein SpielStand; steht im Zahnrad-Menü) */
     var vonVorn = window.SpielStand ? window.SpielStand.fuer({
-      platz: container, opts: opts, key: KEY, welt: { a: '#7a4214', b: '#2e1503', c: '#ffcf5a', g: ['#fff3b0', '#ffbf1b'], l: ['#8ef06a', '#3aae2c', '#21721a'] },
-      behalten: ['df', 'ton', 'vib', 'nv'], bleibt: 'dificultad, sonido y vibración',
-      kurz: function () { return 'Nivel ' + zahlText(S.max) + ' · ⭐ ' + zahlText(sterneGesamt()); },
-      weg: function () { return [['🗺️', 'Tu camino hasta el nivel ' + zahlText(S.max)], ['⭐', 'Estrellas: ' + zahlText(sterneGesamt())], ['🗼', 'Tu torre: ' + meterText(turmMeter())], ['📖', 'Álbum, logros y todo lo desbloqueado']]; },
+      platz: container, opts: opts, key: KEY, welt: { a: '#3a4a5e', b: '#141b25', c: '#ffcf5a', g: ['#fff3b0', '#ffbf1b'], l: ['#5fd186', '#279150', '#135c2e'] },
+      behalten: ['df', 'ton', 'vib', 'nv', 'nb', 'mu', 'mu0', 'ge', 'ge0'], bleibt: 'Dificultad, música, sonidos y vibración',
+      kurz: function () { return 'Nivel ' + zahlText(S.max) + ' · \u2b50 ' + zahlText(sterneGesamt()); },
+      weg: function () { return [['\ud83d\uddfa\ufe0f', 'Tu camino hasta el nivel ' + zahlText(S.max)], ['\u2b50', 'Estrellas: ' + zahlText(sterneGesamt())], ['\ud83d\uddfc', 'Tu torre: ' + meterText(turmMeter())], ['\ud83d\udcd6', 'Álbum, logros y todo lo desbloqueado'], ['\u267e\ufe0f', 'Tablero infinito y récords']]; },
       leer: function () { return S.df == null || (S.max <= 1 && !sterneGesamt() && !(G && G.zg)); }
     }) : null;
 
-    /* ---------- Los geht’s ---------- */
+    /* ---------- Los geht\u2019s ---------- */
     if (S.g && S.df != null) {
       G = ergaenze(S.g); hist = S.h || [];
       sync();
@@ -11179,21 +11981,23 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
       sync();
     }
     groesse(); hud(); lage();
-    zeigeStartbild();   /* danach (beim Schließen) geht es wie gewohnt weiter: Begrüßung, Sieg, „Alles voll“ oder Hinweis */
+    zeigeStartbild();   /* danach (beim Schließen) geht es wie gewohnt weiter: Begrüßung, Sieg, \u201eAlles voll\u201c oder Hinweis */
 
     /* ---------- Auto-Spieler und Test-Helfer ---------- */
     var autoId = 0, autoZiel = -1;
+    var autoStill = 0, autoVs = -1;
     function autoSchritt() {
       if (tot) return;
       if (DLG) {
-        var w = DLG.querySelector('[data-a=weiter]') || DLG.querySelector('[data-a=t3]') || DLG.querySelector('[data-a=d1]') || DLG.querySelector('[data-a=ok]');
-        if (w) w.click(); else zu();
+        var w = DLG.querySelector('[data-a=weiter]') || DLG.querySelector('[data-a=drehen]:not([disabled])') || DLG.querySelector('[data-a=t3]') || DLG.querySelector('[data-a=nochmal]') || DLG.querySelector('[data-a=endlosneu]') || DLG.querySelector('[data-a=vorn]') || DLG.querySelector('[data-a=d1]') || DLG.querySelector('[data-a=ok]') || DLG.querySelector('button.mt-truhe:not([disabled])');
+        if (w) w.click(); else if (!DLG._fest) zu();
         return;
       }
       if (V.sel != null) { tippSchacht(autoZiel); return; }
+      if (G.vs !== autoVs) { autoVs = G.vs; autoStill = 0; }   // schiebt er nur hin und her, holt er neue Münzen
       var z = besterZug(G);
-      if (z) { autoZiel = z.b; tippSchacht(z.a); }
-      else gebenKlick();
+      if (z && (++autoStill < 14 || !gebenGeht(G))) { autoZiel = z.b; tippSchacht(z.a); }
+      else { autoStill = 0; gebenKlick(); }
     }
 
     return {
@@ -11212,13 +12016,14 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         if (G && S.df != null) sichern();
         if (startBild) { var sb0 = startBild; startBild = null; sb0.zu(true); }
         tot = true;
-        clearInterval(autoId); clearTimeout(hintTimer);
+        clearInterval(autoId); clearTimeout(hintTimer); clearTimeout(zoegerUhr);
         if (raf) cancelAnimationFrame(raf);
         if (DLG && DLG._stop) DLG._stop();
-        document.removeEventListener('visibilitychange', sichtbar);
+        document.removeEventListener('visibilitychange', sichtbar); document.removeEventListener('keydown', taste);
         window.removeEventListener('resize', groesse);
         if (RO) RO.disconnect();
-        if (AC) { try { AC.close(); } catch (e) { } AC = null; }
+        if (AC) { var AC0 = AC; AC = null; try { if (AC0.state !== 'closed') { var zz = AC0.close(); if (zz && zz['catch']) zz['catch'](function () { }); } } catch (e) { } }
+        if (MU) { MU.ende(); MU = null; } else { var T1 = window.SpielStartmusik && SpielStartmusik.von('muenzen'); if (T1) T1.weg(0.3); }
         if (root.parentNode) root.parentNode.removeChild(root);
       },
       _test: {
@@ -11232,10 +12037,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
         max: function (m) { S.max = Math.max(1, Math.min(MAX_LV, m)); sichern(); },
         sieg: function () { flush(); G.won = 1; siegBuchen(); sichern(); zeigeSieg(); },
         boss: function (hp) { if (G.boss) { G.boss.hp = hp; sync(); hud(); } },
-        fenster: function (name, x) { ({ mehr: zeigeMehr, sterne: zeigeSterne, erfolge: zeigeErfolge, rad: zeigeRad, hilfe: zeigeHilfe, level: zeigeLevel, fest: zeigeFest, start: zeigeWillkommen, turm: zeigeTurm, album: zeigeAlbum, boss: zeigeBoss, sieg: zeigeSieg, welt: weltKarte,
+        fenster: function (name, x) { ({ mehr: zeigeMehr, sterne: zeigeSterne, erfolge: zeigeErfolge, rad: zeigeRad, hilfe: zeigeHilfe, level: zeigeLevel, fest: zeigeFest, start: zeigeWillkommen, turm: zeigeTurm, album: zeigeAlbum, boss: zeigeBoss, sieg: zeigeSieg, welt: zeigeWelt, umbau: zeigeUmbau, schwer: zeigeSchwierigkeit, ausblick: zeigeAusblick,
           reise: function () { zeigeReise(x | 0); }, sorte: function () { zeigeAuswahl('sorte'); }, bg: function () { zeigeAuswahl('bg'); } })[name](); },
-        tipp: tippSchacht, geben: gebenKlick, turbo: turbo,
+        tipp: tippSchacht, geben: gebenKlick, turbo: turbo, endlos: endlosAn, endlosAus: endlosAus, nochmal: levelNochmal, banner: banner,
+        vorrat: function () { lage(); },   // nur noch für ältere Prüfungen, Turbos sind unendlich
         zustand: function () { return { G: G, V: V, L: L, S: S, dlg: dlgArt, hint: hintEl.textContent, raf: !!raf }; },
+        ton: function () { return { AC: AC, master: master, musik: MU && MU.stand() }; }, pegel: pegel,
         setze: function (r, top, mehr) {
           flush(); G.r = r; if (top) G.top = top;
           FELDER.slice(1).forEach(function (k) { G[k] = (G[k] || []).slice(0, r.length); });
@@ -11251,12 +12058,12 @@ var NUR_WORT = 'solo '.trim();   /* Schild-Wort (eigener Text, damit es überset
   window.MuenzTuermchen = {
     start: function (platz, opts) { return (window.SpielStand ? window.SpielStand.huelle(start) : start)(platz, opts); },
     _sim: sim,
-    _simReihe: simReihe,
+    _simReihe: simReihe, _simWelt: simWelt, _simEndlos: simEndlos,
     _welt: { male: maleKulisse, THEMEN: THEMEN, ALLE: ALLE_THEMEN, themaNr: themaNr, info: weltInfo, boss: bossInfo, figur: maleBossFigur },
     _muenze: { male: maleFront, PAL: PAL },   // Prüfseite sorten.html
-    _logik: { kaeferFangen: kaeferFangen, kurbelDrehen: kurbelDrehen, wuerfeln: wuerfeln, stabZaubern: stabZaubern, waageTauschen: waageTauschen, schnuppeWuenschen: schnuppeWuenschen, trankBrauen: trankBrauen, hatZug: hatZug, knobelLoesbar: knobelLoesbar, neu: neu, regeln: regeln, zielZahl: zielZahl, geben: geben, ziehen: ziehen, kannZiehen: kannZiehen, besterZug: besterZug,
+    _logik: { kaeferFangen: kaeferFangen, kurbelDrehen: kurbelDrehen, wuerfeln: wuerfeln, stabZaubern: stabZaubern, waageTauschen: waageTauschen, schnuppeWuenschen: schnuppeWuenschen, trankBrauen: trankBrauen, hatZug: hatZug, knobelLoesbar: knobelLoesbar, neu: neu, regelnJetzt: regelnJetzt, sorten: sorten, weltAnfang: weltAnfang, levelWeiter: levelWeiter, nochmal: nochmal, neuEndlos: neuEndlos, wachse: wachse, endlosWeiter: endlosWeiter, gebenGeht: gebenGeht, sparschwein: sparschwein, weltRegel: weltRegel, reiheFehlt: reiheFehlt, durchspielen: durchspielen, simLevel: simLevel, untergrenze: untergrenze, THEMEN: THEMEN, zielZahl: zielZahl, geben: geben, ziehen: ziehen, kannZiehen: kannZiehen, besterZug: besterZug,
       aufraeumen: aufraeumen, hammer: hammer, extraSchacht: extraSchacht, frei: frei, STUFEN: STUFEN,
-      einbau: einbau, ausbau: ausbau, pruefe: pruefe, RB: RB, SCHL: SCHL, TOPF: TOPF,
+      pruefe: pruefe, RB: RB, SCHL: SCHL, TOPF: TOPF,
       weltNr: weltNr, istBoss: istBoss, aufgabe: aufgabe, bossDaten: bossDaten, festgefahren: festgefahren, NEU: NEU }
   };
 })();

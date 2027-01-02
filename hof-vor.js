@@ -111,7 +111,9 @@
   }
   // Geräusche auspacken: 'klang' immer, dazu klang2, klang3 \u2026 bis zu dem Hof, auf dem man ist. Jedes Geräusch merkt sich, in welchem Satz es steckt
   function viele() { return wo > 2 ? SAETZE : wo; }   // ab Hof 3 alle, denn die Bausteine stehen überall
-  function saetze() { for (var i = 1; i <= viele(); i++) satz(i === 1 ? 'klang' : 'klang' + i); }
+  function saetze() { for (var i = 1; i <= viele(); i++) satz(i === 1 ? 'klang' : 'klang' + i); EXTRA.forEach(satz); }
+  // Weitere Geräusch-Pakete von außen: name steht in HH.DATEN, regel und kreis wie REGEL und DAUER
+  var EXTRA = []; T.dazu = function (name, regel, kreis) { Object.assign(REGEL, regel || {}); Object.assign(DAUER, kreis || {}); if (EXTRA.indexOf(name) < 0) EXTRA.push(name); if (c) satz(name); };
   function satz(name) {
     if (!c || da_[name]) return; da_[name] = 1; var fuer = c;
     roh(name).then(function (q) { return c === fuer ? entpack(q.b).then(function (p) { if (c !== fuer) return; var a = p.getChannelData(0), n = Math.min(a.length, p.sampleRate * .3), i = 1, s = 0, k, l; for (; i < n; i++) if (Math.abs(a[i]) > Math.abs(a[s])) s = i; if (!kl) kl = { v: {} }; for (k in q.v) { l = q.v[k].slice(); l.p = p; l.ab = Math.abs(a[s]) > .4 ? s / p.sampleRate - q.m : 0; kl.v[k] = l; } }) : null; }).catch(function () { fehlt++; if (c === fuer) da_[name] = 0; });   // kam es nicht an, versucht es der nächste Aufruf von hof() wieder

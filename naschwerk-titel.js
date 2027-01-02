@@ -30,7 +30,7 @@ SM.start = function (name, o) {
   function wecken() { if (aus || A.state === 'running' || !darf()) return; try { var p = A.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
   var EV = ['pointerup', 'touchend', 'click', 'keydown']; EV.forEach(function (n) { addEventListener(n, wecken, true); });
   document.addEventListener('visibilitychange', takt); uhr = setInterval(takt, 200);
-  function ende() { if (aus && !A) return; aus = true; clearInterval(uhr); document.removeEventListener('visibilitychange', takt); EV.forEach(function (n) { removeEventListener(n, wecken, true); }); if (L[name] === V) delete L[name]; if (A) { try { A.close(); } catch (e) {} A = null; } P = {}; }
+  function ende() { if (aus && !A) return; aus = true; clearInterval(uhr); document.removeEventListener('visibilitychange', takt); EV.forEach(function (n) { removeEventListener(n, wecken, true); }); if (L[name] === V) delete L[name]; if (A) { try { if (A.state !== 'closed') { var p = A.close(); if (p && p.catch) p.catch(function () {}); } } catch (e) {} A = null; } P = {}; }
   V.setz = function (l) { if (fest !== l) { fest = l; takt(); } };
   /** langsam ausblenden, danach ist alles freigegeben */
   V.weg = function (sek) { if (aus) return; aus = true; clearInterval(uhr); if (L[name] === V) delete L[name]; sek = sek == null ? 0.8 : sek; try { g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, A.currentTime, sek / 4); } catch (e) {} setTimeout(ende, sek * 1000 + 150); };
